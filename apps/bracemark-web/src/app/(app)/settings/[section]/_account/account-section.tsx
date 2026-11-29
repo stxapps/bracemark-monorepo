@@ -363,17 +363,18 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
         {/* Background reading, so it comes after the way out, under the same hairline
             the form puts it beneath. Two cases the change doesn't cover, each with its
             tool (docs/sessions.md, _which tool for which case_): a lost device, which
-            only a revocation makes erase its copy, and someone who already signed in,
-            who holds the DEK, whose keypair is what sign-in checks, so the change
-            leaves them able to sign in again. The second used to say only that copied
+            only a revocation makes erase its copy, and someone who kept the DEK (the
+            password door is served pre-auth, so anyone who knew the old password
+            could), whose keypair is what sign-in checks, so the change leaves them
+            able to sign in again. The second used to say only that copied
             data stays copied, and its remedy deleted this account before making the
             new one, the wrong order for anyone on Plus or over the free cap. The
             expo twin says the same, with its own words for Settings → Data. */}
         <div className="flex max-w-sm flex-col gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
           <p>{SESSION_COPY.lostDevice}</p>
           <p>
-            A password change doesn’t lock out someone who already signed in with your old password:
-            they hold your key, and the key is what signs you in. If that may have happened, move to
+            A password change doesn’t lock out someone who used your old password to take your key:
+            the key is what signs you in, and it doesn’t change. If that may have happened, move to
             a new account. Export your links (
             <Link href="/settings/data" className="underline hover:text-foreground">
               Settings → Data

@@ -212,9 +212,12 @@ never forward, and never touch `revoked_at`. That ends every session that
 exists as completely as revocation does. An expired row can't authenticate,
 and the renewal predicate (`expires_at >= now`) won't revive it. ⚠ **It does not
 stop a new session.** Sign-in is a signature from the keypair the DEK derives,
-not a password check, and the change leaves the DEK as it was. So whoever used
-the old password to open the door still holds the DEK, and can sign a fresh
-proof and mint a session with no password at all. Neither this nor _sign out
+not a password check, and the change leaves the DEK as it was. A signed-in
+device keeps only the data key, never the DEK, so an ordinary one resumes only
+with the new password. But the password door is served pre-auth, so anyone who
+knew the old password could fetch it, unwrap the DEK and keep it, without
+signing in at all. They can sign a fresh proof and mint a session with no
+password. Neither this nor _sign out
 other devices_ locks such a person out. Only a new DEK does, and today that
 means a new account ([account.md](./account.md), the rotation status callout). What it
 doesn't do is wipe. A password change is routine hygiene or a response to a
@@ -291,11 +294,11 @@ Three user actions end access, and each answers a different worry. The copy
 that offers them has to keep them apart, because the obvious one, a new
 password, is the one people reach for in all three cases and covers only one.
 
-| the worry                                                               | the tool                          | what it does                                                                                                               |
-| ----------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| someone may know my password, or it's routine                           | **change password**               | expires every other session (they keep their copy and resume), and someone who only _knows_ the old password opens nothing |
-| a device is lost or stolen                                              | **sign out other devices**        | revokes every other session, so each device erases its local copy the next time it reaches the api                         |
-| someone already signed in, or used the recovery code, and may come back | **a new account**, from an export | a new DEK and keypair; deleting the old account tombstones its username, so the old keypair's proofs are refused           |
+| the worry                                                             | the tool                          | what it does                                                                                                               |
+| --------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| someone may know my password, or it's routine                         | **change password**               | expires every other session (they keep their copy and resume), and someone who only _knows_ the old password opens nothing |
+| a device is lost or stolen                                            | **sign out other devices**        | revokes every other session, so each device erases its local copy the next time it reaches the api                         |
+| someone knew the password or recovery code, and may have kept the key | **a new account**, from an export | a new DEK and keypair; deleting the old account tombstones its username, so the old keypair's proofs are refused           |
 
 The third row exists because sign-in checks the DEK's keypair, not the password
 (the ⚠ under _changing the password expires the other sessions_). Neither of the

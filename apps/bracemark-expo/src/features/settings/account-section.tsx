@@ -354,8 +354,8 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
         <View className="mt-6 max-w-sm gap-2 border-t border-border pt-4">
           <Text className="text-xs text-muted-foreground">{SESSION_COPY.lostDevice}</Text>
           <Text className="text-xs text-muted-foreground">
-            A password change doesn’t lock out someone who already signed in with your old password:
-            they hold your key, and the key is what signs you in. If that may have happened, move to
+            A password change doesn’t lock out someone who used your old password to take your key:
+            the key is what signs you in, and it doesn’t change. If that may have happened, move to
             a new account. Export your links (Settings → Data), create a new account and import
             them, then delete this one.
           </Text>

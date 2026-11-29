@@ -689,17 +689,19 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // pre-auth — stays theirs forever. docs/account.md says it in one line: "A
         // leaked password needs DEK rotation, not a password change."
         //
-        // THE SESSION HALF DOES NOT LOCK ANYONE OUT, and this answer said it did.
-        // It read "every other device has to sign in again with the new one, which
-        // cuts off anyone signed in with the old one". The other sessions do expire,
-        // but sign-in is a signature from the Ed25519 keypair the DEK derives,
-        // checked against `users.public_key` (`signIn`, services/account.ts) — the
-        // password only opens the door that yields the DEK. Whoever signed in with
-        // the old password, or unwrapped a blob they pulled with it, holds the DEK,
-        // so they can sign a fresh proof and mint a session with no password at
-        // all, and decrypt whatever is saved afterwards. The change ends the
-        // sessions that exist and closes the door to someone who only KNOWS the
-        // password; it does nothing to someone who has used it.
+        // THE SESSION HALF IS NOT THE WHOLE STORY, and this answer read as if it were.
+        // It said "every other device has to sign in again with the new one, which
+        // cuts off anyone signed in with the old one". That holds for sessions: they
+        // expire, and a signed-in device keeps only the data key, never the DEK, so it
+        // resumes only with the new password. But sign-in is a signature from the
+        // Ed25519 keypair the DEK derives, checked against `users.public_key`
+        // (`signIn`, services/account.ts), and the password door is served pre-auth.
+        // So anyone who knew the old password could fetch the door, unwrap the DEK and
+        // keep it without ever signing in, then sign a fresh proof after the change
+        // and decrypt whatever is saved afterwards. The change ends the sessions that
+        // exist and stops the old password opening anything; it does nothing to
+        // someone who kept the DEK. (A first correction said "anyone who signed in
+        // holds the DEK", which is wider than the apps: none of them stores it.)
         //
         // So the answer says what the change can't do and hands over to
         // `someone-got-in`, the next answer, for what to do then: the remedy has one
@@ -716,18 +718,21 @@ export const FAQ_GROUPS: FaqGroup[] = [
             Yes, in Settings. It re-locks your key with the new password rather than re-encrypting
             your library, so it takes a moment, not an afternoon. Every other device has to sign in
             again with the new one; your own devices keep their copy, and any changes not yet
-            synced, until you do. That protects you from someone who knows your old password but
-            hasn’t used it. What it can’t do is lock out someone who already got in. Signing in with
-            your password gave them your key, and it’s the key, not the password, that signs you in.
-            The key doesn’t change, so they can still sign in, and read what you save after the
-            change. <HashLink id="someone-got-in">What to do then</HashLink> is the next answer.
+            synced, until you do. That ends the session of anyone signed in with the old password,
+            and the old one opens nothing from then on. What it can’t do is lock out someone who
+            used the old password to take your key. Anyone who knew it could have, because the
+            locked key is handed to anyone who names your username, and it’s the key, not the
+            password, that signs you in. The key doesn’t change, so they can still sign in, and read
+            what you save after the change. <HashLink id="someone-got-in">What to do then</HashLink>{' '}
+            is the next answer.
           </>
         ),
       },
       {
         // THE THREE CASES, EACH WITH THE ONE TOOL THAT COVERS IT (docs/sessions.md,
         // _which tool for which case_). A worried reader reaches for a new password in
-        // all three, and it covers only the first. Sign out other devices is a
+        // every case, and it covers only one: someone who knows a password or code
+        // but hasn't kept the key. Sign out other devices is a
         // revocation, so it erases — and takes each device's unsynced edits with it,
         // which is said here because the reader can't undo it. The third case needs
         // a new DEK, and the only way to one that ships is a new account; its order
@@ -740,15 +745,16 @@ export const FAQ_GROUPS: FaqGroup[] = [
         q: 'What should I do if someone may have got into my account?',
         a: (
           <>
-            It depends on what they had. If they only know your password and haven’t used it, change
-            it in Settings. If one of your devices is lost, use Sign out other devices in Settings.
-            Each other device erases its copy the next time it connects, along with any changes it
-            hasn’t synced. If someone already signed in, or used your recovery code, they have your
-            key, and neither of those locks them out. Move to a new account instead. Export your
-            links, create the account, and import them. Then delete the old one, so its key stops
-            working. On Plus, subscribe on the new account before you import, and cancel on the old
-            one before you delete it. What they already downloaded stays theirs, and nothing can
-            take that back.
+            It depends on what they had. If one of your devices is lost, use Sign out other devices
+            in Settings. Each other device erases its copy the next time it connects, along with any
+            changes it hasn’t synced. If someone knew your password, change it: that ends their
+            sessions, and the old password stops working. If they knew your recovery code, replace
+            it too. But anyone who knew either could also have used it to take your key, and a new
+            password or code doesn’t change the key. If that may have happened, move to a new
+            account. Export your links, create the account, and import them. Then delete the old
+            one, so its key stops working. On Plus, subscribe on the new account before you import,
+            and cancel on the old one before you delete it. What they already downloaded stays
+            theirs, and nothing can take that back.
           </>
         ),
       },

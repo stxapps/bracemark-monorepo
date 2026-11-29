@@ -196,13 +196,14 @@ exposed.
 > **Sessions:** change-password additionally **expires every other session**
 > (keeping the caller's own — the UI stays signed in on this device) via
 > `expireOtherSessions` (`sessions.expireByUserIdExcept`): a password change can't
-> un-leak already-copied data, and it **does not lock out anyone who has used the
-> old password.** It ends every session that exists, and it shuts the door on
-> someone who only _knows_ the old password. But sign-in is a signature from the
-> keypair the DEK derives, checked against `users.public_key`, and the password
-> only opens the door that yields the DEK. Whoever signed in with the old
-> password, or unwrapped a blob they pulled with it, holds the DEK, so they can
-> sign a fresh proof and mint a new session with no password at all, and decrypt
+> un-leak already-copied data, and it **does not lock out anyone who kept the
+> DEK.** It ends every session that exists, and from then on the old password
+> opens nothing. A signed-in device keeps only the data key, never the DEK, so an
+> ordinary one resumes only with the new password. But sign-in is a signature
+> from the keypair the DEK derives, checked against `users.public_key`, and the
+> password door is served pre-auth: anyone who knew the old password could fetch
+> it, unwrap the DEK and keep it without signing in at all. After the change they
+> can still sign a fresh proof, mint a session with no password, and decrypt
 > anything saved afterwards. The remedy that ships is a new account from an
 > export, then deleting the old one (the tombstone refuses the old keypair's
 > proofs); the FAQ's `change-password` answer says so, and the leaked-password

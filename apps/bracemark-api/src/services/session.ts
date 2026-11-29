@@ -97,7 +97,8 @@ export async function revokeAllSessions(env: Bindings, userId: string): Promise<
 // can't authenticate, and renewal won't revive it), but the user's own devices
 // keep their unsynced edits and resume with the new password. It does NOT stop a
 // new session: sign-in is a signature from the DEK's keypair, which the change
-// leaves as it was, so whoever opened the old door can mint one with no password
+// leaves as it was, so whoever kept the DEK from the old door (it is served
+// pre-auth; anyone who knew the old password could) can mint one with no password
 // (docs/sessions.md, _changing the password expires the other sessions_).
 export async function expireOtherSessions(
   env: Bindings,

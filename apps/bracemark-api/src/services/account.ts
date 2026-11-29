@@ -247,7 +247,8 @@ async function authorizeDoorRotation(
 // this device). A password change can't un-leak data an attacker already
 // exfiltrated (no DEK rotation — docs/account.md), and it can't lock that
 // attacker out either: sign-in checks the DEK's keypair, which this leaves as it
-// was, so whoever opened the old door can sign a fresh proof and mint a session.
+// was, so whoever kept the DEK from the old door (served pre-auth, so anyone who
+// knew the old password could) can sign a fresh proof and mint a session.
 // What expiring does is end every session that exists here — an expired row
 // can't authenticate, and renewal won't revive it — and someone who only KNOWS
 // the old password now opens nothing. EXPIRED, not revoked: revocation would make the
