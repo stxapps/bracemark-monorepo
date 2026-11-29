@@ -208,9 +208,15 @@ survives account teardown so an old token can still receive the verdict;
 **Changing the password expires the other sessions; it doesn't revoke them.**
 `changePasswordDoor` has its own write, `expireOtherSessions`: move `expires_at`
 into the past (`MIN(expires_at, now - 1)`) on every other unrevoked session,
-never forward, and never touch `revoked_at`. That cuts off whoever had the old
-password as completely as revocation does. An expired row can't authenticate,
-and the renewal predicate (`expires_at >= now`) won't revive it. What it
+never forward, and never touch `revoked_at`. That ends every session that
+exists as completely as revocation does. An expired row can't authenticate,
+and the renewal predicate (`expires_at >= now`) won't revive it. ⚠ **It does not
+stop a new session.** Sign-in is a signature from the keypair the DEK derives,
+not a password check, and the change leaves the DEK as it was. So whoever used
+the old password to open the door still holds the DEK, and can sign a fresh
+proof and mint a session with no password at all. Neither this nor _sign out
+other devices_ locks such a person out. Only a new DEK does, and today that
+means a new account ([account.md](./account.md), the rotation status callout). What it
 doesn't do is wipe. A password change is routine hygiene or a response to a
 leak, and neither is a reason to destroy edits the user's own phone hasn't
 synced yet. In the leak case, the one device that should forget, the
@@ -278,6 +284,51 @@ of who issued it. TLS, domain control and Cloudflare protect that origin. A wipe
 can lose unsynced edits permanently, even if the account still exists. The code
 check prevents an unrelated HTML 401 from triggering a wipe; it does not defeat
 a malicious replacement server that deliberately copies the envelope.
+
+### which tool for which case
+
+Three user actions end access, and each answers a different worry. The copy
+that offers them has to keep them apart, because the obvious one, a new
+password, is the one people reach for in all three cases and covers only one.
+
+| the worry                                                               | the tool                          | what it does                                                                                                               |
+| ----------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| someone may know my password, or it's routine                           | **change password**               | expires every other session (they keep their copy and resume), and someone who only _knows_ the old password opens nothing |
+| a device is lost or stolen                                              | **sign out other devices**        | revokes every other session, so each device erases its local copy the next time it reaches the api                         |
+| someone already signed in, or used the recovery code, and may come back | **a new account**, from an export | a new DEK and keypair; deleting the old account tombstones its username, so the old keypair's proofs are refused           |
+
+The third row exists because sign-in checks the DEK's keypair, not the password
+(the ⚠ under _changing the password expires the other sessions_). Neither of the
+first two touches the DEK, so neither locks out someone who has it. Order matters
+in that row: export, create the new account, subscribe there if the library is
+over the free cap (a backup over it is refused at import,
+[data-lifecycle.md](./data-lifecycle.md)), import, cancel the old subscription,
+then delete the old account (refused while a subscription renews,
+[iap.md](./iap.md)). The FAQ's `change-password` and `someone-got-in` answers and
+both done screens give the steps; no product surface may offer the first two
+rows as the remedy for the third.
+
+What each tool costs, and what it can't do:
+
+- **A revocation loses the other devices' unsynced edits.** The erase takes the
+  queue with it, because a revoked token can't send it. The library on the
+  server comes back with a sign-in; those edits don't.
+  `SESSION_COPY.signOutOthers.description` says so before the button.
+- **A wipe reaches only a device that connects.** One that stays offline keeps
+  its copy, and one offline past the revocation's retention comes back
+  `session_unknown` and keeps it for good (_cleanup never turns inactivity into a
+  wipe_, above). An attacker's device never cooperates; the wipe is for your own
+  lost phone.
+- **A stolen session token can run _sign out other devices_.** It is
+  session-only, with no fresh proof, so a token alone can make the owner's other
+  devices erase, unsynced edits included. The server copy survives, which is why
+  it was judged low-harm, and the unsynced edits are why it isn't harmless.
+- **Whoever holds the DEK can delete the account.** Deletion needs a session and
+  a fresh proof, and the DEK yields both. That erases the server copy, and every
+  device that connects afterwards erases too. Nothing on the server side
+  protects against it today; an export the owner keeps is the only copy that
+  survives. A DEK rotation would end it, and isn't built
+  ([account.md](./account.md), the rotation status callout).
 
 ### the sessions database — never restored backward
 

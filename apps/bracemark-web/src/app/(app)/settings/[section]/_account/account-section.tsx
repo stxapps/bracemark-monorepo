@@ -361,16 +361,26 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
           </Button>
         </div>
         {/* Background reading, so it comes after the way out, under the same hairline
-            the form puts it beneath. */}
-        <p className="max-w-sm border-t border-border pt-4 text-xs text-muted-foreground">
-          This changed how you sign in, but didn’t re-encrypt data you’ve already synced. If your
-          old password may have been compromised, a password change alone won’t protect data an
-          attacker could already have copied — export your data (
-          <Link href="/settings/data" className="underline hover:text-foreground">
-            Settings → Data
-          </Link>
-          ), delete this account, and create a new one.
-        </p>
+            the form puts it beneath. Two cases the change doesn't cover, each with its
+            tool (docs/sessions.md, _which tool for which case_): a lost device, which
+            only a revocation makes erase its copy, and someone who already signed in,
+            who holds the DEK, whose keypair is what sign-in checks, so the change
+            leaves them able to sign in again. The second used to say only that copied
+            data stays copied, and its remedy deleted this account before making the
+            new one, the wrong order for anyone on Plus or over the free cap. The
+            expo twin says the same, with its own words for Settings → Data. */}
+        <div className="flex max-w-sm flex-col gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
+          <p>{SESSION_COPY.lostDevice}</p>
+          <p>
+            A password change doesn’t lock out someone who already signed in with your old password:
+            they hold your key, and the key is what signs you in. If that may have happened, move to
+            a new account. Export your links (
+            <Link href="/settings/data" className="underline hover:text-foreground">
+              Settings → Data
+            </Link>
+            ), create a new account and import them, then delete this one.
+          </p>
+        </div>
       </>
     );
   }
@@ -645,9 +655,11 @@ function RecoveryCodeView({
 }
 
 // Sign out every OTHER device, keeping this one. Session-only (no password
-// re-entry): a low-harm, reversible action — the other devices just land back on
-// sign-in. This dedicated view IS the confirm step (the section uses in-section
-// views, not modal dialogs), so the button click is the deliberate confirmation.
+// re-entry): the library on the server is untouched and comes back on each device
+// with a sign-in. What doesn't come back is a device's unsynced edits, which its
+// erase takes with it, so the description says so before the button. This
+// dedicated view IS the confirm step (the section uses in-section views, not modal
+// dialogs), so the button click is the deliberate confirmation.
 function SignOutOtherDevicesView({ onBack }: { onBack: () => void }) {
   const signOutOthers = useSignOutOthers();
   const [error, setError] = useState<string | null>(null);
@@ -673,17 +685,12 @@ function SignOutOtherDevicesView({ onBack }: { onBack: () => void }) {
       <SettingsHeader
         back={{ label: 'Account', onClick: onBack }}
         title="Sign out other devices"
-        description={
-          done
-            ? undefined
-            : 'End every other signed-in session — this one stays signed in. Each of the others erases its local copy the next time it connects.'
-        }
+        description={done ? undefined : SESSION_COPY.signOutOthers.description}
       />
       {done ? (
         <p className="flex items-start gap-2 text-sm text-foreground">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-          Your other devices have been signed out. They’ll need to sign in again. This device stays
-          signed in.
+          {SESSION_COPY.signOutOthers.done}
         </p>
       ) : (
         // Nesting matters most here: there's no form on this view, so the error

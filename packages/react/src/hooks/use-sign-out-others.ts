@@ -9,8 +9,9 @@ import { useApiClient } from '../contexts/api-client-provider';
 // "Sign out other devices" (Settings → Account). Revokes every OTHER session for
 // the account server-side, keeping THIS device signed in — so, unlike useSignOut,
 // it does NOT call endSession or touch the local session store. Session-only on
-// the server (requireAuth, no fresh proof): a low-harm, reversible action, the
-// plural of sign-out.
+// the server (requireAuth, no fresh proof), the plural of sign-out. Each other
+// device's erase takes its unsynced edits with it, which the view's description
+// says before the button (SESSION_COPY.signOutOthers).
 //
 // Platform-agnostic, unlike its useSignOut neighbour: leaving the local session
 // alone is exactly what removes the dependency on a platform session store, so

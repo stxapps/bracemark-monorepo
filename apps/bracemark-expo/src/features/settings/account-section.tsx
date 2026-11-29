@@ -350,13 +350,16 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
           </View>
         </View>
         {/* Background reading, after the way out, under the hairline the form puts it
-            beneath. */}
-        <Text className="mt-6 max-w-sm border-t border-border pt-4 text-xs text-muted-foreground">
-          This changed how you sign in, but didn’t re-encrypt data you’ve already synced. If your
-          old password may have been compromised, a password change alone won’t protect data an
-          attacker could already have copied — export your data (Settings → Data on the web app),
-          delete this account, and create a new one.
-        </Text>
+            beneath. The web twin carries the note on its two cases. */}
+        <View className="mt-6 max-w-sm gap-2 border-t border-border pt-4">
+          <Text className="text-xs text-muted-foreground">{SESSION_COPY.lostDevice}</Text>
+          <Text className="text-xs text-muted-foreground">
+            A password change doesn’t lock out someone who already signed in with your old password:
+            they hold your key, and the key is what signs you in. If that may have happened, move to
+            a new account. Export your links (Settings → Data), create a new account and import
+            them, then delete this one.
+          </Text>
+        </View>
       </View>
     );
   }
@@ -644,8 +647,9 @@ function RecoveryCodeView({
 }
 
 // Sign out every OTHER device, keeping this one. Session-only (no password
-// re-entry): a low-harm, reversible action — this dedicated view IS the confirm
-// step (the section uses in-section views, not modal dialogs).
+// re-entry): the server's library comes back with a sign-in, a device's unsynced
+// edits don't (the web twin's note) — this dedicated view IS the confirm step (the
+// section uses in-section views, not modal dialogs).
 function SignOutOtherDevicesView({ onBack }: { onBack: () => void }) {
   const signOutOthers = useSignOutOthers();
   const [error, setError] = useState<string | null>(null);
@@ -670,21 +674,14 @@ function SignOutOtherDevicesView({ onBack }: { onBack: () => void }) {
       <SettingsHeader
         title="Sign out other devices"
         back={{ label: 'Account', onPress: onBack }}
-        description={
-          done
-            ? undefined
-            : 'End every other signed-in session — this one stays signed in. Each of the others erases its local copy the next time it connects.'
-        }
+        description={done ? undefined : SESSION_COPY.signOutOthers.description}
       />
       {done ? (
         <View className="mt-3 flex-row items-start gap-2">
           <FirstLineSlot textClassName="text-sm">
             <Icon as={ShieldCheck} className="size-4 text-primary" />
           </FirstLineSlot>
-          <Text className="min-w-0 flex-1 text-sm">
-            Your other devices have been signed out. They’ll need to sign in again. This device
-            stays signed in.
-          </Text>
+          <Text className="min-w-0 flex-1 text-sm">{SESSION_COPY.signOutOthers.done}</Text>
         </View>
       ) : (
         <>

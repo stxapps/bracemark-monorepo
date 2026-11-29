@@ -196,18 +196,28 @@ exposed.
 > **Sessions:** change-password additionally **expires every other session**
 > (keeping the caller's own — the UI stays signed in on this device) via
 > `expireOtherSessions` (`sessions.expireByUserIdExcept`): a password change can't
-> un-leak already-copied data, but it cuts off ongoing access, so whoever had the
-> old password loses both the ability to mint new sessions and any session they'd
-> already minted. EXPIRED, not revoked — those devices answer `session_expired`,
+> un-leak already-copied data, and it **does not lock out anyone who has used the
+> old password.** It ends every session that exists, and it shuts the door on
+> someone who only _knows_ the old password. But sign-in is a signature from the
+> keypair the DEK derives, checked against `users.public_key`, and the password
+> only opens the door that yields the DEK. Whoever signed in with the old
+> password, or unwrapped a blob they pulled with it, holds the DEK, so they can
+> sign a fresh proof and mint a new session with no password at all, and decrypt
+> anything saved afterwards. The remedy that ships is a new account from an
+> export, then deleting the old one (the tombstone refuses the old keypair's
+> proofs); the FAQ's `change-password` answer says so, and the leaked-password
+> note just below is why. EXPIRED, not revoked — those devices answer `session_expired`,
 > keep their copy and unsynced edits, and resume with the new password
 > ([sessions.md](./sessions.md), _changing the password expires the other
 > sessions_). Regenerating a recovery code does **not** touch sessions (it isn't a
 > "someone may be in my account" action; it only invalidates the old code).
 > **"Sign out other devices"** (POST `/v1/auth/sign-out-others`,
 > `useSignOutOthers`) is the revocation: session-only (`requireAuth`, no fresh
-> proof — the plural of sign-out, low-harm and reversible), it marks every other
-> session revoked and keeps the caller's own, and each of those devices erases its
-> local copy the next time it connects.
+> proof — the plural of sign-out), it marks every other session revoked and keeps
+> the caller's own, and each of those devices erases its local copy the next time
+> it connects. The server's library comes back with a sign-in; a device's unsynced
+> edits don't, and a stolen token alone can trigger it. None of the three tools
+> covers every case: [sessions.md](./sessions.md), _which tool for which case_.
 > Endpoints POST `/v1/auth/change-password` and POST
 > `/v1/auth/put-recovery-door` (`routes/auth.ts`, `services/account.ts`), each
 > double-guarded like delete-account (bearer token **and** a fresh signed proof, so
@@ -229,6 +239,11 @@ exposed.
 > security" action. Honest limit: rotation locks the attacker out going forward
 > but **cannot** re-protect ciphertext they already exfiltrated — which is exactly
 > why steering users to a high-entropy passphrase up front matters most.
+> Until it is built, the remedy we can offer is a new account: export, create
+> one, import, delete the old (the order and its costs are in
+> [sessions.md](./sessions.md), _which tool for which case_). It also leaves one
+> exposure open: whoever holds the DEK can sign the fresh proof that
+> delete-account needs, so they can erase the account outright.
 
 ### the derivation pipeline
 

@@ -259,9 +259,10 @@ export const signOutEndpoint = defineEndpoint({
 // Like sign-out, but revokes every OTHER session for the account and KEEPS the
 // caller's own — the body is empty for the same reason (the caller is named by
 // the bearer token). Session-only, deliberately: this is the plural of sign-out
-// (also session-only), touches no doors or credentials, and is low-harm and
-// reversible (the owner just signs back in), so it does NOT require the fresh
-// signed proof that door rotations / delete-account do. Change-password does NOT
+// (also session-only) and touches no doors or credentials; the server's library
+// comes back with a sign-in, so it does NOT require the fresh signed proof that
+// door rotations / delete-account do. The devices' unsynced edits don't come back
+// (docs/sessions.md, _which tool for which case_). Change-password does NOT
 // use it: a password change EXPIRES the other sessions instead of revoking them,
 // so they keep their local copy and resume with the new password
 // (docs/sessions.md, _changing the password expires the other sessions_).

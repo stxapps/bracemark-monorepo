@@ -226,9 +226,11 @@ export const authRoutes = new Hono<AppEnv>()
   .post(
     signOutOthersEndpoint.path,
     // "Sign out other devices" — session-only, like sign-out (its plural). No
-    // fresh proof: this touches no doors or credentials and is low-harm and
-    // reversible (the owner just signs back in), so requireAuth is the right gate,
-    // exactly as for sign-out. Same 'standard' tier reasoning too — authed, cheap,
+    // fresh proof: this touches no doors or credentials, and the server's library
+    // comes back on each device with a sign-in, so requireAuth is the gate, exactly
+    // as for sign-out. It is NOT fully reversible: each device's erase takes the
+    // edits it hadn't synced, and a stolen token alone can trigger it — accepted,
+    // and stated in docs/sessions.md, _which tool for which case_. Same 'standard' tier reasoning too — authed, cheap,
     // idempotent (a re-run keeps each marker's original revocation time). Each
     // other device erases its local copy the next time it reaches the api.
     requireAuth,

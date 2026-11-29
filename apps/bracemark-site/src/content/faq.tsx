@@ -689,13 +689,22 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // pre-auth — stays theirs forever. docs/account.md says it in one line: "A
         // leaked password needs DEK rotation, not a password change."
         //
-        // This answer used to end "which is what you want if you are changing it
-        // because you are worried", which sells the session revocation as the whole
-        // remedy and lets a worried reader leave believing the break-in is undone.
-        // The session half is TRUE and stays — it cuts off ongoing access, which is
-        // real — but it now arrives with what it does not cover attached, because a
-        // reader who works that out unaided stops believing the claims they cannot
-        // check, and on this property that is most of them.
+        // THE SESSION HALF DOES NOT LOCK ANYONE OUT, and this answer said it did.
+        // It read "every other device has to sign in again with the new one, which
+        // cuts off anyone signed in with the old one". The other sessions do expire,
+        // but sign-in is a signature from the Ed25519 keypair the DEK derives,
+        // checked against `users.public_key` (`signIn`, services/account.ts) — the
+        // password only opens the door that yields the DEK. Whoever signed in with
+        // the old password, or unwrapped a blob they pulled with it, holds the DEK,
+        // so they can sign a fresh proof and mint a session with no password at
+        // all, and decrypt whatever is saved afterwards. The change ends the
+        // sessions that exist and closes the door to someone who only KNOWS the
+        // password; it does nothing to someone who has used it.
+        //
+        // So the answer says what the change can't do and hands over to
+        // `someone-got-in`, the next answer, for what to do then: the remedy has one
+        // home, where all three cases sit side by side (docs/sessions.md, _which
+        // tool for which case_).
         //
         // DEK rotation ("Reset account security") is deferred and MUST NOT be
         // hinted at here — no "yet", no "coming soon". /pricing's rule holds for
@@ -705,12 +714,41 @@ export const FAQ_GROUPS: FaqGroup[] = [
         a: (
           <>
             Yes, in Settings. It re-locks your key with the new password rather than re-encrypting
-            your library, so it takes a moment, not an afternoon — and every other device has to
-            sign in again with the new one, which cuts off anyone signed in with the old one. Your
-            own devices keep their copy, and any changes not yet synced, until you do. What it can’t
-            do is unmake a copy: the key itself doesn’t change, so anything someone already
-            decrypted stays readable to them. Changing your password is the right move after a
-            scare; it isn’t a way to undo a break-in that already happened.
+            your library, so it takes a moment, not an afternoon. Every other device has to sign in
+            again with the new one; your own devices keep their copy, and any changes not yet
+            synced, until you do. That protects you from someone who knows your old password but
+            hasn’t used it. What it can’t do is lock out someone who already got in. Signing in with
+            your password gave them your key, and it’s the key, not the password, that signs you in.
+            The key doesn’t change, so they can still sign in, and read what you save after the
+            change. <HashLink id="someone-got-in">What to do then</HashLink> is the next answer.
+          </>
+        ),
+      },
+      {
+        // THE THREE CASES, EACH WITH THE ONE TOOL THAT COVERS IT (docs/sessions.md,
+        // _which tool for which case_). A worried reader reaches for a new password in
+        // all three, and it covers only the first. Sign out other devices is a
+        // revocation, so it erases — and takes each device's unsynced edits with it,
+        // which is said here because the reader can't undo it. The third case needs
+        // a new DEK, and the only way to one that ships is a new account; its order
+        // is forced (a backup over the free cap is refused at import, deletion is
+        // refused while a subscription renews). The last sentence keeps the answer
+        // from promising more than the remedy does: nothing re-protects what was
+        // already downloaded. Same rule as `change-password`'s note: no hint of a
+        // key reset, no "yet".
+        id: 'someone-got-in',
+        q: 'What should I do if someone may have got into my account?',
+        a: (
+          <>
+            It depends on what they had. If they only know your password and haven’t used it, change
+            it in Settings. If one of your devices is lost, use Sign out other devices in Settings.
+            Each other device erases its copy the next time it connects, along with any changes it
+            hasn’t synced. If someone already signed in, or used your recovery code, they have your
+            key, and neither of those locks them out. Move to a new account instead. Export your
+            links, create the account, and import them. Then delete the old one, so its key stops
+            working. On Plus, subscribe on the new account before you import, and cancel on the old
+            one before you delete it. What they already downloaded stays theirs, and nothing can
+            take that back.
           </>
         ),
       },

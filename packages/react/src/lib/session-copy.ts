@@ -97,6 +97,29 @@ export const SESSION_COPY = {
   passwordChanged:
     'Your password has been changed. You’re still signed in on this device. Your other devices keep their copy and any changes not yet synced, and ask you to sign in again with the new password.',
 
+  /**
+   * Change password's done screen, in the background note under Done: the tool for
+   * the case a password change doesn't cover. The change EXPIRES the other sessions,
+   * so a lost phone keeps its copy; only a revocation makes a device erase it
+   * (docs/sessions.md, _which tool for which case_). Named, not linked: the view is
+   * one row up in the same section.
+   */
+  lostDevice:
+    'If a device is lost, Sign out other devices erases its copy the next time it connects.',
+
+  /**
+   * Settings → Account → Sign out other devices. A REVOCATION: each other device
+   * erases its local copy the next time it reaches the api, and the queue of edits
+   * it hadn't synced goes with it, since a revoked token can't send them. The
+   * description says so before the button, because that half can't be undone; the
+   * library on the server is untouched and comes back with a sign-in.
+   */
+  signOutOthers: {
+    description:
+      'End every other signed-in session — this one stays signed in. The next time each of the others connects, it erases its local copy, including any changes it hasn’t synced yet.',
+    done: 'Your other devices have been signed out. They’ll need to sign in again. This device stays signed in.',
+  },
+
   /** On the sign-in screen, after a `session_revoked` verdict wiped this device. */
   revoked: 'This device was signed out from another device, and its local copy was erased.',
 } as const;
