@@ -184,7 +184,7 @@ sits between its own two outcomes so the error cancels rather than accumulating.
 The display options move the estimates, never the rule: each file builds its
 guess from its parts (`estimateRow`, `estimateCard`) — a title capped at N lines
 guessed at (1 + N) / 2 of them, a tag strip at the lines the shared chip-fit
-arithmetic (`fitChips`, `@stxapps/shared`) expects at the current width, the
+arithmetic (`fitChips`, `@stxapps/react`) expects at the current width, the
 banner at the `imageHeight` option's ratio — and each layout drops its whole
 measurement cache when an option's VALUE changes, since a clamp or a field
 coming or going reshapes rows that are already measured.

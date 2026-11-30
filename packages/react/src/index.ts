@@ -10,6 +10,7 @@ export * from './hooks/use-storage-usage';
 export * from './hooks/use-subscription-status';
 export * from './hooks/use-username-available';
 export * from './lib/appearance-copy';
+export * from './lib/chip-fit';
 export * from './lib/create-account-copy';
 export * from './lib/field-messages';
 export * from './lib/lock-copy';

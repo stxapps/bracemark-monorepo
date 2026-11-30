@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { type LinkView } from '@stxapps/expo-react';
-import { fitChips } from '@stxapps/shared';
+import { fitChips } from '@stxapps/react';
 
 import {
   DropdownMenu,
@@ -60,7 +60,7 @@ const TAG_CHIP_HIT_SLOP = { top: 10, bottom: 10 } as const;
 // The strip ESTIMATES which chips fit, where web measures every chip with a hidden
 // clone + ResizeObserver (`_layouts/shared/link-tag-chips.tsx`). RN has no
 // synchronous pre-paint measure, so measuring each native chip would land a frame
-// late in recycled cells. The arithmetic is shared (@stxapps/shared `fitChips`,
+// late in recycled cells. The arithmetic is shared (@stxapps/react `fitChips`,
 // which web's row estimates use too): it packs the chips into at most `maxLines`
 // lines (the `tagLines` option) and this draws each line as its OWN single-line
 // row. A chip the estimate got wrong then truncates (they're `shrink` with one

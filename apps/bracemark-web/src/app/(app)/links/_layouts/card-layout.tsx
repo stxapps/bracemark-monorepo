@@ -67,18 +67,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder } from 'lucide-react';
 
+import { chipStripHeight, fitChips, TAG_CHIP_METRICS } from '@stxapps/react';
 import {
   CARD_IMAGE_ASPECTS,
   CARD_SIZE_WIDTHS,
   type CardImageHeight,
   type CardOptions,
   type CardSize,
-  chipStripHeight,
   displayUrl,
-  fitChips,
   hostFromText,
   openableUrl,
-  TAG_CHIP_METRICS,
 } from '@stxapps/shared';
 import { type LinkView, useSettings } from '@stxapps/web-react';
 import { useElementWidth } from '@stxapps/web-ui/hooks/use-element-size';
@@ -160,7 +158,7 @@ const CARD_ASPECT: Record<CardImageHeight, string> = {
 // used to carry. The options add whole parts: a title capped at N lines is
 // guessed at (1 + N) / 2 of its 24px lines, the date line is gap-2 8 + 16, and a
 // tag strip is as many lines as the shared chip-fit arithmetic expects at this
-// card's width (@stxapps/shared fitChips, the one bracemark-expo draws from). The
+// card's width (@stxapps/react fitChips, the one bracemark-expo draws from). The
 // meta line stays whatever the address does: the ⋯ trigger alone keeps it 32.
 const META_LINE = 32 + 8;
 const TITLE_LINE = 24;

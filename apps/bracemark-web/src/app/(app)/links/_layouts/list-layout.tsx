@@ -9,15 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder } from 'lucide-react';
 
-import {
-  chipStripHeight,
-  displayUrl,
-  fitChips,
-  hostFromText,
-  type ListOptions,
-  openableUrl,
-  TAG_CHIP_METRICS,
-} from '@stxapps/shared';
+import { chipStripHeight, fitChips, TAG_CHIP_METRICS } from '@stxapps/react';
+import { displayUrl, hostFromText, type ListOptions, openableUrl } from '@stxapps/shared';
 import { type LinkView, useSettings } from '@stxapps/web-react';
 import { useElementWidth } from '@stxapps/web-ui/hooks/use-element-size';
 
@@ -115,7 +108,7 @@ import {
 // estimateRow below builds the estimate from those same parts. Each guess sits
 // halfway between its outcomes: a title capped at N lines is guessed at
 // (1 + N) / 2 of them, and the tag strip at the lines the shared chip-fit
-// arithmetic expects at this pane's width (@stxapps/shared fitChips — the one
+// arithmetic expects at this pane's width (@stxapps/react fitChips — the one
 // bracemark-expo renders from). At the default options it lands where the two
 // constants this file used to carry did: 81 for an untagged row (was 80), 117 for
 // a tagged one (was 116).

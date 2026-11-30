@@ -345,6 +345,17 @@ computes `(tone, text)` from form state, so it is presentation logic tied to the
 React form contract, not a string table. Its neighbours sit beside it because
 they are read by the same components, not because it is one of them.
 
+The same question places pure LOGIC both apps share. `lib/chip-fit.ts` (how many
+tag chips fit a strip, from the chip's Tailwind geometry) is read only by the
+layouts that draw that chip, so it lives in `react` even though it imports
+nothing from React — it sat in `shared`'s `sync/` until that was noticed. The
+test is what the module's numbers describe: a component's px and classes →
+`react`; the data model → `shared`. So `sync/sort.ts` and `sync/tree-dnd.ts` stay
+in `shared` despite serving a UI command and a drag surface: their outputs are
+rank writes and a `move()` plan, and `tree-dnd` enforces `tree.ts`'s depth and
+`system-lists.ts`'s no-children rules — the model's invariants, which belong
+beside the model. Only the px calibration and the gesture layer stay in each app.
+
 #### @stxapps/web-ui
 
 - used by bracemark-web, bracemark-extension, bracemark-site
