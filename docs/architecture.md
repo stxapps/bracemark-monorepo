@@ -320,10 +320,10 @@ than one surface has exactly one definition ([brand-assets.md](./brand-assets.md
 has the why, and the drift that produced the rule). There are two homes for them
 and the deciding question is **who reads the module**, not what the strings say:
 
-| read by                                                                   | lives in                                                                                                 |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| anything OUTSIDE a React tree — a build config, a manifest, page metadata | `shared` — `brand/brand.ts` (the name, the company, the source), `stores/listing-copy.ts` (the stores)   |
-| only React components, on both platforms                                  | `react` — `lib/*-copy.ts` (`new-password-copy`, `recovery-code-copy`, `lock-copy`, `misc-settings-copy`) |
+| read by                                                                   | lives in                                                                                               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| anything OUTSIDE a React tree — a build config, a manifest, page metadata | `shared` — `brand/brand.ts` (the name, the company, the source), `stores/listing-copy.ts` (the stores) |
+| only React components, on both platforms                                  | `react` — `lib/*-copy.ts` (`new-password-copy`, `recovery-code-copy`, `lock-copy`, `appearance-copy`)  |
 
 The first row is load-bearing: `bracemark-extension`'s `wxt.config.ts` reads
 `BROWSER_EXTENSION_LISTING` to write `manifest.json`, and `bracemark-site`'s

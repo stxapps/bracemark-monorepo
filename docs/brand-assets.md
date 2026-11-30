@@ -430,7 +430,7 @@ prose nobody reads in the product. A spec asserting on real copy still has to
 spell it exactly.
 
 **The copy that exists twice lives in one file.** `packages/react/src/lib/` holds
-it: `recovery-code-copy.ts`, `lock-copy.ts`, `misc-settings-copy.ts`,
+it: `recovery-code-copy.ts`, `lock-copy.ts`, `appearance-copy.ts`,
 `paywall-copy.ts`, beside the `new-password-copy.ts` that set the pattern. Each
 covers a surface that exists once per platform, where the native half is a hand
 port of the web one and nothing but the shared file keeps the two saying the same

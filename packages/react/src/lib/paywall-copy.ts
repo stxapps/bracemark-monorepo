@@ -7,7 +7,7 @@ import type { AvailablePaidPlan } from '@stxapps/shared';
 // written out twice, character for character, with nothing keeping them together.
 //
 // Only the WORDS are here, on the rule the copy next door keeps (lock-copy.ts,
-// misc-settings-copy.ts). The dialog stays per-platform, and it diverges in more
+// appearance-copy.ts). The dialog stays per-platform, and it diverges in more
 // than markup: web restores focus to the element that opened the gate and routes
 // the CTA through `<Link>`, native has no focus to hand back, pushes the route,
 // and drops the dismiss callback on the way out so the caller's own surface does
@@ -21,7 +21,7 @@ import type { AvailablePaidPlan } from '@stxapps/shared';
 // (iap/plans.ts): the plan named here must actually grant the feature, and the
 // copy only promises what is live.
 //
-// A `Record` for misc-settings-copy.ts's reason — a new gate fails to typecheck
+// A `Record` for appearance-copy.ts's reason — a new gate fails to typecheck
 // until it has words.
 
 export type PaywallFeature =
