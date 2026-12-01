@@ -4,6 +4,7 @@ import { IS_STAGING } from '../runner/environment';
 import { expect, test } from './fixtures/app';
 import { EXTRACTOR_URL } from './fixtures/env';
 import { articlePage, knownPage, writePendingExtractionLibrary } from './fixtures/extraction';
+import { enableServerExtraction } from './fixtures/link-previews';
 import { addLinkButton, chooseRowMenuItem, displayUrl, linkRow } from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
 
@@ -301,17 +302,6 @@ test.describe('server extraction', () => {
     },
   );
 });
-
-// The privacy-load-bearing opt-in, through the real Switch. On a client that did
-// not receive the Plus grant this section renders "Upgrade to Plus" instead, so
-// the missing switch fails here rather than as a title that never arrives.
-async function enableServerExtraction(page: Page): Promise<void> {
-  await page.goto('/settings/link-previews');
-  const toggle = page.getByRole('switch', { name: 'Server previews' });
-  await expect(toggle).toHaveAttribute('data-state', 'unchecked');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('data-state', 'checked');
-}
 
 // Quick-add without `addLink`'s fallback assertion: here the fallback is a
 // transient state that the case's subject replaces, sometimes within a frame.

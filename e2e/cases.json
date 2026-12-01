@@ -576,6 +576,16 @@
     "environments": ["local", "staging"]
   },
   {
+    "id": "SYNC-PREVIEW-ENGAGED-WEB-001",
+    "title": "A preview pulled under a scrolled reader repaints its row in place, with no refresh pill",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "internet", "scale"],
+    "fixture": "scale",
+    "path": "web/sync.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "SYNC-CURSOR-001",
     "title": "A link another device committed while this one was pushing still arrives",
     "surface": "web",

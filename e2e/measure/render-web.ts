@@ -16,7 +16,12 @@ import { API_URL, CHROME_PATH, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
 import { openSidebarItem } from '../web/fixtures/links';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
-import { writeBackupLibrary, writeLargeBackup, writeWorstBackup } from './library';
+import {
+  writeBackupLibrary,
+  writeLargeBackup,
+  writeSplitBackups,
+  writeWorstBackup,
+} from './library';
 import { calibrate, type Calibration, instrument, type LegResult, measureLeg } from './main-thread';
 import { printTable } from './native';
 
@@ -46,6 +51,16 @@ import { printTable } from './native';
 //             window. The scroll the first sign-in on a device makes, which the
 //             legs below never see: their library is warm (docs/e2e.md, _the
 //             render leg_, **the first session**).
+//
+//   late-previews  (opt-in: `--legs late-previews`) the previews arrive DURING the
+//             scroll. Per run, a fresh account is restored with its links only
+//             (measure/library.ts, `writeSplitBackups`), a reader profile signs in
+//             and pulls bare rows, then a writer profile restores the previews — every
+//             extraction and image — and pushes them. The window opens, presses the
+//             ⋯ menu's Sync, and wheels down while that pull lands, so each batch of
+//             previews reaches a list that is scrolled away from the top. What the
+//             window prices is that pull under a moving list, promotions and all
+//             (docs/e2e.md, _the render leg_, **late previews**).
 //
 // Then per layout, on Show All, because `/links` opens on My List and that is 31
 // links of the 1,000:
@@ -83,8 +98,20 @@ type Layout = keyof typeof LAYOUTS;
 // `dialogs`, the Move and Tags pickers a link row opens — expo's mount every row
 // in a dialog's ScrollView where web's are cmdk lists, so it is native-only and a
 // web run skips it.
-export const LEGS = ['first-session', 'scroll', 'rail', 'sidebar', 'settings', 'dialogs'] as const;
+//
+// `late-previews` is opt-in: each of its runs restores an account of its own, which
+// would double a default run for a question only a change to promotion asks.
+export const LEGS = [
+  'first-session',
+  'late-previews',
+  'scroll',
+  'rail',
+  'sidebar',
+  'settings',
+  'dialogs',
+] as const;
 export type Leg = (typeof LEGS)[number];
+export const DEFAULT_LEGS: Leg[] = LEGS.filter((leg) => leg !== 'late-previews');
 
 export function parseLegs(raw: string): Leg[] {
   const names = raw.split(',');
@@ -119,6 +146,8 @@ export const SETTINGS_TARGETS = [
 // trackpad rather than a reading pace — the scroll that outruns the render.
 const WHEEL_PX = 200;
 const WHEEL_INTERVAL_MS = 16;
+// late-previews' wheel down: slow enough to keep the list moving while the pull lands.
+const LATE_WHEEL_INTERVAL_MS = 200;
 
 interface Options {
   library: Library;
@@ -140,6 +169,9 @@ interface RenderRun extends LegResult {
   layout: Layout | null;
   run: number;
   droppedFrames: number;
+  // late-previews only: how far down the wheel got, and how long after it the
+  // pull had landed.
+  late?: { reachedPx: number; pullWaitMs: number };
 }
 
 // Frames counted off requestAnimationFrame: a gap of more than one and a half
@@ -172,7 +204,7 @@ function parseOptions(argv: string[]): Options {
   const options: Options = {
     library: 'full',
     links: 1_000,
-    legs: [...LEGS],
+    legs: [...DEFAULT_LEGS],
     layouts: ['list', 'card'],
     wheels: 60,
     toggles: 5,
@@ -269,7 +301,15 @@ async function main(): Promise<void> {
       `instrument check: fixed work read ${calibration.baseMs} ms at 1x, ` +
         `${calibration.slowedMs} ms at ${calibration.cpuRate}x`,
     );
-    await restoreLibrary(app.page, runDir, options.library, options.links);
+    // late-previews restores accounts of its own, so a run of it alone skips this one.
+    if (options.legs.some((leg) => leg !== 'late-previews')) {
+      await restoreLibrary(app.page, runDir, options.library, options.links);
+    }
+    if (options.legs.includes('late-previews')) {
+      for (const layout of options.layouts) {
+        runs.push(...(await measureLatePreviews(baseURL, layout, runDir, options)));
+      }
+    }
     if (options.legs.includes('first-session')) {
       for (const layout of options.layouts) {
         runs.push(
@@ -345,7 +385,7 @@ export async function restoreLibrary(
   await importBackup(page, backup);
 }
 
-async function importBackup(page: Page, backup: string): Promise<void> {
+export async function importBackup(page: Page, backup: string): Promise<void> {
   await page.goto('/settings/data');
   await page.getByRole('button', { name: /^Import data/ }).click();
   const receipt = page.getByText(/^Imported \d+ link/);
@@ -601,6 +641,145 @@ async function measureTrees(page: Page, runDir: string, options: Options): Promi
   }
 
   return runs;
+}
+
+// The late-previews leg (header). Per run: a fresh account restored with its links
+// only, a reader profile that pulls them bare, then the previews restored by the
+// writer and pushed, so the reader's Sync inside the window pulls nothing else.
+async function measureLatePreviews(
+  baseURL: string,
+  layout: Layout,
+  runDir: string,
+  options: Options,
+): Promise<RenderRun[]> {
+  if (options.library !== 'full') {
+    throw new Error('late-previews splits the plus-full library; it takes no --library');
+  }
+  const linksBackup = join(runDir, `late-links-${options.links}.zip`);
+  const previewsBackup = join(runDir, `late-previews-${options.links}.zip`);
+  await writeSplitBackups(linksBackup, previewsBackup, options.links);
+  const runs: RenderRun[] = [];
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nlate-previews, ${layout} layout, run ${run}/${options.repeat}`);
+    const writer = await launchApp(profileDir('measure-render-web-late-writer'), {
+      baseURL,
+      headed: options.headed,
+    });
+    let writerOpen = true;
+    try {
+      await grantPlusAndLoad(writer.page, writer.credentials.username);
+      console.log(`restoring ${options.links.toLocaleString('en-US')} links, no previews…`);
+      await importBackup(writer.page, linksBackup);
+
+      const reader = await launchApp(profileDir('measure-render-web-late'), {
+        baseURL,
+        headed: options.headed,
+        existing: writer.credentials,
+        prepare: async (context) => {
+          await instrument(context);
+          await countFrames(context);
+        },
+      });
+      try {
+        await waitForSync(reader.page);
+        await pickLayout(reader.page, layout);
+        await openShowAll(reader.page);
+        // After the reader's last cycle (the layout pick's), so only the window's
+        // Sync can bring the previews in.
+        console.log('restoring the previews on the writer…');
+        await importBackup(writer.page, previewsBackup);
+        await writer.close();
+        writerOpen = false;
+        const measure = measureOptions(options, runDir, `late-previews-${layout}`, run);
+        runs.push(
+          await latePreviewsWindow(
+            reader.page,
+            layout,
+            run,
+            measure,
+            options.wheels,
+            options.links,
+          ),
+        );
+      } finally {
+        await reader.close();
+      }
+    } finally {
+      if (writerOpen) await writer.close();
+    }
+  }
+  return runs;
+}
+
+// The late-previews window: the ⋯ menu's Sync pressed first (syncNow: no local
+// write, so no grace window promotes for it), then a SLOW wheel down — 200 ms a
+// notch, so the list keeps moving for as long as the pull's first batches take to
+// land, where scrollWindow's 16 ms is over in a second. During a pull the list
+// can't always page (its page read waits on the pull's writes), so the control is
+// only that the list left its first screen, and the distance is recorded. At the
+// turn it waits for the reader to hold every extraction locally (read off
+// IndexedDB, which touches no UI) and rests 2 s, so the pull lands inside the window.
+async function latePreviewsWindow(
+  page: Page,
+  layout: Layout,
+  run: number,
+  measure: { cpuRate: number; tracePath?: string },
+  wheels: number,
+  extractions: number,
+): Promise<RenderRun> {
+  let late = { reachedPx: 0, pullWaitMs: 0 };
+  const result = await framed(page, layout, run, `late-previews ${layout}`, measure, async () => {
+    await page.getByRole('button', { name: /^More options/ }).click();
+    await page.getByRole('menuitem', { name: /^(Sync|Syncing…)/ }).click();
+    await page.keyboard.press('Escape');
+    const { x, y } = await scroller(page);
+    await page.mouse.move(x, y);
+    for (let i = 0; i < wheels; i++) {
+      await page.mouse.wheel(0, WHEEL_PX);
+      await page.waitForTimeout(LATE_WHEEL_INTERVAL_MS);
+    }
+    const reachedPx = (await scroller(page)).top;
+    if (reachedPx < 1000) {
+      throw new Error(`the wheel scrolled the list only ${reachedPx} px — it is not over it`);
+    }
+    const waitStarted = Date.now();
+    await expect
+      .poll(() => countLocalExtractions(page), { timeout: 60_000, intervals: [500] })
+      .toBeGreaterThanOrEqual(extractions);
+    const pullWaitMs = Date.now() - waitStarted;
+    await page.waitForTimeout(2000);
+    late = { reachedPx, pullWaitMs };
+    console.log(`  (at the turn, ${reachedPx} px down, pull done ${pullWaitMs} ms after)`);
+    for (let i = 0; i < wheels; i++) {
+      await page.mouse.wheel(0, -WHEEL_PX);
+      await page.waitForTimeout(WHEEL_INTERVAL_MS);
+    }
+    await page.waitForTimeout(500);
+  });
+  return { ...result, late };
+}
+
+// How many `extractions/` records the page's own store holds: the reader's pull,
+// read without a frame of UI.
+async function countLocalExtractions(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('bracemark-data');
+        open.onerror = () => reject(open.error ?? new Error('indexedDB.open failed'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('items', 'readonly');
+          const range = IDBKeyRange.bound('extractions/', 'extractions/\uffff');
+          const count = tx.objectStore('items').count(range);
+          tx.oncomplete = () => {
+            db.close();
+            resolve(count.result);
+          };
+          tx.onerror = () => reject(tx.error ?? new Error('count failed'));
+        };
+      }),
+  );
 }
 
 // measureLeg plus the frame counter, reset as the window opens and read as it

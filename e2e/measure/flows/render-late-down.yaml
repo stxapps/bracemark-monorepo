@@ -1,0 +1,29 @@
+# The late-previews window's first half (e2e/measure/render-mobile.ts): open the
+# probe's `late-previews` window, press the ⋯ menu's Sync — syncNow, no local
+# write, so no grace window promotes for it — and fling the links list down
+# FLINGS times while that pull brings the previews in. It stops at the turn, the
+# window still open: the runner rests the list while the pull's tail lands,
+# then render-late-up.yaml finishes the window.
+#
+# Starts on the links screen at the top of Show All (flows/render-show-all.yaml).
+# The swipes are render-scroll.yaml's, for its reasons.
+#
+# Parameters: FLINGS — swipes down; TOP_ROW — a pattern for the row at the top
+# before the first swipe.
+appId: com.bracemark.app
+---
+- assertVisible: '${TOP_ROW}'
+- tapOn:
+    id: 'measure-begin-late-previews'
+- tapOn:
+    id: 'links-more-options'
+- tapOn:
+    id: 'links-sync'
+- repeat:
+    times: ${FLINGS}
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 30%
+          duration: 150
+- assertNotVisible: '${TOP_ROW}'

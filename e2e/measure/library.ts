@@ -106,6 +106,49 @@ export async function writeBackupLibrary(
   );
 }
 
+// The render leg's `late-previews` input (measure/render-*.ts): ONE `plus-full`-shaped
+// library, images and all, split into two archives restored in turn. `linksPath`
+// holds everything but the previews — links, lists, tags, pins, settings — so a
+// device that pulls it shows every row bare (host and path for a title, no image).
+// `previewsPath` holds the previews alone: every extraction record and every image
+// file. Restored later into the same account, it is a batch of previews landing
+// on rows the device already has, which is what a first sign-in sees when another
+// client or the server extracts after the links synced. A restore is merge-by-path,
+// so the second archive adds the extractions and touches no link.
+export async function writeSplitBackups(
+  linksPath: string,
+  previewsPath: string,
+  count: number,
+): Promise<void> {
+  const library = buildLibrary({ ...seedUser('plus-full'), links: count }, { now: Date.now() });
+  const isPreview = (path: string) => path.startsWith(EXTRACTIONS_PREFIX);
+  await mkdir(dirname(linksPath), { recursive: true });
+  await mkdir(dirname(previewsPath), { recursive: true });
+  await writeFile(
+    linksPath,
+    buildBackupArchive({
+      items: library.items.filter((item) => !isPreview(item.path)),
+      files: [],
+      counts: { ...library.counts, extractions: 0, files: 0 },
+    }),
+  );
+  await writeFile(
+    previewsPath,
+    buildBackupArchive({
+      items: library.items.filter((item) => isPreview(item.path)),
+      files: library.files,
+      counts: {
+        links: 0,
+        lists: 0,
+        tags: 0,
+        pins: 0,
+        extractions: library.counts.extractions,
+        files: library.files.length,
+      },
+    }),
+  );
+}
+
 // A Bracemark backup of the `plus-worst` library (seed/worst.ts), images and
 // all: 109 lists down a 100-deep chain and 100 tags, the names at their bounds.
 // Its size is fixed — the literals ARE the library — so it takes no count. The

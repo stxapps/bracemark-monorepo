@@ -1,0 +1,21 @@
+# The late-previews window's second half (e2e/measure/render-mobile.ts): fling
+# back up FLINGS times, close the window, and stop on its reading. Follows
+# render-late-down.yaml and the runner's rest at the turn.
+#
+# Parameters: FLINGS — swipes up.
+appId: com.bracemark.app
+---
+- repeat:
+    times: ${FLINGS}
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 75%
+          duration: 150
+- tapOn:
+    id: 'measure-end'
+- extendedWaitUntil:
+    visible:
+      id: 'measure-stall-reading'
+      text: '.*"label":"late-previews".*'
+    timeout: 10000

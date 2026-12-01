@@ -29,6 +29,7 @@ import { Text } from './ui/text';
 // targets run back to back, and each would accept the last one's reading.
 export const LINKS_WINDOWS = [
   'first-session',
+  'late-previews',
   'scroll',
   'rail',
   'sidebar',

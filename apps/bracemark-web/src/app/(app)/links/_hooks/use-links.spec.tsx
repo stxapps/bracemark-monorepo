@@ -326,6 +326,40 @@ describe('useLinks', () => {
       expect(current().hasPending).toBe(false);
     });
 
+    // A preview landing (an extraction's title or image) moves no row, so it
+    // repaints under a scrolled reader instead of waiting for the top or the next
+    // page. The pill, blind to those fields, never offered it (docs/client-queries.md,
+    // _the staged snapshot rule_).
+    it('applies a preview that lands while engaged, without the pill', async () => {
+      liveResult = resultOf(rowsOf('a', 'b'));
+      await mount();
+      mockEngaged = true;
+
+      const [a, b] = rowsOf('a', 'b');
+      await publish(resultOf([{ ...a, title: 'Extracted', imageId: 'img' }, b]));
+      expect(current().links[0]).toMatchObject({ title: 'Extracted', imageId: 'img' });
+      expect(commits.some((value) => value.hasPending)).toBe(false);
+
+      // A re-run whose rows changed too still stages behind the pill.
+      await publish(resultOf([{ ...a, title: 'Newer', updatedAt: 2 }, b]));
+      expect(current().links[0]).toMatchObject({ title: 'Extracted' });
+      expect(current().hasPending).toBe(true);
+    });
+
+    // The other side of that rule: a re-run with the same rows and the same
+    // previews (fresh objects, as Dexie hands back) is not promoted while engaged,
+    // so an unrelated write doesn't repaint the list under a scrolling reader.
+    it('keeps the held snapshot for a re-run with identical rows and previews', async () => {
+      liveResult = resultOf(rowsOf('a', 'b'));
+      await mount();
+      mockEngaged = true;
+      const held = current().links;
+
+      await publish(resultOf(rowsOf('a', 'b')));
+      expect(current().links).toBe(held);
+      expect(current().hasPending).toBe(false);
+    });
+
     // The user's own edit is not a disruption, so it applies at once — and the
     // pill must never appear on the way, which is what makes the during-render
     // decision load-bearing rather than a style choice.

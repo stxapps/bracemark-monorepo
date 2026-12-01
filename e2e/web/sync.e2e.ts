@@ -6,16 +6,21 @@ import { profileDir } from '../paths';
 import { importArchive, waitForSync } from '../seed/steps';
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
+import { EXTRACTOR_URL } from './fixtures/env';
+import { knownPage } from './fixtures/extraction';
 import { countRequests, holdNextRequest } from './fixtures/hold';
 import { launchApp } from './fixtures/launch';
 import { writePagedLibrary } from './fixtures/library';
+import { enableServerExtraction } from './fixtures/link-previews';
 import {
   addLink,
   addLinkButton,
   chooseRowMenuItem,
+  displayUrl,
   linkRow,
   openSidebarItem,
 } from './fixtures/links';
+import { grantPlusAndLoad } from './fixtures/plan';
 import { expectRowAtTop, scrollerOf, scrollTop, scrollUntilRow } from './fixtures/scroll';
 import { syncAndWait } from './fixtures/sync';
 
@@ -111,6 +116,71 @@ test.describe('sync', () => {
       await expect(refreshPill(page)).toHaveCount(0);
       await expectRowAtTop(page, scroller, remote);
       expect(await rowTop(page, remote)).toBeLessThan(await rowTop(page, library.urls[0]));
+    },
+  );
+
+  // The pill's other side. A preview landing moves no row, so it is not held:
+  // the same pull that would stage a new row behind the pill repaints a row's
+  // title in place, and lights nothing (docs/client-queries.md, _the staged
+  // snapshot rule_, **a preview landing is not a row change**). Held, a first
+  // sign-in that scrolled straight away showed bare urls until the reader went
+  // back to the top, and the pill never offered them, its signature being blind
+  // to the joined fields. Plus, for the server extractor the writer runs.
+  test(
+    'a preview pulled under a scrolled reader repaints its row, with no pill',
+    { tag: ['@SYNC-PREVIEW-ENGAGED-WEB-001', '@full', '@online', '@internet', '@scale'] },
+    async ({ isolatedApp: reader }, testInfo) => {
+      test.setTimeout(4 * 60 * 1000);
+      const { page, context } = reader;
+      await grantPlusAndLoad(page, reader.credentials.username);
+
+      // This profile never extracts: every extractor call fails at the network,
+      // a transport error the drain retries and never records as a verdict
+      // (EXTRACT-OFFLINE-001). So the title can only arrive by a pull.
+      await context.route(`${EXTRACTOR_URL}/**`, (route) => route.abort('internetdisconnected'));
+
+      // Rows below the one under test, so the list can be scrolled at all.
+      const library = await writePagedLibrary(testInfo.outputPath('paged.zip'), {
+        count: 60,
+        label: unique('preview').toLowerCase(),
+      });
+      await importArchive(page, library.archivePath);
+      await waitForSync(page);
+
+      // The newest link, so it heads My List and stays painted a few px down.
+      const known = knownPage('e2e-preview-engaged');
+      await page.goto('/links');
+      await addLink(page, known.url);
+      await syncAndWait(page);
+      const row = linkRow(page, known.url);
+      await expect(row.getByText(displayUrl(known.url), { exact: true })).toBeVisible();
+
+      // --- engaged: past the scroll threshold (8 px), the row still painted --------------
+      const scroller = await scrollerOf(row);
+      await scroller.evaluate((el) => el.scrollTo({ top: 24 }));
+      await expect.poll(() => scrollTop(scroller)).toBe(24);
+      await expect(row).toBeVisible();
+
+      // --- a second profile extracts the link and pushes the preview ----------------------
+      const writer = await launchApp(profileDir(`preview-writer-w${testInfo.workerIndex}`), {
+        existing: reader.credentials,
+      });
+      try {
+        await enableServerExtraction(writer.page);
+        await writer.page.goto('/links');
+        await expect(
+          linkRow(writer.page, known.url).getByText(known.title, { exact: true }),
+        ).toBeVisible({ timeout: 60_000 });
+        await syncAndWait(writer.page);
+      } finally {
+        await writer.close();
+      }
+
+      // --- the reader pulls it: the title paints in place, and nothing else moves ---------
+      await syncAndWait(page);
+      await expect(row.getByText(known.title, { exact: true })).toBeVisible();
+      await expect(refreshPill(page)).toHaveCount(0);
+      expect(await scrollTop(scroller)).toBe(24);
     },
   );
 });

@@ -270,9 +270,41 @@ open — a touched link floats to the top, and the row an open menu is anchored 
 moves or unmounts. So `useLinks` keeps `displayed` and promotes `live` into it
 only when a repaint can't disrupt: first paint; a `query`/`limit` change
 (navigation, "show more" — the user's own action); inside the `localWriteNonce`
-grace window (this device just edited, so it is the user's own change); or while
-idle (`engaged` false — [editors.md](./editors.md) for what engagement is). Held
-otherwise, and `hasPending` lights the refresh pill, which promotes on demand.
+grace window (this device just edited, so it is the user's own change); a
+preview landing (below); or while idle (`engaged` false —
+[editors.md](./editors.md) for what engagement is). Held otherwise, and
+`hasPending` lights the refresh pill, which promotes on demand.
+
+⚠ **A preview landing is not a row change, and it applies while engaged.** The
+pill's signature is the page's rows: `path:updatedAt` in order, plus the counts.
+It is blind to the fields the extraction join adds (`title`, `imageId`, the kept
+copies' ids — `toView`). That is right for the pill, because an extraction moves
+no row: the same links stay in the same order, and only a row's contents change.
+But held, a preview never showed. On a fresh sign-in the reader scrolls straight
+away, so the screen showed bare urls and no image. The previews landed
+underneath, and nothing showed them until the reader scrolled back to the top,
+closed the menu, or reached the next page — when every one held so far landed at
+once. The pill never lit for them, because the signatures matched. So a result
+with an **equal signature in which some row's joined fields differ** promotes
+even while engaged (`previewsMoved` in both `use-links.ts`). Its rows are still
+the user's rows, so an open menu keeps its anchor. The editors are hoisted with
+snapshot drafts ([editors.md](./editors.md)), so nothing under them is lost. What
+does move is a height: a title going from one line to three. A row above the
+viewport is held in place by the list, which is FlashList's
+`maintainVisibleContentPosition` on expo and TanStack Virtual's
+scroll-adjust-on-resize on web. The field comparison matters on web. Dexie's
+`readLinks` builds new row objects on every re-run, so "equal signature" alone
+would repaint the list for every unrelated write while scrolled. Expo shares
+unchanged rows (`viewOf`) and `sameObservedLinks` drops an equal re-run before it
+reaches `live`. The fields are listed with `satisfies Record<keyof
+LinkViewFields, true>`, so a new joined field fails typecheck until it is listed.
+Both `use-links.spec.tsx` cover both sides: a preview promotes without the pill,
+and a row change in the same result still stages. **Measured, it costs
+nothing** to paint a preview mid-scroll rather than hold it: an iPhone fling
+under a 1,000-preview pull read the same either way, about 760 dropped frames and
+a 560 ms longest stall. So it doesn't wait for the scroll to rest. The cost in
+that window is the pull's own ([e2e.md](./e2e.md), _the render leg_, **late
+previews**).
 
 Expo also carries the local-write nonce captured **before each read starts**
 with its result. A result that observes a newer nonce than the displayed

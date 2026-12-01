@@ -2,6 +2,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { type Page } from '@playwright/test';
+
 import { MEASURE_OUTPUT, profileDir } from '../paths';
 import { type NativePlatform } from '../runner/cli';
 import { deviceWidth, resolveDevice } from '../runner/device';
@@ -9,10 +11,12 @@ import { boxOf, findNodes, parseHierarchy } from '../runner/hierarchy';
 import { createRunId, maestroHierarchy, writeJson } from '../runner/lib';
 import { assertOriginOwnedByRepo } from '../runner/stack';
 import { type E2EWidth } from '../runner/width';
+import { type Credentials as AccountCredentials } from '../web/fixtures/account';
 import { API_URL, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
 import { printSummary, startProfile } from './hermes-profile';
+import { writeSplitBackups } from './library';
 import {
   assertInstalled,
   checkout,
@@ -29,8 +33,9 @@ import {
 } from './native';
 import {
   assertLibraryLinks,
+  DEFAULT_LEGS,
+  importBackup,
   type Leg,
-  LEGS,
   type Library,
   parseLegs,
   parseLibrary,
@@ -69,6 +74,18 @@ import {
 //             hold covers. The scroll a first sign-in makes, which a Galaxy S23 stalled
 //             on and the legs below never see (docs/e2e.md, _the render leg_,
 //             **the first session**).
+//
+//   late-previews  (opt-in: `--legs late-previews`) the previews arrive DURING the
+//             scroll. Per run, a fresh account restored on web with its links only
+//             (measure/library.ts, `writeSplitBackups`), a wiped sign-in that pulls
+//             them bare, and then the previews (every extraction and image) restored
+//             on web and pushed. The window opens, presses the ⋯ menu's Sync, and
+//             flings down while that pull lands (flows/render-late-down.yaml), so
+//             each batch reaches a list that is scrolled away from the top. At the
+//             turn the list rests LATE_REST_MS, away from the top, while the pull's
+//             tail lands, then flings back up (flows/render-late-up.yaml). What the
+//             window prices is that pull under a moving list, promotions and all
+//             (docs/e2e.md, _the render leg_, **late previews**).
 //
 // Then per layout, on Show All, because the links screen opens on My List and
 // that is 31 links of the 1,000:
@@ -162,13 +179,19 @@ interface RenderRun {
   calibration: StallCalibration;
 }
 
+// late-previews flings this many times the scroll leg's, each way, and rests this
+// long at the turn: about what a 1,000-link pull's tail took to land on an iPhone
+// simulator (2026-12-01).
+const LATE_FLING_FACTOR = 3;
+const LATE_REST_MS = 20_000;
+
 function parseOptions(argv: string[]): ParsedOptions {
   let platform: NativePlatform | undefined;
   let deviceId: string | undefined;
   let library: Library = 'full';
   let links = 1_000;
   let linksGiven = false;
-  let legs: Leg[] = [...LEGS];
+  let legs: Leg[] = [...DEFAULT_LEGS];
   let layouts: Layout[] = ['list', 'card'];
   let flings = 8;
   let toggles = 5;
@@ -257,15 +280,22 @@ async function main(): Promise<void> {
     : await startMetro(options.platform, runDir, { minify: !options.profile });
   const runs: RenderRun[] = [];
   try {
-    const credentials = await restoreLibrary(runDir, options);
-    if (options.legs.includes('first-session')) {
+    if (options.legs.includes('late-previews')) {
+      for (const layout of options.layouts) {
+        runs.push(...(await measureLatePreviews(runDir, layout, width, options)));
+      }
+    }
+    // late-previews restores accounts of its own, so a run of it alone stops here.
+    const others = options.legs.filter((leg) => leg !== 'late-previews');
+    const credentials = others.length > 0 ? await restoreLibrary(runDir, options) : undefined;
+    if (credentials && options.legs.includes('first-session')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureFirstSessions(runDir, credentials, layout, width, options)));
       }
     }
     // The warm legs' own sign-in, wiped like every other: the first-session runs
     // leave the device holding whatever their windows happened to fetch.
-    if (options.legs.some((leg) => leg !== 'first-session')) {
+    if (credentials && others.some((leg) => leg !== 'first-session')) {
       await signInSettled(credentials, width, options);
     }
     if (options.legs.includes('scroll') || options.legs.includes('rail')) {
@@ -414,6 +444,75 @@ async function measureFirstSessions(
     runs.push({ leg: 'first-session', layout, run, ...reading });
   }
   return runs;
+}
+
+// The late-previews leg (header), per run: a fresh account restored on web with
+// its links only, the device's wiped sign-in pulling them bare, the layout and
+// Show All, and only THEN the previews restored on web, after the device's last
+// cycle (the layout pick's), so the window's Sync is what brings them in.
+async function measureLatePreviews(
+  runDir: string,
+  layout: Layout,
+  width: E2EWidth,
+  options: Options,
+): Promise<RenderRun[]> {
+  if (options.library !== 'full') {
+    throw new Error('late-previews splits the plus-full library; it takes no --library');
+  }
+  const linksBackup = join(runDir, `late-links-${options.links}.zip`);
+  const previewsBackup = join(runDir, `late-previews-${options.links}.zip`);
+  await writeSplitBackups(linksBackup, previewsBackup, options.links);
+  const runs: RenderRun[] = [];
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nlate-previews, ${layout} layout, run ${run}/${options.repeat}`);
+    const credentials = await onWeb(undefined, async (page, account) => {
+      await grantPlusAndLoad(page, account.username);
+      console.log(`restoring ${options.links.toLocaleString('en-US')} links, no previews…`);
+      await importBackup(page, linksBackup);
+    });
+    await signInSettled(credentials, width, options);
+    await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await openShowAll(width, options);
+    await onWeb(credentials, async (page, account) => {
+      // Every session loads the plan for itself: without it this one reads Free,
+      // and the restore is refused at the 200-link cap.
+      await grantPlusAndLoad(page, account.username);
+      console.log('restoring the previews on web…');
+      await importBackup(page, previewsBackup);
+    });
+
+    const topRowPattern = await topRow(options);
+    const name = `late-previews-${layout}-${run}`;
+    await profiled(runDir, options, name, async () => {
+      // Three times the scroll leg's flings: the list keeps moving, away from the
+      // top, for as long as the pull's first batches take.
+      const flings = String(options.flings * LATE_FLING_FACTOR);
+      await flow('render-late-down.yaml', options, { FLINGS: flings, TOP_ROW: topRowPattern });
+      await new Promise((resolve) => setTimeout(resolve, LATE_REST_MS));
+      await flow('render-late-up.yaml', options, { FLINGS: flings });
+    });
+    const reading = await readProbe(options, 'late-previews');
+    runs.push({ leg: 'late-previews', layout, run, ...reading });
+  }
+  return runs;
+}
+
+// A web session for the late-previews leg: a new account when `existing` is
+// undefined, else a sign-in to it. Closed when `work` ends; returns the account.
+async function onWeb(
+  existing: Credentials | undefined,
+  work: (page: Page, account: AccountCredentials) => Promise<void>,
+): Promise<Credentials> {
+  const app = await launchApp(profileDir('measure-render-mobile-late'), {
+    ...(existing ? { existing: existing as AccountCredentials } : {}),
+  });
+  try {
+    await work(app.page, app.credentials);
+    return app.credentials;
+  } finally {
+    await app.close();
+  }
 }
 
 // The whole library, at the top of its first page, with the view change's own

@@ -219,6 +219,59 @@ function createMarkBatch(onMarked: (path: string, marked: boolean) => void) {
   };
 }
 
+// How long the pull holds a decrypted index record to store it with the next ones
+// (createStoreBatch), and the most it holds. Each record used to be its own
+// transaction, straight after its own GET, and each transaction built and prepared
+// about eight statements: the account fence, the queue re-read, the upsert, the
+// junction deletes and inserts, the unreadable-path forget. At INDEX_CONCURRENCY
+// the GETs land in bursts, so those stores ran back to back with no frame between
+// them: a first session's preview pull held the JS thread for up to 1.3 s at a time
+// under a fling (docs/e2e.md, _the render leg_, **late previews**). Short against
+// the pull, so memory holds a few dozen KB-sized records at most, and an
+// interruption loses only what landed in the last window, which the staleness
+// skip in `add` downloads again like any record not yet stored.
+const STORE_BATCH_MS = 50;
+const STORE_BATCH_MAX = 100;
+
+// The pulled index records' stores, batched: a record waits up to STORE_BATCH_MS
+// (or until STORE_BATCH_MAX are queued) and the batch goes to putItemsUnqueued in
+// ONE transaction — the queue re-read still inside it, so local-wins holds per
+// record exactly as before (docs/local-first-sync.md, _who enforces ordering_).
+// Unlike createMarkBatch, each caller AWAITS its batch: a pull slot is held for
+// the window, which costs a 1,000-record pull well under a second at
+// INDEX_CONCURRENCY, and in exchange a store's failure reaches the record's own
+// pullOne as it always did, and the progress count moves only once it is stored.
+function createStoreBatch(username: string, recorded: () => Promise<ReadonlySet<string>>) {
+  let queued: { record: ItemRecord; resolve: () => void; reject: (err: unknown) => void }[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = async (): Promise<void> => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    const batch = queued;
+    queued = [];
+    if (batch.length === 0) return;
+    try {
+      await putItemsUnqueued(
+        username,
+        batch.map((entry) => entry.record),
+        await recorded(),
+      );
+      for (const entry of batch) entry.resolve();
+    } catch (err) {
+      for (const entry of batch) entry.reject(err);
+    }
+  };
+  return {
+    store(record: ItemRecord): Promise<void> {
+      return new Promise<void>((resolve, reject) => {
+        queued.push({ record, resolve, reject });
+        if (queued.length >= STORE_BATCH_MAX) void flush();
+        else timer ??= setTimeout(() => void flush(), STORE_BATCH_MS);
+      });
+    },
+  };
+}
+
 // Where a `files/` upload stops counting as small — web engine's, for the same
 // arithmetic, and halved with it when the fan-out doubled. Here the plaintext
 // file's size decides it before anything is read, and the native upload has an
@@ -1759,6 +1812,7 @@ function startPull(deps: SyncDeps, onProgress?: InitialSyncProgressFn): PullRun 
   let recorded: Promise<ReadonlySet<string>> | undefined;
   const recordedPaths = (): Promise<ReadonlySet<string>> =>
     (recorded ??= unreadablePathSet(deps.username));
+  const stores = createStoreBatch(deps.username, recordedPaths);
 
   // `finally`, so the two skips below tick the counter too: an entry dropped
   // for a mid-pull 404 or a blob that will not open still leaves the pull with
@@ -1812,14 +1866,12 @@ function startPull(deps: SyncDeps, onProgress?: InitialSyncProgressFn): PullRun 
         unreadable.push({ path: e.path, updatedAt: e.updatedAt });
         return;
       }
-      // Per record, not per batch: each arrives after its own GET, so this is the
-      // largest group that can share one transaction with its queue check without
-      // holding decrypted blobs in memory or losing the resume-where-interrupted
-      // property the staleness skip in `add` depends on.
-      const held = await recordedPaths();
-      await trace.span('blob.store', () =>
-        putItemsUnqueued(deps.username, [toItemRecord(e.path, e.updatedAt, data)], held),
-      );
+      // Batched over a short window, not per chunk: each record arrives after its
+      // own GET, and a chunk-sized batch would hold its decrypted blobs in memory
+      // and cost the resume-where-interrupted property the staleness skip in `add`
+      // depends on. createStoreBatch has the window and why. The span covers the
+      // wait for the batch as well as its store.
+      await trace.span('blob.store', () => stores.store(toItemRecord(e.path, e.updatedAt, data)));
     } catch (err) {
       if (lastPass || !isSecondPassFailure(err)) throw err;
       failedGets += 1;

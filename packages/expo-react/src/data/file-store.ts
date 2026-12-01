@@ -28,8 +28,9 @@ function dataFilesDir(): Directory {
 // The on-disk location for an `items` path (`files/f_abc.enc`). Paths are flat
 // random-id names within their namespace, so encoding the ONE separator keeps
 // the mapping bijective without nested directories.
-export function dataFileFor(path: string): File {
-  return new File(dataFilesDir(), path.replaceAll('/', '%2F'));
+// `dir` lets a caller over many paths resolve the directory once (deleteDataFiles).
+export function dataFileFor(path: string, dir: Directory = dataFilesDir()): File {
+  return new File(dir, path.replaceAll('/', '%2F'));
 }
 
 // Make sure the blobs directory exists before a materialize writes into it —
@@ -48,8 +49,18 @@ export function deleteDataFile(path: string): void {
   if (file.exists) file.delete();
 }
 
+// The directory resolved once for the whole list: `dataFilesDir()` builds a new
+// Directory (and its URL) per call, and through dataFileFor per path that was most
+// of a 566 ms stall when a preview pull re-stored 333 image records at once
+// (docs/e2e.md, _the render leg_, **late previews**).
 export function deleteDataFiles(paths: string[]): void {
-  for (const path of paths) deleteDataFile(path);
+  if (paths.length === 0) return;
+  const dir = dataFilesDir();
+  if (!dir.exists) return; // nothing was ever materialized, so nothing to drop
+  for (const path of paths) {
+    const file = dataFileFor(path, dir);
+    if (file.exists) file.delete();
+  }
 }
 
 // A fresh scratch location for one in-transit CIPHERTEXT blob (downloaded .enc

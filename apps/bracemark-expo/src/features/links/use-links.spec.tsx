@@ -109,6 +109,26 @@ it('does not acknowledge an edit with a read that started before it', async () =
   expect(result.current.hasPending).toBe(false);
 });
 
+// A preview landing (an extraction's title or image) moves no row, so it repaints
+// under a scrolled reader instead of waiting for the top or the next page — and the
+// pill, blind to those fields, never offered it (docs/client-queries.md, _the staged
+// snapshot rule_). `engaged` is true throughout this file.
+it('applies a preview that lands while engaged, without the pill', async () => {
+  const { result, commits } = await mount();
+  act(() => jest.advanceTimersByTime(3000)); // past any grace window
+  mockRows = [{ ...mockRows[0], title: 'Extracted title', imageId: 'img' } as LinkItem];
+  const before = commits.length;
+  await act(async () => mockRefresh());
+  expect(result.current.links[0]).toMatchObject({ title: 'Extracted title', imageId: 'img' });
+  expect(commits.slice(before).some((value) => value.hasPending)).toBe(false);
+
+  // A row-level change in the same result still stages behind the pill.
+  mockRows = [{ ...mockRows[0], title: 'Newer', updatedAt: 99 } as LinkItem];
+  await act(async () => mockRefresh());
+  expect(result.current.links[0]).toMatchObject({ title: 'Extracted title' });
+  expect(result.current.hasPending).toBe(true);
+});
+
 // The row key's namespace (main.tsx, above `keyExtractor`): FlashList anchors on
 // that key, so `viewId` has to change in the very commit that swaps the rows for
 // another view's, and in no other. Early, and the old rows lose their anchor

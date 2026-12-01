@@ -1582,6 +1582,7 @@ names its platform from the run manifest.
 | `CONTRACT-MOBILE-WEB-001`                    | iOS → web, Android → web                                   |
 | `EXT-SYNC-001` / `-002`                      | web → browser extension, browser extension → web           |
 | `SYNC-REFRESH-PILL-WEB-001`                  | web profile → an engaged web profile                       |
+| `SYNC-PREVIEW-ENGAGED-WEB-001`               | web profile's extraction → an engaged web profile          |
 | `SYNC-REFRESH-PILL-IOS-001` / `-ANDROID-001` | web profile → an engaged native list                       |
 | `SYNC-CONFLICT-001`                          | web ⇄ Android, both offline, on one link                   |
 | `SYNC-BLOCKED-001`                           | web → the server's quota gate → an independent web profile |
@@ -4256,6 +4257,7 @@ npm run measure:render:android -- --layouts list --repeat 5
 npm run measure:render:web                           # 1,000 links, CPU 4x slower
 npm run measure:render:web -- --trace                # + a DevTools trace per run
 npm run measure:render:android -- --legs first-session,scroll --layouts list  # cold vs warm
+npm run measure:render:ios -- --legs late-previews --layouts list              # previews pulled mid-scroll
 npm run measure:render:ios -- --library worst --legs sidebar,settings
 npm run measure:render:web -- --library worst --legs sidebar,settings
 npm run measure:render:android -- --library worst --legs settings --repeat 1 --profile
@@ -4278,6 +4280,17 @@ runs it.
   app's data), web opens a new browser profile, so no preview image the window's
   rows show has been fetched there before. Each run is its own sign-in, so each
   is cold. It runs before the other legs, which then sign in afresh (⚠ below).
+- **late-previews** (opt-in): previews pulled while the list moves. Per run, a
+  fresh account is restored on web with its links only, and the device (or a
+  new web profile) signs in and pulls bare rows. Then web restores the previews:
+  every extraction and preview image (`measure/library.ts`,
+  `writeSplitBackups`). The window presses the ⋯ menu's Sync, which is
+  `syncNow`, so no grace window promotes for it. Native then flings down three
+  times `--flings` (`flows/render-late-down.yaml`), rests 20 s away from the top
+  while the pull's tail lands, and flings back up (`flows/render-late-up.yaml`).
+  Web wheels down at 200 ms a notch, waits until its IndexedDB holds every
+  extraction, rests 2 s, and wheels back up. Each run restores an account of its
+  own, which is why the leg is not in the default set.
 - **scroll**: native flings the list down `--flings` times and back up as many
   (`flows/render-scroll.yaml`). Web sends a fast wheel scroll over the list's
   own scroller.
@@ -4328,8 +4341,8 @@ Then, once and in whatever layout was picked last, the tree legs:
   lay over the bulk bar's buttons, the flow's tap on Move to landed on a probe
   control, and the dialog never opened.
 
-`--legs` picks any of `first-session,scroll,rail,sidebar,settings,dialogs` (all by
-default).
+`--legs` picks any of `first-session,late-previews,scroll,rail,sidebar,settings,dialogs`
+(all but `late-previews` by default).
 `--library worst` restores the `plus-worst` library (109 lists down a 100-deep
 chain, 100 tags, names at their bounds) instead of the `plus-full` shape, and
 `--library large` the `plus-large` one (300 lists, 300 tags; `seed/large.ts`)
@@ -4577,6 +4590,84 @@ writes and the small-entity decode memo described there.
   List only, so its Show All images are as cold as `first-session`'s (775 and
   745 dropped frames, against 673/682 and 670/642 for runs 2 and 3). Compare
   `first-session` with runs 2 and 3, or read the median as slightly warm-biased.
+
+**Readings — late previews, 2026-12-01**, the leg's first readings and the
+question it was built for. The staged-snapshot fix now promotes a preview while
+the list is engaged ([client-queries.md](./client-queries.md), _the staged
+snapshot rule_). Does painting it mid-scroll cost anything, and should it wait for
+the scroll to rest? Measured on the iPhone 17 Pro simulator (production bundle on
+the debug shell) and web's production export at 4× CPU. 1,000 links, list layout,
+median of 3. _Held_ is the same tree with the preview promotion switched off,
+which is the old behaviour. Each cell is dropped frames / longest stall or long
+task / blocking.
+
+|               | promoted mid-scroll  | held                     |
+| ------------- | -------------------- | ------------------------ |
+| iPhone 17 Pro | 761 / 575 / 4,975 ms | 770 / 558 / 5,115 ms     |
+| web, 4× CPU   | 18 / 105 / 55 ms     | 22 / 116 / 66 ms (1 run) |
+
+- **Painting a preview mid-scroll costs nothing measurable**, so it does not wait
+  for the scroll to rest. On expo it renders only the rows whose preview moved
+  (`viewOf`, memoized items). Web re-renders the mounted rows. Web's rows are
+  inline in each layout, not memoized components, and its readings stay clean
+  anyway, so memoizing them was not worth the refactor.
+- **⚠ The cost is the pull, and it is large.** The same iPhone's warm `scroll`
+  reads 75 / 93 ms, and here the longest stall is about 560 ms in either column.
+  A profiled run had the JS thread busy 29.7 s over 196 s. 11.6 s of that was
+  Fabric's commit, which is the scroll's own and present in every scroll leg.
+  About 9 s was the sync engine's async path: its spans, 2.6 s of SQLite
+  `transaction`, `runSync` and `getAllSync`. Then 1.7 s of young-gen GC and about
+  0.5 s of URL parsing. The pull does its work in long synchronous chunks, and
+  that is where a first session's jank goes.
+- **Taken apart by task, the chunks were the pull's stores.** Six of the seven
+  tasks over 250 ms were `putItemsUnqueued`, the longest 1,315 ms. Each pulled
+  record was its own transaction of about eight statements, built by drizzle and
+  prepared each time, and at the fan-out's 96 GETs they ran back to back with no
+  frame between. The seventh, 566 ms, was `deleteDataFiles` building a `Directory`
+  per file. The stores now batch over 50 ms (`createStoreBatch`,
+  [local-first-sync.md](./local-first-sync.md), _who enforces ordering_), and
+  the directory is resolved once. Same leg, median of 3. _Before_ on the Pixel 8
+  is the same tree with the batch capped at one record.
+
+| late-previews, list | before                 | after                  |
+| ------------------- | ---------------------- | ---------------------- |
+| iPhone 17 Pro       | 761 / 575 / 4,975 ms   | 506 / 165 / 802 ms     |
+| Pixel 8 AVD         | 2,931 / 634 / 6,527 ms | 2,556 / 228 / 1,865 ms |
+
+The sign-in pull's wall time didn't move (about 38 s on the iPhone, both
+ways). The Pixel 8's dropped frames are its window's length, as below.
+
+- **⚠ The leg cannot read staleness, so it doesn't try.** A count of rows still
+  showing a bare url at the turn read 0 in both columns. The flings page the
+  list, and a page change promotes whatever was held. Web's pull lands within
+  about 2 s anyway. A staleness check that can't fail belongs nowhere, so the
+  count was taken out. `SYNC-PREVIEW-ENGAGED-WEB-001` is the check, and it fails
+  without the fix. Its native twin is planned (`e2e/NEXT.md`).
+- **The list does not page while the pull runs on web.** A 60-notch fast wheel
+  reached 5,203 of 12,000 px, against every px at rest. That is why the leg's web
+  wheel is slow and its control asks only that the list left its first screen.
+
+**Readings — the render legs, 2026-12-01**, after the identity fix and the
+staged-snapshot fix, on the simulators and AVDs (production bundle on the debug
+shell, 1,000 links, median of 3; the tablet AVD, 2). Each cell is dropped frames
+/ longest stall.
+
+| leg                | iPhone 17 Pro | iPad (A16)                 | Pixel 8 AVD  | tablet AVD   |
+| ------------------ | ------------- | -------------------------- | ------------ | ------------ |
+| first-session list | 163 / 111 ms  | 412 / 264 ms               | 700 / 131 ms | 722 / 129 ms |
+| scroll list        | 75 / 93 ms    | 330 / 228 ms               | 640 / 76 ms  | 684 / 91 ms  |
+| first-session card | 31 / 0        | 76 / 65 ms                 | —            | —            |
+| scroll card        | 12 / 0        | 58 / 57 ms                 | —            | —            |
+| rail list / card   | —             | 59 / 102 ms · 107 / 164 ms | —            | 729 / 99 ms  |
+
+The tree legs on both simulators read as on 2026-10-28 or lower. **⚠ On the AVDs,
+dropped frames follow the window's length, not the work.** Every leg reads about
+17 a second, the rail included (729 over 41 s), because the probe there also
+counts the UI thread (above). Compare Android by longest stall and blocking. The
+Pixel 8's first run calibrated at 2,554 ms against about 800 for the others,
+which is the slowed emulator under _a hidden emulator window is a throttled
+emulator_ ([app-drivers.md](./app-drivers.md)). Read the calibration before the
+reading.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

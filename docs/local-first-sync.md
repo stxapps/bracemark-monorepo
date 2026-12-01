@@ -1223,10 +1223,20 @@ conditional writes close it.
 > record) — both orders end with the local write intact. (That argument takes the
 > op to stay queued until this cycle is over, which holds because this cycle is
 > the one drain running — in another tab too, by the cycle lock; see _two tabs,
-> one queue_.) The re-read is per
-> record for downloads, since each arrives after its own GET; batching them would
-> hold a chunk's decrypted blobs in memory and cost the resume-where-interrupted
-> property. As a backstop for a queue **already** wedged, a pending `put` whose
+> one queue_.) On web the re-read is per
+> record for downloads, since each arrives after its own GET; batching a chunk
+> would hold its decrypted blobs in memory and cost the resume-where-interrupted
+> property. **Expo batches over a short window instead** (`createStoreBatch`,
+> `sync/engine.ts`): a record waits up to 50 ms, or until 100 are queued, and the
+> batch is stored in one transaction with the queue re-read inside it, so the
+> argument above holds per record unchanged. A window that short holds a few
+> dozen small records, and an interruption loses only those, which the staleness
+> skip downloads again. Per record, each store built and prepared about eight
+> statements, and at the pull's fan-out they ran back to back: a preview pull
+> under a fling held an iPhone's JS thread for up to 1.3 s at a time
+> ([e2e.md](./e2e.md), _the render leg_, **late previews**). Each record's pull
+> awaits its batch, so a failed store still fails that record's pull, and the
+> progress count still moves only once it is stored. As a backstop for a queue **already** wedged, a pending `put` whose
 > local record is gone is dropped from the queue instead of retried — a write
 > stores the record and enqueues its op in ONE transaction, so an op without
 > bytes is never a write that hasn't landed yet.

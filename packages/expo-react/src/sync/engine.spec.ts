@@ -561,6 +561,76 @@ describe('the fan-out', () => {
     expect(ticks.at(-1)).toEqual([3, 3]);
   });
 
+  // createStoreBatch: pulled records that land together share one transaction, where
+  // each was its own and a preview pull held the JS thread for up to 1.3 s at a time
+  // (docs/e2e.md, _the render leg_, **late previews**). Each is still stored before it
+  // counts, and every path lands exactly once.
+  it('stores pulled records that land together in one transaction', async () => {
+    getDb().delete(syncMeta).run();
+    await beginInitialSync(USER);
+    mockGetBlob.mockImplementation(
+      async (url: string) => new Uint8Array([0xee, ...utf8(pathFor(url))]),
+    );
+    const paths = Array.from(
+      { length: 30 },
+      (_, i) => `links/burst_${String(i).padStart(2, '0')}.enc`,
+    );
+    const stores = jest.spyOn(itemStore, 'putItemsUnqueued');
+    const ticks: number[] = [];
+    try {
+      await runInitialSync(
+        deps({
+          filesListPage: async () => ({
+            files: paths.map((path) => ({ path, updatedAt: 100 })),
+            nextPageToken: null,
+          }),
+        }),
+        (done) => ticks.push(done),
+      );
+      for (const path of paths) expect(await bodyAt(path)).toBe(path);
+      const batches = stores.mock.calls
+        .map(([, records]) => records.map((record) => record.path))
+        .filter((batch) => batch.length > 0);
+      expect(batches.length).toBeLessThan(paths.length);
+      expect(batches.flat().sort()).toEqual(paths);
+      expect(ticks.at(-1)).toBe(paths.length);
+    } finally {
+      stores.mockRestore();
+    }
+  });
+
+  it('fails the pull when a batched store fails', async () => {
+    getDb().delete(syncMeta).run();
+    await beginInitialSync(USER);
+    mockGetBlob.mockImplementation(
+      async (url: string) => new Uint8Array([0xee, ...utf8(pathFor(url))]),
+    );
+    const broken = new Error('store failed');
+    const real = itemStore.putItemsUnqueued;
+    const stores = jest
+      .spyOn(itemStore, 'putItemsUnqueued')
+      .mockImplementation(async (username, records, recorded) =>
+        records.length > 0 ? Promise.reject(broken) : real(username, records, recorded),
+      );
+    try {
+      await expect(
+        runInitialSync(
+          deps({
+            filesListPage: async () => ({
+              files: [
+                { path: LINK_PATH, updatedAt: 100 },
+                { path: OTHER_LINK_PATH, updatedAt: 101 },
+              ],
+              nextPageToken: null,
+            }),
+          }),
+        ),
+      ).rejects.toBe(broken);
+    } finally {
+      stores.mockRestore();
+    }
+  });
+
   it('does not reject a first sync while a GET it started is still storing', async () => {
     // Drift guard for feedPull (web engine's spec, _a first sync_, has the case):
     // the outage stop fails the fan-out mid-listing, and the pull waits out the

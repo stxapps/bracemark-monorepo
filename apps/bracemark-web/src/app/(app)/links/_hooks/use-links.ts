@@ -40,6 +40,8 @@ import {
   excludeLists,
   type LinkItem,
   type LinksResult,
+  type LinkView,
+  type LinkViewFields,
   readLinks,
   useLocks,
   useSync,
@@ -75,13 +77,39 @@ export interface UseLinksResult {
   applyPending: () => void;
 }
 
-// A cheap content fingerprint: equal iff the rendered page would look the same.
-// Lets us tell a real update from a re-run that returns identical content — a
-// write to an unrelated record (or another list) still re-fires the live query,
-// and we don't want that to light the pill.
+// A cheap fingerprint of the page's ROWS: equal iff the same links, at the same
+// versions, in the same order. Lets us tell a real update from a re-run that
+// returns identical rows — a write to an unrelated record (or another list) still
+// re-fires the live query, and we don't want that to light the pill. Deliberately
+// blind to the fields the extraction join adds (title, image): an equal signature
+// over a different result means only those moved, which promotes even while
+// engaged (below).
 function signatureOf(result: LinksResult): string {
   const rows = result.links.map((link) => `${link.path}:${link.updatedAt}`).join('|');
   return `${rows}#${result.pinnedCount}/${result.total ?? '?'}/${result.hasMore}`;
+}
+
+// The fields the read edge's extraction join adds to a row (`toView` in
+// web-react's queries.ts): what a preview landing changes. The `satisfies` makes
+// a joined field added there a type error here until it is listed.
+const PREVIEW_FIELDS = {
+  title: true,
+  imageId: true,
+  readModeId: true,
+  pageCopyId: true,
+  screenshotId: true,
+} satisfies Record<keyof LinkViewFields, true>;
+
+function samePreview(a: LinkView, b: LinkView): boolean {
+  return (Object.keys(PREVIEW_FIELDS) as (keyof LinkViewFields)[]).every(
+    (field) => a[field] === b[field],
+  );
+}
+
+// Whether any row's preview fields differ between two results whose signatures
+// match (so row i is the same link at the same version in both).
+function previewsMoved(held: LinksResult, next: LinksResult): boolean {
+  return next.links.some((link, i) => link !== held.links[i] && !samePreview(link, held.links[i]));
 }
 
 export function useLinks(): UseLinksResult {
@@ -183,6 +211,11 @@ export function useLinks(): UseLinksResult {
     setWriteGrace({ nonce: localWriteNonce, until: graceUntil });
   }
 
+  // Above the promotion, which reads them. Recomputed on the re-render a promotion
+  // triggers, since they are memoized on the objects, not on this render.
+  const liveSig = useMemo(() => (live ? signatureOf(live) : undefined), [live]);
+  const displayedSig = useMemo(() => (displayed ? signatureOf(displayed) : undefined), [displayed]);
+
   // Promote or hold — DURING RENDER, for the reason in the header: `hasPending`
   // below is derived from `displayed`, so a promotion made in an effect commits a
   // render that still reports `hasPending` true, and the browser paints the pill
@@ -211,14 +244,19 @@ export function useLinks(): UseLinksResult {
       displayed === undefined || // first paint
       (liveReflectsCurrentPage && pageChanged) || // navigation / show more — once the new page arrives
       graceUntil > Date.now() || // this device just edited
+      // Same rows in the same order, and a preview moved on one — a title or image
+      // landing from an extraction. Nothing to disturb: no row moves, appears or
+      // unmounts, so it applies even while engaged (docs/client-queries.md, _the
+      // staged snapshot rule_). Held, it showed a bare url until the reader scrolled
+      // back to the top or paged, and lit no pill, as the signature ignores these
+      // fields.
+      (liveSig === displayedSig && previewsMoved(displayed, live)) ||
       !engaged; // idle: nothing to disturb
 
     if (promoteNow) setDisplayed(live);
     // else: hold — `displayed` stays put and `hasPending` lights the pill.
   }
 
-  const liveSig = useMemo(() => (live ? signatureOf(live) : undefined), [live]);
-  const displayedSig = useMemo(() => (displayed ? signatureOf(displayed) : undefined), [displayed]);
   const hasPending =
     liveSig !== undefined && displayedSig !== undefined && liveSig !== displayedSig;
 

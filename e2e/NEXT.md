@@ -379,6 +379,14 @@ platform whose route to the api the runner can cut and restore
 - [x] `SYNC-REFRESH-PILL-IOS-001` Repeat with an engaged iOS list and a web writer.
 - [x] `SYNC-REFRESH-PILL-ANDROID-001` Repeat with an engaged Android list and a web
       writer.
+- [x] `SYNC-PREVIEW-ENGAGED-WEB-001` Keep one web profile scrolled with its own
+      extraction blocked, extract the link on a second profile, sync, and prove the
+      title paints in place with no refresh pill (docs/client-queries.md, _the staged
+      snapshot rule_).
+- [ ] `SYNC-PREVIEW-ENGAGED-IOS-001` / `-ANDROID-001` Repeat with an engaged native
+      list and a web writer. The `late-previews` render leg can't stand in: its
+      flings page the list, and a page change promotes what was held, so a stale row
+      never reaches its count (docs/e2e.md, _the render leg_).
 - [x] `SYNC-LOCAL-TOP-001` At native offset zero, add a link and prove through
       bounds/pixels that the newest row is in the viewport rather than merely in
       the accessibility tree.
