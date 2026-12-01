@@ -212,9 +212,10 @@ describe('the small-entity cache', () => {
     expect(getCachedEntity('lists/a.enc', 1, 5)).toBeUndefined();
   });
 
-  // A local settings write keeps `updatedAt` (frozen at the base) and the blob may carry
-  // no in-blob modified time, so neither axis moves: only the write edge's drop catches
-  // it, as it does a link's same-millisecond write.
+  // A local settings write keeps `updatedAt` (frozen at the base), and its in-blob
+  // `updatedAt` (the `itemUpdatedAt` axis) moves only if the clock did. Two writes in
+  // the same millisecond move neither axis: only the write edge's drop catches the
+  // second, as it does a link's.
   it('is dropped by the write edge, so a local edit is never served stale', () => {
     setCachedEntity('settings/general.enc', 1, 0, { theme: 'light' });
     dropCachedPath('settings/general.enc');

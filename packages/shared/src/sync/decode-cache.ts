@@ -51,8 +51,9 @@
 // on expo they are not: its change signal is per TABLE, so every `items` write (each
 // preview image landing is one) re-reads them all, once per mounted hook, and a
 // few-hundred-row decode per write was the largest part of what a first scroll
-// still paid there (docs/client-queries.md, _the expo port_). Web's liveQuery is
-// range-precise and rarely re-runs them; the cache is here for both all the same.
+// still paid there (docs/client-queries.md, _the expo port_). So only expo's
+// queries.ts reads through it (`cachedEntity`). Web's liveQuery is range-precise and
+// rarely re-runs them, and its namespace reads still decode afresh.
 
 import type { ExtractionItem, LinkItem } from './items';
 

@@ -230,11 +230,17 @@ function createMarkBatch(onMarked: (path: string, marked: boolean) => void) {
 // the pull, so memory holds a few dozen KB-sized records at most, and an
 // interruption loses only what landed in the last window, which the staleness
 // skip in `add` downloads again like any record not yet stored.
+//
+// The cap is the fan-out's width, never more: every caller awaits its batch, so
+// the queue can't grow past the records in flight. A cap above INDEX_CONCURRENCY
+// never fires, and once every slot is parked on the batch, the pull would sit
+// idle until the timer. At the width, a full set of parked slots flushes at once.
 const STORE_BATCH_MS = 50;
-const STORE_BATCH_MAX = 100;
+const STORE_BATCH_MAX = INDEX_CONCURRENCY;
 
 // The pulled index records' stores, batched: a record waits up to STORE_BATCH_MS
-// (or until STORE_BATCH_MAX are queued) and the batch goes to putItemsUnqueued in
+// (or until every pull slot is waiting on the batch — STORE_BATCH_MAX) and the
+// batch goes to putItemsUnqueued in
 // ONE transaction — the queue re-read still inside it, so local-wins holds per
 // record exactly as before (docs/local-first-sync.md, _who enforces ordering_).
 // Unlike createMarkBatch, each caller AWAITS its batch: a pull slot is held for

@@ -71,9 +71,9 @@ jest.mock('expo-file-system', () => ({
 jest.mock('@stxapps/expo-crypto', () => ({ newId: () => 'id' }));
 
 // One stored entity as the store holds it: its path, the JSON payload bytes, and
-// the version the decode is memoized on (`updatedAt`; small entities carry no
-// in-blob modified time). A version per stored payload, as the store's is: the
-// cache keys on it, so a re-seed with new bytes must move it.
+// the version the decode is memoized on. The memo keys on the pair (`updatedAt`,
+// `itemUpdatedAt`); this mock leaves the in-blob half null and moves only
+// `updatedAt`, one per stored payload, so a re-seed with new bytes must move it.
 let mockStamp = 0;
 function row(
   path: string,

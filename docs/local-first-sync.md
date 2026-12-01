@@ -1227,8 +1227,9 @@ conditional writes close it.
 > record for downloads, since each arrives after its own GET; batching a chunk
 > would hold its decrypted blobs in memory and cost the resume-where-interrupted
 > property. **Expo batches over a short window instead** (`createStoreBatch`,
-> `sync/engine.ts`): a record waits up to 50 ms, or until 100 are queued, and the
-> batch is stored in one transaction with the queue re-read inside it, so the
+> `sync/engine.ts`): a record waits up to 50 ms, or until every slot of the
+> pull's fan-out (`INDEX_CONCURRENCY`) is waiting on it, and the batch is stored
+> in one transaction with the queue re-read inside it, so the
 > argument above holds per record unchanged. A window that short holds a few
 > dozen small records, and an interruption loses only those, which the staleness
 > skip downloads again. Per record, each store built and prepared about eight

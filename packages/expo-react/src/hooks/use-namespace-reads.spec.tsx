@@ -1,8 +1,10 @@
 // The small live reads — lists, tags, the settings blobs — keep their identity
-// across a re-run that changed nothing. Their decode is not memoized (links' is),
-// so every `items` write hands back fresh objects, and the change signal is per
-// table, so every write re-runs them: a pull, each preview image landing, each
-// extraction. Without `equals`, each such write rebuilt the sidebar's trees and
+// across a re-run that changed nothing. The change signal is per table, so every
+// `items` write re-runs them: a pull, each preview image landing, each extraction.
+// Their decode is memoized now (queries.ts, `cachedEntity`), but each read still
+// returns a fresh array, and fresh objects for a system list not yet stored
+// (`mergeSystemLists`) or an id fixed from its path (`…WithPathId`), so only
+// `equals` keeps the identity. Without `equals`, each such write rebuilt the sidebar's trees and
 // the links pane's tag and list name maps, which ride in FlashList's `extraData`,
 // and re-rendered every mounted row (docs/client-queries.md, _the expo port_,
 // **a re-run that changed nothing keeps its identity**). A spec that mocks these
