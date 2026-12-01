@@ -43,6 +43,11 @@ export interface PagedLibraryOptions {
   // Readable run-scoped label, folded into each URL so a failure screenshot says
   // which fixture it is looking at.
   label?: string;
+  // Rows whose URL is given instead of generated, by index. The row keeps its
+  // place in the order. SYNC-PREVIEW-ENGAGED-* puts the one page extraction can
+  // title (fixtures/extraction.ts, `knownPage`) mid-list, where a scrolled list
+  // shows it.
+  overrides?: Record<number, string>;
 }
 
 export async function writePagedLibrary(
@@ -56,7 +61,7 @@ export async function writePagedLibrary(
 
   for (let i = 0; i < options.count; i++) {
     const n = String(i).padStart(3, '0');
-    const url = `https://${host}/row-${n}`;
+    const url = options.overrides?.[i] ?? `https://${host}/row-${n}`;
     // A minute apart, newest first, and all in the past so a link added by the
     // spec afterwards sorts above every one of them.
     const at = now - (i + 1) * 60_000;

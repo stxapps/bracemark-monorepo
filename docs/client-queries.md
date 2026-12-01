@@ -299,7 +299,12 @@ unchanged rows (`viewOf`) and `sameObservedLinks` drops an equal re-run before i
 reaches `live`. The fields are listed with `satisfies Record<keyof
 LinkViewFields, true>`, so a new joined field fails typecheck until it is listed.
 Both `use-links.spec.tsx` cover both sides: a preview promotes without the pill,
-and a row change in the same result still stages. **Measured, it costs
+and a row change in the same result still stages. `SYNC-PREVIEW-ENGAGED-WEB-001`
+/ `-IOS-001` / `-ANDROID-001` are the painted proof: another client's preview,
+pulled under a scrolled list, paints in place with no pill. Each fails with the
+rule switched off. On native they also check bounds: the row above doesn't move,
+and the preview row's top doesn't either. On the iPhone 17 Pro the row got 20 pt
+shorter, because the url had wrapped to two lines and the title takes one. **Measured, it costs
 nothing** to paint a preview mid-scroll rather than hold it: an iPhone fling
 under a 1,000-preview pull read the same either way, about 760 dropped frames and
 a 560 ms longest stall. So it doesn't wait for the scroll to rest. The cost in

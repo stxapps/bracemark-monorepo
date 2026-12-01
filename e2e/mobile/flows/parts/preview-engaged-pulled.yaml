@@ -1,0 +1,24 @@
+# Part two of SYNC-PREVIEW-ENGAGED-*: pull another client's preview into the
+# engaged list and see it painted in place. Never run alone — preview-engaged.yaml
+# scrolls the list, and the runner has a web profile extract the link and push
+# its preview in between.
+#
+# The pull is the ⋯ menu's Sync, which is a user's request and NOT a local edit:
+# it must not open the grace window that applies this device's own writes at
+# once (sync-provider `syncNow`), or the case would pass without the rule under
+# test. The runner then compares the rows' bounds with the ones it measured
+# before the pull.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'links-more-options'
+- tapOn:
+    id: 'links-sync'
+- extendedWaitUntil:
+    visible: '.*${KNOWN_TITLE}.*'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible:
+    id: 'links-refresh-pill'
+- takeScreenshot: preview-engaged-pulled

@@ -1,0 +1,54 @@
+# Scroll an already-mounted list until the one row extraction can title is
+# centred, with the list's top out of view — ENGAGED, the state in which a pull
+# that changes rows stages behind the refresh pill. A preview is not a row
+# change, so it must paint in place instead (docs/client-queries.md, _the staged
+# snapshot rule_). The first step of a runner-driven case: runner/mobile.ts
+# measures the rows here, has a web profile extract the link and push its
+# preview, and continues with parts/preview-engaged-pulled.yaml.
+#
+# The account arrives holding 60 links in My List, newest first, at
+# `https://HOST/row-000` … `row-059` (web/fixtures/library.ts), except row 20,
+# which is example.com's known page under a run-scoped query
+# (web/fixtures/extraction.ts, `knownPage`). It shows its url for a title until
+# another client extracts it: this device's on-device extraction covers only the
+# links it saved.
+#
+#   maestro test mobile/flows/preview-engaged.yaml -e USERNAME=… -e PASSWORD=… \
+#     -e HOST=e2e-paged-….invalid -e KNOWN_ROW='.*example\.com/\?e2e=….*'
+#
+# One flow for two registry ids, as refresh-pill.yaml is.
+appId: com.bracemark.app
+tags:
+  [
+    SYNC-PREVIEW-ENGAGED-IOS-001,
+    SYNC-PREVIEW-ENGAGED-ANDROID-001,
+    full,
+    online,
+    internet,
+    scale,
+    ios,
+    android,
+  ]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible: '.*${HOST}/row-000.*'
+    timeout: 60000
+# The "links without a preview" prompt sits above the list and moves it when it
+# goes. Put it away now, so nothing but the preview can change a row later.
+- tapOn:
+    text: 'Dismiss'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+
+- scrollUntilVisible:
+    element: '${KNOWN_ROW}'
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: '.*${HOST}/row-000.*'
+- takeScreenshot: preview-engaged

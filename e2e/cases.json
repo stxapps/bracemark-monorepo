@@ -1558,6 +1558,26 @@
     "environments": ["local", "staging"]
   },
   {
+    "id": "SYNC-PREVIEW-ENGAGED-IOS-001",
+    "title": "A preview pulled under a scrolled iOS list paints its row in place, with no refresh pill",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "internet", "scale", "ios"],
+    "fixture": "scale",
+    "path": "mobile/flows/preview-engaged.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
+    "id": "SYNC-PREVIEW-ENGAGED-ANDROID-001",
+    "title": "A preview pulled under a scrolled Android list paints its row in place, with no refresh pill",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "internet", "scale", "android"],
+    "fixture": "scale",
+    "path": "mobile/flows/preview-engaged.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
     "id": "SYNC-LOCAL-TOP-001",
     "title": "A link saved at offset zero is painted at the top of the viewport, not above it",
     "surface": "native",

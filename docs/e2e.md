@@ -1576,20 +1576,21 @@ both web ⇄ mobile directions. The contract legs keep ONE registry id each acro
 iOS and Android (`CONTRACT-*-001`, with both platform traits); a result line
 names its platform from the run manifest.
 
-| case                                         | client that writes → client that reads                     |
-| -------------------------------------------- | ---------------------------------------------------------- |
-| `CONTRACT-WEB-MOBILE-001`                    | web → iOS, web → Android                                   |
-| `CONTRACT-MOBILE-WEB-001`                    | iOS → web, Android → web                                   |
-| `EXT-SYNC-001` / `-002`                      | web → browser extension, browser extension → web           |
-| `SYNC-REFRESH-PILL-WEB-001`                  | web profile → an engaged web profile                       |
-| `SYNC-PREVIEW-ENGAGED-WEB-001`               | web profile's extraction → an engaged web profile          |
-| `SYNC-REFRESH-PILL-IOS-001` / `-ANDROID-001` | web profile → an engaged native list                       |
-| `SYNC-CONFLICT-001`                          | web ⇄ Android, both offline, on one link                   |
-| `SYNC-BLOCKED-001`                           | web → the server's quota gate → an independent web profile |
-| `SYNC-CURSOR-001`                            | two web profiles saving at once, one commit held           |
-| `SYNC-LISTING-001`                           | a web profile signing in while another one saves           |
-| `SYNC-RETRY-001`                             | a first sync cut short, a delete elsewhere, then the retry |
-| `SYNC-TABS-001`                              | two tabs of one profile → an independent web profile       |
+| case                                            | client that writes → client that reads                     |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| `CONTRACT-WEB-MOBILE-001`                       | web → iOS, web → Android                                   |
+| `CONTRACT-MOBILE-WEB-001`                       | iOS → web, Android → web                                   |
+| `EXT-SYNC-001` / `-002`                         | web → browser extension, browser extension → web           |
+| `SYNC-REFRESH-PILL-WEB-001`                     | web profile → an engaged web profile                       |
+| `SYNC-PREVIEW-ENGAGED-WEB-001`                  | web profile's extraction → an engaged web profile          |
+| `SYNC-PREVIEW-ENGAGED-IOS-001` / `-ANDROID-001` | web profile's extraction → an engaged native list          |
+| `SYNC-REFRESH-PILL-IOS-001` / `-ANDROID-001`    | web profile → an engaged native list                       |
+| `SYNC-CONFLICT-001`                             | web ⇄ Android, both offline, on one link                   |
+| `SYNC-BLOCKED-001`                              | web → the server's quota gate → an independent web profile |
+| `SYNC-CURSOR-001`                               | two web profiles saving at once, one commit held           |
+| `SYNC-LISTING-001`                              | a web profile signing in while another one saves           |
+| `SYNC-RETRY-001`                                | a first sync cut short, a delete elsewhere, then the retry |
+| `SYNC-TABS-001`                                 | two tabs of one profile → an independent web profile       |
 
 **The refresh pill is reached through the ⋯ menu's Sync, and that is the
 point.** The only non-local trigger a mounted list has is a user's request — no
@@ -4641,8 +4642,8 @@ ways). The Pixel 8's dropped frames are its window's length, as below.
   showing a bare url at the turn read 0 in both columns. The flings page the
   list, and a page change promotes whatever was held. Web's pull lands within
   about 2 s anyway. A staleness check that can't fail belongs nowhere, so the
-  count was taken out. `SYNC-PREVIEW-ENGAGED-WEB-001` is the check, and it fails
-  without the fix. Its native twin is planned (`e2e/NEXT.md`).
+  count was taken out. `SYNC-PREVIEW-ENGAGED-WEB-001` / `-IOS-001` /
+  `-ANDROID-001` are the check, and each fails without the fix.
 - **The list does not page while the pull runs on web.** A 60-notch fast wheel
   reached 5,203 of 12,000 px, against every px at rest. That is why the leg's web
   wheel is slow and its control asks only that the list left its first screen.

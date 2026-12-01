@@ -21,9 +21,11 @@ import {
 } from '../web/fixtures/kept-copies-library';
 import { launchApp, type LaunchedApp } from '../web/fixtures/launch';
 import { writePagedLibrary } from '../web/fixtures/library';
+import { enableServerExtraction } from '../web/fixtures/link-previews';
 import { addLink, chooseRowMenuItem, displayUrl, linkRow } from '../web/fixtures/links';
 import { grantPlus, grantPlusAndLoad } from '../web/fixtures/plan';
 import { type ScaleLibrary, writeScaleLibrary } from '../web/fixtures/scale-library';
+import { scrollerOf, scrollUntilRow } from '../web/fixtures/scroll';
 import { syncAndWait } from '../web/fixtures/sync';
 import { createInSettings } from '../web/fixtures/taxonomy';
 import { startFaultApi } from './api-fault';
@@ -79,7 +81,14 @@ const PLUS_CASES = new Set([
   'LOCK-AUTORELOCK-001',
   // Kept copies are `keptCopies`'; on free the capture screen's keep is the upgrade.
   'CAPTURE-NATIVE-001',
+  // Server previews are Plus, and the web writer is what extracts.
+  'SYNC-PREVIEW-ENGAGED-IOS-001',
+  'SYNC-PREVIEW-ENGAGED-ANDROID-001',
 ]);
+
+// The row of the paged library SYNC-PREVIEW-ENGAGED-* gives to the page extraction
+// can title: mid-list, so the scrolled list shows it with row 0 out of view.
+const PREVIEW_ROW = 20;
 
 // Cases that need the generated 1,000-link library (web/fixtures/scale-library.ts)
 // rather than the 60-link paged one. A thousand links is past the free cap, so
@@ -119,6 +128,32 @@ async function writeFromWeb(label: string, credentials: Credentials, url: string
   try {
     await app.page.goto('/links');
     await addLink(app.page, url);
+    await syncAndWait(app.page);
+  } finally {
+    await app.close();
+  }
+}
+
+// Another client fills in a link's preview: a web profile with server previews
+// on scrolls the row into view (the web drain extracts only what it displays),
+// waits for the extracted title, and pushes it. The device never extracts this
+// link itself: its only gate is on-device extraction of the links it saved.
+async function extractOnWeb(
+  label: string,
+  credentials: Credentials,
+  firstUrl: string,
+  known: { url: string; title: string },
+): Promise<void> {
+  const app = await launchApp(profileDir(label), { existing: credentials });
+  try {
+    await grantPlusAndLoad(app.page, credentials.username);
+    await enableServerExtraction(app.page);
+    await app.page.goto('/links');
+    const scroller = await scrollerOf(linkRow(app.page, firstUrl));
+    await scrollUntilRow(app.page, scroller, known.url);
+    await expect(linkRow(app.page, known.url).getByText(known.title, { exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
     await syncAndWait(app.page);
   } finally {
     await app.close();
@@ -720,6 +755,9 @@ async function main(): Promise<void> {
       const withRecovery =
         testCase.id === 'NATIVE-ACCOUNT-002' || testCase.id === 'NATIVE-ACCOUNT-004';
       let pagedUrls: string[] = [];
+      const previewPage = testCase.id.startsWith('SYNC-PREVIEW-ENGAGED-')
+        ? knownPage(`${run.runId}-preview-engaged`)
+        : undefined;
       const conflictUrl = unresolvableUrl(`${run.runId}-conflict`);
       const offlineUrl = unresolvableUrl(`${run.runId}-offline-edited`);
       const shareListName = unique('E2E share list');
@@ -757,6 +795,7 @@ async function main(): Promise<void> {
             const library = await writePagedLibrary(
               join(run.runDir, 'cases', testCase.id, 'fixture', 'paged.zip'),
               {
+                ...(previewPage ? { overrides: { [PREVIEW_ROW]: previewPage.url } } : {}),
                 // SHARE-BOUNDARY-001 needs the public create gate exactly at
                 // the free tier's 200-link cap. Other scale cases need only the
                 // first paging boundary and retain their smaller fixture.
@@ -1403,6 +1442,77 @@ async function main(): Promise<void> {
             const { root, list, row } = await rowInList(context, env.REMOTE_URL);
             const previous = rowBoxByText(root, displayUrl(pagedUrls[0]));
             assertLeadsList(list, row, previous, 'after the refresh pill');
+            return null;
+          },
+        ];
+      }
+      if (
+        testCase.id === 'SYNC-PREVIEW-ENGAGED-IOS-001' ||
+        testCase.id === 'SYNC-PREVIEW-ENGAGED-ANDROID-001'
+      ) {
+        if (!previewPage) throw new Error(`${testCase.id}: no preview page in its library`);
+        const known = previewPage;
+        const shown = displayUrl(known.url);
+        env.HOST = new URL(pagedUrls[0]).host;
+        env.KNOWN_ROW = `.*${shown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*`;
+        env.KNOWN_TITLE = known.title;
+        let before: { anchor: Box; anchorUrl: string; row: Box } | undefined;
+        steps = [
+          testCase.path,
+          // Before the pull: the row is on screen with its url for a title, and the
+          // first fixture row painted wholly inside the list is the anchor.
+          async (context) => {
+            const root = parseHierarchy(await context.hierarchy());
+            const list = boxById(root, 'links-list');
+            const row = rowBoxByText(root, shown);
+            if (!row || !isInside(row, list)) {
+              throw new Error(`the preview row is not painted inside the list: ${shown}`);
+            }
+            if (rowBoxByText(root, known.title)) {
+              throw new Error('the preview row had its title before another client extracted it');
+            }
+            for (const url of pagedUrls) {
+              if (url === known.url) continue;
+              const box = rowBoxByText(root, displayUrl(url));
+              if (box && isInside(box, list) && box.bottom <= row.top) {
+                before = { anchor: box, anchorUrl: url, row };
+                break;
+              }
+            }
+            if (!before) throw new Error('no fixture row is painted above the preview row');
+            await extractOnWeb(
+              `${run.runId}-${testCase.id}-writer`,
+              credentials,
+              pagedUrls[0],
+              known,
+            );
+            return null;
+          },
+          'mobile/flows/parts/preview-engaged-pulled.yaml',
+          // After it: the title painted in the SAME place. The row above is exactly
+          // where it was, and the row's top didn't move. Its bottom may, either way:
+          // that is the height changing after the list measured the row, which the
+          // list has to absorb. Measured on the iPhone 17 Pro: the url wrapped to two
+          // lines and the title takes one, so the row got 20 pt shorter.
+          async (context) => {
+            if (!before) throw new Error('the rows were never measured');
+            const root = parseHierarchy(await context.hierarchy());
+            const list = boxById(root, 'links-list');
+            const anchor = rowBoxByText(root, displayUrl(before.anchorUrl));
+            if (!anchor || formatBox(anchor) !== formatBox(before.anchor)) {
+              throw new Error(
+                `the engaged list moved under a preview: ${formatBox(before.anchor)} → ${anchor ? formatBox(anchor) : 'unmounted'}`,
+              );
+            }
+            const row = rowBoxByText(root, known.title);
+            if (!row || !isInside(row, list)) {
+              throw new Error('the preview row is not painted inside the list with its title');
+            }
+            if (row.top !== before.row.top) {
+              throw new Error(
+                `the preview row moved: ${formatBox(before.row)} → ${formatBox(row)}`,
+              );
+            }
             return null;
           },
         ];

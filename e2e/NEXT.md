@@ -383,10 +383,11 @@ platform whose route to the api the runner can cut and restore
       extraction blocked, extract the link on a second profile, sync, and prove the
       title paints in place with no refresh pill (docs/client-queries.md, _the staged
       snapshot rule_).
-- [ ] `SYNC-PREVIEW-ENGAGED-IOS-001` / `-ANDROID-001` Repeat with an engaged native
-      list and a web writer. The `late-previews` render leg can't stand in: its
-      flings page the list, and a page change promotes what was held, so a stale row
-      never reaches its count (docs/e2e.md, _the render leg_).
+- [x] `SYNC-PREVIEW-ENGAGED-IOS-001` / `-ANDROID-001` Repeat with an engaged native
+      list and a web writer, and prove by bounds that the row above stays put and
+      the preview row's top doesn't move while its height changes. The
+      `late-previews` render leg can't stand in: its flings page the list, and a
+      page change promotes what was held (docs/e2e.md, _the render leg_).
 - [x] `SYNC-LOCAL-TOP-001` At native offset zero, add a link and prove through
       bounds/pixels that the newest row is in the viewport rather than merely in
       the accessibility tree.
