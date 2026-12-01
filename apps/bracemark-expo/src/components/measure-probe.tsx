@@ -27,7 +27,14 @@ import { Text } from './ui/text';
 // from the leg before reads exactly like a fresh one otherwise. Which is why the
 // settings leg has a label per section rather than one for all three: its
 // targets run back to back, and each would accept the last one's reading.
-export const LINKS_WINDOWS = ['scroll', 'rail', 'sidebar', 'dialogs-move', 'dialogs-tags'] as const;
+export const LINKS_WINDOWS = [
+  'first-session',
+  'scroll',
+  'rail',
+  'sidebar',
+  'dialogs-move',
+  'dialogs-tags',
+] as const;
 export const SETTINGS_WINDOWS = ['settings-about', 'settings-lists', 'settings-tags'] as const;
 
 // The windows whose end waits for the JS thread to go quiet: the tree legs, whose
@@ -74,7 +81,10 @@ export function RenderMeasureControls({
       <View pointerEvents="none">
         <StallReadout className="bg-background text-[8px]" />
       </View>
-      <View className="flex-row gap-1">
+      {/* Wrapped: on a phone the row of labels is wider than the 45% it is given, and
+          unwrapped it ran off the right edge, taking `end` with it (Galaxy S23,
+          360dp) — the flow then failed on a control nothing could reach. */}
+      <View className="flex-row flex-wrap gap-1">
         {windows.map((label) => (
           <Pressable
             key={label}

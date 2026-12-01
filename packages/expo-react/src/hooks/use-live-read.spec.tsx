@@ -525,6 +525,60 @@ describe('deps', () => {
   });
 });
 
+// AN EQUAL RE-RUN KEEPS ITS IDENTITY. The change signal is per table, so most re-runs of a
+// small read answer what they answered before, and on a fresh sign-in the writes behind them
+// never stop (a pull, every preview image landing). A fresh array each time rebuilt the
+// sidebar's trees and the rows' tag and list name maps, and re-rendered every mounted row
+// on each write: the stall a first scroll on a phone showed as blank space. Nothing else
+// fails when this regresses; the screen renders the same, only slower.
+describe('equals', () => {
+  const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  it('keeps the held value, and renders nothing, when a re-run is equal', async () => {
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useLiveRead(async () => [{ id: 'a' }], [], ['items'], sameJson);
+    });
+    await waitFor(() => expect(result.current).toEqual([{ id: 'a' }]));
+    const held = result.current;
+    const rendersBefore = renders;
+
+    act(() => emit('items'));
+    await flush();
+    act(() => emit('items'));
+    await flush();
+
+    expect(result.current).toBe(held);
+    expect(renders).toBe(rendersBefore);
+  });
+
+  it('takes the new value when a re-run differs', async () => {
+    let name = 'Work';
+    const { result } = renderHook(() =>
+      useLiveRead(async () => [{ id: 'a', name }], [], ['items'], sameJson),
+    );
+    await waitFor(() => expect(result.current).toEqual([{ id: 'a', name: 'Work' }]));
+
+    name = 'Play';
+    act(() => emit('items'));
+    await flush();
+
+    expect(result.current).toEqual([{ id: 'a', name: 'Play' }]);
+  });
+
+  it('hands back a fresh value on every re-run without it', async () => {
+    const { result } = renderHook(() => useLiveRead(async () => [{ id: 'a' }], [], ['items']));
+    await waitFor(() => expect(result.current).toEqual([{ id: 'a' }]));
+    const held = result.current;
+
+    act(() => emit('items'));
+    await flush();
+
+    expect(result.current).not.toBe(held);
+  });
+});
+
 describe('the keyed read', () => {
   // THE RECYCLED ROW. FlashList hands a mounted row the next link, so the hook instance
   // that answered for one key is asked about another — and useFaviconUri once paired the

@@ -1,8 +1,9 @@
 # The render leg's scroll window (e2e/measure/render-mobile.ts): open the
-# probe's `scroll` window, fling the links list down FLINGS times and back up as
-# many, close the window, and stop on the reading. Starts on the links screen at
-# the top of Show All, on its first page (flows/render-show-all.yaml), and ends
-# wherever the flings left it.
+# probe's LABEL window (`scroll`, or `first-session` for the cold first scroll),
+# fling the links list down FLINGS times and back up as many, close the window,
+# and stop on the reading. Starts on the links screen at the top of Show All, on
+# its first page (flows/render-show-all.yaml), and ends wherever the flings left
+# it.
 #
 # The swipes run between 30% and 75% of the screen's height down its middle:
 # below the topbar and the search bar, above the measurement controls in the
@@ -18,13 +19,14 @@
 # It is a read of the screen at the turn, so it holds no JS-thread work. The first
 # assert proves the second: a pattern that matched no row would call any list gone.
 #
-# Parameters: FLINGS — swipes each way; TOP_ROW — a pattern for the row at the top
-# before the first swipe, which has to be gone by the turn.
+# Parameters: LABEL — the probe window, `scroll` or `first-session`; FLINGS —
+# swipes each way; TOP_ROW — a pattern for the row at the top before the first
+# swipe, which has to be gone by the turn.
 appId: com.bracemark.app
 ---
 - assertVisible: '${TOP_ROW}'
 - tapOn:
-    id: 'measure-begin-scroll'
+    id: 'measure-begin-${LABEL}'
 - repeat:
     times: ${FLINGS}
     commands:
@@ -45,5 +47,5 @@ appId: com.bracemark.app
 - extendedWaitUntil:
     visible:
       id: 'measure-stall-reading'
-      text: '.*"label":"scroll".*'
+      text: '.*"label":"${LABEL}".*'
     timeout: 10000

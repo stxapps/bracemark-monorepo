@@ -955,6 +955,43 @@ changes is mechanical, and only the substrate forces it:
   shows only under React DevTools — every row flashing under _highlight updates_
   when one row's menu opens, or, for the memo, in the Profiler, since the cell
   wrapper still re-renders and outlines every row on a selection tap.
+- **⚠ A re-run that changed nothing keeps its identity.** The change signal is
+  per table, and lists, tags, pins and settings are all `items` rows. So
+  _every_ `items` write re-runs every one of those reads on screen, and on a
+  fresh sign-in those writes don't stop: the pull, each preview image landing
+  (`markItemDataFileIfCurrent`, one UPDATE per file, eight in flight), and each
+  extraction. A small account never takes the bulk hold (`BULK_CYCLE_PATHS`), and
+  a preview landing never does. Unlike links, the namespace decode is not
+  memoized, so each re-run handed back fresh objects. That rebuilt the sidebar's
+  trees and the pane's `tagsById` / `listNames`, which ride in `itemExtra`. So
+  every landing re-rendered every mounted row, the sidebar and the topbar, which
+  broke the rule above from outside the pane. With a list lock it also rebuilt
+  `lockedListIds`, so `use-links`' query changed and paging fell back to its
+  first 50 rows mid-scroll. The specimen, on a Galaxy S23 (2026-12-01):
+  straight after a first sign-in, every fling showed blank space, and a tap on
+  the drawer or on a list in it was dropped. So `useLiveRead` takes an
+  `equals`, and an equal re-run keeps the held value and renders nothing. The
+  namespace and settings reads pass `jsonEqual` (`lib/json-equal.ts`), and
+  `use-links` passes `sameObservedLinks`: same page identity, same row objects.
+  A new small read over `items` needs one too. `use-namespace-reads.spec.tsx`
+  pins the identities. A spec that mocks these hooks can't, because
+  `main.spec.tsx`'s mock hands back one tree by construction. Of the render
+  legs, only `first-session` sees it: the others measure a library at rest
+  ([e2e.md](./e2e.md), _the render leg_).
+
+  An equal re-run still costs its read, and two more changes cut that:
+  - **A landing is one write per batch, not per image.** `loadEntityContents`
+    (`sync/engine.ts`) holds a landed file's flag up to `MARK_BATCH_MS` (100 ms)
+    and flags the batch in one transaction (`markItemDataFilesIfCurrent`), with
+    the same compare-and-set per path. So a fling's images re-run the reads
+    once or twice, not once per image. A download slot doesn't wait on the
+    batch, so an export's throughput is unchanged.
+  - **The small entities' decode is memoized**, as links' is (shared
+    `decode-cache.ts`, `getCachedEntity`; `queries.ts`, `cachedEntity`). Lists,
+    tags, pins and the settings blobs are re-parsed only when their row's
+    version moves. Each re-read had parsed every row again, once per mounted
+    hook. An unchanged row now comes back as the same object, so `jsonEqual`
+    settles on identity.
 
 **Ported so far:** the namespace reads (lists/tags/pins/settings), the
 link-library query (`readLinks` and its whole driver tree), the by-id / by-url

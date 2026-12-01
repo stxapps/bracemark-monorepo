@@ -58,8 +58,23 @@ export function useLiveRead<T>(
   // (e.g. ['items', 'item_tag_ids']) so an unrelated table's churn (pending_ops
   // during a sync drain) doesn't re-fire every read on screen.
   tables: readonly string[],
+  // When a re-run's result `equals` the value held, the held value stays, and
+  // with it the identity everything downstream memoizes on: no re-render of the
+  // caller, no rebuilt tree, no new name map handed to every mounted row. The
+  // table-level change signal can't say WHICH row moved, so most re-runs of a
+  // small read (lists, tags, settings) answer exactly what they answered before,
+  // and the writes behind them are constant after a fresh sign-in: a pull, each
+  // preview image landing (markItemDataFile), each extraction. Without this,
+  // every one of those writes re-rendered the links screen's rows, its sidebar
+  // and its topbar, which is what a first scroll on a phone stalled on
+  // (docs/client-queries.md, _the expo port_, **a re-run that changed nothing
+  // keeps its identity**). Not tracked, like `read`: pass a module-level function.
+  equals?: (held: T, next: T) => boolean,
 ): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);
+  // The value last handed to setValue, for `equals` (set only there, so it is
+  // always what the state holds or is about to).
+  const heldRef = useRef<T | undefined>(undefined);
   const paused = useLiveReadPaused();
   // Read by the listeners, which outlive the render that set it.
   const pausedRef = useRef(paused);
@@ -90,6 +105,12 @@ export function useLiveRead<T>(
           try {
             const result = await read();
             if (!alive) return;
+            // Compared against the ref, not inside an updater: an updater that
+            // returns the held value still renders the caller once whenever React
+            // can't bail out eagerly, and this skips the update outright.
+            const held = heldRef.current;
+            if (held !== undefined && equals !== undefined && equals(held, result)) continue;
+            heldRef.current = result;
             setValue(result);
           } catch {
             // Keep the last good value (see the header); the next event retries.

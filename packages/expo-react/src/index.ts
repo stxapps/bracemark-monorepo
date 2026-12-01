@@ -66,6 +66,7 @@ export * from './lib/auth-api-client';
 export * from './lib/device-link-previews';
 export { type DoorProofInput, UnconfirmedSaveError } from './lib/door-proof';
 export * from './lib/image';
+export * from './lib/json-equal';
 export * from './lib/query-managers';
 export * from './lib/reader-doc-bytes';
 export * from './lib/stall-probe';

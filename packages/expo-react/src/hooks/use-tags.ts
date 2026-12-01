@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { buildTree, type TagItem, type TreeNode } from '@stxapps/shared';
 
 import { readTags } from '../data/queries';
+import { jsonEqual } from '../lib/json-equal';
 import { useLiveRead } from './use-live-read';
 
 const NO_TAGS: TreeNode<TagItem>[] = [];
@@ -21,6 +22,6 @@ export function useTags(): TreeNode<TagItem>[] {
 // still in flight (the sidebar's "No tags yet", which otherwise opens every
 // mount by claiming a tagged library has none).
 export function useTagsOrUndefined(): TreeNode<TagItem>[] | undefined {
-  const tags = useLiveRead(() => readTags(), [], ['items']);
+  const tags = useLiveRead(() => readTags(), [], ['items'], jsonEqual);
   return useMemo(() => (tags === undefined ? undefined : buildTree(tags)), [tags]);
 }

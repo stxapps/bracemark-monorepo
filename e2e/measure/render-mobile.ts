@@ -57,10 +57,21 @@ import {
 // of what a row costs to mount, so a library without them would under-read the
 // list — then pulled by the device and left to come to rest before anything is
 // measured: a sync still running writes `items` rows the whole time, and every
-// live read on screen re-runs on them. Then per layout, on Show All, because the
-// links screen opens on My List and that is 31 links of the 1,000. `--release`
-// drives an installed Release build instead of Metro's bundle (docs/e2e.md, _the
-// render leg_):
+// live read on screen re-runs on them. `--release` drives an installed Release
+// build instead of Metro's bundle (docs/e2e.md, _the render leg_). First, per
+// layout, the one leg that is NOT at rest:
+//
+//   first-session  per run, a WIPED sign-in to the account (flows/sign-in-settle.yaml
+//             clears the app's data, as a fresh install has none), the pull waited
+//             out, then the scroll leg's flings on Show All. No preview image past
+//             the few the screen showed before has ever been fetched on the device,
+//             so each lands inside the window: an `items` write apiece that no bulk
+//             hold covers. The scroll a first sign-in makes, which a Galaxy S23 stalled
+//             on and the legs below never see (docs/e2e.md, _the render leg_,
+//             **the first session**).
+//
+// Then per layout, on Show All, because the links screen opens on My List and
+// that is 31 links of the 1,000:
 //
 //   scroll    FLINGS flings down the list and as many back up, under the probe,
 //             each run from the top of the first page (flows/render-show-all.yaml).
@@ -246,7 +257,17 @@ async function main(): Promise<void> {
     : await startMetro(options.platform, runDir, { minify: !options.profile });
   const runs: RenderRun[] = [];
   try {
-    await restoreLibrary(runDir, width, options);
+    const credentials = await restoreLibrary(runDir, options);
+    if (options.legs.includes('first-session')) {
+      for (const layout of options.layouts) {
+        runs.push(...(await measureFirstSessions(runDir, credentials, layout, width, options)));
+      }
+    }
+    // The warm legs' own sign-in, wiped like every other: the first-session runs
+    // leave the device holding whatever their windows happened to fetch.
+    if (options.legs.some((leg) => leg !== 'first-session')) {
+      await signInSettled(credentials, width, options);
+    }
     if (options.legs.includes('scroll') || options.legs.includes('rail')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureLayout(runDir, layout, width, options)));
@@ -280,23 +301,32 @@ async function main(): Promise<void> {
   console.log(`\nresults: ${resultsPath}`);
 }
 
+type Credentials = { username: string; password: string };
+
 // The library goes in on WEB, and the device pulls it. The data leg imports on
 // the device through the Files picker, but an iPad's picker is a remote view that
 // exposes nothing to XCUITest (flows/import.yaml), and the rail leg needs a wide
 // window; a web restore works on every device, and a pull is how a second device
-// gets a library anyway. Then the device signs in, and the Data card is polled
-// until the pull has landed.
-async function restoreLibrary(runDir: string, width: E2EWidth, options: Options): Promise<void> {
+// gets a library anyway.
+async function restoreLibrary(runDir: string, options: Options): Promise<Credentials> {
   const app = await launchApp(profileDir('measure-render-mobile'));
-  let credentials: { username: string; password: string };
   try {
     // Plus: free caps a library at 200 links (web/fixtures/plan.ts).
     await grantPlusAndLoad(app.page, app.credentials.username);
     await restoreOnWeb(app.page, runDir, options.library, options.links);
-    credentials = app.credentials;
+    return app.credentials;
   } finally {
     await app.close();
   }
+}
+
+// The device signs in, from a wiped state (flows/sign-in-settle.yaml), and the Data
+// card is polled until the pull has landed. It ends on the links screen.
+async function signInSettled(
+  credentials: Credentials,
+  width: E2EWidth,
+  options: Options,
+): Promise<void> {
   console.log('signing the device in to pull it…');
   await flow('sign-in-settle.yaml', options, {
     USERNAME: credentials.username,
@@ -334,12 +364,7 @@ async function measureLayout(
   for (let run = 1; run <= options.repeat && options.legs.includes('scroll'); run++) {
     console.log(`\nscroll, ${layout} layout, run ${run}/${options.repeat}`);
     await openShowAll(width, options);
-    const scroll = async () =>
-      flow('render-scroll.yaml', options, {
-        FLINGS: String(options.flings),
-        TOP_ROW: await topRow(options),
-      });
-    await profiled(runDir, options, `scroll-${layout}-${run}`, scroll);
+    await profiled(runDir, options, `scroll-${layout}-${run}`, () => scrollFlow('scroll', options));
     runs.push({ leg: 'scroll', layout, run, ...(await readProbe(options, 'scroll')) });
   }
   if (width !== 'wide') return runs;
@@ -348,6 +373,45 @@ async function measureLayout(
     console.log(`\nrail, ${layout} layout, run ${run}/${options.repeat}`);
     await flow('render-rail.yaml', options, { TOGGLES: String(options.toggles) });
     runs.push({ leg: 'rail', layout, run, ...(await readProbe(options, 'rail')) });
+  }
+  return runs;
+}
+
+// The scroll window's flings (flows/render-scroll.yaml) under the probe's LABEL,
+// from wherever the list is now: openShowAll first.
+async function scrollFlow(label: 'scroll' | 'first-session', options: Options): Promise<void> {
+  await flow('render-scroll.yaml', options, {
+    LABEL: label,
+    FLINGS: String(options.flings),
+    TOP_ROW: await topRow(options),
+  });
+}
+
+// The first-session leg (header), per run: a wiped sign-in, the pull waited out
+// unmeasured — a race with it would read differently every run — the layout, and
+// the flings on Show All. What the window then holds is what a first scroll pays
+// after the pull: the preview image of every row it brings in, fetched and
+// written as the rows mount. Only the rows My List had on screen while the pull
+// ran are warm, and Show All interleaves them with ~30 times as many.
+async function measureFirstSessions(
+  runDir: string,
+  credentials: Credentials,
+  layout: Layout,
+  width: E2EWidth,
+  options: Options,
+): Promise<RenderRun[]> {
+  const runs: RenderRun[] = [];
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nfirst-session, ${layout} layout, run ${run}/${options.repeat}`);
+    await signInSettled(credentials, width, options);
+    await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await openShowAll(width, options);
+    await profiled(runDir, options, `first-session-${layout}-${run}`, () =>
+      scrollFlow('first-session', options),
+    );
+    const reading = await readProbe(options, 'first-session');
+    runs.push({ leg: 'first-session', layout, run, ...reading });
   }
   return runs;
 }

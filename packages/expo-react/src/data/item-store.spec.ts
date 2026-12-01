@@ -30,6 +30,7 @@ import {
   getItemForOp,
   markItemDataFile,
   markItemDataFileIfCurrent,
+  markItemDataFilesIfCurrent,
   putItemsTx,
   putItemsUnqueued,
   stampItemUpdatedAts,
@@ -326,5 +327,32 @@ describe('markItemDataFileIfCurrent', () => {
 
     expect(await markItemDataFileIfCurrent(FILE_PATH, 1000)).toBe(false);
     expect((await getItem(FILE_PATH))?.hasDataFile).toBeFalsy();
+  });
+});
+
+// The batch the engine flags landed files with (sync/engine.ts, createMarkBatch): one
+// transaction, so the live reads over `items` re-run once for a fling's images rather
+// than once per image — with the same compare-and-set per path as the single form.
+describe('markItemDataFilesIfCurrent', () => {
+  const OTHER = 'files/f_b.enc';
+
+  it('flags each path still at its stamp, and reports which', async () => {
+    inTx((tx) => putItemsTx(tx, [toItemRecord(FILE_PATH, 1000), toItemRecord(OTHER, 1000)]));
+    await stampItemUpdatedAts(USER, [{ path: OTHER, updatedAt: 2000 }]);
+
+    const marked = await markItemDataFilesIfCurrent([
+      { path: FILE_PATH, updatedAt: 1000 },
+      { path: OTHER, updatedAt: 1000 },
+    ]);
+
+    expect([...marked]).toEqual([FILE_PATH]);
+    expect((await getItem(FILE_PATH))?.hasDataFile).toBeTruthy();
+    expect((await getItem(OTHER))?.hasDataFile).toBeFalsy();
+  });
+
+  it('flags nothing for a path with no row', async () => {
+    expect([...(await markItemDataFilesIfCurrent([{ path: FILE_PATH, updatedAt: 1 }]))]).toEqual(
+      [],
+    );
   });
 });

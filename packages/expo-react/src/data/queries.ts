@@ -58,11 +58,13 @@ import type {
 import {
   canonicalUrlKey,
   compareRank,
+  dropCachedEntity,
   dropCachedExtraction,
   dropCachedLink,
   EXTRACTIONS_PREFIX,
   extractionSchema,
   FILES_PREFIX,
+  getCachedEntity,
   getCachedExtraction,
   getCachedLink,
   INSECURE_HTTP_REASON,
@@ -79,6 +81,7 @@ import {
   pinSchema,
   pinWithPathId,
   rekey,
+  setCachedEntity,
   setCachedExtraction,
   setCachedLink,
   SETTINGS_GENERAL_PATH,
@@ -288,6 +291,26 @@ async function joinExtractions(links: LinkItem[]): Promise<LinkView[]> {
 
 // --- namespace reads (small collections) -------------------------------------
 
+// A small entity's decode — a list, tag or pin, or a settings blob's parse — memoized
+// on the row's version pair, as links' and extractions' are (shared decode-cache.ts,
+// `getCachedEntity`, has why). Every `items` write re-runs these reads, once per
+// mounted hook (hooks/use-live-read.ts), and before this each re-run re-parsed every
+// row. The value is SHARED by every read that hits it, so nothing downstream may
+// mutate one: the `…WithPathId` helpers return it as it is or spread it, and
+// buildTree wraps it in a node.
+function cachedEntity<V>(row: ItemRow, compute: () => V | undefined): V | undefined {
+  const itemUpdatedAt = row.itemUpdatedAt ?? 0;
+  const hit = getCachedEntity<V>(row.path, row.updatedAt, itemUpdatedAt);
+  if (hit !== undefined) return hit;
+  const value = compute();
+  if (value === undefined) {
+    dropCachedEntity(row.path); // absent/unparseable now — drop any stale entry
+    return undefined;
+  }
+  setCachedEntity(row.path, row.updatedAt, itemUpdatedAt, value);
+  return value;
+}
+
 // All rows under one namespace prefix, decoded and parse-filtered (the range
 // scan itself is item-store.ts's `namespaceRows`).
 async function readNamespace<T extends z.ZodTypeAny>(
@@ -295,7 +318,7 @@ async function readNamespace<T extends z.ZodTypeAny>(
   schema: T,
 ): Promise<WithPath<z.infer<T>>[]> {
   return namespaceRows(prefix)
-    .map((row) => decode(row, schema))
+    .map((row) => cachedEntity(row, () => decode(row, schema)))
     .filter((entity): entity is WithPath<z.infer<T>> => entity !== undefined);
 }
 
@@ -325,14 +348,14 @@ export async function readPins(): Promise<PinItem[]> {
 // synced/written one. Callers default each field (see use-settings).
 export async function readSettingsGeneral(): Promise<SettingsGeneral | undefined> {
   const row = getDb().select().from(items).where(eq(items.path, SETTINGS_GENERAL_PATH)).get();
-  return parseBlob(row?.data ?? undefined, settingsGeneralSchema);
+  return row && cachedEntity(row, () => parseBlob(row.data ?? undefined, settingsGeneralSchema));
 }
 
 // The synced layout-settings blob (`settings/layout.enc`), or undefined — web
 // queries.ts readSettingsLayout's twin.
 export async function readSettingsLayout(): Promise<SettingsLayout | undefined> {
   const row = getDb().select().from(items).where(eq(items.path, SETTINGS_LAYOUT_PATH)).get();
-  return parseBlob(row?.data ?? undefined, settingsLayoutSchema);
+  return row && cachedEntity(row, () => parseBlob(row.data ?? undefined, settingsLayoutSchema));
 }
 
 // How many links currently belong to `listId`, counted straight off the

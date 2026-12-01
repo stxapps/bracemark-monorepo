@@ -59,6 +59,27 @@ function signatureOf(result: LinksResult): string {
   return `${rows}#${result.pinnedCount}/${result.total ?? '?'}/${result.hasMore}`;
 }
 
+// Whether a re-read answered exactly what is held, row for row. Identity is the
+// right test for the rows: readLinks shares a link whose records didn't change
+// (expo-react queries.ts, `viewOf`), so an equal page is the same objects. The
+// page identity (`query`, `limit`) and `localWriteNonce` are compared too, as
+// the promotion below reads them. Keeping the held object is what stops a write
+// to some other record — each preview image landing is one — from handing
+// FlashList a new `data` array and every mounted cell a new `extraData`.
+function sameObservedLinks(held: ObservedLinks, next: ObservedLinks): boolean {
+  return (
+    held.query === next.query &&
+    held.limit === next.limit &&
+    held.localWriteNonce === next.localWriteNonce &&
+    held.viewId === next.viewId &&
+    held.pinnedCount === next.pinnedCount &&
+    held.total === next.total &&
+    held.hasMore === next.hasMore &&
+    held.links.length === next.links.length &&
+    held.links.every((link, i) => link === next.links[i])
+  );
+}
+
 export function useLinks(): UseLinksResult {
   const { query: urlQuery } = useLinksPage();
   const { localWriteNonce } = useSync();
@@ -115,6 +136,7 @@ export function useLinks(): UseLinksResult {
     },
     [query, limit],
     ['items', 'item_tag_ids'],
+    sameObservedLinks,
   );
   const liveRef = useRef(live);
   liveRef.current = live;

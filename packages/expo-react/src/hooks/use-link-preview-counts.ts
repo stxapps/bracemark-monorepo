@@ -12,6 +12,7 @@
 
 import { useLinkPreviews } from '../contexts/link-previews-provider';
 import { type ExtractionFacetCounts, readExtractionFacetCounts } from '../data/queries';
+import { jsonEqual } from '../lib/json-equal';
 import { useLiveRead } from './use-live-read';
 
 const EMPTY_COUNTS: ExtractionFacetCounts = {
@@ -28,6 +29,7 @@ export function useLinkPreviewCounts(): ExtractionFacetCounts {
       () => (enabled ? readExtractionFacetCounts() : Promise.resolve(EMPTY_COUNTS)),
       [enabled],
       ['items', 'item_facet_statuses'],
+      jsonEqual,
     ) ?? EMPTY_COUNTS
   );
 }

@@ -412,6 +412,30 @@ export async function markItemDataFileIfCurrent(path: string, updatedAt: number)
   return res.changes > 0;
 }
 
+// markItemDataFileIfCurrent for many paths in ONE transaction: the same
+// compare-and-set per path, and the set of paths it flagged. The batch is the point.
+// Each flag is an `items` write, and expo-sqlite's change signal is per table, so
+// every live read on screen over `items` re-runs on it. Flagged one by one as each
+// preview image lands (eight in flight), they re-ran those reads once per image
+// through a first scroll (sync/engine.ts, loadEntityContents' mark batch).
+export async function markItemDataFilesIfCurrent(
+  stamps: readonly { path: string; updatedAt: number }[],
+): Promise<Set<string>> {
+  const marked = new Set<string>();
+  if (stamps.length === 0) return marked;
+  getDb().transaction((tx) => {
+    for (const { path, updatedAt } of stamps) {
+      const res = tx
+        .update(items)
+        .set({ hasDataFile: true })
+        .where(and(eq(items.path, path), eq(items.updatedAt, updatedAt)))
+        .run();
+      if (res.changes > 0) marked.add(path);
+    }
+  });
+  return marked;
+}
+
 // The row + junction delete, tx-taking — for callers that compose it into a LARGER
 // transaction: the write edge in mutations.ts (which drops the record and enqueues
 // its pending delete atomically) and deleteItemsUnqueued above, mirroring

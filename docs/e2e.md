@@ -4255,6 +4255,7 @@ npm run measure:render:ios -- --device <udid>        # an iPad, for the rail leg
 npm run measure:render:android -- --layouts list --repeat 5
 npm run measure:render:web                           # 1,000 links, CPU 4x slower
 npm run measure:render:web -- --trace                # + a DevTools trace per run
+npm run measure:render:android -- --legs first-session,scroll --layouts list  # cold vs warm
 npm run measure:render:ios -- --library worst --legs sidebar,settings
 npm run measure:render:web -- --library worst --legs sidebar,settings
 npm run measure:render:android -- --library worst --legs settings --repeat 1 --profile
@@ -4272,6 +4273,11 @@ anyway. The data leg refuses an iPad up front for the same reason.
 `flows/import.yaml` does take the docked-settings route, so an Android tablet
 runs it.
 
+- **first-session**: the scroll below, from a **first sign-in**, per run. Native
+  signs the device in from a wiped state (`flows/sign-in-settle.yaml` clears the
+  app's data), web opens a new browser profile, so no preview image the window's
+  rows show has been fetched there before. Each run is its own sign-in, so each
+  is cold. It runs before the other legs, which then sign in afresh (⚠ below).
 - **scroll**: native flings the list down `--flings` times and back up as many
   (`flows/render-scroll.yaml`). Web sends a fast wheel scroll over the list's
   own scroller.
@@ -4322,7 +4328,8 @@ Then, once and in whatever layout was picked last, the tree legs:
   lay over the bulk bar's buttons, the flow's tap on Move to landed on a probe
   control, and the dialog never opened.
 
-`--legs` picks any of `scroll,rail,sidebar,settings,dialogs` (all by default).
+`--legs` picks any of `first-session,scroll,rail,sidebar,settings,dialogs` (all by
+default).
 `--library worst` restores the `plus-worst` library (109 lists down a 100-deep
 chain, 100 tags, names at their bounds) instead of the `plus-full` shape, and
 `--library large` the `plus-large` one (300 lists, 300 tags; `seed/large.ts`)
@@ -4371,6 +4378,10 @@ and the median. Why it is built the way it is:
   30 minutes for a share sheet from an export that never started. Anything added
   to `RenderMeasureControls` draws over every Settings view, so it needs the same
   `pointerEvents="none"` unless it is a control.
+- **⚠ The controls wrap.** Their row is narrower than its labels on a phone.
+  Unwrapped, adding `first-session` pushed `end` off the right edge of a Galaxy
+  S23, and every window failed on a control nothing could reach. Simulators and
+  the emulator were wide enough to hide it.
 - **An expand is the first load, made repeatable.** The links sidebar mounts
   with the links screen, as drawer content always does, and Settings is a modal
   over that screen, so nothing unmounts it within a session. Expanding a section
@@ -4408,6 +4419,23 @@ and the median. Why it is built the way it is:
   leaves out. A sync still pushing writes `items` rows throughout the window,
   and every live read on screen re-runs on each one. That is a real state, but
   not the one being measured.
+- **⚠ So every leg but `first-session` measures a warm library, and the first
+  session is where a phone stalled.** A 1,000-link restore takes the bulk hold.
+  A small account's pull does not, and neither does a preview image landing,
+  which happens once per row a scroll first shows. On a Galaxy S23, straight
+  after a first sign-in to a few-link account, each landing re-rendered every
+  mounted row, and the flings showed blank space
+  ([client-queries.md](./client-queries.md), _the expo port_, **a re-run that
+  changed nothing keeps its identity**). In hindsight the iPad Release table
+  below shows it: a first list pass of 118 dropped frames against 3 later, put
+  down to "first sight". `first-session` is that reading. It waits the pull out
+  before its window: a race with the pull reads differently every run, and the
+  specimen's stalls went on long after a few-link pull had ended. So what it
+  holds is the preview landings, plus a favicon or an extraction where the
+  account's on-device mode is `all` (the seed's is the default, `saves`).
+  Only the rows My List showed while the pull ran are warm, and on web, where
+  sync fetches no image either, none are. Compare it with `scroll` in the same
+  run: the gap is what a first sight costs.
 - **The fling is a fling.** A 150 ms swipe over 45% of the screen hands the
   list momentum, and the next swipe catches it mid-flight. That is the scroll
   that outruns the render, not a reading pace.
@@ -4514,6 +4542,41 @@ iPad.
   calibration, the same 15,000,000-iteration loop, takes 776–796 ms there and
   436 ms in Release. A production bundle on the development client is production
   JS on a slower engine.
+
+**Readings — the first session, 2026-12-01**, the first on a physical phone. A
+Galaxy S23 (Android 16) on a Release build carrying the probe and the local api,
+and web's production export at 4× CPU on Chrome. 1,000 links (`plus-full`
+shape), list layout, Show All, 8 flings each way on the phone and 60 wheel
+notches each way on web, median of 3, from `f77af4ea` plus the identity fix
+([client-queries.md](./client-queries.md), _the expo port_, **a re-run that
+changed nothing keeps its identity**). Each cell is dropped frames / longest
+stall or long task / blocking. _Before_ and _after_ are the batched flag
+writes and the small-entity decode memo described there.
+
+| leg           | S23, before         | S23, after          | web               |
+| ------------- | ------------------- | ------------------- | ----------------- |
+| first-session | 753 / 78 / 1,126 ms | 734 / 85 / 1,014 ms | 36 / no long task |
+| scroll        | 682 / 78 / 832 ms   | 670 / 78 / 909 ms   | 9 / no long task  |
+
+- **Web needs nothing here.** The cold profile reads like the warm one, and
+  neither has a long task. Dexie re-runs a live query only for a write in the
+  ranges it read, so a preview landing wakes its own image and nothing else.
+- **On the phone, the batch and the memo are within the noise.** Cold blocking
+  fell about a tenth, and dropped frames moved less than runs differ. Both stay
+  in: they cut work that grows with the tree and the fling, and `plus-full`'s 24
+  lists and 40 tags are not a big tree. But they are not where the phone's
+  scroll goes.
+- **Cold costs the phone a tenth more than warm, not a multiple.** What the
+  identity fix took away (every row re-rendered per landing) was the multiple;
+  the specimen's blank space went with it. What is left, warm or cold, is the
+  scroll itself: about 670 dropped frames and 55 stalls just under 80 ms over 16
+  flings. That is the per-scroll commit this section's ⚠ already names, and on
+  Android the probe also counts the UI thread's native mounting. A `--profile`
+  run on a development build is what would split the two.
+- **⚠ The first `scroll` run is a first sight too.** Its sign-in has shown My
+  List only, so its Show All images are as cold as `first-session`'s (775 and
+  745 dropped frames, against 673/682 and 670/642 for runs 2 and 3). Compare
+  `first-session` with runs 2 and 3, or read the median as slightly warm-biased.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

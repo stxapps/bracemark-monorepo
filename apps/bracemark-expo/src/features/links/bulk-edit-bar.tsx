@@ -83,6 +83,7 @@ import {
 } from 'lucide-react-native';
 
 import {
+  jsonEqual,
   linkIdOf,
   type LinkView,
   readPins,
@@ -190,7 +191,7 @@ export function BulkEditBar({ links }: { links: LinkView[] }) {
 
   // Live pin membership, so Pin/Unpin split the selection correctly even as a
   // pin lands from another device mid-selection.
-  const pins = useLiveRead(() => readPins(), [], ['items']);
+  const pins = useLiveRead(() => readPins(), [], ['items'], jsonEqual);
 
   // Android back exits the mode before it navigates — registered only while the
   // mode is on, so back keeps its navigation meaning otherwise (and newest-first

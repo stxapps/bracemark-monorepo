@@ -21,6 +21,7 @@ import {
   APP_LOCK_ID,
   ARCHIVE_ID,
   buildTree,
+  clearDecodeCache,
   flattenTree,
   type List,
   LISTS_PREFIX,
@@ -39,7 +40,10 @@ import {
 import { readLists, readPins, readTags } from './queries';
 
 // The rows `namespaceRows` hands back, keyed by the prefix asked for.
-const mockRowsByPrefix = new Map<string, { path: string; data: Uint8Array }[]>();
+const mockRowsByPrefix = new Map<
+  string,
+  { path: string; data: Uint8Array; updatedAt: number; itemUpdatedAt: null }[]
+>();
 
 // Both modules are real apart from the row scan — db.ts's table objects and
 // drizzle column refs are used at queries.ts module scope, so spread the actual
@@ -66,9 +70,17 @@ jest.mock('expo-file-system', () => ({
 }));
 jest.mock('@stxapps/expo-crypto', () => ({ newId: () => 'id' }));
 
-// One stored entity as the store holds it: its path plus the JSON payload bytes.
-function row(path: string, entity: object): { path: string; data: Uint8Array } {
-  return { path, data: utf8(JSON.stringify(entity)) };
+// One stored entity as the store holds it: its path, the JSON payload bytes, and
+// the version the decode is memoized on (`updatedAt`; small entities carry no
+// in-blob modified time). A version per stored payload, as the store's is: the
+// cache keys on it, so a re-seed with new bytes must move it.
+let mockStamp = 0;
+function row(
+  path: string,
+  entity: object,
+): { path: string; data: Uint8Array; updatedAt: number; itemUpdatedAt: null } {
+  mockStamp += 1;
+  return { path, data: utf8(JSON.stringify(entity)), updatedAt: mockStamp, itemUpdatedAt: null };
 }
 
 function makeList(id: string, name: string, parentId: string | null, rank: string): List {
@@ -88,6 +100,33 @@ function seedLists(lists: List[]): void {
 
 beforeEach(() => {
   mockRowsByPrefix.clear();
+  // The decode memo is module state (shared decode-cache.ts), as on a device.
+  clearDecodeCache();
+});
+
+// THE MEMO (shared decode-cache.ts, `getCachedEntity`): on expo every `items` write
+// re-runs these reads once per mounted hook. An unchanged row must come back as the
+// SAME object — no re-parse, and use-lists' `jsonEqual` settles on identity — and a
+// row whose version moved must be decoded afresh.
+describe('the namespace memo', () => {
+  it('hands back the same object for a row whose version did not move', async () => {
+    seedLists([makeList('list-a', 'Reading', null, 'a1')]);
+
+    const first = (await readLists()).find((list) => list.id === 'list-a');
+    const second = (await readLists()).find((list) => list.id === 'list-a');
+
+    expect(second).toBe(first);
+  });
+
+  it('decodes a row afresh once its version moves', async () => {
+    seedLists([makeList('list-a', 'Reading', null, 'a1')]);
+    await readLists();
+
+    seedLists([makeList('list-a', 'Archive me', null, 'a1')]);
+
+    const list = (await readLists()).find((entry) => entry.id === 'list-a');
+    expect(list?.name).toBe('Archive me');
+  });
 });
 
 describe('readLists', () => {
@@ -133,7 +172,7 @@ describe('readLists', () => {
 
   it('drops an unparseable blob rather than crashing the view', async () => {
     mockRowsByPrefix.set(LISTS_PREFIX, [
-      { path: pathFromId('list-bad', LISTS_PREFIX), data: utf8('not json') },
+      { ...row(pathFromId('list-bad', LISTS_PREFIX), {}), data: utf8('not json') },
       row(pathFromId('list-a', LISTS_PREFIX), makeList('list-a', 'Reading', null, 'a1')),
     ]);
 

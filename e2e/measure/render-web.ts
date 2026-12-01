@@ -11,6 +11,7 @@ import { capture } from '../runner/process';
 import { assertOriginOwnedByRepo, assertPortFree } from '../runner/stack';
 import { stageLocalWebExport } from '../runner/web-export';
 import { waitForSync } from '../seed/steps';
+import { type Credentials } from '../web/fixtures/account';
 import { API_URL, CHROME_PATH, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
 import { openSidebarItem } from '../web/fixtures/links';
@@ -36,8 +37,18 @@ import { printTable } from './native';
 // gives; the same instrument (main-thread.ts), with its positive control first.
 //
 // One fresh Plus account, restored from a `plus-full`-shaped backup WITH its
-// preview images and left to sync to rest, then per layout, on Show All, because
-// `/links` opens on My List and that is 31 links of the 1,000:
+// preview images and left to sync to rest. First, per layout, the one leg that
+// is NOT at rest:
+//
+//   first-session  a NEW browser profile signs in to the account, per run, and
+//             makes the scroll leg's scroll on Show All, so every preview image
+//             past what the app had on screen before is fetched inside the
+//             window. The scroll the first sign-in on a device makes, which the
+//             legs below never see: their library is warm (docs/e2e.md, _the
+//             render leg_, **the first session**).
+//
+// Then per layout, on Show All, because `/links` opens on My List and that is 31
+// links of the 1,000:
 //
 //   scroll    a fast wheel scroll down the list and back up, over the list's
 //             own scroller (a wheel goes to the scroller under the pointer),
@@ -67,12 +78,12 @@ const EXPORT_URL = process.env.E2E_MEASURE_URL ?? 'http://localhost:3001';
 const LAYOUTS = { list: 'List', card: 'Card' } as const;
 type Layout = keyof typeof LAYOUTS;
 
-// The legs, in run order. scroll and rail run per layout; the tree legs once.
-// Shared with render-mobile.ts, which runs the same four and one more:
+// The legs, in run order. first-session, scroll and rail run per layout; the tree
+// legs once. Shared with render-mobile.ts, which runs the same five and one more:
 // `dialogs`, the Move and Tags pickers a link row opens — expo's mount every row
 // in a dialog's ScrollView where web's are cmdk lists, so it is native-only and a
 // web run skips it.
-export const LEGS = ['scroll', 'rail', 'sidebar', 'settings', 'dialogs'] as const;
+export const LEGS = ['first-session', 'scroll', 'rail', 'sidebar', 'settings', 'dialogs'] as const;
 export type Leg = (typeof LEGS)[number];
 
 export function parseLegs(raw: string): Leg[] {
@@ -259,6 +270,13 @@ async function main(): Promise<void> {
         `${calibration.slowedMs} ms at ${calibration.cpuRate}x`,
     );
     await restoreLibrary(app.page, runDir, options.library, options.links);
+    if (options.legs.includes('first-session')) {
+      for (const layout of options.layouts) {
+        runs.push(
+          ...(await measureFirstSessions(app.credentials, baseURL, layout, runDir, options)),
+        );
+      }
+    }
     if (options.legs.includes('scroll') || options.legs.includes('rail')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureLayout(app.page, layout, runDir, options)));
@@ -340,12 +358,9 @@ async function importBackup(page: Page, backup: string): Promise<void> {
   console.log(`  (synced in ${((Date.now() - started) / 1000).toFixed(1)} s — not measured)`);
 }
 
-async function measureLayout(
-  page: Page,
-  layout: Layout,
-  runDir: string,
-  options: Options,
-): Promise<RenderRun[]> {
+// The account's link layout, picked in Settings → Appearance, and back to a
+// laid-out list. A synced write, so its own cycle is waited out before any window.
+async function pickLayout(page: Page, layout: Layout): Promise<void> {
   await page.goto('/settings/appearance');
   const radio = page.getByRole('radio', { name: new RegExp(`^${LAYOUTS[layout]}\\b`) });
   await radio.click();
@@ -354,53 +369,116 @@ async function measureLayout(
   await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeVisible({
     timeout: 30_000,
   });
-  // The layout write's own sync cycle, out of the first window's way.
   await page.waitForTimeout(3000);
+}
+
+// Show All through another view, because the change is the reset: back to the top
+// and the first page (`_layouts/shared/hooks.ts`), which makes the runs one run.
+// Then its own reads out of the window's way.
+async function openShowAll(page: Page): Promise<void> {
+  await openSidebarItem(page, 'My List');
+  await openSidebarItem(page, 'Show All');
+  await page.waitForTimeout(3000);
+}
+
+// The scroll window: a fast wheel down the list's own scroller and back up.
+async function scrollWindow(
+  page: Page,
+  layout: Layout,
+  run: number,
+  leg: string,
+  measure: { cpuRate: number; tracePath?: string },
+  wheels: number,
+): Promise<RenderRun> {
+  const { x, y } = await scroller(page);
+  await page.mouse.move(x, y);
+  return framed(page, layout, run, `${leg} ${layout}`, measure, async () => {
+    for (const direction of [1, -1]) {
+      for (let i = 0; i < wheels; i++) {
+        await page.mouse.wheel(0, direction * WHEEL_PX);
+        await page.waitForTimeout(WHEEL_INTERVAL_MS);
+      }
+      // The positive control: a clean reading is only news if the list
+      // moved. A wheel over the wrong element scrolls nothing and reads 0, and
+      // a short list stops the wheel at its end, which reads nearly as well:
+      // My List took 2,329 px of the 12,000 asked for. Half has to land.
+      if (direction === 1) {
+        const reached = (await scroller(page)).top;
+        if (reached < (WHEEL_PX * wheels) / 2) {
+          throw new Error(
+            `the wheel scrolled the list only ${reached} px of ` +
+              `${WHEEL_PX * wheels} — it is not over it, or the list is too short`,
+          );
+        }
+        console.log(`  (scrolled ${reached} px down)`);
+      }
+    }
+    // Let the last notch's rows mount inside the window.
+    await page.waitForTimeout(500);
+  });
+}
+
+// The first-session leg (header): per run, a NEW profile signs in, so nothing it
+// shows has ever been fetched on it. The pull is waited out, unmeasured — a race
+// with it would read differently every run — and what the window then holds is
+// what a first scroll pays after it: the preview image of every row it brings in,
+// fetched and written as the rows mount. The profile's own instrument and frame
+// counter go in BEFORE the sign-in, as the main browser's did.
+async function measureFirstSessions(
+  credentials: Credentials,
+  baseURL: string,
+  layout: Layout,
+  runDir: string,
+  options: Options,
+): Promise<RenderRun[]> {
+  const runs: RenderRun[] = [];
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nfirst-session, ${layout} layout, run ${run}/${options.repeat}`);
+    const device = await launchApp(profileDir('measure-render-web-first'), {
+      baseURL,
+      headed: options.headed,
+      existing: credentials,
+      prepare: async (context) => {
+        await instrument(context);
+        await countFrames(context);
+      },
+    });
+    try {
+      const started = Date.now();
+      await waitForSync(device.page);
+      console.log(`  (pulled in ${((Date.now() - started) / 1000).toFixed(1)} s — not measured)`);
+      await pickLayout(device.page, layout);
+      await openShowAll(device.page);
+      const measure = measureOptions(options, runDir, `first-session-${layout}`, run);
+      runs.push(
+        await scrollWindow(device.page, layout, run, 'first-session', measure, options.wheels),
+      );
+    } finally {
+      await device.close();
+    }
+  }
+  return runs;
+}
+
+async function measureLayout(
+  page: Page,
+  layout: Layout,
+  runDir: string,
+  options: Options,
+): Promise<RenderRun[]> {
+  await pickLayout(page, layout);
 
   const runs: RenderRun[] = [];
   const measure = (leg: string, run: number) =>
     measureOptions(options, runDir, `${leg}-${layout}`, run);
-  // Through another view, because the change is the reset: back to the top and
-  // the first page (`_layouts/shared/hooks.ts`), which makes the runs one run.
-  // Then its own reads out of the window's way.
-  const openShowAll = async () => {
-    await openSidebarItem(page, 'My List');
-    await openSidebarItem(page, 'Show All');
-    await page.waitForTimeout(3000);
-  };
   for (let run = 1; run <= options.repeat && options.legs.includes('scroll'); run++) {
     console.log(`\nscroll, ${layout} layout, run ${run}/${options.repeat}`);
-    await openShowAll();
-    const { x, y } = await scroller(page);
-    await page.mouse.move(x, y);
+    await openShowAll(page);
     runs.push(
-      await framed(page, layout, run, `scroll ${layout}`, measure('scroll', run), async () => {
-        for (const direction of [1, -1]) {
-          for (let i = 0; i < options.wheels; i++) {
-            await page.mouse.wheel(0, direction * WHEEL_PX);
-            await page.waitForTimeout(WHEEL_INTERVAL_MS);
-          }
-          // The positive control: a clean reading is only news if the list
-          // moved. A wheel over the wrong element scrolls nothing and reads 0, and
-          // a short list stops the wheel at its end, which reads nearly as well:
-          // My List took 2,329 px of the 12,000 asked for. Half has to land.
-          if (direction === 1) {
-            const reached = (await scroller(page)).top;
-            if (reached < (WHEEL_PX * options.wheels) / 2) {
-              throw new Error(
-                `the wheel scrolled the list only ${reached} px of ` +
-                  `${WHEEL_PX * options.wheels} — it is not over it, or the list is too short`,
-              );
-            }
-            console.log(`  (scrolled ${reached} px down)`);
-          }
-        }
-        // Let the last notch's rows mount inside the window.
-        await page.waitForTimeout(500);
-      }),
+      await scrollWindow(page, layout, run, 'scroll', measure('scroll', run), options.wheels),
     );
   }
-  if (options.legs.includes('rail')) await openShowAll();
+  if (options.legs.includes('rail')) await openShowAll(page);
   for (let run = 1; run <= options.repeat && options.legs.includes('rail'); run++) {
     console.log(`\nrail, ${layout} layout, run ${run}/${options.repeat}`);
     runs.push(

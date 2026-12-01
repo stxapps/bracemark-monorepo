@@ -57,6 +57,7 @@ import {
 
 import { getDb, itemTagIds, syncMeta } from '../data/db';
 import { dataFileFor, ensureDataFilesDir } from '../data/file-store';
+import * as itemStore from '../data/item-store';
 import { getItem, markItemDataFile, putItemsTx, stampItemUpdatedAts } from '../data/item-store';
 import { liveReadsHeld } from '../data/live-read-invalidation';
 import { writeExtraction, writeFile } from '../data/mutations';
@@ -1144,6 +1145,30 @@ describe('loadEntityContent', () => {
 });
 
 describe('loadEntityContents', () => {
+  // THE MARK BATCH (createMarkBatch): each flag is an `items` write, and every live read
+  // over `items` on screen re-runs on one, so files landing together are flagged in one
+  // transaction rather than one each. Nothing else shows it: the files land either way.
+  it('flags the files that land together in one transaction', async () => {
+    getDb().transaction((tx) =>
+      putItemsTx(tx, [toItemRecord(FILE_PATH, 1000), toItemRecord(OTHER_FILE_PATH, 1000)]),
+    );
+    r2Content.set(FILE_PATH, 'one');
+    r2Content.set(OTHER_FILE_PATH, 'two');
+    const batches = jest.spyOn(itemStore, 'markItemDataFilesIfCurrent');
+
+    try {
+      await loadEntityContents(deps(), [FILE_PATH, OTHER_FILE_PATH]);
+      expect(batches).toHaveBeenCalledTimes(1);
+      expect(batches.mock.calls[0][0].map((stamp) => stamp.path).sort()).toEqual(
+        [FILE_PATH, OTHER_FILE_PATH].sort(),
+      );
+    } finally {
+      batches.mockRestore();
+    }
+    expect((await getItem(FILE_PATH))?.hasDataFile).toBeTruthy();
+    expect((await getItem(OTHER_FILE_PATH))?.hasDataFile).toBeTruthy();
+  });
+
   it('materializes what is missing, skips what is resident, and reports what is unknown', async () => {
     getDb().transaction((tx) => putItemsTx(tx, [toItemRecord(FILE_PATH, 1000)]));
     await seedSyncedContent(OTHER_FILE_PATH, 'already here', 1000);

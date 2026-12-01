@@ -43,11 +43,16 @@
 // (A content hash would also work but costs an O(bytes) pass per resident link per
 // reactive tick — pure overhead on the all-hits hot path.)
 //
-// Two caches, same versioning: `links/` and `extractions/`. The writer-split means a
-// list row now joins both blobs (the user-authored link + the machine-derived
-// extraction — see docs/link-extraction.md), and both are re-read on every reactive
-// tick, so both need the same O(changed) memo. The tiny lists/tags/pins namespaces
-// read whole and skip the cache.
+// Three caches, same versioning: `links/`, `extractions/` and the small entities. The
+// writer-split means a list row now joins both blobs (the user-authored link + the
+// machine-derived extraction — see docs/link-extraction.md), and both are re-read on
+// every reactive tick, so both need the same O(changed) memo. The small entities —
+// lists, tags, pins and the settings blobs — were left out as too few to matter, and
+// on expo they are not: its change signal is per TABLE, so every `items` write (each
+// preview image landing is one) re-reads them all, once per mounted hook, and a
+// few-hundred-row decode per write was the largest part of what a first scroll
+// still paid there (docs/client-queries.md, _the expo port_). Web's liveQuery is
+// range-precise and rarely re-runs them; the cache is here for both all the same.
 
 import type { ExtractionItem, LinkItem } from './items';
 
@@ -108,6 +113,10 @@ function makeCache<T>() {
 
 const linkCache = makeCache<LinkItem>();
 const extractionCache = makeCache<ExtractionItem>();
+// Values of more than one type (a list, a tag, a settings blob), each read back by the
+// one reader that wrote it: a path's namespace fixes its schema, so the reader's own
+// type is the entry's.
+const entityCache = makeCache<unknown>();
 
 // A live decoded link for `path` whose bytes haven't changed since it was cached, or
 // `undefined` (miss / stale) — the caller then decodes and `setCachedLink`s.
@@ -156,7 +165,31 @@ export function dropCachedExtraction(path: string): void {
   extractionCache.drop(path);
 }
 
-// Drop one path from BOTH caches — the LOCAL WRITE EDGE's invalidation hook, called
+// The small-entity counterpart (header): a list, tag or pin decode, or a settings
+// blob's parse. The reader passes the type it stored, since the namespace that
+// fixes it is the path's.
+export function getCachedEntity<T>(
+  path: string,
+  updatedAt: number,
+  itemUpdatedAt: number,
+): T | undefined {
+  return entityCache.get(path, updatedAt, itemUpdatedAt) as T | undefined;
+}
+
+export function setCachedEntity(
+  path: string,
+  updatedAt: number,
+  itemUpdatedAt: number,
+  value: unknown,
+): void {
+  entityCache.set(path, updatedAt, itemUpdatedAt, value);
+}
+
+export function dropCachedEntity(path: string): void {
+  entityCache.drop(path);
+}
+
+// Drop one path from EVERY cache — the LOCAL WRITE EDGE's invalidation hook, called
 // by each platform's mutations.ts after the write's transaction commits.
 //
 // It closes the version pair's one blind spot (see the header): two local writes to
@@ -168,7 +201,7 @@ export function dropCachedExtraction(path: string): void {
 //
 // Namespace-agnostic on purpose: the write edge is generic over paths (one
 // `writeBytesWith` serves every namespace), so it shouldn't have to know which of
-// the two caches a path could be in. A drop of an absent key is free.
+// the caches a path could be in. A drop of an absent key is free.
 //
 // AFTER the commit, never before: a reader racing the window between them would
 // otherwise re-cache the pre-write decode under the pre-write version and the drop
@@ -177,12 +210,14 @@ export function dropCachedExtraction(path: string): void {
 export function dropCachedPath(path: string): void {
   linkCache.drop(path);
   extractionCache.drop(path);
+  entityCache.drop(path);
 }
 
-// Drop every cached decode (both caches) — called from each platform's clearData
+// Drop every cached decode (all three caches) — called from each platform's clearData
 // on sign-out (alongside the `items` wipe it mirrors), so a second user on the same
 // device can't read the first's decoded data.
 export function clearDecodeCache(): void {
   linkCache.clear();
   extractionCache.clear();
+  entityCache.clear();
 }

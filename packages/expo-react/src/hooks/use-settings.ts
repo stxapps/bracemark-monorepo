@@ -25,6 +25,7 @@ import {
 
 import { getLocalSettings } from '../data/local-settings-store';
 import { readSettingsGeneral, readSettingsLayout } from '../data/queries';
+import { jsonEqual } from '../lib/json-equal';
 import { useLiveRead } from './use-live-read';
 
 export type LinksLayoutSource = 'sync' | 'local';
@@ -66,9 +67,12 @@ export interface Settings {
 export function useSettings(): Settings {
   // `undefined` on the very first render — defaulted below so consumers always
   // get a concrete value.
-  const general = useLiveRead(() => readSettingsGeneral(), [], ['items']);
-  const layout = useLiveRead(() => readSettingsLayout(), [], ['items']);
-  const local = useLiveRead(() => getLocalSettings(), [], ['local_settings']);
+  // Kept by value (useLiveRead's `equals`): each blob is parsed fresh on every
+  // `items` write, and a new object here would rebuild the packs below and hand
+  // every consumer a new `layoutOptions`.
+  const general = useLiveRead(() => readSettingsGeneral(), [], ['items'], jsonEqual);
+  const layout = useLiveRead(() => readSettingsLayout(), [], ['items'], jsonEqual);
+  const local = useLiveRead(() => getLocalSettings(), [], ['local_settings'], jsonEqual);
 
   // The pack, per source — web's use-settings has the fallback rules and why it's
   // memoized.

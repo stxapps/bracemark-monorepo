@@ -1,11 +1,14 @@
 import {
   clearDecodeCache,
   DECODE_CACHE_MAX,
+  dropCachedEntity,
   dropCachedExtraction,
   dropCachedLink,
   dropCachedPath,
+  getCachedEntity,
   getCachedExtraction,
   getCachedLink,
+  setCachedEntity,
   setCachedExtraction,
   setCachedLink,
 } from './decode-cache';
@@ -143,6 +146,13 @@ describe('clearDecodeCache — the sign-out wipe', () => {
     expect(getCachedExtraction('extractions/a.enc', 1, 1)).toBeUndefined();
   });
 
+  // The small-entity cache holds decrypted settings and list names the same way.
+  it('leaves no small entity decoded either', () => {
+    setCachedEntity('settings/general.enc', 1, 1, { theme: 'dark' });
+    clearDecodeCache();
+    expect(getCachedEntity('settings/general.enc', 1, 1)).toBeUndefined();
+  });
+
   it('leaves the cache usable for the next account', () => {
     setCachedLink('links/a.enc', 1, 1, link('first user'));
     clearDecodeCache();
@@ -183,5 +193,39 @@ describe('the bound — the one path that almost never runs', () => {
     expect(getCachedLink('links/1.enc', 1, 1)?.customTitle).toBe('t1');
     const newest = getCachedLink(`links/${DECODE_CACHE_MAX}.enc`, 1, 1);
     expect(newest?.customTitle).toBe(`t${DECODE_CACHE_MAX}`);
+  });
+});
+
+// Lists, tags, pins and the settings blobs (expo-react queries.ts, `cachedEntity`): on
+// expo every `items` write re-reads them once per mounted hook, so a re-parse per
+// read was most of what a preview image landing still cost a first scroll.
+describe('the small-entity cache', () => {
+  it('serves a hit on the same version pair, the same object', () => {
+    const list = { id: 'a', name: 'Work' };
+    setCachedEntity('lists/a.enc', 1, 0, list);
+    expect(getCachedEntity('lists/a.enc', 1, 0)).toBe(list);
+  });
+
+  it('misses when either axis moved', () => {
+    setCachedEntity('lists/a.enc', 1, 0, { id: 'a' });
+    expect(getCachedEntity('lists/a.enc', 2, 0)).toBeUndefined();
+    expect(getCachedEntity('lists/a.enc', 1, 5)).toBeUndefined();
+  });
+
+  // A local settings write keeps `updatedAt` (frozen at the base) and the blob may carry
+  // no in-blob modified time, so neither axis moves: only the write edge's drop catches
+  // it, as it does a link's same-millisecond write.
+  it('is dropped by the write edge, so a local edit is never served stale', () => {
+    setCachedEntity('settings/general.enc', 1, 0, { theme: 'light' });
+    dropCachedPath('settings/general.enc');
+    expect(getCachedEntity('settings/general.enc', 1, 0)).toBeUndefined();
+  });
+
+  it('drops one entry on its own', () => {
+    setCachedEntity('tags/a.enc', 1, 0, { id: 'a' });
+    setCachedEntity('tags/b.enc', 1, 0, { id: 'b' });
+    dropCachedEntity('tags/a.enc');
+    expect(getCachedEntity('tags/a.enc', 1, 0)).toBeUndefined();
+    expect(getCachedEntity('tags/b.enc', 1, 0)).toEqual({ id: 'b' });
   });
 });

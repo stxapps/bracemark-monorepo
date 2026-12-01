@@ -10,9 +10,10 @@ import { useMemo } from 'react';
 import { buildTree, LIST_NO_CHILDREN_IDS, type ListItem, type TreeNode } from '@stxapps/shared';
 
 import { readLists } from '../data/queries';
+import { jsonEqual } from '../lib/json-equal';
 import { useLiveRead } from './use-live-read';
 
 export function useLists(): TreeNode<ListItem>[] {
-  const lists = useLiveRead(() => readLists(), [], ['items']);
+  const lists = useLiveRead(() => readLists(), [], ['items'], jsonEqual);
   return useMemo(() => buildTree(lists ?? [], { noChildrenIds: LIST_NO_CHILDREN_IDS }), [lists]);
 }

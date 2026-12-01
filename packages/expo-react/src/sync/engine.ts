@@ -105,6 +105,7 @@ import {
   type ItemRow,
   listItemUpdatedAts,
   markItemDataFileIfCurrent,
+  markItemDataFilesIfCurrent,
   putItemsUnqueued,
   stampItemUpdatedAts,
 } from '../data/item-store';
@@ -173,6 +174,50 @@ const FILES_PAGE = MAX_LIST_LIMIT;
 // device — tune against a large first sync there.
 const INDEX_CONCURRENCY = 96;
 const FILE_CONCURRENCY = 8;
+
+// How long loadEntityContents holds a landed file's flag to batch it with the next
+// ones (createMarkBatch). Short against what a preview already waits before its fetch
+// starts (use-image-file-uri's 300 ms settle, file-content-provider's 150 ms pool), and
+// long enough that a fling's images, landing a few tens of ms apart at
+// FILE_CONCURRENCY, share a transaction.
+const MARK_BATCH_MS = 100;
+
+// The flag writes of one loadEntityContents call, batched (markItemDataFilesIfCurrent
+// has why): a landed path waits up to MARK_BATCH_MS for others, then they are flagged
+// in one transaction, and the batch is settled at the call's end. A download slot does
+// NOT wait on it: holding each of FILE_CONCURRENCY slots for the window would cost an
+// export of thousands of files minutes. So what follows a mark (dropping a stale
+// plaintext on a CAS miss, the progress tick) runs from the flush, and a failed flush
+// is kept and thrown by `settle`, never left as an unhandled rejection.
+function createMarkBatch(onMarked: (path: string, marked: boolean) => void) {
+  let queued: { path: string; updatedAt: number }[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let failure: unknown;
+  const flush = async (): Promise<void> => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    const batch = queued;
+    queued = [];
+    if (batch.length === 0) return;
+    try {
+      const marked = await markItemDataFilesIfCurrent(batch);
+      for (const { path } of batch) onMarked(path, marked.has(path));
+    } catch (err) {
+      failure ??= err;
+    }
+  };
+  return {
+    add(path: string, updatedAt: number): void {
+      queued.push({ path, updatedAt });
+      timer ??= setTimeout(() => void flush(), MARK_BATCH_MS);
+    },
+    // Flag what is still queued, now, and throw the first failure any flush met.
+    async settle(): Promise<void> {
+      await flush();
+      if (failure !== undefined) throw failure;
+    },
+  };
+}
 
 // Where a `files/` upload stops counting as small — web engine's, for the same
 // arithmetic, and halved with it when the fan-out doubled. Here the plaintext
@@ -825,61 +870,74 @@ export async function loadEntityContents(
   };
   onProgress?.(done, total);
   const failedPaths: string[] = [];
+  // CAS-miss: the row moved mid-fetch — drop the stale plaintext; not a
+  // `missingPaths` case (the blob existed; the caller re-reads the store).
+  const marks = createMarkBatch((path, marked) => {
+    if (!marked) deleteDataFile(path);
+    reportOne();
+  });
   const batches = chunk(wanted, SIGN_BATCH);
-  for (const [index, batch] of batches.entries()) {
-    let urls: Map<string, SignedUrl>;
-    try {
-      urls = await signPaths(deps.api, 'get', batch);
-    } catch (err) {
-      if (!tolerates(err)) throw err;
-      for (const path of batches.slice(index).flat()) {
-        failedPaths.push(path);
-        reportOne();
-      }
-      break;
-    }
-    await mapLimit(batch, FILE_CONCURRENCY, async (path) => {
-      const signed = urls.get(path);
-      let fetched = false;
-      if (signed) {
-        const enc = newTempEncFile();
-        try {
-          try {
-            await getBlobToFileRetrying(signed, enc);
-            fetched = true;
-          } catch (err: unknown) {
-            if (!(err instanceof BlobRequestError && err.status === 404)) throw err;
-          }
-          if (fetched) {
-            ensureDataFilesDir();
-            // Same deterministic-overwrite + flag-last ordering as
-            // loadEntityContent (see there).
-            deleteDataFile(path);
-            fetched = await openFetchedFile(deps, enc, path);
-          }
-        } catch (err) {
-          if (!tolerates(err)) throw err;
-          // A decrypt that threw part-way may have left plaintext behind, under a
-          // row whose flag can predate it (a flagged row whose file had gone is
-          // fetched again) — and the export includes any flagged row whose file
-          // exists. Remove it, so a failed path is no file at all.
-          deleteDataFile(path);
+  try {
+    for (const [index, batch] of batches.entries()) {
+      let urls: Map<string, SignedUrl>;
+      try {
+        urls = await signPaths(deps.api, 'get', batch);
+      } catch (err) {
+        if (!tolerates(err)) throw err;
+        for (const path of batches.slice(index).flat()) {
           failedPaths.push(path);
           reportOne();
-          return;
-        } finally {
-          if (enc.exists) enc.delete();
         }
+        break;
       }
-      if (fetched) {
-        // CAS-miss: the row moved mid-fetch — drop the stale plaintext; not a
-        // `missingPaths` case (the blob existed; the caller re-reads the store).
-        const marked = await markItemDataFileIfCurrent(path, baseStamps.get(path) ?? -1);
-        if (!marked) deleteDataFile(path);
-      } else missingPaths.push(path);
-      reportOne();
-    });
+      await mapLimit(batch, FILE_CONCURRENCY, async (path) => {
+        const signed = urls.get(path);
+        let fetched = false;
+        if (signed) {
+          const enc = newTempEncFile();
+          try {
+            try {
+              await getBlobToFileRetrying(signed, enc);
+              fetched = true;
+            } catch (err: unknown) {
+              if (!(err instanceof BlobRequestError && err.status === 404)) throw err;
+            }
+            if (fetched) {
+              ensureDataFilesDir();
+              // Same deterministic-overwrite + flag-last ordering as
+              // loadEntityContent (see there).
+              deleteDataFile(path);
+              fetched = await openFetchedFile(deps, enc, path);
+            }
+          } catch (err) {
+            if (!tolerates(err)) throw err;
+            // A decrypt that threw part-way may have left plaintext behind, under a
+            // row whose flag can predate it (a flagged row whose file had gone is
+            // fetched again) — and the export includes any flagged row whose file
+            // exists. Remove it, so a failed path is no file at all.
+            deleteDataFile(path);
+            failedPaths.push(path);
+            reportOne();
+            return;
+          } finally {
+            if (enc.exists) enc.delete();
+          }
+        }
+        if (fetched) {
+          marks.add(path, baseStamps.get(path) ?? -1);
+          return;
+        }
+        missingPaths.push(path);
+        reportOne();
+      });
+    }
+  } catch (err) {
+    // Flag what did land before the failure, as the one-by-one marks had; the
+    // failure that ended the run is the one to report.
+    await marks.settle().catch(() => undefined);
+    throw err;
   }
+  await marks.settle();
   return { missingPaths, failedPaths };
 }
 
