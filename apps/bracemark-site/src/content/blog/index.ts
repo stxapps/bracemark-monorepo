@@ -92,6 +92,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'Server previews in our web app are paid and opt-in, and they send link addresses to our service. We compare who gets an address on each path.',
     publishedAt: '2026-12-01T00:00:00Z',
   },
+  {
+    slug: 'what-our-measurements-missed',
+    title: 'What our measurements missed',
+    description:
+      'Our tests measured a synced library. On an Android phone, scrolling after a first sign-in stalled. We explain why, and the gaps we found next, search above all.',
+    publishedAt: '2026-12-03T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

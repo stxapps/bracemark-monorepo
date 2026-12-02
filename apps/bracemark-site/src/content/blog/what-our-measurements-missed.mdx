@@ -1,0 +1,79 @@
+Before we ship a change to Bracemark’s apps, we measure it. A test build scrolls a list of 1,000 links, opens and closes the sidebar, and switches screens, and a tool inside the build records how long the app was too busy to respond. Those numbers looked fine. Then we signed in on an Android phone, a Galaxy S23, and scrolled. The list showed blank space as it moved, and a tap on the sidebar sometimes did nothing.
+
+This post explains what our tests didn’t see, what we changed, and the other gaps we found once we went looking, the biggest of them in search.
+
+None of these changes are in the apps you can download today. They’ll be in the next update of the iPhone and Android apps. The web app gets the search change, and previews that show straight away, in its next update too.
+
+## What our tests measured
+
+Our tests ran on a library that had finished syncing. That’s how you use the app most of the time. The first minutes on a new device are different. The app downloads your links first. Then, as you scroll, it downloads each link’s preview image the first time a row shows it.
+
+None of our tests scrolled during those minutes, so none of them saw what happened next.
+
+## One image redrew the whole screen
+
+Each preview image that arrives is a small write to the app’s storage on your phone. The app watches that storage, so the screen stays up to date. But it watched it in large pieces. Your lists, tags, and settings are kept in the same place as the record of each image. So every image that arrived made the app read your lists, tags, and settings again.
+
+Nothing in them had changed. But each read handed back new copies, and a new copy looks like a change. So the app redrew every row on the screen, the sidebar, and the bar at the top, once for each image. A fast scroll brings in dozens of images. The app spent the time it needed to draw new rows on redrawing the ones it already had, and the list ran out of rows to show. That was the blank space.
+
+## What we changed
+
+- **A read that finds nothing new changes nothing.** When the app reads your lists, tags, or settings again and gets the same answer, it keeps what it already had, and nothing redraws.
+- **Images are recorded in batches.** The images that arrive within a tenth of a second are now recorded in one write, not one write each. A fast scroll makes the app read again once or twice instead of once per image.
+- **Downloaded links are stored in batches too.** Each link the app downloaded used to be its own small write, one straight after another, with no pause for the screen.
+- **A preview that arrives while you scroll now shows straight away.** The app used to hold it back until you scrolled to the top or the list loaded more, so you saw a bare address where the title should be. A preview doesn’t move any row, so it’s safe to show at once.
+
+After these changes the blank space was gone on the phone. We added two tests for this case. One scrolls straight after a first sign-in. The other scrolls while the previews are still arriving. In the second one, the longest time the app was too busy to respond fell from 575 ms to 165 ms on an iPhone simulator, and from 634 ms to 228 ms on an Android emulator.
+
+## Four more gaps
+
+Missing one case made us ask what else our tests didn’t cover. We found four gaps.
+
+The phone numbers from here on come from a test build of the app. It is slower than the version in the store, so read them as comparisons, not as what your phone will show.
+
+- **Our tool could count frames that weren’t missed** on Android.
+- **Nothing read the app’s memory while it scrolled**, though a first session can download a thousand preview images.
+- **Nothing measured search** on a big library.
+- **Nothing ran sync on the phone apps automatically.** The timing records were there, but no test read them.
+
+We filled the first three. We left the fourth. The server half of sync is the same for every app, and our web tests already time it. The phone’s half showed up in the scrolling test above, which is how we found the batches of downloaded links.
+
+## Counting frames that weren’t missed
+
+Our tool asks for a timer to fire about once a frame and notes how late each one is. A late timer means the app was busy. On Android, two things made timers late while the app did nothing at all.
+
+On the Android emulator, it was how timers are fired. Android fires a timer on a screen frame, and only once the timer is overdue, counting in whole milliseconds. At 60 frames a second, every third frame comes 16 ms after the one before. That is exactly when our 16 ms timer was due, not after it, so it waited for the next frame. With the app sitting still for 33 seconds, the tool counted about 590 missed frames. We now ask for the timer sooner, and the same test counts 7.
+
+On the phone, it was the screen. To save battery, the S23 slows its screen down when nothing on it moves. We saw it at 24 frames a second, and it can go as low as 10. A timer can’t fire until the next frame. Sitting still for 33 seconds, the tool counted about 1,030 missed frames and 24 waits long enough to count as stalls. With the screen held at 120 frames a second, it counted none of either. Our tests now hold the screen at its top speed while they run, then put the setting back.
+
+So most of what our earlier Android numbers called missed frames was the timer or the screen. On the S23, a scroll counted about 1,000 missed frames with the screen free to slow down, and about 180 with it held at full speed.
+
+## Memory stayed level
+
+The tool now reads the app’s memory after every test. On the Android emulator, the app’s native memory, where the images would pile up if they leaked, was about 284 MB before a first scroll through 1,000 links, and 281 to 283 MB after. A thousand preview images left nothing behind that we could see.
+
+## Search on 10,000 links
+
+Search runs on your device, because we cannot read your links. [How encryption and search work](/docs/how-encryption-and-search-work) explains why. We had measured importing, exporting, and syncing 10,000 links, but not searching them.
+
+A basic search matches a word against each link’s title and address. The title is stored with the link’s preview, not with the link. So before it showed the first result, the app read every link in your library and the preview of each. A word that every link holds cost as much as a word that none does. On the S23, every search froze the app for about 2 seconds.
+
+Now the app reads 200 links at a time, with their previews, and stops once it has a page of results. Between batches, it lets the screen draw and answer a tap.
+
+These are the S23 with 10,000 links. Each cell is the time until the results showed, then the longest time the app couldn’t respond.
+
+| search for             | before             | after                             |
+| ---------------------- | ------------------ | --------------------------------- |
+| a word in every link   | 2,209 ms, 2,179 ms | 135 to 139 ms, 110 ms at most     |
+| a word in 1 link in 24 | 1,972 ms, 1,868 ms | 416 to 733 ms, 124 ms at most     |
+| a word in no link      | 2,237 ms, 2,181 ms | 2,127 to 3,241 ms, 106 ms at most |
+
+A word that no link holds still has to check every link. It takes about as long as before, or up to a second longer, because the app now stops between batches to draw. The difference is that the app keeps answering while it looks.
+
+The web app had the same problem in a milder form. On a computer slowed to a quarter of its speed, a word in every link went from 1,227 ms to 268 ms. Its longest busy stretch went from about 250 ms to about 90 ms.
+
+## What it costs to build it this way
+
+Bracemark encrypts each link on your device before it syncs. That has costs, and this post is about one of them. Search runs on each device, over the copy of your library that device has synced, so a big library takes that device longer to search. We cannot reset your password, because we hold no key that opens your library. Your recovery code is the second way in. And there are no shared lists.
+
+If a big library is slow for you anywhere in the app, [tell us](/support).
