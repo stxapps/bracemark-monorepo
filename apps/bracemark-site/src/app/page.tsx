@@ -254,7 +254,7 @@ const CAPTURE = [
     body: 'Click the icon on the tab you are already reading, then Save. The extension tries to take the title and preview image from your own browser, so no server of ours has to fetch the page.',
   },
   {
-    name: 'Phone',
+    name: 'Phone or tablet',
     where: 'iOS · Android',
     // NOT "same capture" as the extension card above it. The share sheet gets what
     // the SHARING APP hands over — a URL and whatever title it chose to attach —
@@ -263,7 +263,9 @@ const CAPTURE = [
     // ⚠ host-provided there, and read mode, screenshot and page copy are all ❌).
     // The real fetch happens later, in the app's own foreground drain. The
     // encryption half WAS accurate and stays: the save is written and sealed on
-    // the handset at the moment you share.
+    // the device at the moment you share. "Device", not "handset": the same
+    // share sheet runs on an iPad and an Android tablet (docs/expo-build.md,
+    // _devices_), which is also why the name says "or tablet".
     //
     // The three examples are all one part of speech on purpose — a KIND OF APP,
     // not a situation. "A group chat" sat here and was the odd one out; "a social
@@ -271,7 +273,7 @@ const CAPTURE = [
     // actually comes from. "Itself" is load-bearing and not a filler word: the
     // app does that fetch, NOT our server, which is the entire difference between
     // this card and the web-app card next to it.
-    body: 'Share into Bracemark from any app — a browser, a podcast player, a social app. It saves what that app hands over, sealed on the handset before it syncs. The app fills in the title and preview image itself the next time you open it.',
+    body: 'Share into Bracemark from any app — a browser, a podcast player, a social app. It saves what that app hands over, sealed on the device before it syncs. The app fills in the title and preview image itself the next time you open it.',
   },
   {
     name: 'The web app',

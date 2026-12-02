@@ -99,6 +99,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'Our tests measured a synced library. On an Android phone, scrolling after a first sign-in stalled. We explain why, and the gaps we found next, search above all.',
     publishedAt: '2026-12-03T00:00:00Z',
   },
+  {
+    slug: 'tablets-and-ipad',
+    title: 'Bracemark on iPad and Android tablets',
+    description:
+      'On a tablet, Bracemark’s sidebar stays open beside your links. We explain why it switches at one width, how the sidebar resizes, and what isn’t done yet.',
+    publishedAt: '2026-12-04T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

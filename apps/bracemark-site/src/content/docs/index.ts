@@ -37,7 +37,7 @@ export const DOC_GROUPS: DocGroup[] = [
         slug: 'get-the-apps',
         title: 'Get the apps',
         description:
-          'Use the web app, phone apps, or Chrome and Firefox browser extension, and sign in on each device.',
+          'Use the web app, the iOS and Android apps, or the Chrome and Firefox browser extension, and sign in on each device.',
       },
       {
         slug: 'save-links',

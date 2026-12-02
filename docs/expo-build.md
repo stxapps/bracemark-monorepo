@@ -596,13 +596,14 @@ gesture that should only re-lay out. React Native's own template declares it; th
 Expo template does not. The Android share activity already declared it for the
 same reason ([share-sheet.md](./share-sheet.md)).
 
-**The Play Console half, as of this change: tablets must be INCLUDED again by
-hand.** They were excluded on 2026-09-23 while the app was phone-only (Test and
-release → Reach and devices → _Device catalog_ → form factor every value except
-Phone → Exclude: 3,418 devices). Undo it before the first release that carries
-this change: _Device catalog_ → filter **Excluded**, form factor **Tablet** (and
-**Chromebook**, if it is in scope — it has not been run) → include them. TV, Wear OS
-and car stay excluded. There is no cleaner route: the catalog's exclusion rules have
+**The Play Console half: tablets are INCLUDED, by hand** (checked in the Console
+2026-12-02). They were excluded on 2026-09-23 while the app was phone-only (Test
+and release → Reach and devices → _Device catalog_ → form factor every value except
+Phone → Exclude: 3,418 devices), and included again for the tablet release:
+_Device catalog_ → filter **Excluded**, form factor **Tablet** → include them.
+**Chromebook** is the same filter if it comes into scope; the app has not been run
+on one, which is why the marketing site sends Chromebooks to the web app. TV, Wear
+OS and car stay excluded. There is no cleaner route: the catalog's exclusion rules have
 no form-factor field, the Android Publisher API has no device-catalog resource
 (`gplay device-tiers` is asset-pack targeting, not availability), and neither
 `<supports-screens>` nor the deprecated `<compatible-screens>` is a sane filter.
@@ -619,24 +620,28 @@ there, full screen and in Split View, before a submission. App Store Connect →
 _Pricing and Availability_ also offers the iPad build to Apple silicon Macs and
 Apple Vision Pro by default, and neither has been run.
 
-**What still says phone-only — now due.** The marketing site was left saying
-phone-only until a tablet-capable build was live, because the site deploys on its
-own schedule and changing it with this commit would have claimed tablet support
+**Where the marketing site says tablets.** The site was left saying phone-only
+until a tablet-capable build was live in both stores, because the site deploys on
+its own schedule and changing it with the app would have claimed tablet support
 before any store carried it ([brand-assets.md](./brand-assets.md), _the source —
-what we may claim_). Both stores carry one now: the App Store since 1.4.1, live
-2026-11-26 (`ios/1.4.1-1`, a universal build with iPad screenshots), and Play
-before it. The places to change: the FAQ's `platforms` answer and the comment
-above it (`src/content/faq.tsx`: "the iPhone app opens in a phone-sized window",
-"On an Android tablet or a Chromebook, use the web app"), `/docs/get-the-apps`
-(its first paragraph and its OS paragraph), the `need-extension` answer, and the
-home page capture card (`app/page.tsx`, "Phone"). Chromebook stays a web-app
-answer until it has been run.
+what we may claim_). The App Store got one in 1.4.1, live 2026-11-26
+(`ios/1.4.1-1`, a universal build with iPad screenshots), and Play before it. The
+site caught up in December, and these are the places that name the apps' devices,
+so a change to what the apps run on is a change to each: the FAQ's `platforms`
+answer and the comment above it (`src/content/faq.tsx`), its `need-extension`
+answer ("On a phone or tablet, share…"), `/docs/get-the-apps` (its first
+paragraph, the store bullet and the OS paragraph, which also describes the
+docked sidebar), the docs manifest's description of that page
+(`src/content/docs/index.ts`), and the home page capture card (`app/page.tsx`,
+"Phone or tablet"). The `tablets-and-ipad` blog post describes the layout in
+detail and is dated; it isn't updated with the app. **Chromebook stays a web-app
+answer until the Android app has been run on one.**
 
 **The OS floors: iOS 26 and Android 13 (API 33).** Both are in the
 `expo-build-properties` entry. The iOS share extension copies the app target's
 deployment target (_ios share extension build settings_, below), and the
-marketing site's FAQ quotes both by hand (`content/faq.tsx`, `platforms`), so a
-change to either is three places. Both were chosen by the same asymmetry: a floor
+marketing site quotes both by hand (`content/faq.tsx`, `platforms`, and
+`content/docs/get-the-apps.mdx`), so a change to either is four places. Both were chosen by the same asymmetry: a floor
 lowers for free, but raising it after launch strands installed users on their
 last compatible build, still talking to an api that moves on.
 

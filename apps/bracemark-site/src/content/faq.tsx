@@ -217,24 +217,25 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // and `minSdkVersion` in apps/bracemark-expo/app.config.ts, which this
         // site cannot import (an app never imports an app), so an Expo SDK bump
         // that raises either one leaves this answer quoting the old floor with
-        // nothing failing. Bump them here in the same change.
+        // nothing failing. Bump them here, and in content/docs/get-the-apps.mdx,
+        // in the same change.
         //
-        // The native apps are phone-only: `ios.supportsTablet: false`, so an iPad
-        // runs the iPhone build in compatibility mode, and Android tablets and
-        // Chromebooks are excluded in the Play Console device catalog
-        // (docs/expo-build.md, _devices_). The web app is what serves both. No
-        // "yet" and no tablet layout promised: that is a planned feature, and a
-        // promise about one ends up standing in several places at once (see
-        // `offline` below).
+        // The native apps run on phones AND tablets: `ios.supportsTablet: true`
+        // since iOS 1.4.1 (live 2026-11-26), and Android tablets included in the
+        // Play Console device catalog (docs/expo-build.md, _devices_). The iOS
+        // floor reads as "iOS or iPadOS 26" because one `deploymentTarget`
+        // sets both. A Chromebook stays a web-app answer: the Android app has
+        // never been run on one, so we don't claim it. How the layout changes on
+        // a tablet (the one 768pt width) belongs to /docs/get-the-apps and the
+        // `tablets-and-ipad` post, not to this one-paragraph answer.
         id: 'platforms',
         q: 'Where does it run?',
         a: (
           <>
             A web app in any modern browser — Chrome, Firefox, Safari, Edge — on desktops, tablets,
-            and phones; native apps for iPhone (iOS 26 or later) and Android phones (Android 13 or
-            later); and a browser extension for Chrome and Firefox. On an iPad, the iPhone app opens
-            in a phone-sized window. On an Android tablet or a Chromebook, use the web app. One
-            account, the same library everywhere.
+            and phones; native apps for iPhone and iPad (iOS or iPadOS 26 or later) and for Android
+            phones and tablets (Android 13 or later); and a browser extension for Chrome and
+            Firefox. On a Chromebook, use the web app. One account, the same library everywhere.
           </>
         ),
       },
@@ -297,8 +298,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
           <>
             No. On a laptop it is the best way to save: the extension reads the page you are already
             looking at, so the title and preview image come from your own browser and nothing has to
-            fetch that page on your behalf. On a phone, share into the iOS or Android app from
-            whatever app you are in — the link is saved on the spot and, with the default Link
+            fetch that page on your behalf. On a phone or tablet, share into the iOS or Android app
+            from whatever app you are in — the link is saved on the spot and, with the default Link
             previews setting, the app fetches the page itself the next time you open it. Saving from
             the web app works without either — see the previews question below for what changes.
           </>
