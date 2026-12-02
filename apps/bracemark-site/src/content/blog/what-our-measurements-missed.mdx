@@ -2,7 +2,7 @@ Before we ship a change to Bracemark’s apps, we measure it. A test build scrol
 
 This post explains what our tests didn’t see, what we changed, and the other gaps we found once we went looking, the biggest of them in search.
 
-None of these changes are in the apps you can download today. They’ll be in the next update of the iPhone and Android apps. The web app gets the search change, and previews that show straight away, in its next update too.
+These changes are in the latest version of the iPhone and Android apps. The web app has the search change, and previews that show straight away, in its latest version too.
 
 ## What our tests measured
 
@@ -34,7 +34,7 @@ The phone numbers from here on come from a test build of the app. It is slower t
 - **Our tool could count frames that weren’t missed** on Android.
 - **Nothing read the app’s memory while it scrolled**, though a first session can download a thousand preview images.
 - **Nothing measured search** on a big library.
-- **Nothing ran sync on the phone apps automatically.** The timing records were there, but no test read them.
+- **No test measured sync on the phone apps.** The apps record how long sync takes, but no test read those times.
 
 We filled the first three. We left the fourth. The server half of sync is the same for every app, and our web tests already time it. The phone’s half showed up in the scrolling test above, which is how we found the batches of downloaded links.
 
