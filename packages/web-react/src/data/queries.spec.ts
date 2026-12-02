@@ -34,6 +34,7 @@ import {
   APP_LOCK_ID,
   buildTree,
   emptyQuery,
+  EXTRACTIONS_PREFIX,
   flattenTree,
   type LinkQuery,
   LINKS_PREFIX,
@@ -257,6 +258,118 @@ describe('readLinks with a note clause', () => {
     // The same view with no note clause still counts off the index.
     expect((await readLinks(emptyQuery(), 20)).total).toBe(2);
   });
+});
+
+// A basic search's `text` clause, and the advanced `title` one, need each link's
+// extraction (the resolved title lives there), so their walk joins as it goes. It used
+// to gather every link and every extraction before paging, which cost the library's
+// size whatever the query matched (docs/client-queries.md, _IndexedDB indexes do the
+// heavy lifting_, **measured**); now it reads the order as keys and joins a chunk at
+// a time, stopping at the page. What must not move: the page is the browse view's
+// order filtered, across the chunks, and a match that lives only in a title is found.
+// Seeding hundreds of records, then reading them, is seconds under a parallel
+// test run — past jest's default 5 s.
+const SEED_TIMEOUT_MS = 20_000;
+
+describe('readLinks with a title or text clause', () => {
+  // `count` links, newest first by `updatedAt` so the order is the seed's, every url
+  // on example.com, and an extraction title for the ids `titles` names.
+  async function seedLibrary(count: number, titles: Record<number, string> = {}) {
+    const entries = [];
+    for (let i = 0; i < count; i++) {
+      const id = `link-${String(i).padStart(4, '0')}`;
+      entries.push({
+        path: pathFromId(id, LINKS_PREFIX),
+        data: {
+          url: `https://example.com/${id}`,
+          listId: MY_LIST_ID,
+          tagIds: [],
+          createdAt: 1_000_000 - i,
+          updatedAt: 1_000_000 - i,
+        },
+      });
+      if (titles[i] !== undefined) {
+        entries.push({
+          path: pathFromId(id, EXTRACTIONS_PREFIX),
+          data: { id, facets: {}, title: titles[i], createdAt: 1, updatedAt: 1 },
+        });
+      }
+    }
+    await bulkWriteEntities(USER, entries);
+  }
+
+  const textQuery = (words: string[]): LinkQuery => {
+    const query = emptyQuery();
+    query.text.all = words;
+    return query;
+  };
+  const paths = (links: { path: string }[]) => links.map((link) => link.path);
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it(
+    'pages a word every link holds in the browse order, across chunks',
+    async () => {
+      await seedLibrary(450);
+
+      const browse = await readLinks(emptyQuery(), 300);
+      const search = await readLinks(textQuery(['example']), 300);
+
+      expect(paths(search.links)).toEqual(paths(browse.links));
+      expect(search.hasMore).toBe(true);
+      expect(search.total).toBeUndefined();
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it(
+    'finds a word that only a title holds, wherever it sorts',
+    async () => {
+      await seedLibrary(450, { 3: 'A needle near the top', 430: 'Another NEEDLE, far down' });
+
+      const search = await readLinks(textQuery(['needle']), 50);
+
+      expect(paths(search.links)).toEqual([
+        pathFromId('link-0003', LINKS_PREFIX),
+        pathFromId('link-0430', LINKS_PREFIX),
+      ]);
+      expect(search.hasMore).toBe(false);
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it(
+    'stops reading once the page is full',
+    async () => {
+      await seedLibrary(600);
+      const bulkGet = jest.spyOn(db.items, 'bulkGet');
+
+      const search = await readLinks(textQuery(['example']), 10);
+
+      expect(search.links).toHaveLength(10);
+      expect(search.hasMore).toBe(true);
+      // One chunk of links and its extractions, then the page's own join — not the
+      // 600 extractions the old walk read before it could page.
+      const keysRead = bulkGet.mock.calls.reduce((sum, [keys]) => sum + keys.length, 0);
+      expect(keysRead).toBeLessThan(500);
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it(
+    'finds nothing in a library that holds the word nowhere',
+    async () => {
+      await seedLibrary(450);
+
+      const search = await readLinks(textQuery(['zqxjvk']), 50);
+
+      expect(search.links).toEqual([]);
+      expect(search.hasMore).toBe(false);
+    },
+    SEED_TIMEOUT_MS,
+  );
 });
 
 // A list's and a tag's identity is its PATH (shared sync/paths.ts, idFromPath);

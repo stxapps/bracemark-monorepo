@@ -974,6 +974,60 @@ async function finishWithExtractionSearch(
   return { links: links.slice(0, limit), total: undefined, hasMore: links.length > limit };
 }
 
+// How many links the title/text walk reads, with their extractions, per step.
+const SEARCH_CHUNK = 200;
+
+// The title/text walk: the links in sort order a chunk at a time, joining only that
+// chunk's extractions, and stopping once `limit + 1` pass — the bounded slice the
+// url/note walk below reads. Until 2026-12-02 it gathered every column-filtered link
+// first and bulk-read the extraction of every one, so a search cost the library
+// whatever it matched: about 1.2 s at 10,000 links under a 4× CPU throttle, the same
+// for a word every link holds as for one none does (docs/client-queries.md,
+// _IndexedDB indexes do the heavy lifting_, **measured**).
+//
+// The order comes first, as keys: `primaryKeys()` on the sort range is one
+// request that leaves every blob on disk, and it is the walk's order exactly,
+// ties and direction included, which a keyset resume over this index would have to
+// rebuild (the index carries no path tiebreak; readLinksPendingTitleImagePage
+// shows what that costs). Each chunk is then two `bulkGet`s, so the decode is split
+// into short tasks between IndexedDB's callbacks rather than one long one. A path
+// deleted since the key read comes back undefined and is skipped.
+//
+// Under liveQuery this reads only the extractions of the links it walked, so a write
+// to one past the stop point doesn't re-run it — and needn't: that link sorts after
+// the page and its `limit + 1`th match.
+async function walkWithExtractionSearch(
+  // The sort range readRest walks — only its keys are read.
+  range: { primaryKeys(): PromiseLike<string[]> },
+  q: LinkQuery,
+  limit: number,
+  exclude: Set<string>,
+): Promise<RestResult> {
+  const paths = (await range.primaryKeys()).filter((path) => !exclude.has(path));
+  const links: LinkItem[] = [];
+  for (let start = 0; start < paths.length; start += SEARCH_CHUNK) {
+    const records = await db.items.bulkGet(paths.slice(start, start + SEARCH_CHUNK));
+    const urlPassed: LinkItem[] = [];
+    for (const record of records) {
+      if (!record || !columnMatches(record, q)) continue;
+      const link = decodeCachedLink(record);
+      if (link && linkFieldsMatch(link, q)) urlPassed.push(link);
+    }
+    if (urlPassed.length === 0) continue;
+    const exRecords = await db.items.bulkGet(urlPassed.map((l) => extractionPathForLink(l.path)));
+    for (let i = 0; i < urlPassed.length; i++) {
+      const exRecord = exRecords[i];
+      const extraction = exRecord ? decodeCachedExtraction(exRecord) : undefined;
+      if (!titleMatches(urlPassed[i], extraction, q) || !textMatches(urlPassed[i], extraction, q))
+        continue;
+      links.push(urlPassed[i]);
+      // One past the page → hasMore.
+      if (links.length > limit) return { links: links.slice(0, limit), hasMore: true };
+    }
+  }
+  return { links, hasMore: false };
+}
+
 // The page of NON-pinned links — the driver result before the pinned overlay is
 // prepended (so no `pinnedCount` yet) and before `readLinks` stamps the page
 // identity (`query`/`limit`). Pinned links are excluded via `exclude`. Carries plain
@@ -1035,14 +1089,9 @@ async function readRest(
   }
 
   // A title/text clause can't be filtered in the sync walk (the resolved title lives in
-  // `extractions/`): gather every column-filtered survivor in sort order, then join +
-  // filter + page.
-  if (needsExtractionJoin(query)) {
-    const survivors = await linkRange()
-      .filter((record) => !exclude.has(record.path) && columnMatches(record, query))
-      .toArray();
-    return finishWithExtractionSearch(survivors, query, limit);
-  }
+  // `extractions/`).
+  if (needsExtractionJoin(query))
+    return walkWithExtractionSearch(linkRange(), query, limit, exclude);
 
   // No positive tag clause and no title/text clause: walk all links in sort order, filtering
   // as we go on columns + url/note (decoded link). The `filter` stops once `limit + 1` pass

@@ -4457,6 +4457,34 @@ and the median. Why it is built the way it is:
   session, read warm scrolls of 140 and 144 against 131 and 112 on the old
   probe, and iOS gains nothing by it, its idle window reading 0 either way.
   Read `idle` first in any run: a floor that comes back is in it.
+- **⚠ On a phone, the display's refresh rate is a floor too, and a bigger one.**
+  The probe's ticks come from the display's frame callback, so a display that
+  slows down when nothing moves slows them with it. A Galaxy S23 with Motion
+  smoothness on Adaptive sat at 10–30 Hz (SurfaceFlinger's `activeMode` read
+  24 Hz mid-run), and its `idle` windows read 1,028–1,065 dropped frames and
+  23–25 stalls, one of 2,379 ms: at 30 Hz every tick is a frame late, and at
+  10 Hz every tick is a stall. Scroll windows read the same, about 1,000, because
+  the display slows between flings. Held at 120 Hz, the same phone's `idle` read
+  0 dropped frames and 0 stalls (2026-12-02). So the Android runners now hold the
+  display at its highest supported rate for the run (`holdRefreshRate`,
+  `measure/native.ts`: AOSP's `min_refresh_rate` and `peak_refresh_rate`, each
+  put back as it was when the run ends) and record the rate in `results.json`. A
+  run killed before its `finally` leaves them set: `adb shell settings delete
+system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
+  readings of 2026-12-01 below were taken at the adaptive rate, so their dropped
+  frames and stall counts include this floor.
+- **⚠ On Android the runners type through adb, not Maestro.** On the S23 with
+  Samsung Keyboard, Maestro's `inputText` took about 10 s a character, so a
+  16-character username ran into its driver's 120 s deadline after 12 and the
+  run died there, every time. `adb shell input text` typed the same 16 in
+  0.36 s. So the render leg's sign-in (`signInByAdb`: `flows/sign-in-open.yaml`,
+  `sign-in-password.yaml`, `sign-in-submit.yaml`) and its search window
+  (`render-search-open.yaml`, `render-search-commit.yaml`) have Maestro open and
+  submit the form and adb type between, on every Android device. It types
+  `[A-Za-z0-9_-]` only, which every username and generated password here is, and
+  refuses anything else rather than mangle it in the device shell. iOS keeps the
+  one-flow forms. Taps are slow on that phone too, about 11 s each while Maestro
+  waits for the view tree to settle, so a phone run takes several times an AVD's.
   `requestAnimationFrame` is no alternative, though it reads clean at idle: on
   bridgeless React Native it is `setTimeout(0)` re-armed from JS
   (`TimerManager.cpp`), so it skips a frame whenever JS answers late and read
@@ -4761,22 +4789,76 @@ longest task or stall.
 | topic | 208 ms / none | 1,125 / 249 ms | 310 / 193 ms | 1,869 / 1,770 ms |
 | none  | 269 ms / none | 1,282 / 255 ms | 263 / 198 ms | 1,793 / 1,754 ms |
 
-- **⚠ What a basic search matches doesn't change its cost; the library's size
-  does.** `example` fills its page from the first rows walked and still costs
-  what `none` costs, on both platforms. A `text` or `title` word reads every link
-  record and bulk-reads the extraction of every one that passes before it pages
-  ([client-queries.md](./client-queries.md), _IndexedDB indexes do the heavy
-  lifting_, ⚠), so it grows with the library, not the match.
-- **⚠ On expo it is one block.** At 10,000 links each search was a single stall
-  of 1.6–2.3 s on the JS thread: the chunked SQLite walk and the decode run
-  synchronously, with no frame between chunks. The AVD runs at the Mac's speed,
-  so a phone reads longer. Web's read is split by IndexedDB's callbacks, and only
-  the decode loop shows as one task of about 250 ms.
+- **⚠ What a basic search matched didn't change its cost; the library's size
+  did.** `example` fills its page from the first rows walked and still cost what
+  `none` cost, on both platforms: a `text` or `title` word read every link record
+  and bulk-read the extraction of every one that passed before it paged.
+- **⚠ On expo it was one block.** At 10,000 links each search was a single stall
+  of 1.6–2.3 s on the JS thread: the SQLite walk and the decode ran synchronously,
+  with no frame between chunks. The AVD runs at the Mac's speed, so a phone reads
+  longer. Web's read was split by IndexedDB's callbacks, and only the decode loop
+  showed, as one task of about 250 ms.
 - **At 1,000 links neither platform has anything to fix.** Web has no long task.
   The AVD's ~200 ms stall is the view's swap, not the walk: `none`, which walks
   everything, reads no longer than `every`.
 - **Memory doesn't move with it.** The 10,000-link device's native heap sat at
   282–302 MB across idle and all nine searches.
+
+**After the chunked walk, 2026-12-02** ([client-queries.md](./client-queries.md),
+_IndexedDB indexes do the heavy lifting_): the walk joins a chunk of 200 at a time
+and stops at the page, and on expo yields between chunks. 10,000 links, the same
+setups, median of 3; each cell is answered in / longest task or stall, with the
+table above's reading before the arrow.
+
+| query | web, 10,000                     | AVD, 10,000                        |
+| ----- | ------------------------------- | ---------------------------------- |
+| every | 1,227 / 267 → **268 / 88 ms**   | 1,961 / 1,932 → **110 / 96 ms**    |
+| topic | 1,125 / 249 → **344 / 83 ms**   | 1,869 / 1,770 → **584 / 84 ms**    |
+| none  | 1,282 / 255 → 1,189 / **87 ms** | 1,793 / 1,754 → 3,401 / **115 ms** |
+
+- **A word that matches nothing is slower on expo, and no longer a freeze.** It
+  still walks all 10,000; the walk is now stalls of about 100 ms with frames
+  between them, and it answers about 1.6 s later. A profiled run (`--profile`)
+  had the thread busy 2.6 of 3.3 s, about 1 s of it in SQLite's `getAllSync` and
+  most of the rest in drizzle mapping full rows; the yields' frame waits were
+  about 0.6 s. Where that goes next is in client-queries.md, _measured_.
+
+**Readings — the Galaxy S23, 2026-12-02**, a debug development build (not the
+Release build of 2026-12-01) with the production bundle, Android 16, 10,000 links
+(`plus-full` shape), list layout, Show All, each run listed. _Adaptive_ is the
+phone's own Motion smoothness setting, which let the display fall to 10–30 Hz;
+_120 Hz_ is the display held there (**the idle window**, ⚠ the display's refresh
+rate, above). Each cell is dropped frames / stalls / longest stall.
+
+| window                          | adaptive                                                        | 120 Hz                                                 |
+| ------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
+| idle, 33 s                      | 1,028 / 24 / 75 ms · 1,038 / 25 / 93 ms · 1,065 / 23 / 2,379 ms | 0 / 0 / 0 · 0 / 0 / 0 · 0 / 0 / 0                      |
+| scroll (run 1 is a first sight) | 1,145 / 93 / 104 ms · 1,019 / 63 / 85 ms · 1,006 / 66 / 169 ms  | 284 / 24 / 153 ms · 173 / 2 / 53 ms · 183 / 2 / 122 ms |
+
+Search on the same phone at 120 Hz. _Old walk_ is the read before the chunked
+walk, one run each; _chunked walk_ is the current one (**after the chunked walk**,
+above), every run, the last `none` lost to a sidebar assertion on the way to Show
+All, not to the app. Each cell is answered in / longest stall.
+
+| query | old walk         | chunked walk                               |
+| ----- | ---------------- | ------------------------------------------ |
+| every | 2,209 / 2,179 ms | 135 / 103 ms · 135 / 106 ms · 139 / 110 ms |
+| topic | 1,972 / 1,868 ms | 733 / 124 ms · 416 / 83 ms · 496 / 102 ms  |
+| none  | 2,237 / 2,181 ms | 3,241 / 106 ms · 2,127 / 91 ms             |
+
+- **The phone's floor was the display, all of it.** Held at 120 Hz, `idle` reads
+  nothing. Adaptive, it read about 31 dropped frames a second and a stall every
+  second and a half, from a JS thread doing nothing.
+- **A warm scroll on the phone drops about 180 frames over 16 flings**, on a
+  debug build, against about 1,000 with the display free to slow. The
+  2026-12-01 Release readings above (670 warm) were taken with the display free,
+  so they carry that floor too; a Release run at 120 Hz is what would say what a
+  phone in hand drops.
+- **The old walk froze the phone for about 2 s on every search**, whatever it
+  matched: each was one stall nearly as long as its answer. The chunked walk's
+  longest stall in any search window was 124 ms; a word every link holds answers
+  in a sixteenth of the time, and a word nothing holds takes about as long as
+  before (2.1–3.2 s against 2.2 s) as many short tasks instead of one.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

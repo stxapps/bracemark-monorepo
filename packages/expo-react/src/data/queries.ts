@@ -96,6 +96,7 @@ import {
 } from '@stxapps/shared';
 import { chunk } from '@stxapps/shared';
 
+import { yieldToMain } from '../lib/yield-to-main';
 import { getDb, itemFacetStatuses, items, itemTagIds } from './db';
 import { dataFileFor } from './file-store';
 import { bulkGetItems, getItem, type ItemRow, namespaceRows } from './item-store';
@@ -148,6 +149,11 @@ const IN_BATCH = 500;
 // a page — the Dexie-cursor analogue's step size (web reads lazily; here each
 // step is one bounded SELECT).
 const SCAN_CHUNK = 200;
+
+// How long the title/text walk holds the JS thread before it hands it back
+// (`walkWithExtractionSearch`): about half a frame, so a search that has to walk
+// the whole library is many short tasks, with taps and commits between them.
+const SEARCH_SLICE_MS = 8;
 
 // --- decode ------------------------------------------------------------------
 
@@ -1114,28 +1120,8 @@ async function readRest(
     return finishFromCandidates(candidates, tagIdsByPath, query, limit, exclude);
   }
 
-  // A title/text clause can't be filtered without the join: gather every
-  // column-filtered survivor in sort order (chunked walk), then join + filter +
-  // page — the same materialization web pays for this search.
-  if (needsExtractionJoin(query)) {
-    const survivors: ItemRow[] = [];
-    let after: { value: number; path: string } | undefined;
-    for (;;) {
-      const rows = scanChunk(query, after);
-      if (rows.length === 0) break;
-      const tagIdsByPath = hasTagClause(query)
-        ? loadTagIdsByPath(rows.map((r) => r.path))
-        : undefined;
-      for (const row of rows) {
-        if (exclude.has(row.path)) continue;
-        if (columnMatches(row, tagIdsByPath?.get(row.path) ?? [], query)) survivors.push(row);
-      }
-      if (rows.length < SCAN_CHUNK) break;
-      const last = rows[rows.length - 1];
-      after = { value: sortValueOf(last, query.sortOn), path: last.path };
-    }
-    return finishWithExtractionSearch(survivors, query, limit);
-  }
+  // A title/text clause needs each link's extraction before it can tell.
+  if (needsExtractionJoin(query)) return walkWithExtractionSearch(query, limit, exclude);
 
   // No positive tag clause and no title/text clause: walk all links in sort
   // order, filtering as we go on columns + url/note (decoded link), stopping once
@@ -1166,6 +1152,63 @@ async function readRest(
     total: undefined,
     hasMore: passed.length > limit,
   };
+}
+
+// The title/text walk — web's `walkWithExtractionSearch`: the keyset walk in sort
+// order, a chunk at a time, joining only that chunk's extractions, and stopping
+// once `limit + 1` pass, as the url/note walk above does. Until 2026-12-02 it
+// gathered every column-filtered link first and joined them all, so a search cost
+// the library whatever it matched, and ran as one block: 1.6–2.3 s at 10,000 links
+// on an AVD, for a word every link holds (docs/client-queries.md, _IndexedDB
+// indexes do the heavy lifting_, **measured**). A word that matches little still
+// walks the library, so the walk yields between chunks once it has held the thread
+// SEARCH_SLICE_MS.
+//
+// Yielding lets writes land mid-walk. A link a write moves later in the order can
+// come round again, so a path already on the page is not taken twice; one moved
+// earlier is missed, and the write's change event re-runs the read (useLiveRead).
+async function walkWithExtractionSearch(
+  q: LinkQuery,
+  limit: number,
+  exclude: Set<string>,
+): Promise<RestResult> {
+  const links: LinkItem[] = [];
+  const taken = new Set<string>();
+  let after: { value: number; path: string } | undefined;
+  let sliceStart = performance.now();
+  for (;;) {
+    const rows = scanChunk(q, after);
+    if (rows.length === 0) break;
+    const tagIdsByPath = hasTagClause(q) ? loadTagIdsByPath(rows.map((r) => r.path)) : undefined;
+    const urlPassed: LinkItem[] = [];
+    for (const row of rows) {
+      if (exclude.has(row.path) || taken.has(row.path)) continue;
+      if (!columnMatches(row, tagIdsByPath?.get(row.path) ?? [], q)) continue;
+      const link = decodeCachedLink(row);
+      if (link && linkFieldsMatch(link, q)) urlPassed.push(link);
+    }
+    if (urlPassed.length > 0) {
+      const exRows = await bulkGetItems(urlPassed.map((l) => extractionPathForLink(l.path)));
+      for (let i = 0; i < urlPassed.length; i++) {
+        const exRow = exRows[i];
+        const extraction = exRow ? decodeCachedExtraction(exRow) : undefined;
+        if (!titleMatches(urlPassed[i], extraction, q) || !textMatches(urlPassed[i], extraction, q))
+          continue;
+        links.push(urlPassed[i]);
+        taken.add(urlPassed[i].path);
+        // One past the page → hasMore.
+        if (links.length > limit) return { links: links.slice(0, limit), hasMore: true };
+      }
+    }
+    if (rows.length < SCAN_CHUNK) break;
+    const last = rows[rows.length - 1];
+    after = { value: sortValueOf(last, q.sortOn), path: last.path };
+    if (performance.now() - sliceStart >= SEARCH_SLICE_MS) {
+      await yieldToMain();
+      sliceStart = performance.now();
+    }
+  }
+  return { links, hasMore: false };
 }
 
 function sortValueOf(row: ItemRow, sortOn: LinkSortOn): number {

@@ -24,13 +24,16 @@ import {
   checkout,
   describeDevice,
   flow,
+  holdRefreshRate,
   printTable,
   readProbe,
   reversePorts,
   seconds,
+  signInByAdb,
   type StallCalibration,
   type StallReading,
   startMetro,
+  typeByAdb,
   waitForSync,
 } from './native';
 import {
@@ -294,6 +297,11 @@ async function main(): Promise<void> {
   await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
   await assertInstalled(options);
   if (options.platform === 'android') await reversePorts(options.deviceId);
+  // The probe reads the display's frame rate when the display slows down
+  // (native.ts, `holdRefreshRate`), so an Android run holds it at its highest.
+  const refresh =
+    options.platform === 'android' ? await holdRefreshRate(options.deviceId) : undefined;
+  if (refresh) console.log(`display held at ${refresh.hz} Hz for the run`);
   const width = await deviceWidth(options.platform, options.deviceId);
   if (width !== 'wide') {
     console.log('a narrow window: the rail is a drawer here, so the rail leg is skipped');
@@ -333,9 +341,12 @@ async function main(): Promise<void> {
       }
     }
     runs.push(...(await measureTrees(runDir, width, options)));
-    if (options.legs.includes('search')) runs.push(...(await measureSearch(width, options)));
+    if (options.legs.includes('search')) {
+      runs.push(...(await measureSearch(runDir, width, options)));
+    }
   } finally {
     await metro.stop();
+    await refresh?.release();
   }
 
   const [device, tree] = await Promise.all([describeDevice(options), checkout()]);
@@ -345,6 +356,7 @@ async function main(): Promise<void> {
     platform: options.platform,
     device,
     width,
+    refreshHz: refresh?.hz ?? null,
     bundle: options.release
       ? 'the Release build the device has installed'
       : options.profile
@@ -388,11 +400,14 @@ async function signInSettled(
   options: Options,
 ): Promise<void> {
   console.log('signing the device in to pull it…');
-  await flow('sign-in-settle.yaml', options, {
-    USERNAME: credentials.username,
-    PASSWORD: credentials.password,
-    E2E_WIDTH: width,
-  });
+  if (options.platform === 'android') await signInByAdb(options, credentials, width);
+  else {
+    await flow('sign-in-settle.yaml', options, {
+      USERNAME: credentials.username,
+      PASSWORD: credentials.password,
+      E2E_WIDTH: width,
+    });
+  }
   const started = Date.now();
   await waitForSync(options);
   console.log(`  (pulled in ${seconds(Date.now() - started)} — not probed)`);
@@ -690,14 +705,27 @@ async function measureTrees(
 // its rows (`answerMs`). Every query starts from Show All here, where web starts
 // a matching one from an empty search: web reads the answer off the DOM, which
 // can't tell Show All's rows from `example`'s, and the app times the view itself.
-async function measureSearch(width: E2EWidth, options: Options): Promise<RenderRun[]> {
+async function measureSearch(
+  runDir: string,
+  width: E2EWidth,
+  options: Options,
+): Promise<RenderRun[]> {
   const runs: RenderRun[] = [];
   for (const query of SEARCH_QUERIES) {
     const label = `search-${query.name}`;
     for (let run = 1; run <= options.repeat; run++) {
       console.log(`\nsearch ${query.name}, run ${run}/${options.repeat}`);
       await openShowAll(width, options);
-      await flow('render-search.yaml', options, { LABEL: label, WORD: query.word });
+      await profiled(runDir, options, `${label}-${run}`, async () => {
+        // Android types through adb, as its sign-in does (native.ts, `signInByAdb`).
+        if (options.platform !== 'android') {
+          await flow('render-search.yaml', options, { LABEL: label, WORD: query.word });
+          return;
+        }
+        await flow('render-search-open.yaml', options, { LABEL: label });
+        await typeByAdb(options.deviceId, query.word);
+        await flow('render-search-commit.yaml', options, { LABEL: label });
+      });
       const reading = await readWindow(options, label);
       if (reading.reading.answerMs === undefined) {
         throw new Error(`${label}: the window closed with no answer timed — did the view change?`);

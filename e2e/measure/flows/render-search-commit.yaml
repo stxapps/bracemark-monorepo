@@ -1,0 +1,27 @@
+# The second half of the search window on Android (flows/render-search-open.yaml):
+# the word is typed; commit it, end the window once the view's rows are shown and
+# the thread is quiet, and close the search — flows/render-search.yaml's tail.
+#
+# Parameters: LABEL — the window the reading must carry.
+appId: com.bracemark.app
+---
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: 'links-title'
+      text: 'Search'
+    timeout: 10000
+- tapOn:
+    id: 'measure-end'
+- extendedWaitUntil:
+    visible:
+      id: 'measure-stall-reading'
+      text: '.*"label":"${LABEL}".*'
+    timeout: 300000
+- tapOn:
+    id: 'links-search-toggle'
+- extendedWaitUntil:
+    notVisible:
+      id: 'links-title'
+      text: 'Search'
+    timeout: 300000

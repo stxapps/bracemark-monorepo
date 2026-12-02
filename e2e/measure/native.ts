@@ -105,6 +105,37 @@ export async function flow(
   });
 }
 
+// A wiped sign-in on Android that types through adb, ending on Settings → Data
+// as flows/sign-in-settle.yaml does: Maestro opens the form and submits it, and
+// `adb shell input text` types each field in one command. Maestro's `inputText`
+// goes a character at a time (~0.16 s each, docs/e2e.md, _scale, loading and
+// offline_), and on a Galaxy S23 with Samsung Keyboard it stopped after 12
+// characters and its driver died at the 120 s deadline, every run (2026-12-02).
+export async function signInByAdb(
+  options: DeviceOptions,
+  credentials: { username: string; password: string },
+  // Which way open-settings.yaml reaches Settings: `wide` or `narrow`.
+  width: string,
+): Promise<void> {
+  if (options.platform !== 'android') throw new Error('signInByAdb is Android-only');
+  await flow('sign-in-open.yaml', options);
+  await typeByAdb(options.deviceId, credentials.username);
+  await flow('sign-in-password.yaml', options, { USERNAME: credentials.username });
+  await typeByAdb(options.deviceId, credentials.password);
+  await flow('sign-in-submit.yaml', options, { E2E_WIDTH: width });
+}
+
+// `input text` goes through the device shell, which would read `$`, quotes,
+// spaces and `%` (its own escape for a space) as more than text. The accounts
+// here are [a-zA-Z0-9_] usernames and base64url passwords (web/fixtures/
+// account.ts), which need none of that; anything else is refused, not mangled.
+export async function typeByAdb(deviceId: string, text: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) {
+    throw new Error('typeByAdb types [A-Za-z0-9_-] only; this text needs escaping');
+  }
+  await capture('adb', ['-s', deviceId, 'shell', 'input', 'text', text], { timeoutMs: 15_000 });
+}
+
 // The readout the flow stopped on, parsed — and the calibration held to the
 // same bar as web's: nothing below is believed unless the probe saw the known
 // stall (main-thread.ts, `calibrate`, for why that is not a formality).
@@ -291,6 +322,43 @@ export async function reversePorts(deviceId: string): Promise<void> {
   for (const port of ['8081', '8787', '8788']) {
     await capture('adb', ['-s', deviceId, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   }
+}
+
+// Hold an Android display at its highest refresh rate for a run, and hand back
+// how to let it go. React Native fires the probe's timer from the display's frame
+// callback, so a display that slows down when nothing moves slows the timer with
+// it, and the probe reads the display, not the JS thread. A Galaxy S23 with
+// Motion smoothness on Adaptive sat at 10–30 Hz in an idle window and read about
+// 1,030 dropped frames and 24 stalls, one of 2.4 s; held at 120 Hz the same window
+// read 0 and 0 (docs/e2e.md, _the render leg_, **the idle window**). The keys
+// are AOSP's `min_refresh_rate` and `peak_refresh_rate`; each is put back as it
+// was, deleted where it was unset. An emulator's fixed 60 Hz makes this a no-op.
+export async function holdRefreshRate(
+  deviceId: string,
+): Promise<{ hz: number; release(): Promise<void> }> {
+  const adb = (args: string[]) =>
+    capture('adb', ['-s', deviceId, 'shell', ...args], { timeoutMs: 15_000 });
+  const display = (await adb(['dumpsys', 'display'])).stdout;
+  const rates = /supportedRefreshRates \[([^\]]*)\]/.exec(display)?.[1];
+  const hz = Math.max(...(rates ?? '').split(',').map((rate) => Math.round(Number(rate))));
+  if (!Number.isFinite(hz) || hz <= 0)
+    throw new Error('no supportedRefreshRates in dumpsys display');
+  const keys = ['min_refresh_rate', 'peak_refresh_rate'];
+  const before = await Promise.all(
+    keys.map(async (key) => (await adb(['settings', 'get', 'system', key])).stdout.trim()),
+  );
+  for (const key of keys) await adb(['settings', 'put', 'system', key, `${hz}.0`]);
+  return {
+    hz,
+    async release() {
+      for (const [i, key] of keys.entries()) {
+        const value = before[i];
+        await (value === 'null' || value === ''
+          ? adb(['settings', 'delete', 'system', key])
+          : adb(['settings', 'put', 'system', key, value]));
+      }
+    },
+  };
 }
 
 export async function describeDevice(options: DeviceOptions): Promise<string> {

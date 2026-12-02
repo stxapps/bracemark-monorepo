@@ -1,0 +1,22 @@
+# The last third of the Android sign-in by adb (flows/sign-in-open.yaml): submit,
+# wait for the links screen, and end on Settings → Data for the runner's sync
+# wait — what flows/sign-in-settle.yaml does after its own sign-in.
+#
+# Parameters: E2E_WIDTH (`wide` or `narrow`), for subflows/open-settings.yaml.
+appId: com.bracemark.app
+---
+- hideKeyboard
+- tapOn:
+    id: 'sign-in-submit'
+- extendedWaitUntil:
+    visible:
+      id: 'links-screen'
+    timeout: 300000
+- runFlow:
+    file: ../../mobile/flows/subflows/open-settings.yaml
+    env:
+      SECTION: data
+- extendedWaitUntil:
+    visible:
+      id: 'export-data-open'
+    timeout: 10000

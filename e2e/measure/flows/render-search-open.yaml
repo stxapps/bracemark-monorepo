@@ -1,0 +1,20 @@
+# The first half of the search window on Android (e2e/measure/render-mobile.ts):
+# open the probe's LABEL window and the search row, and stop on its focused field
+# for the runner to type WORD into with `adb shell input text`. Maestro's
+# `inputText` took about 10 s a character on a Galaxy S23 (2026-12-02;
+# measure/native.ts, `signInByAdb`). flows/render-search-commit.yaml finishes it;
+# iOS runs the two halves as one, flows/render-search.yaml.
+#
+# Parameters: LABEL — `search-every`, `search-topic` or `search-none`.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'measure-begin-${LABEL}'
+- tapOn:
+    id: 'links-search-toggle'
+- extendedWaitUntil:
+    visible:
+      id: 'links-search-input'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000

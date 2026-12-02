@@ -54,7 +54,7 @@ const QUIET_MS = 500;
 // …and the most it waits for that, so a thread that never settles still reads.
 const QUIET_CAP_MS = 10_000;
 // The same cap for a window still waiting on its view's answer (`viewChanged`):
-// a basic text search reads the whole library before it pages — 1.6–2.3 s at
+// a text search that matches nothing walks the whole library — about 3.3 s at
 // 10,000 links on an AVD at the Mac's speed — and a phone or a bigger library is
 // past QUIET_CAP_MS (docs/e2e.md, _the render leg_, **readings — search**).
 const ANSWER_CAP_MS = 300_000;

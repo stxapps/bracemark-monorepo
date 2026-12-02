@@ -57,15 +57,19 @@ path, updatedAt,
 single positive list (or no filter) walks one compound index with an exact
 `.count()` total (`rangeFastPath`); a positive tag clause drives the
 `*itemTagIds` index and finishes over that subset (`finishFromCandidates`);
-anything else (multi-list, `none`, `url`/`note` words) walks the all-links ordered
-index and filters/decodes lazily, stopping at the page. **Text predicates live inside
-the blobs, so they can never be index-served** — they're always a JS post-filter, and
-the total is non-exact under search. **⚠ A `title` or `text` word does not stop at
-the page.** Its branch (`needsExtractionJoin`) reads every column-filtered link
-record, decodes each, and bulk-reads the extraction of every one that passes the
-url clauses; only the extraction decode stops at `limit + 1`. So a basic search
-costs the library's size whatever it matches — `example`, which every seeded link
-holds, costs what a word nothing holds costs (_measured_, below). Note the one cross-record wrinkle from the
+anything else (multi-list, `none`, text words) walks the all-links ordered index
+and filters/decodes lazily, stopping at the page. **Text predicates live inside the
+blobs, so they can never be index-served** — they're always a JS post-filter, and
+the total is non-exact under search. A `title` or `text` word walks by chunks
+(`walkWithExtractionSearch`, both ports): 200 links in sort order, the extractions
+of those that pass the url clauses, then the next 200, until `limit + 1` match. On
+web the order is read first as keys (`primaryKeys()` on the sort range, which
+leaves every blob on disk) and each chunk is two `bulkGet`s; on expo it is the
+keyset walk the url/note path uses, and it yields the JS thread between chunks once
+it has held it 8 ms. **⚠ Until 2026-12-02 it read every link and every extraction
+before it paged**, so a basic search cost the library's size whatever it matched,
+and on expo as one block (_measured_, below). A word that matches little still walks
+the library; what changed for it is that the walk is many short tasks. Note the one cross-record wrinkle from the
 writer-split: a `url` or `note` word matches on the decoded **link**, a `title` word
 matches on the decoded **extraction**, and a basic `text` word matches the **combined
 url⊕title** haystack (so it reads both). Any clause that touches the resolved title — a `title`
@@ -89,18 +93,27 @@ title search ever profiles as hot, the right fix is a **local-only** derived col
 rebuilt on ingest (never synced, so no LWW), not a projected column on the link.
 
 **Measured, 2026-12-02** — the render leg's `search` leg ([e2e.md](./e2e.md),
-_the render leg_, **readings — search**). At 1,000 links a basic search answers
-in about a quarter of a second on both platforms, with no long task on web. At
-10,000 it answers in about 1.2 s on web at 4× CPU, with one decode task of about
-250 ms, and in about 1.9 s on the Pixel 8 AVD, **as one 1.6–2.3 s block of the
-JS thread**, whatever the query matched — the read above takes the whole library
-before it pages. That is not yet "title search profiles as hot" in the sense
-meant above: what costs is the materialization, not the title. The cheaper fixes
-come first — walk the link index in chunks, join each chunk's extractions, and
-stop once `limit + 1` pass, as the `url`/`note` path already stops; and on expo,
-yield between chunks so the walk is many frames' work, not one block. A derived
-title column is only worth it if a search that matches little is still slow after
-that.
+_the render leg_, **readings — search**). Before the chunked walk, a basic search on
+10,000 links answered in about 1.2 s on web at 4× CPU, with one decode task of about
+250 ms, and in about 1.9 s on the Pixel 8 AVD **as one 1.6–2.3 s block of the JS
+thread**, whatever it matched. After it, a word every link holds answers in 268 ms on
+web and 110 ms on the AVD, and one in 24 links holds in 344 and 584 ms, longest task
+or stall under 100 ms on both. A word nothing holds still walks everything: about
+1.2 s on web, as before but in short tasks, and **about 3.3 s on the AVD, up from
+1.8 s**, as stalls of about 100 ms rather than one of 1.8 s. On a Galaxy S23 (a debug
+build, the display held at 120 Hz) the old walk was a 1.9–2.2 s freeze on every
+search, and the chunked walk answers a word every link holds in 135 ms and a word
+nothing holds in 2.1–3.2 s, no stall past 124 ms ([e2e.md](./e2e.md), _the render
+leg_, **readings — the Galaxy S23**). That is the trade the
+yield makes, and most of it is not the yield: a Hermes profile of that walk had the
+thread busy 2.6 of its 3.3 s, about 1 s of it SQLite's `getAllSync` and most of the
+rest drizzle mapping full rows, blobs and every projected column included, for both
+the link chunk and its extractions (`scanChunk`, `bulkGetItems`). So the next step
+for a search that matches little is the query's shape — one statement per chunk that
+joins each link to its extraction, selecting only what the match reads — not a
+derived title column, which would leave the walk as long. A local full-text index is
+the step after that, and only if a library far past 10,000 makes the walk itself the
+wait.
 
 ### liveQuery + virtual scrolling
 

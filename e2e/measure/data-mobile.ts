@@ -20,6 +20,7 @@ import {
   checkout,
   describeDevice,
   flow,
+  holdRefreshRate,
   printTable,
   readProbe,
   reversePorts,
@@ -151,6 +152,11 @@ async function main(): Promise<void> {
   await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
   await assertInstalled(options);
   if (options.platform === 'android') await reversePorts(options.deviceId);
+  // The probe reads the display's frame rate when the display slows down
+  // (native.ts, `holdRefreshRate`), so an Android run holds it at its highest.
+  const refresh =
+    options.platform === 'android' ? await holdRefreshRate(options.deviceId) : undefined;
+  if (refresh) console.log(`display held at ${refresh.hz} Hz for the run`);
 
   const runId = createRunId('measure-data-mobile');
   const runDir = join(MEASURE_OUTPUT, runId);
@@ -171,6 +177,7 @@ async function main(): Promise<void> {
   } finally {
     await trace?.stop();
     await metro.stop();
+    await refresh?.release();
   }
 
   const [device, tree] = await Promise.all([describeDevice(options), checkout()]);

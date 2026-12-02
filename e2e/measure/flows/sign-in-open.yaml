@@ -1,0 +1,25 @@
+# The first third of the measurement runners' Android sign-in (measure/native.ts,
+# `signInByAdb`): a wiped cold launch to the sign-in form, the username field
+# focused. The runner types the username with `adb shell input text`, then
+# flows/sign-in-password.yaml and flows/sign-in-submit.yaml finish it.
+#
+# Why not subflows/sign-in.yaml's `inputText`: on a Galaxy S23 with Samsung
+# Keyboard, Maestro's per-character typing stopped after 12 characters and its
+# driver died at the 120 s deadline, every time (2026-12-02). One `input text`
+# typed the same 16 characters in 0.36 s.
+appId: com.bracemark.app
+---
+- runFlow:
+    file: ../../mobile/flows/subflows/cold-launch.yaml
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 60000
+- tapOn: 'Sign in'
+- extendedWaitUntil:
+    visible:
+      id: 'sign-in-username'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'sign-in-username'
