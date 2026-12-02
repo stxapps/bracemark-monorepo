@@ -18,6 +18,9 @@ jest.mock('@stxapps/expo-react', () => ({
     .excludeLists,
   useLocks: () => ({ lockedListIds: mockLocked }),
   useSync: () => ({ localWriteNonce: mockNonce }),
+  // The measurement probe's view hooks, no-ops in any build without the probe.
+  noteViewChanged: () => undefined,
+  noteViewShown: () => undefined,
   readLinks: async (query: LinksResult['query'], limit: number) => {
     const links = mockRows;
     await mockBlockRead;

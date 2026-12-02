@@ -17,7 +17,9 @@ import { launchApp } from '../web/fixtures/launch';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
 import { printSummary, startProfile } from './hermes-profile';
 import { writeSplitBackups } from './library';
+import { formatMemory, type MemoryReading, readMemory } from './memory';
 import {
+  APP_ID,
   assertInstalled,
   checkout,
   describeDevice,
@@ -40,6 +42,7 @@ import {
   parseLegs,
   parseLibrary,
   restoreLibrary as restoreOnWeb,
+  SEARCH_QUERIES,
   SETTINGS_TARGETS,
 } from './render-web';
 
@@ -100,6 +103,16 @@ import {
 //             is a drawer and the leg is skipped. Each toggle changes the list
 //             pane's width, which re-lays out every mounted item.
 //
+// Before the warm legs, the control they are read against:
+//
+//   idle      the probe's window held open IDLE_MS on the links screen at rest,
+//             with no gesture and no driver attached (flows/probe-begin.yaml,
+//             then the runner waits, then flows/probe-end.yaml). Whatever it
+//             reads is the instrument's floor, not the app's work: on an AVD the
+//             legs below all read about 17 dropped frames a second, and this is
+//             what says how much of that is the timer's cadence (docs/e2e.md,
+//             _the render leg_, **the idle window**).
+//
 // and then once, whatever the layout, the TREE legs — the surfaces that mount a
 // row per list and per tag (docs/client-queries.md, _the tree surfaces mount
 // every row_):
@@ -112,6 +125,11 @@ import {
 //   settings  a switch from Settings → Misc to About (the baseline: a switch
 //             with no table), to Lists and to Tags, each until its rows are in
 //             (flows/render-settings.yaml).
+//
+//   search    per query in render-web.ts SEARCH_QUERIES (every link, one in 24,
+//             none), a text search committed from Show All, timed in the app
+//             from the view change to its rows (`answerMs`) and read for its
+//             stalls from that change until quiet (flows/render-search.yaml).
 //
 //   dialogs   TOGGLES open/close pairs of the Move to dialog and of the Edit tags
 //             dialog, from the bulk bar with every link selected
@@ -177,6 +195,12 @@ interface RenderRun {
   run: number;
   reading: StallReading;
   calibration: StallCalibration;
+  // The app's memory once the window has closed (measure/memory.ts), and, on the
+  // legs whose window takes in what the device had not fetched yet
+  // (first-session, late-previews), just before it opened. Undefined when the
+  // app had no process to read.
+  memory?: MemoryReading;
+  memoryBefore?: MemoryReading;
 }
 
 // late-previews flings this many times the scroll leg's, each way, and rests this
@@ -184,6 +208,10 @@ interface RenderRun {
 // simulator (2026-12-01).
 const LATE_FLING_FACTOR = 3;
 const LATE_REST_MS = 20_000;
+
+// The idle window's length: about a scroll window's, so their dropped frames
+// compare as counts.
+const IDLE_MS = 20_000;
 
 function parseOptions(argv: string[]): ParsedOptions {
   let platform: NativePlatform | undefined;
@@ -298,12 +326,14 @@ async function main(): Promise<void> {
     if (credentials && others.some((leg) => leg !== 'first-session')) {
       await signInSettled(credentials, width, options);
     }
+    if (credentials && options.legs.includes('idle')) runs.push(...(await measureIdle(options)));
     if (options.legs.includes('scroll') || options.legs.includes('rail')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureLayout(runDir, layout, width, options)));
       }
     }
     runs.push(...(await measureTrees(runDir, width, options)));
+    if (options.legs.includes('search')) runs.push(...(await measureSearch(width, options)));
   } finally {
     await metro.stop();
   }
@@ -369,6 +399,40 @@ async function signInSettled(
   await flow('close-settings.yaml', options);
 }
 
+// The idle control (header): the window opened and closed by two flows, and the
+// runner's own wait between them, so no Maestro command is polling the device
+// while it is open.
+async function measureIdle(options: Options): Promise<RenderRun[]> {
+  const runs: RenderRun[] = [];
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nidle, run ${run}/${options.repeat}`);
+    await flow('probe-begin.yaml', options, { LABEL: 'idle' });
+    await new Promise((resolve) => setTimeout(resolve, IDLE_MS));
+    await flow('probe-end.yaml', options, { LABEL: 'idle' });
+    runs.push({ leg: 'idle', layout: null, run, ...(await readWindow(options, 'idle')) });
+  }
+  return runs;
+}
+
+// The probe's reading for LABEL, then the app's memory: read after the window
+// has closed, so the dump (a binder call into the app on Android) costs the
+// reading nothing. The render leg's second instrument because a first session
+// fetches and decodes a preview image per row it shows — 1,000 of them in a
+// `first-session` window — and an app killed for its memory shows the probe
+// nothing at all (docs/e2e.md, _the render leg_, **memory**).
+async function readWindow(
+  options: Options,
+  label: string,
+): Promise<{ reading: StallReading; calibration: StallCalibration; memory?: MemoryReading }> {
+  const probe = await readProbe(options, label);
+  return { ...probe, memory: await memoryOf(options) };
+}
+
+function memoryOf(options: Options): Promise<MemoryReading | undefined> {
+  return readMemory(options.platform, options.deviceId, APP_ID);
+}
+
 // A flow, under a CPU profile when the run asks for one.
 async function profiled(
   runDir: string,
@@ -395,14 +459,14 @@ async function measureLayout(
     console.log(`\nscroll, ${layout} layout, run ${run}/${options.repeat}`);
     await openShowAll(width, options);
     await profiled(runDir, options, `scroll-${layout}-${run}`, () => scrollFlow('scroll', options));
-    runs.push({ leg: 'scroll', layout, run, ...(await readProbe(options, 'scroll')) });
+    runs.push({ leg: 'scroll', layout, run, ...(await readWindow(options, 'scroll')) });
   }
   if (width !== 'wide') return runs;
   if (options.legs.includes('rail')) await openShowAll(width, options);
   for (let run = 1; run <= options.repeat && options.legs.includes('rail'); run++) {
     console.log(`\nrail, ${layout} layout, run ${run}/${options.repeat}`);
     await flow('render-rail.yaml', options, { TOGGLES: String(options.toggles) });
-    runs.push({ leg: 'rail', layout, run, ...(await readProbe(options, 'rail')) });
+    runs.push({ leg: 'rail', layout, run, ...(await readWindow(options, 'rail')) });
   }
   return runs;
 }
@@ -437,11 +501,12 @@ async function measureFirstSessions(
     await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     await openShowAll(width, options);
+    const memoryBefore = await memoryOf(options);
     await profiled(runDir, options, `first-session-${layout}-${run}`, () =>
       scrollFlow('first-session', options),
     );
-    const reading = await readProbe(options, 'first-session');
-    runs.push({ leg: 'first-session', layout, run, ...reading });
+    const reading = await readWindow(options, 'first-session');
+    runs.push({ leg: 'first-session', layout, run, ...reading, memoryBefore });
   }
   return runs;
 }
@@ -483,6 +548,7 @@ async function measureLatePreviews(
     });
 
     const topRowPattern = await topRow(options);
+    const memoryBefore = await memoryOf(options);
     const name = `late-previews-${layout}-${run}`;
     await profiled(runDir, options, name, async () => {
       // Three times the scroll leg's flings: the list keeps moving, away from the
@@ -492,8 +558,8 @@ async function measureLatePreviews(
       await new Promise((resolve) => setTimeout(resolve, LATE_REST_MS));
       await flow('render-late-up.yaml', options, { FLINGS: flings });
     });
-    const reading = await readProbe(options, 'late-previews');
-    runs.push({ leg: 'late-previews', layout, run, ...reading });
+    const reading = await readWindow(options, 'late-previews');
+    runs.push({ leg: 'late-previews', layout, run, ...reading, memoryBefore });
   }
   return runs;
 }
@@ -569,7 +635,7 @@ async function measureTrees(
           E2E_WIDTH: width,
         }),
       );
-      runs.push({ leg: 'sidebar', layout: null, run, ...(await readProbe(options, 'sidebar')) });
+      runs.push({ leg: 'sidebar', layout: null, run, ...(await readWindow(options, 'sidebar')) });
     }
   }
 
@@ -591,7 +657,7 @@ async function measureTrees(
           }),
         );
         const label = `settings-${target.section}`;
-        runs.push({ leg, layout: null, run, ...(await readProbe(options, label)) });
+        runs.push({ leg, layout: null, run, ...(await readWindow(options, label)) });
       }
     }
     await flow('close-settings.yaml', options);
@@ -610,12 +676,35 @@ async function measureTrees(
             TOGGLES: String(options.toggles),
           }),
         );
-        runs.push({ leg: window, layout: null, run, ...(await readProbe(options, window)) });
+        runs.push({ leg: window, layout: null, run, ...(await readWindow(options, window)) });
       }
     }
     await flow('bulk-exit.yaml', options);
   }
 
+  return runs;
+}
+
+// The search leg (header), per query and run: from Show All, a committed text
+// search (flows/render-search.yaml), timed in the app from the view change to
+// its rows (`answerMs`). Every query starts from Show All here, where web starts
+// a matching one from an empty search: web reads the answer off the DOM, which
+// can't tell Show All's rows from `example`'s, and the app times the view itself.
+async function measureSearch(width: E2EWidth, options: Options): Promise<RenderRun[]> {
+  const runs: RenderRun[] = [];
+  for (const query of SEARCH_QUERIES) {
+    const label = `search-${query.name}`;
+    for (let run = 1; run <= options.repeat; run++) {
+      console.log(`\nsearch ${query.name}, run ${run}/${options.repeat}`);
+      await openShowAll(width, options);
+      await flow('render-search.yaml', options, { LABEL: label, WORD: query.word });
+      const reading = await readWindow(options, label);
+      if (reading.reading.answerMs === undefined) {
+        throw new Error(`${label}: the window closed with no answer timed — did the view change?`);
+      }
+      runs.push({ leg: `search ${query.name}`, layout: null, run, ...reading });
+    }
+  }
   return runs;
 }
 
@@ -626,7 +715,7 @@ const DIALOG_WINDOWS = ['dialogs-move', 'dialogs-tags'] as const;
 // --- the report ---------------------------------------------------------------------
 
 function report(runs: RenderRun[]): void {
-  const rows = runs.map(({ leg, layout, run, reading }) => [
+  const rows = runs.map(({ leg, layout, run, reading, memory, memoryBefore }) => [
     leg,
     layout ?? '—',
     String(run),
@@ -635,9 +724,24 @@ function report(runs: RenderRun[]): void {
     `${reading.blockingMs.toLocaleString('en-US')} ms`,
     String(reading.stalls),
     seconds(reading.wallMs),
+    reading.answerMs === undefined ? '—' : `${reading.answerMs.toLocaleString('en-US')} ms`,
+    reading.lateness ? `${reading.ticks} · ${reading.lateness.join('/')}` : '—',
+    memoryBefore ? `${formatMemory(memoryBefore)} → ${formatMemory(memory)}` : formatMemory(memory),
   ]);
   printTable(
-    ['leg', 'layout', 'run', 'dropped frames', 'longest', 'blocking', 'stalls', 'wall'],
+    [
+      'leg',
+      'layout',
+      'run',
+      'dropped frames',
+      'longest',
+      'blocking',
+      'stalls',
+      'wall',
+      'answer',
+      'gaps · 0/1/2/3+ late',
+      'memory after',
+    ],
     rows,
   );
 
@@ -648,12 +752,15 @@ function report(runs: RenderRun[]): void {
     groups.set(key, [...(groups.get(key) ?? []), run]);
   }
   printTable(
-    ['median', 'dropped frames', 'longest', 'blocking'],
+    ['median', 'dropped frames', 'longest', 'blocking', 'answer'],
     [...groups].map(([key, group]) => [
       key,
       String(median(group.map((run) => run.reading.droppedFrames ?? 0))),
       `${median(group.map((run) => run.reading.longestMs))} ms`,
       `${median(group.map((run) => run.reading.blockingMs))} ms`,
+      group[0].reading.answerMs === undefined
+        ? '—'
+        : `${median(group.map((run) => run.reading.answerMs ?? 0)).toLocaleString('en-US')} ms`,
     ]),
   );
 }

@@ -1,0 +1,10 @@
+# Opens the probe's LABEL window and does nothing else — for a window whose
+# middle is the runner's, not a flow's: the render leg's `idle` control holds the
+# window open with no driver attached (e2e/measure/render-mobile.ts), then closes
+# it with flows/probe-end.yaml. Starts and ends on the links screen.
+#
+# Parameters: LABEL — the probe window.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'measure-begin-${LABEL}'

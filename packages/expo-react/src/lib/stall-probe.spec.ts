@@ -116,3 +116,83 @@ it('counts quiet from the end of the last block, not from the window opening', (
   idle(250);
   expect(meter.quietFor()).toBeGreaterThanOrEqual(500);
 });
+
+// The histogram tells a floor from jank: a timer that fires a frame late every
+// other time on an idle thread drops exactly as many frames as a thread that is
+// busy a frame at a time — the drops alone can't say which.
+it('keeps how late each gap was, so a cadence reads apart from blocks', () => {
+  const clock = meterAt();
+  clock.meter.begin('idle');
+  for (let i = 0; i < 10; i++) {
+    clock.tick();
+    clock.block(17);
+    clock.tick();
+  }
+  clock.block(100);
+  clock.tick();
+  const reading = clock.meter.end();
+  // 21 gaps, then the zero-length one still open at the close.
+  expect(reading?.ticks).toBe(22);
+  expect(reading?.lateness).toEqual([11, 10, 0, 1]);
+  expect(reading?.droppedFrames).toBe(10 + 6);
+});
+
+// A search window is opened before the box is, and the typing is not the search:
+// it counts from the view change the query makes, and times that view's answer.
+it('starts a fromViewChange window at the view change, and times its answer', () => {
+  const clock = meterAt();
+  clock.meter.begin('search-none', { fromViewChange: true });
+  // Typing: a block that must not be in the reading.
+  clock.block(300);
+  clock.tick();
+  expect(clock.meter.awaitingAnswer()).toBe(true);
+
+  clock.meter.viewChanged(4);
+  clock.idle(64);
+  clock.block(200);
+  clock.tick();
+  expect(clock.meter.awaitingAnswer()).toBe(true);
+  // Another view's rows, or the same view shown again, are not the answer.
+  clock.meter.viewShown(3);
+  expect(clock.meter.awaitingAnswer()).toBe(true);
+  clock.meter.viewShown(4);
+  expect(clock.meter.awaitingAnswer()).toBe(false);
+  clock.idle(64);
+  clock.meter.viewShown(4);
+
+  const reading = clock.meter.end();
+  expect(reading?.answerMs).toBe(64 + 200 + 16);
+  expect(reading?.stalls).toBe(1);
+  expect(reading?.longestMs).toBeLessThan(300);
+});
+
+it('times no answer in a window that saw no view change', () => {
+  const clock = meterAt();
+  clock.meter.begin('scroll');
+  clock.meter.viewShown(1);
+  expect(clock.meter.awaitingAnswer()).toBe(false);
+  expect(clock.meter.end()).not.toHaveProperty('answerMs');
+});
+
+// Ticks land on display frames, and frame times arrive in whole milliseconds:
+// at 60 Hz the gaps run 16, 17, 17; at 120 Hz 8, 8, 9. Neither drops a frame,
+// and a tick that does skip one — a 33 ms gap — drops exactly one.
+it('reads a frame-paced thread as dropping nothing, at 60 Hz and at 120', () => {
+  let t = 1000;
+  const meter = createStallMeter(() => t);
+  meter.begin('idle');
+  for (let i = 0; i < 60; i++) {
+    t += [16, 17, 17][i % 3];
+    meter.tick();
+  }
+  for (let i = 0; i < 120; i++) {
+    t += [8, 8, 9][i % 3];
+    meter.tick();
+  }
+  expect(meter.end()).toMatchObject({ droppedFrames: 0, stalls: 0, longestMs: 0 });
+
+  meter.begin('scroll');
+  t += 33;
+  meter.tick();
+  expect(meter.end()?.droppedFrames).toBe(1);
+});

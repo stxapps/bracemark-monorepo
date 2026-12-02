@@ -57,10 +57,15 @@ path, updatedAt,
 single positive list (or no filter) walks one compound index with an exact
 `.count()` total (`rangeFastPath`); a positive tag clause drives the
 `*itemTagIds` index and finishes over that subset (`finishFromCandidates`);
-anything else (multi-list, `none`, text words) walks the all-links ordered index
-and filters/decodes lazily, stopping at the page. **Text predicates live inside the
-blobs, so they can never be index-served** — they're always a JS post-filter, and
-the total is non-exact under search. Note the one cross-record wrinkle from the
+anything else (multi-list, `none`, `url`/`note` words) walks the all-links ordered
+index and filters/decodes lazily, stopping at the page. **Text predicates live inside
+the blobs, so they can never be index-served** — they're always a JS post-filter, and
+the total is non-exact under search. **⚠ A `title` or `text` word does not stop at
+the page.** Its branch (`needsExtractionJoin`) reads every column-filtered link
+record, decodes each, and bulk-reads the extraction of every one that passes the
+url clauses; only the extraction decode stops at `limit + 1`. So a basic search
+costs the library's size whatever it matches — `example`, which every seeded link
+holds, costs what a word nothing holds costs (_measured_, below). Note the one cross-record wrinkle from the
 writer-split: a `url` or `note` word matches on the decoded **link**, a `title` word
 matches on the decoded **extraction**, and a basic `text` word matches the **combined
 url⊕title** haystack (so it reads both). Any clause that touches the resolved title — a `title`
@@ -82,6 +87,20 @@ projected row (a cross-record write the split exists to avoid). The read-time jo
 keeps the synced truth cleanly writer-split and the projector single-record; if
 title search ever profiles as hot, the right fix is a **local-only** derived column
 rebuilt on ingest (never synced, so no LWW), not a projected column on the link.
+
+**Measured, 2026-12-02** — the render leg's `search` leg ([e2e.md](./e2e.md),
+_the render leg_, **readings — search**). At 1,000 links a basic search answers
+in about a quarter of a second on both platforms, with no long task on web. At
+10,000 it answers in about 1.2 s on web at 4× CPU, with one decode task of about
+250 ms, and in about 1.9 s on the Pixel 8 AVD, **as one 1.6–2.3 s block of the
+JS thread**, whatever the query matched — the read above takes the whole library
+before it pages. That is not yet "title search profiles as hot" in the sense
+meant above: what costs is the materialization, not the title. The cheaper fixes
+come first — walk the link index in chunks, join each chunk's extractions, and
+stop once `limit + 1` pass, as the `url`/`note` path already stops; and on expo,
+yield between chunks so the walk is many frames' work, not one block. A derived
+title column is only worth it if a search that matches little is still slow after
+that.
 
 ### liveQuery + virtual scrolling
 

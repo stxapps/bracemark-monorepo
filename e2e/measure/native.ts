@@ -75,6 +75,12 @@ export interface StallReading {
   stalls: number;
   // Absent from a bundle built before the probe counted frames.
   droppedFrames?: number;
+  // Absent from a bundle built before the probe kept them: the gaps seen, and
+  // how many were [on time, 1, 2, 3+] frames late (expo-react lib/stall-probe.ts).
+  ticks?: number;
+  lateness?: [number, number, number, number];
+  // A search window's: the view change to its rows shown, in the app.
+  answerMs?: number;
 }
 
 export interface StallCalibration {
@@ -136,7 +142,8 @@ export async function readProbe(
     );
   }
   const dropped =
-    probe.last.droppedFrames === undefined ? '' : `, ${probe.last.droppedFrames} dropped frames`;
+    (probe.last.droppedFrames === undefined ? '' : `, ${probe.last.droppedFrames} dropped frames`) +
+    (probe.last.answerMs === undefined ? '' : `, answered in ${probe.last.answerMs} ms`);
   console.log(
     `  longest ${probe.last.longestMs} ms, blocking ${probe.last.blockingMs} ms, ` +
       `${probe.last.stalls} stalls${dropped} ` +

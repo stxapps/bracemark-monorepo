@@ -11,7 +11,7 @@
 // The promotion decision runs during RENDER on both platforms — see web for why
 // an effect cannot make it without flashing the refresh pill.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   excludeLists,
@@ -19,6 +19,8 @@ import {
   type LinksResult,
   type LinkView,
   type LinkViewFields,
+  noteViewChanged,
+  noteViewShown,
   readLinks,
   useLiveRead,
   useLocks,
@@ -149,7 +151,14 @@ export function useLinks(): UseLinksResult {
   // the `query` above: a list locking or unlocking changes that one too, and it
   // is the same view with a row or two gone, so the reader keeps their place.
   const [view, setView] = useState({ query: urlQuery, id: 0 });
-  if (urlQuery !== view.query) setView({ query: urlQuery, id: view.id + 1 });
+  if (urlQuery !== view.query) {
+    setView({ query: urlQuery, id: view.id + 1 });
+    // The measurement probe's search timing (expo-react lib/stall-probe.ts): a
+    // no-op unless the bundle carries the probe. Here, in render, because this
+    // is the first code to see the new query; a render React throws away calls
+    // it again with the same id, which only moves the start a render later.
+    noteViewChanged(view.id + 1);
+  }
 
   // The always-current result. Kept flowing; we choose WHEN to show it.
   const writeNonceRef = useRef(localWriteNonce);
@@ -220,6 +229,12 @@ export function useLinks(): UseLinksResult {
 
   const hasPending =
     liveSig !== undefined && displayedSig !== undefined && liveSig !== displayedSig;
+
+  // The probe's other half: the commit that shows the view's first rows.
+  const shownViewId = displayed?.viewId;
+  useEffect(() => {
+    if (shownViewId !== undefined) noteViewShown(shownViewId);
+  }, [shownViewId]);
 
   return {
     links: displayed?.links ?? [],

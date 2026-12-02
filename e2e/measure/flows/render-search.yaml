@@ -1,0 +1,43 @@
+# The render leg's search window (e2e/measure/render-mobile.ts): open the probe's
+# LABEL window, then the search row, type WORD and commit it. The window counts
+# nothing until the links screen's view changes — the typing is not in it — and
+# its `end` waits for that view's rows to be shown and the thread to go quiet
+# (expo-react lib/stall-probe.ts, `answerMs`), so the flow may press it as soon as
+# the topbar says Search. Then the search is closed, which restores the view it
+# ran from (docs/search.md, _on native_). Starts and ends on the links screen.
+#
+# The commit dismisses the keyboard (a single-line field blurs on submit), which
+# is what keeps `measure-end`, low on the screen, reachable.
+#
+# Parameters: LABEL — `search-every`, `search-topic` or `search-none`; WORD.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'measure-begin-${LABEL}'
+- tapOn:
+    id: 'links-search-toggle'
+- runFlow:
+    file: ../../mobile/flows/subflows/type-autofocused.yaml
+    env:
+      FIELD: links-search-input
+      TEXT: ${WORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: 'links-title'
+      text: 'Search'
+    timeout: 10000
+- tapOn:
+    id: 'measure-end'
+- extendedWaitUntil:
+    visible:
+      id: 'measure-stall-reading'
+      text: '.*"label":"${LABEL}".*'
+    timeout: 300000
+- tapOn:
+    id: 'links-search-toggle'
+- extendedWaitUntil:
+    notVisible:
+      id: 'links-title'
+      text: 'Search'
+    timeout: 300000

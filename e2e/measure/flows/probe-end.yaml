@@ -1,0 +1,13 @@
+# Closes the probe's open window and stops on its reading — flows/probe-begin.yaml's
+# other half.
+#
+# Parameters: LABEL — the window the reading must carry.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'measure-end'
+- extendedWaitUntil:
+    visible:
+      id: 'measure-stall-reading'
+      text: '.*"label":"${LABEL}".*'
+    timeout: 10000

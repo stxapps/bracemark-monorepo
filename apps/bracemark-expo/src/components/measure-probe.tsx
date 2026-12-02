@@ -27,7 +27,14 @@ import { Text } from './ui/text';
 // from the leg before reads exactly like a fresh one otherwise. Which is why the
 // settings leg has a label per section rather than one for all three: its
 // targets run back to back, and each would accept the last one's reading.
+// The search leg's windows, one per query (e2e/measure/render-web.ts,
+// SEARCH_QUERIES). Each is opened before the search box is, and starts counting
+// only at the view change its query makes, so the typing is not in it; it ends
+// once that view's rows are shown and the thread is quiet (lib/stall-probe.ts,
+// `answerMs`).
+const SEARCH_WINDOWS = ['search-every', 'search-topic', 'search-none'] as const;
 export const LINKS_WINDOWS = [
+  'idle',
   'first-session',
   'late-previews',
   'scroll',
@@ -35,19 +42,23 @@ export const LINKS_WINDOWS = [
   'sidebar',
   'dialogs-move',
   'dialogs-tags',
+  ...SEARCH_WINDOWS,
 ] as const;
 export const SETTINGS_WINDOWS = ['settings-about', 'settings-lists', 'settings-tags'] as const;
 
 // The windows whose end waits for the JS thread to go quiet: the tree legs, whose
 // rows mount a slice a frame (lib/use-progressive-count.ts), so the first row a
-// flow can wait for is on screen while the rest are still coming. Not scroll or
-// rail, whose readings are recorded against an end at the tap.
+// flow can wait for is on screen while the rest are still coming; and the search
+// windows, whose read is still walking when the flow sees the topbar say Search.
+// Not scroll or rail, whose readings are recorded against an end at the tap.
 const QUIET_END: ReadonlySet<string> = new Set([
   'sidebar',
   'dialogs-move',
   'dialogs-tags',
+  ...SEARCH_WINDOWS,
   ...SETTINGS_WINDOWS,
 ]);
+const FROM_VIEW_CHANGE: ReadonlySet<string> = new Set(SEARCH_WINDOWS);
 // The window the last begin press opened — what decides how `end` closes it.
 let openLabel: string | null = null;
 
@@ -92,7 +103,7 @@ export function RenderMeasureControls({
             testID={`measure-begin-${label}`}
             onPress={() => {
               openLabel = label;
-              beginStallWindow(label);
+              beginStallWindow(label, { fromViewChange: FROM_VIEW_CHANGE.has(label) });
             }}
             className="rounded bg-muted px-2 py-1"
           >

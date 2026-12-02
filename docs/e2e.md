@@ -4298,6 +4298,11 @@ runs it.
 - **rail**: `--toggles` hide/show pairs of the docked links rail. Wide windows
   only, so on native it needs a tablet simulator or the `bracemark-tablet` AVD.
   On a phone the rail is a drawer and the leg is skipped.
+- **idle** (native only): the probe's window held open 20 s on the links screen
+  at rest, with no gesture and no driver attached (`flows/probe-begin.yaml`, the
+  runner's own wait, `flows/probe-end.yaml`). It runs before the warm legs and is
+  what they are read against: whatever it reads is the instrument, not the app
+  (**the idle window**, below).
 
 ⚠ **Both run on Show All, not on the view the app opens on.** The links screen
 opens on My List, and a 1,000-link `plus-full` library spreads its links over 24
@@ -4342,8 +4347,19 @@ Then, once and in whatever layout was picked last, the tree legs:
   lay over the bulk bar's buttons, the flow's tap on Move to landed on a probe
   control, and the dialog never opened.
 
-`--legs` picks any of `first-session,late-previews,scroll,rail,sidebar,settings,dialogs`
-(all but `late-previews` by default).
+Last, the **search** leg: per query, a committed text search, timed to its
+answer (**readings — search**, below). The queries are `render-web.ts`'s `SEARCH_QUERIES`:
+`example`, which every seeded url holds, so the first page fills from the first
+rows walked; `postgres`, one link in 24; and a word no link holds, which walks
+the whole library before it can say so. Web times Enter to the answer on screen,
+off the DOM; native times the links screen's view change to that view's rows,
+in the app (`answerMs`, `lib/stall-probe.ts`), and the window counts stalls from
+that change, not from the typing before it (`flows/render-search.yaml`).
+
+`--legs` picks any of
+`idle,first-session,late-previews,scroll,rail,sidebar,settings,dialogs,search`
+(all but `late-previews` by default; `idle` and `dialogs` are native-only, and a
+web run skips them).
 `--library worst` restores the `plus-worst` library (109 lists down a 100-deep
 chain, 100 tags, names at their bounds) instead of the `plus-full` shape, and
 `--library large` the `plus-large` one (300 lists, 300 tags; `seed/large.ts`)
@@ -4419,6 +4435,32 @@ and the median. Why it is built the way it is:
   The first readings after slicing landed were taken with the end at the tap.
   They read low, and they were thrown away. `scroll` and `rail` still end at
   the tap, so their recorded readings stay comparable.
+- **⚠ The idle window — the probe had a floor on Android, and it was most of
+  every Android reading.** Until 2026-12-02 the probe's timer asked for 16 ms.
+  React Native fires timers from the display's frame callback, and Android's
+  `JavaTimerManager` re-arms a repeating timer at `frameTimeMillis + interval`
+  and fires it only when that is _strictly less_ than a later frame's time, in
+  whole milliseconds. At 60 Hz the frames truncate 16, 17, 17 ms apart, so a
+  16 ms timer skipped every third frame on an idle thread, and each skip read as
+  a dropped frame. The Pixel 8 AVD's `idle` window read 555–590 dropped frames,
+  0 stalls, over 33 s, every one of them a single-frame gap (the window's gap
+  histogram, `lateness`, read `[707, 583, 2, 1]`), against 640–825 for a
+  scroll window. So the AVD readings recorded before that date are mostly the
+  floor, and "dropped frames follow the window's length" (the 2026-12-01
+  readings below) was this, not the UI thread. On Android the timer now asks
+  for 10 ms, which is due before every frame at 60 and 90 Hz and every second at
+  120, so a tick lands on each frame it can, and a gap is counted as before:
+  its lateness past 16 ms in whole frames. iOS keeps the 16 ms timer, so its
+  readings are the same instrument as every recorded one. That split is
+  measured, not assumed: a 10 ms timer counted by web's rule (over one and a
+  half frames, `round(gap / 16.7) − 1`) on the iPhone 17 Pro simulator, same
+  session, read warm scrolls of 140 and 144 against 131 and 112 on the old
+  probe, and iOS gains nothing by it, its idle window reading 0 either way.
+  Read `idle` first in any run: a floor that comes back is in it.
+  `requestAnimationFrame` is no alternative, though it reads clean at idle: on
+  bridgeless React Native it is `setTimeout(0)` re-armed from JS
+  (`TimerManager.cpp`), so it skips a frame whenever JS answers late and read
+  nearly twice the timer under a scroll (1,272 against 699).
 - **On Android the probe also sees the UI thread.** React Native's timers are
   driven from it there, so a tick waits out native view creation as well as
   JS. A Hermes profile of the same window can read less busy time than the
@@ -4485,6 +4527,18 @@ and the median. Why it is built the way it is:
   pinned, plus the probe's calibration on every reading. A simulator runs at the
   Mac's speed, so compare runs with runs on one device, and use a physical
   Android phone for phone numbers.
+- **Memory.** Every window is followed by a reading of the app's memory
+  (`measure/memory.ts`, the data leg's: `dumpsys meminfo` on Android, `footprint`
+  on the simulator), and `first-session` and `late-previews` take one just before
+  the window too, because theirs fetch and decode a preview per row they show and
+  an app killed for its memory shows the probe nothing at all. The read is a
+  binder call into the app on Android, so it is taken after the probe's reading,
+  never inside a window. The data leg's caveats hold: the debug shell inflates
+  the numbers, the simulator reads growth only, and the AVD's swap is zram that
+  moves between runs. The first readings, Pixel 8 AVD, 1,000 links, 2026-12-02:
+  `first-session` took the native heap from 284 to 281–283 MB and PSS from
+  470–476 to 473–492 MB per window; `idle`, `scroll` and `search` sat in the same
+  band (269–310 MB heap). A thousand previews leave nothing behind that this sees.
 
 **Readings — expo, 2026-10-27**, measured on **My List, 31 rows** (⚠ above), so
 compare them with nothing since. iPad (A16) simulator (iOS 26.5),
@@ -4586,7 +4640,11 @@ writes and the small-entity decode memo described there.
   scroll itself: about 670 dropped frames and 55 stalls just under 80 ms over 16
   flings. That is the per-scroll commit this section's ⚠ already names, and on
   Android the probe also counts the UI thread's native mounting. A `--profile`
-  run on a development build is what would split the two.
+  run on a development build is what would split the two. ⚠ These are the 16 ms
+  timer's counts (**the idle window**, above), and no idle window was read on
+  the phone. Its display runs up to 120 Hz, where a skipped tick comes about
+  8 ms late and the old count never saw it, but at 60 Hz it had the AVD's floor.
+  Read `idle` on the phone before taking 670 as the scroll's.
 - **⚠ The first `scroll` run is a first sight too.** Its sign-in has shown My
   List only, so its Show All images are as cold as `first-session`'s (775 and
   745 dropped frames, against 673/682 and 670/642 for runs 2 and 3). Compare
@@ -4636,7 +4694,8 @@ task / blocking.
 | Pixel 8 AVD         | 2,931 / 634 / 6,527 ms | 2,556 / 228 / 1,865 ms |
 
 The sign-in pull's wall time didn't move (about 38 s on the iPhone, both
-ways). The Pixel 8's dropped frames are its window's length, as below.
+ways). The Pixel 8's dropped frames are its window's length, as below: the
+16 ms timer's floor (**the idle window**, above).
 
 - **⚠ The leg cannot read staleness, so it doesn't try.** A count of rows still
   showing a bare url at the turn read 0 in both columns. The flings page the
@@ -4663,12 +4722,61 @@ shell, 1,000 links, median of 3; the tablet AVD, 2). Each cell is dropped frames
 
 The tree legs on both simulators read as on 2026-10-28 or lower. **⚠ On the AVDs,
 dropped frames follow the window's length, not the work.** Every leg reads about
-17 a second, the rail included (729 over 41 s), because the probe there also
-counts the UI thread (above). Compare Android by longest stall and blocking. The
+17 a second, the rail included (729 over 41 s). That was put down to the probe
+counting the UI thread; it was the 16 ms timer skipping every third frame
+(**the idle window**, above), fixed 2026-12-02. Compare these AVD columns by
+longest stall and blocking only. The
 Pixel 8's first run calibrated at 2,554 ms against about 800 for the others,
 which is the slowed emulator under _a hidden emulator window is a throttled
 emulator_ ([app-drivers.md](./app-drivers.md)). Read the calibration before the
 reading.
+
+**Readings — the idle window, 2026-12-02**, the Pixel 8 AVD (Android 16),
+production bundle on the debug shell, 1,000 links, list layout, 8 flings, each
+run listed. _Before_ is the 16 ms timer, _after_ the 10 ms one (**the idle
+window**, above). Each cell is dropped frames.
+
+| window                          | before        | after       |
+| ------------------------------- | ------------- | ----------- |
+| idle, 33 s                      | 590, 589, 585 | 7, 7, 7     |
+| scroll (run 1 is a first sight) | 825, 684, 690 | 113, 61, 38 |
+
+So a warm scroll on the AVD drops tens of frames, not about 680: the AVD columns
+recorded before this are mostly floor. Longest stall and blocking moved by no
+more than runs differ, and the calibration read the same (772–830 ms seen),
+which is what says stalls were never affected. A 10 ms timer counted by web's
+rule read idle 3, 3, 9 and scrolls 272, 162, 146 in an earlier run: that rule
+counts a 26–31 ms gap as a frame, and on Android the JS side of a tick lands
+that late often enough to matter.
+
+**Readings — search, 2026-12-02**, the search leg's first. Web is the production
+export at 4× CPU on Chrome; native is the Pixel 8 AVD, production bundle on the
+debug shell, the 1,000-link row on the 16 ms probe (stalls and answers read the
+same on every version of it). `plus-full` shape, median of 3. Each cell is answered in /
+longest task or stall.
+
+| query | web, 1,000    | web, 10,000    | AVD, 1,000   | AVD, 10,000      |
+| ----- | ------------- | -------------- | ------------ | ---------------- |
+| every | 221 ms / none | 1,227 / 267 ms | 267 / 239 ms | 1,961 / 1,932 ms |
+| topic | 208 ms / none | 1,125 / 249 ms | 310 / 193 ms | 1,869 / 1,770 ms |
+| none  | 269 ms / none | 1,282 / 255 ms | 263 / 198 ms | 1,793 / 1,754 ms |
+
+- **⚠ What a basic search matches doesn't change its cost; the library's size
+  does.** `example` fills its page from the first rows walked and still costs
+  what `none` costs, on both platforms. A `text` or `title` word reads every link
+  record and bulk-reads the extraction of every one that passes before it pages
+  ([client-queries.md](./client-queries.md), _IndexedDB indexes do the heavy
+  lifting_, ⚠), so it grows with the library, not the match.
+- **⚠ On expo it is one block.** At 10,000 links each search was a single stall
+  of 1.6–2.3 s on the JS thread: the chunked SQLite walk and the decode run
+  synchronously, with no frame between chunks. The AVD runs at the Mac's speed,
+  so a phone reads longer. Web's read is split by IndexedDB's callbacks, and only
+  the decode loop shows as one task of about 250 ms.
+- **At 1,000 links neither platform has anything to fix.** Web has no long task.
+  The AVD's ~200 ms stall is the view's swap, not the walk: `none`, which walks
+  everything, reads no longer than `every`.
+- **Memory doesn't move with it.** The 10,000-link device's native heap sat at
+  282–302 MB across idle and all nine searches.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

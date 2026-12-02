@@ -14,6 +14,7 @@ import { waitForSync } from '../seed/steps';
 import { type Credentials } from '../web/fixtures/account';
 import { API_URL, CHROME_PATH, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
+import { openSearchBox } from '../web/fixtures/layout';
 import { openSidebarItem } from '../web/fixtures/links';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
 import {
@@ -81,6 +82,12 @@ import { printTable } from './native';
 //   settings  a switch from Settings → Misc to About (the baseline: a switch
 //             with no table), to Lists and to Tags, each until its rows are in.
 //
+// and last the SEARCH leg: a committed text search per SEARCH_QUERIES entry, from
+// Enter to its answer on screen. Text words are never index-served, so a query
+// that matches little walks most of the library, and one that matches nothing
+// walks all of it — the read the design defers optimizing until it is measured
+// (docs/client-queries.md, _alternatives deliberately not built (yet)_).
+//
 // The tree legs want a big tree, which `plus-full`'s 24 lists and 40 tags are
 // not: `--library worst` restores `plus-worst` instead (measure/library.ts).
 //
@@ -97,11 +104,14 @@ type Layout = keyof typeof LAYOUTS;
 // legs once. Shared with render-mobile.ts, which runs the same five and one more:
 // `dialogs`, the Move and Tags pickers a link row opens — expo's mount every row
 // in a dialog's ScrollView where web's are cmdk lists, so it is native-only and a
-// web run skips it.
+// web run skips it. So is `idle`, the native probe's floor: web's frame loop is
+// requestAnimationFrame, which has none to measure (docs/e2e.md, _the render
+// leg_, **the idle window**).
 //
 // `late-previews` is opt-in: each of its runs restores an account of its own, which
 // would double a default run for a question only a change to promotion asks.
 export const LEGS = [
+  'idle',
   'first-session',
   'late-previews',
   'scroll',
@@ -109,6 +119,7 @@ export const LEGS = [
   'sidebar',
   'settings',
   'dialogs',
+  'search',
 ] as const;
 export type Leg = (typeof LEGS)[number];
 export const DEFAULT_LEGS: Leg[] = LEGS.filter((leg) => leg !== 'late-previews');
@@ -131,6 +142,24 @@ export function parseLibrary(raw: string): Library {
   }
   return raw;
 }
+
+// The search leg's queries, cheapest first. A text word matches as a substring
+// of url ⊕ title (queries.ts `wordsMatch`), and the seed's vocabulary makes each
+// count knowable (seed/library.ts): every url holds `example`, so the first page
+// fills from the first rows walked; one link in 24 is about postgres, so a page
+// walks about 24 times its length; and no link holds the last, so it walks the
+// whole library — decoding every link and, for the title, every extraction
+// (docs/client-queries.md, _IndexedDB indexes do the heavy lifting_) — before it
+// can say there is nothing.
+export const SEARCH_QUERIES = [
+  { name: 'every', word: 'example' },
+  { name: 'topic', word: 'postgres' },
+  { name: 'none', word: 'zqxjvk' },
+] as const;
+// The view a matching query's window starts from: a search with no answer, so
+// no row is on screen until the measured query's own rows are. Starting from
+// Show All, whose every row holds `example`, the first one would already match.
+export const SEARCH_START_EMPTY = 'qvzxqj';
 
 // The settings leg's switches, baseline first. `row` is the rename field every
 // row of the section carries (table-kit.tsx, both apps): a section's rows land
@@ -169,6 +198,9 @@ interface RenderRun extends LegResult {
   layout: Layout | null;
   run: number;
   droppedFrames: number;
+  // search only: Enter to the answer on screen — the first matching row, or the
+  // empty state — read in the page, to within a 50 ms poll.
+  answerMs?: number;
   // late-previews only: how far down the wheel got, and how long after it the
   // pull had landed.
   late?: { reachedPx: number; pullWaitMs: number };
@@ -323,6 +355,8 @@ async function main(): Promise<void> {
       }
     }
     runs.push(...(await measureTrees(app.page, runDir, options)));
+    if (options.legs.includes('search'))
+      runs.push(...(await measureSearch(app.page, runDir, options)));
   } finally {
     await app.close();
     await origin?.stop();
@@ -643,6 +677,77 @@ async function measureTrees(page: Page, runDir: string, options: Options): Promi
   return runs;
 }
 
+// The search leg (header): per query, per run, a committed text search, from
+// Enter to its answer on screen and a second past it. The read runs in a
+// liveQuery off the main thread's IndexedDB callbacks, so what a slow walk costs
+// shows twice: as the time to the answer, and as long tasks wherever the decode
+// between two cursor steps runs past 50 ms.
+async function measureSearch(page: Page, runDir: string, options: Options): Promise<RenderRun[]> {
+  await page.goto('/links');
+  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(3000);
+  const runs: RenderRun[] = [];
+  for (const query of SEARCH_QUERIES) {
+    const leg = `search ${query.name}`;
+    for (let run = 1; run <= options.repeat; run++) {
+      console.log(`\n${leg}, run ${run}/${options.repeat}`);
+      if (query.name === 'none') await openShowAll(page);
+      else {
+        await commitSearch(page, SEARCH_START_EMPTY);
+        await waitForAnswer(page, SEARCH_START_EMPTY, true, 10 * 60 * 1000);
+        await page.waitForTimeout(3000);
+      }
+      const box = await openSearchBox(page);
+      await box.fill(query.word);
+      let answerMs = 0;
+      const measure = measureOptions(options, runDir, `search-${query.name}`, run);
+      const result = await framed(page, null, run, leg, measure, async () => {
+        const started = await page.evaluate(() => performance.now());
+        await box.press('Enter');
+        answerMs = Math.round(
+          (await waitForAnswer(page, query.word, query.name === 'none', 10 * 60 * 1000)) - started,
+        );
+        await page.waitForTimeout(1000);
+      });
+      console.log(`  answered in ${answerMs.toLocaleString('en-US')} ms`);
+      runs.push({ ...result, answerMs });
+    }
+  }
+  return runs;
+}
+
+async function commitSearch(page: Page, word: string): Promise<void> {
+  const box = await openSearchBox(page);
+  await box.fill(word);
+  await box.press('Enter');
+}
+
+// When the page showed WORD's answer, in its own performance.now(): a row whose
+// link holds the word, or — for a query that matches nothing — the empty state
+// with no row left. Polled every 50 ms rather than every frame, so the poll
+// itself stays out of the long tasks it is timing.
+async function waitForAnswer(
+  page: Page,
+  word: string,
+  none: boolean,
+  timeout: number,
+): Promise<number> {
+  const handle = await page.waitForFunction(
+    ({ word, none }) => {
+      const answered = none
+        ? !document.querySelector('[data-index]') &&
+          Array.from(document.querySelectorAll('p')).some((p) => p.textContent === 'No links match')
+        : Boolean(document.querySelector(`[data-index] a[href*="${word}"]`));
+      return answered ? performance.now() : false;
+    },
+    { word, none },
+    { polling: 50, timeout },
+  );
+  return (await handle.jsonValue()) as number;
+}
+
 // The late-previews leg (header). Per run: a fresh account restored with its links
 // only, a reader profile that pulls them bare, then the previews restored by the
 // writer and pushed, so the reader's Sync inside the window pulls nothing else.
@@ -851,6 +956,17 @@ function report(runs: RenderRun[]): void {
       String(run.longTasks),
     ]),
   );
+  const searches = runs.filter((run) => run.answerMs !== undefined);
+  if (searches.length > 0) {
+    printTable(
+      ['search', 'run', 'answered in'],
+      searches.map((run) => [
+        run.leg,
+        String(run.run),
+        `${(run.answerMs ?? 0).toLocaleString('en-US')} ms`,
+      ]),
+    );
+  }
   const framed = runs.filter((run) => run.worstFrame);
   if (framed.length > 0) console.log('\nthe frame that blocked longest, per run:');
   for (const run of framed) {
