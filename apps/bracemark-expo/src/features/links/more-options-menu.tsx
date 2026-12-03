@@ -37,14 +37,14 @@ import {
   MoreHorizontal,
   RefreshCw,
   Settings,
-  SlidersHorizontal,
   SquareCheckBig,
 } from 'lucide-react-native';
 
-import { useLocks, useSync } from '@stxapps/expo-react';
+import { useLocks, useSettings, useSync } from '@stxapps/expo-react';
 import { getSyncPhase } from '@stxapps/shared';
 
 import { FirstLineSlot } from '../../components/first-line-slot';
+import { LAYOUT_ICONS } from '../../components/layout-options-controls';
 import { Button } from '../../components/ui/button';
 import {
   DropdownMenu,
@@ -66,6 +66,10 @@ export function MoreOptionsMenu() {
   const { appLock, lockApp } = useLocks();
   const { enterBulkEdit } = useLinksViewActions();
   const { openViewOptions } = useViewOptions();
+  // main.tsx renders the card for `card` and the list for anything else — the
+  // web-only table and a layout this build doesn't know included.
+  const { linksLayout } = useSettings();
+  const viewOptionsIcon = LAYOUT_ICONS[linksLayout === 'card' ? 'card' : 'list'];
   const { requestSignOut, signingOut } = useSignOutFlow();
   const router = useRouter();
   const phase = getSyncPhase(storeStatus, bgSyncStatus);
@@ -197,9 +201,11 @@ export function MoreOptionsMenu() {
           <Icon as={SquareCheckBig} className="size-4" />
           <Text>Select links</Text>
         </DropdownMenuItem>
-        {/* The layout, its options and the sort, in place (view-options.tsx). */}
+        {/* The layout, its options and the sort, in place (view-options.tsx).
+            Its icon is the layout the screen is rendering — not Advanced
+            search's sliders (LAYOUT_ICONS). */}
         <DropdownMenuItem testID="links-view-options" onPress={openViewOptions}>
-          <Icon as={SlidersHorizontal} className="size-4" />
+          <Icon as={viewOptionsIcon} className="size-4" />
           <Text>View options</Text>
         </DropdownMenuItem>
         <DropdownMenuItem testID="links-open-settings" onPress={() => router.push('/settings')}>

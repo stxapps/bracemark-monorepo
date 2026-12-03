@@ -36,8 +36,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   Settings,
-  SlidersHorizontal,
-  SquarePen,
+  SquareCheckBig,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -55,13 +54,19 @@ import { useSignOutFlow } from '@stxapps/web-ui/contexts/sign-out-provider';
 
 import { SUPPORT_URL } from '../../../../lib/site';
 import { DEFAULT_SECTION_ID } from '../../settings/sections';
+import { useViewOptionsIcon } from './view-options-popover';
 
-// `onBulkEdit`: the topbar hands its Bulk edit toggle in here when the bar is too
-// narrow to hold it as a button (topbar.tsx, COMPACT_BAR_REM) — present, the menu
-// leads with it; absent, the item doesn't exist.
-// `onViewOptions`: opens the View options popover, for the widths where its own
-// icon is hidden — below `md` (view-options-popover.tsx). The item is `md:hidden`,
-// so it exists exactly where the icon doesn't.
+// `onBulkEdit`: the topbar hands its Select links toggle in here when the bar is too
+// narrow to hold it as a button (topbar.tsx, COMPACT_BAR_REM) — present, the item
+// sits under Sync; absent, it doesn't exist.
+// `onViewOptions`: opens the View options popover, which has no button of its own
+// at any width (view-options-popover.tsx says why).
+//
+// The order is bracemark-expo's: Sync first, because the dot on ⋯ is about it and
+// the row it points at should be the first one read; then the view's own actions
+// (Select links, View options) beside Settings, of which View options is a shortcut
+// — no separator, as they are rows reached for now and then, not a group the eye
+// needs to find; Support and Lock app; then Sign out alone.
 interface MoreOptionsMenuProps {
   onBulkEdit?: () => void;
   onViewOptions?: () => void;
@@ -69,6 +74,7 @@ interface MoreOptionsMenuProps {
 
 export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuProps = {}) {
   const openingViewOptions = useRef(false);
+  const ViewOptionsIcon = useViewOptionsIcon();
   const { storeStatus, bgSyncStatus, syncNow } = useSync();
   const { appLock, lockApp } = useLocks();
   const { requestSignOut, signingOut } = useSignOutFlow();
@@ -101,7 +107,7 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
           }
         >
           {/* The one glyph on the page that isn't `size-4`. Three dots at the
-              vertical centre carry a fraction of the ink of Search or SquarePen
+              vertical centre carry a fraction of the ink of Search or SquareCheckBig
               beside it, so at a matching 16 it reads smaller than they do —
               20 makes it weigh the same. Optical, not a new size step: the
               bulk-edit toolbar's own overflow trigger is bumped to match, since
@@ -148,27 +154,6 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
           onViewOptions?.();
         }}
       >
-        {onBulkEdit && (
-          <DropdownMenuItem onSelect={onBulkEdit}>
-            <SquarePen className="size-4" />
-            Bulk edit
-          </DropdownMenuItem>
-        )}
-        {onViewOptions && (
-          // Opens from the menu's onCloseAutoFocus (above), not here.
-          <DropdownMenuItem
-            className="md:hidden"
-            onSelect={() => {
-              openingViewOptions.current = true;
-            }}
-          >
-            <SlidersHorizontal className="size-4" />
-            View options
-          </DropdownMenuItem>
-        )}
-        {(onBulkEdit || onViewOptions) && (
-          <DropdownMenuSeparator className={onBulkEdit ? '' : 'md:hidden'} />
-        )}
         <DropdownMenuItem
           disabled={paused}
           onSelect={(e) => {
@@ -229,6 +214,23 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
                 <span className="text-xs text-muted-foreground!">Some changes aren’t syncing</span>
               </span>
             </Link>
+          </DropdownMenuItem>
+        )}
+        {onBulkEdit && (
+          <DropdownMenuItem onSelect={onBulkEdit}>
+            <SquareCheckBig className="size-4" />
+            Select links
+          </DropdownMenuItem>
+        )}
+        {onViewOptions && (
+          // Opens from the menu's onCloseAutoFocus (above), not here.
+          <DropdownMenuItem
+            onSelect={() => {
+              openingViewOptions.current = true;
+            }}
+          >
+            <ViewOptionsIcon className="size-4" />
+            View options
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>

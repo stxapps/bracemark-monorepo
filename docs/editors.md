@@ -1246,8 +1246,19 @@ through one shared surface, and this entry changes with it.
 
 Bulk edit is a **mode**, not a separate editor: the topbar toggles `bulkEditing`
 in `view-state-provider` — a button, or, when the bar's content is narrower
-than `COMPACT_BAR_REM` (16rem, `topbar.tsx`), the first item in More options,
-which only enters; the toolbar's ✕ is then the exit. In rem because text size
+than `COMPACT_BAR_REM` (16rem, `topbar.tsx`), an item in More options (under
+Sync), which only enters; the toolbar's ✕ is then the exit. On expo it is
+always that menu item, and a long-press on a row enters too.
+
+**Users see it as _Select links_, with a checkbox glyph (`SquareCheckBig`)**, on
+both apps: the button's name, the menu row, the help page. "Bulk edit" stays the
+mode's name in code and in these docs. It was the web button's label, with
+`SquarePen` — the usual compose / new-note glyph, which beside Add read as a
+second way to make something — while expo already said _Select links_. The name
+says what the user does first; the actions arrive with the toolbar. The
+toolbar's ✕ is **_Stop selecting_** on both: the pair a screen reader hears in
+and out. Not "Cancel selection": every action in the mode is written as it is
+pressed, so "cancel" just after a move reads as its undo. In rem because text size
 squeezes the bar as much as width does: at a 320px viewport and a 24px default
 font the button row left the list name 8px. (Web only; expo's topbar was not
 part of that change.) In the mode, items grow a `LinkRowSelect` checkbox

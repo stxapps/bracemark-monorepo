@@ -795,6 +795,31 @@ The rule for a new overlay: set `accessibilityViewIsModal` on its root and hide
 the covered subtree, then CHECK the tree rather than assuming — a dump is the
 only instrument that shows either half.
 
+### a click outside a popover only closes it (web)
+
+Every popover that floats over the page treats a click outside as **close, and
+nothing else**: it must not also land on what is under it. Radix's non-modal
+Popover breaks that by design — it defers an outside pointerdown to the click
+(`deferPointerDownOutside`) and dismisses after the click has landed — so over
+the links list, the click meant to put the panel away opened a link and took the
+user off the page. bracemark-expo never had it: its sheet's backdrop takes the tap.
+
+- **`modal`** is the default fix, and what the Add popover, Advanced search and
+  the tags "+N" popover use. It also traps focus and hides the page from screen
+  readers while open, which suits a form.
+- **`useOutsideClickOnlyCloses`** (`@stxapps/web-ui/hooks`) is for a popover that
+  must stay non-modal: View options, read beside the list it changes, so the list
+  must still scroll behind it; and the table's "+N hidden" columns popover, whose
+  trigger is renamed while it is open and must stay in the accessibility tree,
+  which `modal` hides. It decides "outside" at pointerdown the way Radix does (a
+  React `onPointerDownCapture`, so portaled children count as inside), swallows
+  the following click and closes the popover itself, and stands down while
+  another modal layer is open above (an open Select, the paywall).
+- **Not** the List and Tags pickers inside the link editors (`list-select.tsx`,
+  `tags-field.tsx`): they sit inside an already-modal form and behave like a
+  native select — clicking the next field closes the picker and lands in that
+  field, which swallowing would turn into two clicks.
+
 ### focus after a row leaves the list (expo) — not handled
 
 A row-menu action that takes its row out of the view (Archive, Unarchive,

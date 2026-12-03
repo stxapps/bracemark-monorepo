@@ -876,6 +876,14 @@ tailwind-merge, so a conflicting `h-*` drops Input's `h-10` but leaves its
 field that silently collapses to 36pt is waiting on the first screen wide enough
 to match `sm:`.
 
+**`segmented-control` is an eleventh pair, and in no registry.** Written for
+View options' layout choice ([link-layouts.md](./link-layouts.md), _the two
+places to edit_): radio semantics underneath (Radix's RadioGroup on web,
+rn-primitives' on expo, because it is a value, not panels), `Tabs`' classes on
+top so it reads as the Sync/Device switch's family. Each file's header holds the
+numbers for both; the native one takes `tabs.tsx`'s `min-h-9` for the same
+font-scaling reason.
+
 **PORTED — web-ui is the source of truth for all of these.** The native copies
 sat at the registry's defaults until this pass; they now carry web's values:
 

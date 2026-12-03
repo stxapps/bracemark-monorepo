@@ -53,14 +53,25 @@ export const THEME_MODE_OPTION_COPY: Record<ThemeMode, OptionCopy> = {
 };
 
 // The display options (docs/link-layouts.md). Short labels: these sit in compact
-// rows under the layout radios, not in hinted option cards.
-export const TITLE_LINES_COPY = { label: 'Title lines', hint: 'The most lines a title can use.' };
+// rows under the layout radios, not in hinted option cards — so the hint is NOT on
+// screen, and the label has to carry the meaning alone. "Max": the lines are a CAP,
+// not a reservation (a short title still takes one line at 3), and "Title lines: 3"
+// read as "every title takes 3".
+export const TITLE_LINES_COPY = {
+  label: 'Max title lines',
+  hint: 'The most lines a title can use.',
+};
 export const TAG_LINES_COPY = {
-  label: 'Tag lines',
+  label: 'Max tag lines',
   hint: 'The most lines tags can use. The rest go behind “+N”.',
 };
 export const CARD_SIZE_COPY = { label: 'Card size' };
-export const CARD_IMAGE_COPY = { label: 'Image' };
+// The card's banner and the list's small image are ONE field (`image`) — the link's
+// preview image, its fetched one or the one the user set — so they carry one name,
+// "Preview image", the help pages' and Settings → Link previews' word. Never
+// "Thumbnail" (only the list's size of it) or a bare "Image" (a card has several:
+// the favicon, a read-mode copy's).
+export const CARD_IMAGE_COPY = { label: 'Preview image' };
 
 export const CARD_SIZE_OPTION_COPY: Record<CardSize, string> = {
   small: 'Small',
@@ -77,14 +88,30 @@ export const CARD_IMAGE_OPTION_COPY: Record<CardImageHeight | 'off', string> = {
 };
 
 export const LINK_FIELD_COPY: Record<LinkFieldId, string> = {
-  image: 'Thumbnail',
+  image: 'Preview image', // the list's switch; see CARD_IMAGE_COPY
   address: 'Address',
   listName: 'List name',
   tags: 'Tags',
   date: 'Date',
   note: 'Note icon',
-  keptCopy: 'Kept-copy icon',
+  // The `keptCopy` badge: this link has something under its menu's Read — a
+  // read-mode copy or a screenshot (Read opens either). Named for that action,
+  // which it predicts exactly: Read is in the menu when, and only when, the badge
+  // shows. That also covers the screenshot-only link, which "Read-mode copy icon"
+  // got wrong. Bracemark has no read/unread state for "Read" to be mistaken for;
+  // the open book glyph, the exact spoken name (keptCopyBadgeLabel, below) and
+  // web's hover title carry the rest. Never "Kept-copy icon" — "kept copies" is
+  // the code's word, not a label (docs/brand-assets.md, _terminology_) — and never
+  // "Page copy", one planned kind that ships later.
+  keptCopy: 'Read icon',
 };
+
+// The badge's accessible name, exact where the label can't be (the label is short
+// for the room; a spoken name has none to save): what this link actually has.
+export function keptCopyBadgeLabel(readMode: boolean, screenshot: boolean): string {
+  if (readMode && screenshot) return 'Has a read-mode copy and a screenshot';
+  return readMode ? 'Has a read-mode copy' : 'Has a screenshot';
+}
 
 export const ADDRESS_MODE_COPY: Record<AddressMode, string> = {
   host: 'Site',
@@ -92,22 +119,38 @@ export const ADDRESS_MODE_COPY: Record<AddressMode, string> = {
   none: 'None',
 };
 
+// `sorted` shows whichever date the list is sorted by (layout-options.ts,
+// DATE_MODES). "Same as sort", not "Sort date" (read as jargon) or "Date sorted
+// by" (read as the date a link was sorted, and as "Date · Date sorted by" in the
+// row): it says what the choice does, beside the dates it stands in for.
 export const DATE_MODE_COPY: Record<DateMode, string> = {
-  sorted: 'Sort date',
+  sorted: 'Same as sort',
   createdAt: 'Date added',
   updatedAt: 'Date modified',
   none: 'None',
 };
 
-// The table's column headers, and the column chooser's rows (web only — the table
-// is). The title column has no entry: it is always there.
-export const TABLE_COLUMN_COPY: Record<TableColumnId, string> = {
-  host: 'Site',
-  url: 'URL',
-  listName: 'List',
-  tags: 'Tags',
-  createdAt: 'Added',
-  updatedAt: 'Modified',
-  note: 'Note',
-  keptCopy: 'Copy',
+// The table's column names (web only — the table is), in TWO lengths, because they
+// are read in two places of very different width:
+//   - `header`, over the column, where the narrowest are 56px (Note, Read), so it
+//     takes the short word;
+//   - `label`, in the column chooser, which has the room to name the field the way
+//     every other place a user picks it does — the list/card options'
+//     (LINK_FIELD_COPY: "List name", "Note icon", "Read icon"), the Address
+//     choice's ("Full URL"), Sort by's ("Date added"). One field, one name wherever
+//     it is chosen; only the header abbreviates, and "Date added" over "Added"
+//     still reads as one column. (The Read column was headed "Copy" until it
+//     took the Read action's name: "Copy" read as the verb, beside "Copy link".)
+// One record of pairs, not two maps, so a new column can't get one without the
+// other. The title column has no entry: it is always there (the chooser's fixed
+// first row, and the header's own "Title").
+export const TABLE_COLUMN_COPY: Record<TableColumnId, { header: string; label: string }> = {
+  host: { header: 'Site', label: 'Site' },
+  url: { header: 'URL', label: 'Full URL' },
+  listName: { header: 'List', label: 'List name' },
+  tags: { header: 'Tags', label: 'Tags' },
+  createdAt: { header: 'Added', label: 'Date added' },
+  updatedAt: { header: 'Modified', label: 'Date modified' },
+  note: { header: 'Note', label: 'Note icon' },
+  keptCopy: { header: 'Read', label: 'Read icon' },
 };

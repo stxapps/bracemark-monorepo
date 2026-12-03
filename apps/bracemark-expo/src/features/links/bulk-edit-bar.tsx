@@ -302,7 +302,10 @@ export function BulkEditBar({ links }: { links: LinkView[] }) {
             variant="ghost"
             size="icon"
             testID="bulk-exit"
-            aria-label="Exit bulk edit"
+            // The other half of the ⋯ menu's "Select links"; not "Cancel …",
+            // since every action here is already written (web's
+            // bulk-edit-toolbar.tsx has the reasoning).
+            aria-label="Stop selecting"
             onPress={exitBulkEdit}
             // 56x48 effective on the 40 box. `bottom: 4` is this row's half of
             // the gap to the actions (ACTION_HIT_SLOP); `top: 4` stays inside

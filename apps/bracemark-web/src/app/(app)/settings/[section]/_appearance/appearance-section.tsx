@@ -26,18 +26,7 @@
 // the two are one decision about how the library reads.
 
 import { useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  CalendarPlus,
-  Clock,
-  LayoutGrid,
-  List,
-  Monitor,
-  Moon,
-  Sun,
-  Table2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarPlus, Clock, Monitor, Moon, Sun } from 'lucide-react';
 
 import {
   LAYOUT_OPTION_COPY,
@@ -78,15 +67,17 @@ import {
   SettingsPane,
 } from '../../_components/settings-kit';
 
-import { LayoutOptionsControls } from '@/components/layout-options-controls';
+import { LAYOUT_ICONS, LayoutOptionsControls } from '@/components/layout-options-controls';
 import { TableColumnsChooser } from '@/components/table-columns-chooser';
 import { usePaywall } from '@/contexts/paywall-provider';
 
+const { list: ListIcon, card: CardIcon, table: TableIcon } = LAYOUT_ICONS;
+
 const LAYOUT_OPTIONS: Record<LinksLayout, { label: string; hint: string; icon: React.ReactNode }> =
   {
-    list: { ...LAYOUT_OPTION_COPY.list, icon: <List className="size-4" /> },
-    card: { ...LAYOUT_OPTION_COPY.card, icon: <LayoutGrid className="size-4" /> },
-    table: { ...LAYOUT_OPTION_COPY.table, icon: <Table2 className="size-4" /> },
+    list: { ...LAYOUT_OPTION_COPY.list, icon: <ListIcon className="size-4" /> },
+    card: { ...LAYOUT_OPTION_COPY.card, icon: <CardIcon className="size-4" /> },
+    table: { ...LAYOUT_OPTION_COPY.table, icon: <TableIcon className="size-4" /> },
   };
 
 const SORT_ON_OPTIONS: Record<LinkSortOn, { label: string; hint: string; icon: React.ReactNode }> =
@@ -296,7 +287,7 @@ function LayoutControls({
   layout: string;
   options: LayoutOptions;
   onLayoutChange: (layout: LinksLayout) => void;
-  onOptionsChange: (patch: LayoutOptionsPatch) => void;
+  onOptionsChange: (patch: LayoutOptionsPatch) => void | Promise<unknown>;
   tableEntitled: boolean;
 }) {
   const optionLayout = optionLayoutOf(layout);
@@ -309,28 +300,35 @@ function LayoutControls({
         tableEntitled={tableEntitled}
       />
       {layout === 'table' && (
-        <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-medium">Table columns</h3>
-          <p className="text-sm text-muted-foreground">
-            The title always comes first. On a narrow window the list shows instead, and columns
-            that don’t fit are hidden, starting with the least important.
-          </p>
+        // The heading and its note sit together (`gap-1`), and the panel `gap-2`
+        // under them, as "Card options" sits over its panel.
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Table columns</h3>
+            <p className="text-sm text-muted-foreground">
+              The title always comes first. On a narrow window the list shows instead, and columns
+              that don’t fit are hidden, starting with the least important.
+            </p>
+          </div>
           <TableColumnsChooser
             idPrefix={source}
             columns={options.table.columns}
             onChange={(columns) => onOptionsChange({ table: { columns } })}
+            grouped
           />
         </div>
       )}
       {optionLayout && (
-        <div className="flex flex-col gap-1">
-          {/* `font-medium` against Label's normal default, like the sort headings. */}
+        <div className="flex flex-col gap-2">
+          {/* `font-medium` against Label's normal default, like the sort headings.
+              `gap-2` over the panel, as the heading over a group of cards has. */}
           <h3 className="text-sm font-medium">{LAYOUT_OPTION_COPY[optionLayout].label} options</h3>
           <LayoutOptionsControls
             idPrefix={source}
             layout={optionLayout}
             options={options}
             onChange={onOptionsChange}
+            grouped
           />
         </div>
       )}
@@ -375,9 +373,11 @@ export function AppearanceSection() {
 
   // Surface a failed write (e.g. the synced write with no active account) rather
   // than swallowing it; the controls stay live for a retry.
+  // Returns the write, for a caller that waits on it (the column chooser's hold).
   const run = (op: Promise<unknown>) => {
     setError(null);
     void op.catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    return op;
   };
 
   return (

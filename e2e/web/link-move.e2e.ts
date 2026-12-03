@@ -35,7 +35,7 @@ function createRow(page: Page, name: string): Locator {
 }
 
 function bulkToggle(page: Page): Locator {
-  return page.getByRole('button', { name: 'Bulk edit', exact: true });
+  return page.getByRole('button', { name: 'Select links', exact: true });
 }
 
 async function openRowMenu(page: Page, url: string) {

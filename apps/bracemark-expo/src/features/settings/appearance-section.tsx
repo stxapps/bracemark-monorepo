@@ -17,8 +17,6 @@ import {
   ArrowUp,
   CalendarPlus,
   Clock,
-  LayoutGrid,
-  List,
   type LucideIcon,
   Monitor,
   Moon,
@@ -53,7 +51,7 @@ import {
 } from '@stxapps/shared';
 
 import { FirstLineSlot } from '../../components/first-line-slot';
-import { LayoutOptionsControls } from '../../components/layout-options-controls';
+import { LAYOUT_ICONS, LayoutOptionsControls } from '../../components/layout-options-controls';
 import { Icon } from '../../components/ui/icon';
 import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
@@ -67,8 +65,8 @@ const LAYOUT_OPTIONS: Record<
   (typeof NATIVE_LINKS_LAYOUTS)[number],
   { label: string; hint: string; icon: LucideIcon }
 > = {
-  list: { ...LAYOUT_OPTION_COPY.list, icon: List },
-  card: { ...LAYOUT_OPTION_COPY.card, icon: LayoutGrid },
+  list: { ...LAYOUT_OPTION_COPY.list, icon: LAYOUT_ICONS.list },
+  card: { ...LAYOUT_OPTION_COPY.card, icon: LAYOUT_ICONS.card },
 };
 
 const SORT_ON_OPTIONS: Record<LinkSortOn, { label: string; hint: string; icon: LucideIcon }> = {
@@ -252,7 +250,7 @@ function LayoutControls({
     <View className="gap-6">
       <LayoutRadioGroup value={layout} onChange={onLayoutChange} />
       {optionLayout && (
-        <View className="gap-1">
+        <View className="gap-2">
           <Text role="heading" className="text-sm font-medium">
             {LAYOUT_OPTION_COPY[optionLayout].label} options
           </Text>
@@ -261,6 +259,7 @@ function LayoutControls({
             layout={optionLayout}
             options={options}
             onChange={onOptionsChange}
+            grouped
           />
         </View>
       )}

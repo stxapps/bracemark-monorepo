@@ -37,7 +37,14 @@ Plus and up (the `tableLayout` entitlement, [iap.md](./iap.md)), web only,
 one that flexes; the other columns are the user's choice and order
 (`TABLE_COLUMNS` in `layout-options.ts`: site, URL, list, tags, added, modified,
 note, kept copy — default site, tags, modified), each with a fixed width and a
-priority.
+priority. The column chooser (`components/table-columns-chooser.tsx`) leads with
+the title as a fixed, static row — ✓, "Title", "Always first" — so its list
+reads top to bottom as the table reads left to right; not a disabled checkbox,
+which reads as broken and is announced as dimmed with no reason.
+Each column has two names (`TABLE_COLUMN_COPY` in `@stxapps/react`): the
+header's short word over a column as narrow as 56px ("Added", "Read"), and the
+chooser's label, which names the field as every other picker does ("Date added",
+"Read icon", "List name", "Full URL").
 
 - **Wide only.** Below `TABLE_MIN_PANE_WIDTH` the list renders instead: a table
   that can't show its own defaults is a list with a header. The number is DERIVED
@@ -81,7 +88,10 @@ priority.
   in three places: under the Table radio, in View options, and behind the
   header's "+N". Show/hide per column, reorder by drag (the Lists and Tags
   editors' dnd-kit setup) or by Move up / Move down for the keyboard and screen
-  readers. A column a newer client wrote is kept, after the known ones. Behind
+  readers. Every change goes through those editors' `useDropHold` too: the new
+  order shows in the render it is made in, where it used to ease back toward the
+  old slot and jump when the write's live read landed. A column a newer client
+  wrote is kept, after the known ones. Behind
   "+N" the chooser marks the chosen columns the window can't fit "Doesn't fit"
   (still checked — the choice stands and comes back on a wider window), or the
   "+N" opens a list where every row looks shown and nothing says which N.
@@ -101,20 +111,70 @@ priority.
   options (one Sync/Device switch for the layout, its options and the sort), then
   Link sort. It is where the switch lives.
 - **View options** — the same controls in place, on whichever source is active,
-  with a line saying where that is saved and a link to Appearance. On web a
-  popover (`_components/view-options-popover.tsx`) from its own topbar icon at
-  `md` and up, and from a ⋯ menu item below `md` — a fifth icon there squeezed
-  the view's title to "My …" at 320px. It is anchored to the bar's action group,
-  so it opens in one place either way, and from the menu it opens in the menu's
-  `onCloseAutoFocus`, once the menu has fully closed (opened sooner, the closing
-  menu's focus read as a focus-outside and shut it). When the table is chosen
-  and the account has it but the pane is too narrow, it says so in a status line
-  (`tableTooNarrow`, reported by the main pane into the view-state provider) —
-  otherwise picking Table on a narrow window looks like it did nothing. A missing
-  entitlement gets no such line: the Plus badge and the upgrade cover that. On expo a sheet from the
-  header's ⋯ menu (`features/links/view-options.tsx`) — a phone header has no
-  room for a fourth target either. Both share their controls with
-  Appearance (`layout-options-controls.tsx` in each app).
+  with a line saying where that is saved and a link to Appearance. Opened from
+  the links topbar's ⋯ menu at every width, on both apps — never a button of its
+  own. Web had one at `md` and up; with the sidebar open the bar was crowded
+  even at 1024px (search box, Advanced search, Add, Select links, View options,
+  ⋯), and an icon alone didn't say what it opened. The layout is set once and
+  rarely revisited, so a labelled menu row serves it as well. On web it is a
+  popover (`_components/view-options-popover.tsx`), non-modal so the list behind
+  still scrolls while it is open, where a click outside still only closes it
+  (`useOutsideClickOnlyCloses` — accessibility.md, _a click outside a popover
+  only closes it_). It is anchored to the bar's action group, opened in the
+  menu's `onCloseAutoFocus`, once the menu has fully closed (opened sooner, the
+  closing menu's focus read as a focus-outside and shut it). When the table is
+  chosen and the account has it but the pane is too narrow, it says so in a
+  status line (`tableTooNarrow`, reported by the main pane into the view-state
+  provider) — otherwise picking Table on a narrow window looks like it did
+  nothing. A missing entitlement gets no such line: the Plus badge and the
+  upgrade cover that. On expo the in-app sheet
+  (`features/links/view-options.tsx`): a bottom sheet on a phone, and on a wide
+  window its `trailing` card — under the ⋯, over an undimmed list, as web's
+  popover is — rather than the centred, dimmed form card, which covered the very
+  rows a change was made to see. Both share their controls with Appearance
+  (`layout-options-controls.tsx` in each app).
+- **Its menu icon is the layout being rendered** — list, card or table, the
+  glyphs on Appearance's layout radios (`LAYOUT_ICONS` in each app's
+  `layout-options-controls.tsx`). Rendered, not stored: a table showing as the
+  list shows the list's icon. Never `SlidersHorizontal`: that is Advanced search,
+  in the same bar.
+- **Its place in the ⋯ menu**, the same on both apps: Sync, then (Storage
+  full), Select links, View options, Settings, Support, Lock app, a separator,
+  Sign out. Sync leads because the dot on ⋯ is about it; View options
+  sits beside Settings, of which it is a shortcut. Web's Select links row exists
+  only when the bar is too narrow for its button.
+- **Its shape, the same on both apps:** 320 wide (web's `w-80`, expo's
+  `trailing` card `max-w-xs`), since a wider panel only moves each label further
+  from its control. Top to bottom:
+  - **The layout is a segmented control**, not a row: as a select it read as a
+    peer of the options under it, and nothing said they were the chosen
+    layout's. Every choice on show, the glyphs `LAYOUT_ICONS`, segments growing
+    from their content (Table with its Plus badge needs 128px of the 288; equal
+    thirds cut it short). Radio semantics, the Sync/Device tabs' look
+    (`ui/segmented-control.tsx` in each kit). The hint is a tooltip on web and the
+    spoken hint on expo; Appearance shows it in full. Expo has two segments; a
+    table chosen on web shows none selected there, with a line saying why.
+  - **The layout's rows**, with no heading: the segment above names them and each
+    row names itself. The one heading is **Table columns**, because the
+    chooser's rows are bare column names.
+  - **A hairline, then Sort by and Order**: the sort is the pack's, shared by
+    every layout, so it stands apart from the rows that change with it.
+  - The footer.
+- **One type, two densities, the same on both apps.** The option rows read the
+  same in both places: a `text-sm` label in `muted-foreground` (the sidebar's
+  colour for a list at rest: the label names a slot, the value is the
+  information), and a `text-sm` value at full foreground in REGULAR weight (a
+  value, not a button label) in a trigger sized to it, trailing edges aligned.
+  In the popover, a thin scrollbar only when it overflows
+  (`[scrollbar-width:thin]`): at full width it stood beside the links list's own
+  and read as a second page scrollbar. What differs is the frame. In Settings →
+  Appearance the rows are `grouped`: one bordered `rounded-lg` panel, 48px rows
+  inset `px-3` (the layout cards' `p-3`, so labels line up with the radios
+  above), hairlines between. In View options they are bare 44px rows, the
+  popover or sheet being the frame. Control heights stay the kit's (32px web,
+  36pt expo, for touch). `layout-options-controls.tsx` in each app carries this.
+  Expo's switch only centres in its row since `ui/switch.tsx` undid React
+  Native's `alignSelf: 'flex-start'`.
 
 ### the options
 
@@ -201,6 +261,27 @@ of information a card or a list row can show or hide.
   hover), so it is information, not just state.
 - **Unknown field ids** (a newer client's) are skipped when rendering and KEPT
   when writing.
+
+- **The address line's dots are a WIDE-row thing.** On a list row the line holds
+  up to three groups: the address, the list name and the pin/note/Read icons. On
+  a wide pane (`@xl`, the width the date column appears at; the PANE, so the
+  sidebar counts) a `·` separates every pair present:
+  `example.com · Reading · 📌 📝`. A narrow pane keeps plain 6px gaps, every pixel
+  going to the address, and a card's address line follows the NARROW row: a card
+  is about a narrow row's width, so `example.com 📌 📝` there. `MetaDot` in each
+  app (web's `link-row-widgets.tsx`; expo's `features/links/shared.tsx`, where the
+  row passes its measured width instead of a container query).
+- **The card, top to bottom:** the preview image; the address and the icons (no
+  dot, as on a narrow row), with ⋯ at the end; the title; the
+  INFO LINE, the list name and the date on one `text-sm` line,
+  `🗀 Engineering · 5d ago`, the list name truncating before the date; the tags
+  last, the card's one interactive strip. The info line sits under the title it
+  describes rather than below the tags, where it read as a detached footer, and
+  cards in a row aren't one height, so a footer wouldn't line up anyway.
+- **The list name shows only where it adds something**: hidden in a list's own
+  view (every row there is in that list — a list view walks one list's index, not
+  its sub-lists'), shown in tag views, searches and multi-list filters
+  (`listNameFor`, both apps).
 
 ### the settings model
 

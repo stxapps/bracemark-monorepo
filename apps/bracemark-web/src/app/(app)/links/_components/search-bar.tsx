@@ -371,7 +371,12 @@ function AdvancedSearch() {
   };
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={onOpenChange} modal>
+      {/* `modal`: a click outside only closes it — it must not also land on what is
+          under it (a link, a row). Radix's non-modal popover lets that click
+          through and closes after it. The same rule for every popover over the
+          page; View options keeps the page scrollable with a hook instead
+          (view-options-popover.tsx). */}
       <PopoverTrigger asChild>
         {/* `icon` (36) rather than `icon-sm`: the trigger sits in one flex row with
             the h-9 box, so matching its height keeps the pair reading as a single

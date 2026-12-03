@@ -345,8 +345,12 @@ function LinkEditForm({
             </div>
 
             <div className="flex flex-col gap-1.5">
+              {/* "Preview image": the field's name in View options, Appearance and
+                  the help pages (appearance-copy.ts, CARD_IMAGE_COPY) — the image
+                  chosen here IS the link's preview image, shown on its card and
+                  its list row. */}
               <Label htmlFor="edit-image" density="dense">
-                Image
+                Preview image
               </Label>
               {/* The card banner's exact shape (`aspect-12/7`, card-layout.tsx),
                   so the preview crops what the card will crop. It didn't before:
@@ -397,7 +401,7 @@ function LinkEditForm({
               ) : (
                 <div className="flex aspect-12/7 w-full items-center justify-center rounded-md border border-dashed border-border bg-muted/40 px-3">
                   <p className="text-center text-xs text-muted-foreground">
-                    No image &mdash; cards show a colored panel.
+                    No preview image &mdash; cards show a colored panel.
                   </p>
                 </div>
               )}

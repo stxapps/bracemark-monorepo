@@ -107,7 +107,7 @@ test.describe('visual checkpoints', () => {
       await expect(dialog).toHaveCount(0);
 
       // --- bulk mode -------------------------------------------------------------------
-      const bulk = page.getByRole('button', { name: 'Bulk edit', exact: true });
+      const bulk = page.getByRole('button', { name: 'Select links', exact: true });
       await bulk.click();
       await expect(bulk).toHaveAttribute('aria-pressed', 'true');
       for (const url of [

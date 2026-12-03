@@ -389,7 +389,12 @@ export function BulkEditToolbar({ links }: { links: LinkView[] }) {
       )}
     >
       <div className={cn('flex items-center', iconOnly ? 'gap-2' : 'gap-3')}>
-        <Button variant="ghost" size="icon-sm" aria-label="Exit bulk edit" onClick={exitBulkEdit}>
+        {/* "Stop selecting", the other half of the topbar's "Select links" — the
+            mode's name in code ("bulk edit") is never shown, so it isn't spoken
+            either. Not "Cancel …": every action here has already been written
+            when this is pressed, and "cancel" right after a move reads as its
+            undo. Expo's bulk-edit-bar.tsx says the same. */}
+        <Button variant="ghost" size="icon-sm" aria-label="Stop selecting" onClick={exitBulkEdit}>
           <X className="size-4" />
         </Button>
         <Checkbox

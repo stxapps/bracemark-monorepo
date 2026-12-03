@@ -142,6 +142,9 @@ const DIM_MS = 200;
 // count as a dismissal — past it the sheet asks `onDismiss`, short of it (or
 // when the caller swallows the dismissal) it springs home.
 const DRAG_DISMISS_PT = 96;
+// The links topbar's height (features/links/topbar.tsx, `h-14`): a `trailing`
+// card hangs just under it, below the ⋯ that opened it.
+const TOPBAR_PT = 56;
 const DRAG_DISMISS_VELOCITY = 900;
 
 type SheetHostValue = { register: () => () => void; covered: boolean };
@@ -210,6 +213,7 @@ export function Sheet({
   reveal,
   footer,
   takesFocus = false,
+  widePlacement = 'center',
   children,
 }: {
   title: string;
@@ -227,6 +231,17 @@ export function Sheet({
   footer?: ReactNode;
   /** The body autofocuses a field of its own (the add panel's URL). */
   takesFocus?: boolean;
+  /**
+   * Where the WIDE shape sits; the narrow one is a bottom sheet either way.
+   * `center` is the form card. `trailing` is web's popover: a narrower card
+   * under the links topbar's trailing edge — below the ⋯ — over an undimmed
+   * screen, for a body whose changes land on the list behind it and are meant
+   * to be watched landing (View options). The backdrop still takes the tap that
+   * closes it, and nothing else about the sheet changes. Not for a body with a
+   * text field: the card is pinned to the top, and docs/soft-keyboard.md's
+   * card reasoning (_the in-app sheet_) assumes it is centred.
+   */
+  widePlacement?: 'center' | 'trailing';
   children: ReactNode;
 }) {
   const host = useContext(SheetHostContext);
@@ -298,6 +313,7 @@ export function Sheet({
   // Live, so a rotation or a Split View drag across 768 re-shapes an open sheet
   // — the tree is the same in both, so nothing in it is lost.
   const wide = useWideWindow();
+  const trailing = wide && widePlacement === 'trailing';
 
   // 1 = home; 0 = parked below the bottom edge (sheet) or transparent (card).
   // Driven once, on mount — the sheet is only mounted while open — with the
@@ -417,7 +433,8 @@ export function Sheet({
           accessible={false}
           onPress={onDismiss}
           style={dimStyle}
-          className="absolute inset-0 bg-black/50"
+          // Undimmed when `trailing`: the list behind is what the body changes.
+          className={cn('absolute inset-0', trailing ? 'bg-transparent' : 'bg-black/50')}
         />
         {/* The avoider spans the window so the panel can be parked on the
             keyboard (sheet) or centred in what it leaves (card), and
@@ -439,7 +456,7 @@ export function Sheet({
           behavior="padding"
           className="flex-1"
           style={{
-            paddingTop: insets.top + 8,
+            paddingTop: insets.top + (trailing ? TOPBAR_PT + 4 : 8),
             paddingLeft: insets.left + (wide ? 8 : 0),
             paddingRight: insets.right + (wide ? 8 : 0),
           }}
@@ -454,7 +471,10 @@ export function Sheet({
               centring would push half of that past the top gutter. */}
           <StyledAnimatedView
             pointerEvents="box-none"
-            className={cn('flex-1', wide ? 'justify-center' : 'justify-end')}
+            className={cn(
+              'flex-1',
+              trailing ? 'justify-start' : wide ? 'justify-center' : 'justify-end',
+            )}
             style={gutterStyle}
           >
             {/* The panel, in one of TWO SHAPES. A bottom sheet promises contact
@@ -491,13 +511,18 @@ export function Sheet({
               accessible={false}
               onPress={Keyboard.dismiss}
               className={cn(
-                'max-h-full w-full self-center border-border bg-popover',
-                wide
-                  ? 'max-w-lg rounded-2xl border shadow-lg shadow-black/5'
-                  : cn(
-                      'max-w-xl rounded-t-2xl border-t sm:border-x',
-                      (insets.left > 0 || insets.right > 0) && 'border-x',
-                    ),
+                'max-h-full w-full border-border bg-popover',
+                trailing
+                  ? // `max-w-xs`, web's popover's `w-80` (320): wider only moves a
+                    // label further from its control. The heavier shadow is what
+                    // lifts it off an UNdimmed list.
+                    'max-w-xs self-end rounded-2xl border shadow-lg shadow-black/15'
+                  : wide
+                    ? 'max-w-lg self-center rounded-2xl border shadow-lg shadow-black/5'
+                    : cn(
+                        'max-w-xl self-center rounded-t-2xl border-t sm:border-x',
+                        (insets.left > 0 || insets.right > 0) && 'border-x',
+                      ),
               )}
               style={panelStyle}
             >

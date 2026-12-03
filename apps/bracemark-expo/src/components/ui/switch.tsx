@@ -54,7 +54,17 @@ import { useCSSVariable, useUniwind } from 'uniwind';
 // hook returns `undefined` (RN then falls back to its own defaults) for any var
 // missing from the generated theme.
 
-function Switch({ value, ...props }: SwitchProps) {
+// ALIGNMENT. RN's `Switch` composes `{alignSelf: 'flex-start'}` UNDER whatever
+// style it is given (Libraries/Components/Switch/Switch.js), so a switch never
+// obeys its row's `items-center`: it pins to the row's top. Unseen while the
+// native switch was 31pt in rows sized to it; iOS 26's is 63×28 in the 44pt
+// option rows, and its frame sat at the row's top, 8pt above the label beside
+// it (measured on the iPad (A16), from the a11y frames). `auto` hands the
+// choice back to the parent's `align-items`, which is where every call site
+// already states it; a caller's own `style` still wins.
+const ALIGN_AS_PARENT = { alignSelf: 'auto' } as const;
+
+function Switch({ value, style, ...props }: SwitchProps) {
   const { theme } = useUniwind();
   const [primary, input, primaryForeground, background, foreground, ring, mutedForeground] =
     useCSSVariable([
@@ -90,6 +100,7 @@ function Switch({ value, ...props }: SwitchProps) {
       trackColor={{ false: asColor(trackOff), true: asColor(trackOn) }}
       ios_backgroundColor={asColor(trackOff)}
       thumbColor={asColor(value ? thumbOn : thumbOff)}
+      style={[ALIGN_AS_PARENT, style]}
       // Spread last so a call site can still override a color for a one-off.
       {...props}
     />

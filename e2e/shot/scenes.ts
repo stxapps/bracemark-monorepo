@@ -328,7 +328,7 @@ const SELECTED_ROWS = [0, 2];
 
 async function selectSomeLinks(page: Page): Promise<void> {
   await settleMyList(page);
-  await page.getByRole('button', { name: 'Bulk edit' }).click();
+  await page.getByRole('button', { name: 'Select links', exact: true }).click();
   const ticks = page.getByRole('main').getByRole('checkbox', { name: 'Select link' });
   for (const row of SELECTED_ROWS) await ticks.nth(row).click();
   // The pointer rests on the last row it ticked, which then wears the hover

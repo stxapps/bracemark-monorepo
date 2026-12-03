@@ -590,6 +590,14 @@ edge and none of it cares how wide the panel is. The iPad (A16) simulator, iOS
   the room the avoider computed. **That is why the wide shape is a card**, and it
   is also the iPadOS idiom (a form sheet is a centred card) and what this app's
   dialogs already are.
+- **⚠ The one wide shape that is NOT centred has no text field.** `Sheet`'s
+  `widePlacement="trailing"` pins a narrower card under the links topbar's
+  trailing edge, over an undimmed screen — web's popover, for View options,
+  whose changes land on the list and are meant to be watched
+  ([link-layouts.md](./link-layouts.md), _the two places to edit_). A card
+  pinned to the top promises the keyboard nothing either, but the reasoning
+  above was measured on a centred one, so a body with a field stays `center`
+  until a trailing card with a keyboard up has been driven on both tablets.
 - **The two shapes are one tree**, so a rotation, a Split View drag or an
   unfold across 768 re-shapes an open panel without losing the draft, the focus
   or the scroll. Two kinds of change are held by e2e: the Android resize across

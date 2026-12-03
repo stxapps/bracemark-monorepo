@@ -753,7 +753,12 @@ export function LinkAddSurface({
   }
 
   return (
-    <Popover open={open} onOpenChange={onGuardedOpenChange}>
+    <Popover open={open} onOpenChange={onGuardedOpenChange} modal>
+      {/* `modal`: a click outside only closes it — it must not also land on what is
+          under it (a link, a row). Radix's non-modal popover lets that click
+          through and closes after it. The same rule for every popover over the
+          page; View options keeps the page scrollable with a hook instead
+          (view-options-popover.tsx). */}
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       {/* Never wider than the viewport it's anchored in — `w-80` is 20rem, which
           is a 320px phone edge to edge.

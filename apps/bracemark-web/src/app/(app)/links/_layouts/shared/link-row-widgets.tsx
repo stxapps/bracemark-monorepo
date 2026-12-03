@@ -6,6 +6,7 @@
 
 import { BookOpen, Pin, StickyNote } from 'lucide-react';
 
+import { keptCopyBadgeLabel } from '@stxapps/react';
 import { hasPositiveNoteClause } from '@stxapps/shared';
 import { type LinkView } from '@stxapps/web-react';
 import { Checkbox } from '@stxapps/web-ui/components/ui/checkbox';
@@ -120,14 +121,33 @@ export function NoteBadge({ note }: { note: string }) {
   );
 }
 
-// The kept-copy icon (the `keptCopy` field, off by default): this link has a
-// read-mode copy or a screenshot kept with it, so Read in its menu opens something
-// offline. Muted ink and 14px like the pin and note badges beside it, and as
+// The Read icon (the `keptCopy` field, off by default): this link has a read-mode
+// copy or a screenshot kept with it, so Read in its menu opens something offline.
+// The span's `title` is the same exact words as the spoken name, as a hover tooltip:
+// "Read" is the action's name, and on a glance it can be taken for read/unread,
+// which Bracemark doesn't have — NoteBadge's pattern beside it. Muted ink and 14px like the pin and note badges beside it, and as
 // non-interactive (it rides inside the row's anchor). Read off `readModeId` /
 // `screenshotId`, which are already on LinkView — no query of its own.
 export function KeptCopyBadge({ link }: { link: LinkView }) {
   if (!(link.readModeId || link.screenshotId)) return null;
+  const label = keptCopyBadgeLabel(!!link.readModeId, !!link.screenshotId);
   return (
-    <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Has a kept copy" />
+    <span className="flex shrink-0 items-center" title={label}>
+      <BookOpen className="size-3.5 text-muted-foreground" aria-label={label} />
+    </span>
+  );
+}
+
+// The middle dot between the address line's groups — the address, the list name,
+// the badges — shown only where the line has room for it: hidden by default, and
+// the caller passes the container query that reveals it (the list's pane at `@xl`,
+// a card's own width at `@xs/card`) along with its line's text size. `aria-hidden`:
+// it is punctuation for the eye, and the link's accessible name keeps reading
+// address, list, badges. bracemark-expo's twin is features/links/shared.tsx.
+export function MetaDot({ className }: { className: string }) {
+  return (
+    <span aria-hidden className={cn('hidden shrink-0 text-muted-foreground', className)}>
+      ·
+    </span>
   );
 }

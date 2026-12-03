@@ -678,7 +678,7 @@ async function openSettled(page: Page, path: string): Promise<void> {
 // covers `size` or the view runs out. Returns how many are selected, from the
 // toolbar's own count.
 async function selectLinks(page: Page, size: number): Promise<number> {
-  await page.getByRole('button', { name: 'Bulk edit' }).click();
+  await page.getByRole('button', { name: 'Select links', exact: true }).click();
   const selectAll = page.getByRole('checkbox', { name: 'Select all' });
   await expect(selectAll).toBeVisible();
   if (size < LINKS_PAGE) {

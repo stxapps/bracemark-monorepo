@@ -40,6 +40,7 @@ import {
   type LinkItemProps,
   listNameFor,
   ListNameText,
+  MetaDot,
   NoteBadge,
   PinnedBadge,
 } from './shared';
@@ -222,16 +223,16 @@ export const LinkCard = memo(function LinkCard({
                 24. The size-4 favicon lands at the list row's proportion too —
                 the mark matches the font size there (14/14) as here (16/16). */}
             {address && (
-              <>
+              <View className="shrink flex-row items-center gap-1.5">
                 <Favicon host={hostFromText(link.url)} className="size-4 shrink-0 rounded-sm" />
                 <Text numberOfLines={1} className="shrink text-base text-muted-foreground">
                   {address}
                 </Text>
-              </>
+              </View>
             )}
             {pinned && <PinnedBadge />}
             {showNote && <NoteBadge />}
-            {showKept && <KeptCopyBadge />}
+            {showKept && <KeptCopyBadge link={link} />}
             {selectMode ? (
               // A SPACER holding the ⋯ menu's footprint (size-8) while the
               // checkbox is up in the banner's corner — web's card, verbatim.
@@ -266,8 +267,28 @@ export const LinkCard = memo(function LinkCard({
           <Text numberOfLines={options.titleLines} className="text-base font-medium">
             {link.title || displayUrl(link.url)}
           </Text>
-          {listName && <ListNameText name={listName} className="text-sm" ownLine />}
-          {date && <RelativeTime epochMs={date.epochMs} verb={date.verb} />}
+          {/* The info line — web's card says why: the list name and the date on ONE
+              text-sm line under the title, a dot between them when both show. The
+              list name gives way (`shrink`, since Yoga children don't by default);
+              the date never does. The address line above has no dot: a card is
+              about a narrow row's width, and a narrow row's line has none. */}
+          {(listName || date) && (
+            <View className="flex-row items-center gap-2">
+              {listName && (
+                <View className="shrink">
+                  <ListNameText name={listName} className="text-sm" ownLine />
+                </View>
+              )}
+              {listName && date && <MetaDot className="text-sm" />}
+              {date && (
+                <RelativeTime
+                  epochMs={date.epochMs}
+                  verb={date.verb}
+                  className="shrink-0 text-sm"
+                />
+              )}
+            </View>
+          )}
         </View>
         {fields.tags && (
           <LinkTagChips

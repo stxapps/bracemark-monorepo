@@ -57,6 +57,7 @@ import {
   PopoverTrigger,
 } from '@stxapps/web-ui/components/ui/popover';
 import { useElementWidth } from '@stxapps/web-ui/hooks/use-element-size';
+import { useOutsideClickOnlyCloses } from '@stxapps/web-ui/hooks/use-outside-click-only-closes';
 
 import { useLinksPage } from '../_contexts/page-provider';
 import { useLinksViewState } from '../_contexts/view-state-provider';
@@ -149,6 +150,9 @@ export function TableLayout({
 }: LinkLayoutProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  // The header's columns popover — controlled for useOutsideClickOnlyCloses.
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const columnsOutsideClick = useOutsideClickOnlyCloses(columnsOpen, () => setColumnsOpen(false));
   const paneWidth = useElementWidth(scrollEl);
   const scale = useRootScale();
   const rowHeight = Math.round(ROW_REM * 16 * scale);
@@ -304,7 +308,7 @@ export function TableLayout({
                         className="-mx-1 flex items-center gap-1 rounded px-1 py-1 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                         onClick={() => sortBy(field)}
                       >
-                        {TABLE_COLUMN_COPY[id]}
+                        {TABLE_COLUMN_COPY[id].header}
                         {active &&
                           (sortOrder === 'desc' ? (
                             <ArrowDown className="size-3.5" aria-hidden />
@@ -313,7 +317,7 @@ export function TableLayout({
                           ))}
                       </button>
                     ) : (
-                      TABLE_COLUMN_COPY[id]
+                      TABLE_COLUMN_COPY[id].header
                     )}
                   </div>
                 );
@@ -326,7 +330,12 @@ export function TableLayout({
                 and on close Radix has a trigger to return focus to. */}
               <div role="columnheader" className="flex w-8 shrink-0 justify-center">
                 <span className="sr-only">Actions</span>
-                <Popover>
+                {/* NOT `modal`, unlike the other popovers over the page: modal also
+                    hides the page from screen readers, and this trigger's name
+                    changes while it is open ("+1 … hidden" → "Choose columns") and
+                    must stay readable. A click outside still only closes it, through
+                    the same hook View options uses (view-options-popover.tsx). */}
+                <Popover open={columnsOpen} onOpenChange={setColumnsOpen}>
                   <PopoverTrigger asChild>
                     <Button
                       variant="ghost"
@@ -349,6 +358,7 @@ export function TableLayout({
                     align="end"
                     className="w-80 gap-2"
                     aria-labelledby="table-columns-title"
+                    {...columnsOutsideClick}
                   >
                     <PopoverTitle id="table-columns-title">Columns</PopoverTitle>
                     {hidden.length > 0 && (
@@ -361,7 +371,7 @@ export function TableLayout({
                       idPrefix="table-header"
                       columns={columns}
                       hidden={hidden}
-                      onChange={(next) => void setLayoutOptions({ table: { columns: next } })}
+                      onChange={(next) => setLayoutOptions({ table: { columns: next } })}
                     />
                   </PopoverContent>
                 </Popover>

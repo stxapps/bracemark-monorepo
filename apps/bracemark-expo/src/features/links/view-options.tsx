@@ -5,8 +5,9 @@
 // Appearance, which owns the switch). docs/link-layouts.md.
 //
 // RN divergences:
-//   - An in-app SHEET (components/ui/sheet.tsx — a bottom sheet on a phone, a
-//     centred card on a tablet), not a popover, opened from the header's ⋯ menu
+//   - An in-app SHEET (components/ui/sheet.tsx — a bottom sheet on a phone; on a
+//     tablet its `trailing` card, under the ⋯ over an undimmed list, which is
+//     web's popover in all but name), not a popover, opened from the header's ⋯ menu
 //     (more-options-menu.tsx) rather than from an icon of its own: a phone header
 //     holds the title, Search and ⋯, and a fourth target there would crowd the
 //     title and the hit areas the bar has already budgeted (links/topbar.tsx).
@@ -32,8 +33,14 @@ import {
   NATIVE_LINKS_LAYOUTS,
 } from '@stxapps/shared';
 
-import { ChoiceRow, LayoutOptionsControls } from '../../components/layout-options-controls';
+import {
+  ChoiceRow,
+  LAYOUT_ICONS,
+  LayoutOptionsControls,
+} from '../../components/layout-options-controls';
 import { Button } from '../../components/ui/button';
+import { Icon } from '../../components/ui/icon';
+import { SegmentedControl, SegmentedControlItem } from '../../components/ui/segmented-control';
 import { Sheet } from '../../components/ui/sheet';
 import { Text } from '../../components/ui/text';
 import { useFocusedFieldReveal } from '../../lib/use-focused-field-reveal';
@@ -79,16 +86,41 @@ function ViewOptionsSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       onDismiss={onClose}
       reveal={reveal}
+      // On a wide window, web's popover: under the ⋯, over an undimmed list,
+      // so each change is seen landing (sheet.tsx, `widePlacement`).
+      widePlacement="trailing"
     >
-      <View>
-        <ChoiceRow<LinksLayout>
-          testID="view-layout"
-          label="Layout"
-          value={linksLayout as LinksLayout}
-          values={NATIVE_LINKS_LAYOUTS}
-          copy={(v) => LAYOUT_OPTION_COPY[v]?.label ?? v}
-          onChange={(layout) => run(setLinksLayout(layout))}
-        />
+      {/* web's popover, to the structure (view-options-popover.tsx has the why):
+          the layout as a segmented control with the rows below as its own, then a
+          hairline, then the sort, which every layout shares. Two segments here —
+          the table is web-only (NATIVE_LINKS_LAYOUTS). */}
+      <View className="gap-3">
+        <SegmentedControl
+          aria-label="Layout"
+          value={linksLayout}
+          onValueChange={(v) => run(setLinksLayout(v as LinksLayout))}
+        >
+          {NATIVE_LINKS_LAYOUTS.map((layout) => (
+            <SegmentedControlItem
+              key={layout}
+              value={layout}
+              aria-label={LAYOUT_OPTION_COPY[layout].label}
+              accessibilityHint={LAYOUT_OPTION_COPY[layout].hint}
+              testID={`view-layout-${layout}`}
+            >
+              <Icon as={LAYOUT_ICONS[layout]} className="size-4" />
+              <Text>{LAYOUT_OPTION_COPY[layout].label}</Text>
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        {/* A table chosen on web renders as the list here, and no segment is
+            selected for it — say so, or the control looks broken. Picking a
+            segment replaces the table everywhere the pack syncs to. */}
+        {linksLayout === 'table' && (
+          <Text className="text-sm text-muted-foreground">
+            The table layout is web-only, so your links show as a list here.
+          </Text>
+        )}
         {optionLayout && (
           <LayoutOptionsControls
             testIDPrefix="view"
@@ -97,22 +129,26 @@ function ViewOptionsSheet({ onClose }: { onClose: () => void }) {
             onChange={(patch) => run(setLayoutOptions(patch))}
           />
         )}
-        <ChoiceRow<LinkSortOn>
-          testID="view-sort-on"
-          label="Sort by"
-          value={sortOn as LinkSortOn}
-          values={LINK_SORT_ONS}
-          copy={(v) => SORT_ON_OPTION_COPY[v]?.label ?? v}
-          onChange={(on) => run(setSort({ sortOn: on }))}
-        />
-        <ChoiceRow<LinkSortOrder>
-          testID="view-sort-order"
-          label="Order"
-          value={sortOrder as LinkSortOrder}
-          values={LINK_SORT_ORDERS}
-          copy={(v) => SORT_ORDER_OPTION_COPY[v]?.label ?? v}
-          onChange={(order) => run(setSort({ sortOrder: order }))}
-        />
+        {/* The hairline: web's `Separator` (`h-px bg-border`). */}
+        <View className="h-px bg-border" />
+        <View>
+          <ChoiceRow<LinkSortOn>
+            testID="view-sort-on"
+            label="Sort by"
+            value={sortOn as LinkSortOn}
+            values={LINK_SORT_ONS}
+            copy={(v) => SORT_ON_OPTION_COPY[v]?.label ?? v}
+            onChange={(on) => run(setSort({ sortOn: on }))}
+          />
+          <ChoiceRow<LinkSortOrder>
+            testID="view-sort-order"
+            label="Order"
+            value={sortOrder as LinkSortOrder}
+            values={LINK_SORT_ORDERS}
+            copy={(v) => SORT_ORDER_OPTION_COPY[v]?.label ?? v}
+            onChange={(order) => run(setSort({ sortOrder: order }))}
+          />
+        </View>
       </View>
       {error && (
         <Text role="alert" className="mt-2 text-sm text-destructive">
@@ -121,9 +157,8 @@ function ViewOptionsSheet({ onClose }: { onClose: () => void }) {
       )}
       <View className="mt-3 flex-row flex-wrap items-center gap-x-1">
         <Text className="text-sm text-muted-foreground">
-          {linksLayoutSource === 'local'
-            ? 'Saved on this device only.'
-            : 'Saved on all your devices.'}
+          {/* web's words, one line in the 320 card: view-options-popover.tsx */}
+          {linksLayoutSource === 'local' ? 'Only on this device.' : 'On all your devices.'}
         </Text>
         <Button
           variant="link"
@@ -135,7 +170,13 @@ function ViewOptionsSheet({ onClose }: { onClose: () => void }) {
             router.push('/settings/appearance');
           }}
         >
-          <Text>Change in Settings</Text>
+          {/* Web's inline link, to the number: muted, regular, underlined — part
+              of the muted sentence, not a button beside it (the kit's link
+              variant is `font-medium` at full foreground, which outweighed every
+              control above it). The Button stays for its 36pt touch box. */}
+          <Text className="text-sm font-normal text-muted-foreground underline">
+            Change in Settings
+          </Text>
         </Button>
       </View>
     </Sheet>

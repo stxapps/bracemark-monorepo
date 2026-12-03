@@ -52,10 +52,12 @@
 //                 the layout with the most room per link, so the title reads at
 //                 body size here; the list row's text-sm answers to a different
 //                 constraint (density).
-//   the list    — only with the `listName` option on (off by default): its own
-//                 text-sm line under the title.
-//   the date    — only with the `date` option on (it's `none` by default): one
-//                 text-xs line under the title.
+//   the info    — the list name (`listName` option, off by default) and the date
+//                 (`date` option, `none` by default) on ONE text-sm line under the
+//                 title, a dot between them when both show: `🗀 Engineering · 5d`.
+//                 The address line above carries no dot: a card is about a NARROW
+//                 list row's width, and a narrow row's address line has none —
+//                 the dots are a wide row's (list-layout.tsx).
 //   the chips   — up to the `tagLines` option's lines (1), the same count
 //                 bracemark-expo's strip draws, so both apps show the same chips.
 //
@@ -156,15 +158,14 @@ const CARD_ASPECT: Record<CardImageHeight, string> = {
 //
 // so 116 untagged and 152 tagged at the defaults, the two constants this file
 // used to carry. The options add whole parts: a title capped at N lines is
-// guessed at (1 + N) / 2 of its 24px lines, the date line is gap-2 8 + 16, and a
+// guessed at (1 + N) / 2 of its 24px lines, the info line is gap-2 8 + 20, and a
 // tag strip is as many lines as the shared chip-fit arithmetic expects at this
 // card's width (@stxapps/react fitChips, the one bracemark-expo draws from). The
 // meta line stays whatever the address does: the ⋯ trigger alone keeps it 32.
 const META_LINE = 32 + 8;
 const TITLE_LINE = 24;
-const DATE_LINE = 8 + 16;
-// The list name's own line: gap-2 8 + a text-sm 20.
-const LIST_NAME_LINE = 8 + 20;
+// The info line — the list name and the date, sharing one: gap-2 8 + a text-sm 20.
+const INFO_LINE = 8 + 20;
 const CARD_PADDING = 24 + 16;
 const STRIP_PADDING = 12;
 // The strip's own inset (px-3) and the card's 1px border, both sides.
@@ -182,8 +183,7 @@ function estimateCard(
   const { fields } = options;
   let height = META_LINE + TITLE_LINE * ((1 + options.titleLines) / 2) + CARD_PADDING;
   if (fields.image) height += Math.round(cardWidth * CARD_IMAGE_ASPECTS[options.imageHeight]);
-  if (showsListName) height += LIST_NAME_LINE;
-  if (fields.date !== 'none') height += DATE_LINE;
+  if (showsListName || fields.date !== 'none') height += INFO_LINE;
   if (fields.tags && hasKnownTags(link, tagsById)) {
     const names = link.tagIds.flatMap((id) => tagsById.get(id) ?? []);
     const fit = fitChips(names, cardWidth - STRIP_CHROME, options.tagLines, 1, WEB_CHIP_METRICS);
@@ -473,13 +473,13 @@ export function CardLayout({
                               and a 16px string's line box is 24, so the estimates above
                               don't move for it. */}
                           {address && (
-                            <>
+                            <span className="flex min-w-0 items-center gap-2">
                               <Favicon host={hostFromText(link.url)} className="size-4 shrink-0" />
                               {/* `dir="ltr"`: an address reads left to right in every script. */}
                               <span dir="ltr" className="truncate text-base text-muted-foreground">
                                 {address}
                               </span>
-                            </>
+                            </span>
                           )}
                           {/* Both islands below are `relative z-10`, which is what
                               lifts them clear of the title anchor's full-card
@@ -589,19 +589,42 @@ export function CardLayout({
                             {title}
                           </span>
                         </a>
-                        {/* The list name gets a line of its own on a card — on the
-                            address line it took half a small card's width and left the
-                            address "r…" (break-ui). Text, like list-layout's (see
-                            there), and under the overlay, so a click opens the link. */}
-                        {listName && (
-                          <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
-                            <Folder className="size-3.5 shrink-0" aria-label="List" />
-                            <span dir="auto" className="truncate">
-                              {listName}
-                            </span>
+                        {/* THE INFO LINE: the list name and the date, under the title
+                            they describe — `🗀 Engineering · 5d ago`. One line, not two:
+                            both are text metadata about the link, so they share one
+                            `text-sm` line (the date was a smaller text-xs line of its
+                            own) and a dot sets them apart. Not on the address line: a
+                            list name there took half a small card's width and left the
+                            address "r…" (break-ui). Not below the tags: there it read as
+                            a footer cut off from the title it describes, and cards in a
+                            row aren't one height, so a footer wouldn't line up anyway.
+                            The list name is the part that gives way — it truncates; the
+                            date never does. Text, under the overlay, so a click opens
+                            the link. */}
+                        {(listName || date) && (
+                          <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                            {listName && (
+                              <span className="flex min-w-0 items-center gap-1">
+                                <Folder className="size-3.5 shrink-0" aria-label="List" />
+                                <span dir="auto" className="truncate">
+                                  {listName}
+                                </span>
+                              </span>
+                            )}
+                            {listName && date && (
+                              <span aria-hidden className="shrink-0">
+                                ·
+                              </span>
+                            )}
+                            {date && (
+                              <RelativeTime
+                                epochMs={date.epochMs}
+                                verb={date.verb}
+                                className="shrink-0 text-sm"
+                              />
+                            )}
                           </span>
                         )}
-                        {date && <RelativeTime epochMs={date.epochMs} verb={date.verb} />}
                       </div>
                       {/* The chips are buttons, so they sit outside the anchor as
                           the card's bottom block — and above its overlay, or they

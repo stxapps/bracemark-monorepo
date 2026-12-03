@@ -303,7 +303,9 @@ function LinkEditFields({
         />
       </LabeledField>
 
-      <LabeledField label="Image">
+      {/* "Preview image", web's label and the layout options' name for the same
+          field (appearance-copy.ts, CARD_IMAGE_COPY). */}
+      <LabeledField label="Preview image">
         {/* The card banner's shape (`aspect-12/7` — link-card.tsx), web's
             slot verbatim; the dialog carries the argument for why the preview
             owes the user the CARD's crop, why the field is LAST and full width
@@ -334,7 +336,7 @@ function LinkEditFields({
         ) : (
           <View className="aspect-12/7 w-full items-center justify-center rounded-md border border-dashed border-border bg-muted/40 px-3">
             <Text className="text-center text-xs text-muted-foreground">
-              No image — cards show a colored panel.
+              No preview image — cards show a colored panel.
             </Text>
           </View>
         )}

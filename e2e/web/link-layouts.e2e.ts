@@ -107,7 +107,7 @@ test.describe('link layouts', () => {
       // --- bulk edit: a header over the checkbox column --------------------------
       // Every row gains a checkbox cell first; the header row must gain its header
       // too, or a screen reader reads each cell under the header one to its left.
-      await page.getByRole('button', { name: 'Bulk edit' }).click();
+      await page.getByRole('button', { name: 'Select links', exact: true }).click();
       await expect(grid.getByRole('columnheader')).toHaveText([
         'Select',
         'Title',
@@ -117,7 +117,7 @@ test.describe('link layouts', () => {
         'Actions',
       ]);
       await expect(row.getByRole('cell')).toHaveCount(6);
-      await page.getByRole('button', { name: 'Exit bulk edit' }).click();
+      await page.getByRole('button', { name: 'Stop selecting', exact: true }).click();
 
       // --- "+N": which chosen columns didn't fit ---------------------------------
       // Add URL (the lowest priority of the four) and narrow the pane to the
@@ -135,18 +135,20 @@ test.describe('link layouts', () => {
       const more = grid.getByRole('button', { name: /^1 column hidden/ });
       await more.click();
       const columnsPopover = page.getByRole('dialog', { name: 'Columns' });
-      await expect(columnsPopover.getByRole('checkbox', { name: 'URL Doesn’t fit' })).toBeChecked();
+      await expect(
+        columnsPopover.getByRole('checkbox', { name: 'Full URL Doesn’t fit' }),
+      ).toBeChecked();
       await expect(
         columnsPopover.getByRole('checkbox', { name: 'Site', exact: true }),
       ).toBeChecked();
       // Hiding URL from here makes the rest fit, so "+1" goes — but the popover
       // and focus must stay where the user is, and closing it must land focus on
       // the button, now "Choose columns".
-      await columnsPopover.getByRole('checkbox', { name: 'URL Doesn’t fit' }).click();
+      await columnsPopover.getByRole('checkbox', { name: 'Full URL Doesn’t fit' }).click();
       await expect(grid.getByRole('button', { name: 'Choose columns' })).toBeVisible();
       await expect(columnsPopover).toBeVisible();
       await expect(
-        columnsPopover.getByRole('checkbox', { name: 'URL', exact: true }),
+        columnsPopover.getByRole('checkbox', { name: 'Full URL', exact: true }),
       ).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(grid.getByRole('button', { name: 'Choose columns' })).toBeFocused();
@@ -154,7 +156,7 @@ test.describe('link layouts', () => {
       // --- narrow: the list, the choice kept, and View options says why ----------
       await page.setViewportSize({ width: 600, height: 900 });
       await expect(grid).toHaveCount(0);
-      // Below `md` View options opens from the ⋯ menu.
+      // View options opens from the ⋯ menu (at every width).
       await page.getByRole('button', { name: /^More options/ }).click();
       await page.getByRole('menuitem', { name: 'View options' }).click();
       const viewOptions = page.getByRole('dialog', { name: 'View options' });

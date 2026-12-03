@@ -4,8 +4,9 @@
 // the main pane is showing). Right: the primary actions — add, then search,
 // bulk edit, overflow (more-options-menu.tsx) — with the search box between the
 // title and them. The layout's HOME is Settings → Appearance (a setting with a
-// sync/device split); the View options popover here edits the same values in
-// place, on whichever source is active (view-options-popover.tsx).
+// sync/device split); the View options popover here, opened from the ⋯ menu,
+// edits the same values in place, on whichever source is active
+// (view-options-popover.tsx).
 //
 // It carries the frame's whole narrow-width adaptation, in three moves, because
 // this is the one bar that survives at every width:
@@ -38,7 +39,7 @@
 // main pane shows the BulkEditToolbar).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PanelLeftOpen, Search, SquarePen } from 'lucide-react';
+import { PanelLeftOpen, Search, SquareCheckBig } from 'lucide-react';
 
 import { ALL_LABEL, flattenTree } from '@stxapps/shared';
 import { useLists, useTags } from '@stxapps/web-react';
@@ -49,7 +50,7 @@ import { cn } from '@stxapps/web-ui/lib/utils';
 import { LinkAddSurface } from '../_components/link-add-surface';
 import { MoreOptionsMenu } from '../_components/more-options-menu';
 import { SearchBar } from '../_components/search-bar';
-import { ViewOptionsPopover, ViewOptionsTrigger } from '../_components/view-options-popover';
+import { ViewOptionsPopover } from '../_components/view-options-popover';
 import { useLinksPage } from '../_contexts/page-provider';
 import { useLinksViewState } from '../_contexts/view-state-provider';
 import {
@@ -119,7 +120,7 @@ function ShowRailButton() {
   );
 }
 
-// The bar's content width, in rem, below which Bulk edit moves from a button into
+// The bar's content width, in rem, below which Select links moves from a button into
 // More options. The actions take 10.25rem (four 2.25rem squares and their gaps),
 // the header's gap 0.75, and the title needs about 5 to show a short list name
 // beside the drawer chevron. In rem, not px, because what squeezes the bar is
@@ -132,8 +133,8 @@ const COMPACT_BAR_REM = 16;
 export function Topbar() {
   const label = useSelectionLabel();
   const [header, setHeader] = useState<HTMLElement | null>(null);
-  // View options is controlled here: its icon (md+) and the ⋯ menu item (below md)
-  // open the one popover.
+  // View options is controlled here: the ⋯ menu's item opens it, at every width
+  // (view-options-popover.tsx says why it has no button of its own).
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const headerWidth = useElementWidth(header);
   // 0 until measured (SSR, first paint): full bar until then. The root size is
@@ -229,7 +230,7 @@ export function Topbar() {
             the bulk-edit toolbar all use, and that toolbar swaps into the slot
             directly below, where a mismatch would show as a jump.
 
-            TWO FAMILIES, AND THE GAP IS WHAT SAYS SO. Search and Bulk edit are
+            TWO FAMILIES, AND THE GAP IS WHAT SAYS SO. Search and Select links are
             mode toggles on the view you're already in — same square box, same
             ghost→secondary state grammar — and More options is the container for
             everything else in this bar, so nothing may sit after it. Add is the
@@ -262,19 +263,25 @@ export function Topbar() {
               </Button>
               {/* Compact (COMPACT_BAR_REM), the toggle is a menu item instead,
                 and only for ENTERING: once in the mode, the bulk-edit toolbar's
-                own ✕ is the exit. */}
+                own ✕ is the exit.
+
+                Named for what the user does FIRST — select — with a checkbox
+                glyph, the same name and glyph as bracemark-expo's ⋯ row. It was
+                "Bulk edit" with SquarePen, the usual compose / new-note glyph,
+                which beside Add read as a second way to make something
+                (docs/editors.md, _bulk edit_). The mode keeps its name in
+                code. */}
               {!compact && (
                 <Button
                   variant={bulkEditing ? 'secondary' : 'ghost'}
                   size="icon"
-                  aria-label="Bulk edit"
+                  aria-label="Select links"
                   aria-pressed={bulkEditing}
                   onClick={() => (bulkEditing ? exitBulkEdit() : enterBulkEdit())}
                 >
-                  <SquarePen className="size-4" />
+                  <SquareCheckBig className="size-4" />
                 </Button>
               )}
-              <ViewOptionsTrigger />
               <MoreOptionsMenu
                 onBulkEdit={compact && !bulkEditing ? enterBulkEdit : undefined}
                 onViewOptions={() => setViewOptionsOpen(true)}

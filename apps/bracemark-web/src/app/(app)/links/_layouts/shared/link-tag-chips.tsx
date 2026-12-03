@@ -227,7 +227,10 @@ export function LinkTagChips({
           (bulkEditing ? (
             <span className={TAG_CHIP_CLASS}>+{overflow.length}</span>
           ) : (
-            <Popover open={overflowOpen} onOpenChange={setOverflowOpen}>
+            <Popover open={overflowOpen} onOpenChange={setOverflowOpen} modal>
+              {/* `modal`: a click outside only closes it — over the list, a click let
+                  through opened the link under it (view-options-popover.tsx has the
+                  rule; every popover over the page follows it). */}
               <PopoverTrigger asChild>
                 <button
                   type="button"

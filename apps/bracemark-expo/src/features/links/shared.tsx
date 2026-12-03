@@ -22,6 +22,7 @@ import {
 } from 'lucide-react-native';
 
 import { type LinkView, useLists, useSettings, useTags } from '@stxapps/expo-react';
+import { keptCopyBadgeLabel } from '@stxapps/react';
 import {
   type AddressMode,
   ARCHIVE_ID,
@@ -128,13 +129,14 @@ export function addressText(link: LinkView, mode: AddressMode): string | undefin
 
 // The kept-copy icon (the `keptCopy` field, off by default) — web's KeptCopyBadge:
 // this link has a read-mode copy or a screenshot kept with it. Labelled with
-// `accessibilityLabel` for the reason above.
-export function KeptCopyBadge() {
+// `accessibilityLabel` for the reason above, and exact (keptCopyBadgeLabel): what
+// this link has. The caller decides whether it shows.
+export function KeptCopyBadge({ link }: { link: LinkView }) {
   return (
     <Icon
       as={BookOpen}
       className="size-3.5 shrink-0 text-muted-foreground"
-      accessibilityLabel="Has a kept copy"
+      accessibilityLabel={keptCopyBadgeLabel(!!link.readModeId, !!link.screenshotId)}
     />
   );
 }
@@ -522,4 +524,21 @@ export function useTagMap(): Map<string, string> {
 export function useListNameMap(): Map<string, string> {
   const tree = useLists();
   return useMemo(() => treeNameMap(tree), [tree]);
+}
+
+// The middle dot between the address line's groups — web's MetaDot
+// (link-row-widgets.tsx), which says why. Native has no container query, so the
+// CALLER decides whether its line is wide enough (the row from its width, as its
+// date column does; a card from its own) and renders this only then. Hidden from
+// the screen reader: punctuation for the eye, not part of the row's name.
+export function MetaDot({ className }: { className: string }) {
+  return (
+    <Text
+      aria-hidden
+      importantForAccessibility="no"
+      className={cn('shrink-0 text-muted-foreground', className)}
+    >
+      ·
+    </Text>
+  );
 }

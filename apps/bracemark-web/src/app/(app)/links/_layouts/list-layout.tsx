@@ -30,6 +30,7 @@ import {
   LinkTagChips,
   listNameFor,
   measureRowHeight,
+  MetaDot,
   NoteBadge,
   PinnedBadge,
   RefreshPill,
@@ -503,10 +504,22 @@ export function ListLayout({
                           touching. size-3.5 leaves the favicon a touch under the
                           14px cap height so it reads as a mark, not a third word;
                           the line box is 20 either way. */}
+                      {/* THREE GROUPS — the address, the list name, the badges —
+                          and on a wide pane a middle dot between the groups that
+                          are present. At 6px apart they ran together once the row
+                          had room ("example.com 📁 Reading 📌📝" read as one
+                          string); on a narrow pane, where every pixel goes to the
+                          address, the 6px is right and the dots stay out. `@xl` is
+                          the SCROLLER's container query (36rem of pane width, not
+                          the screen — the sidebar counts), the same one the date
+                          column appears at, so the line widens exactly when the row
+                          does. The dots are `aria-hidden`: the link's accessible
+                          name keeps reading address, list, badges. The badges stay
+                          one tight cluster — no dot between two of them. */}
                       {showAddressLine && (
-                        <span className="mt-0.5 flex items-center gap-1.5">
+                        <span className="mt-0.5 flex items-center gap-1.5 @xl:gap-2">
                           {address && (
-                            <>
+                            <span className="flex min-w-0 items-center gap-1.5">
                               <Favicon
                                 host={hostFromText(link.url)}
                                 className="size-3.5 shrink-0"
@@ -515,8 +528,9 @@ export function ListLayout({
                               <span dir="ltr" className="truncate text-sm text-muted-foreground">
                                 {address}
                               </span>
-                            </>
+                            </span>
                           )}
+                          {address && listName && <MetaDot className="text-sm @xl:inline" />}
                           {/* The list name (the `listName` field): TEXT, not a button —
                             it rides this line inside the row's anchor, where a button
                             may not nest; the sidebar is the way to the list. Capped at
@@ -528,6 +542,9 @@ export function ListLayout({
                                 {listName}
                               </span>
                             </span>
+                          )}
+                          {(address || listName) && (pinned || showNote || showKept) && (
+                            <MetaDot className="text-sm @xl:inline" />
                           )}
                           {/* The badges ride THIS line, not the title's, in all
                             four layouts (both here and in bracemark-expo, list
@@ -549,9 +566,13 @@ export function ListLayout({
                             Still inside the anchor, so their aria-labels stay
                             part of the link's accessible name (now read after
                             the host rather than after the title). */}
-                          {pinned && <PinnedBadge />}
-                          {showNote && <NoteBadge note={link.note ?? ''} />}
-                          {showKept && <KeptCopyBadge link={link} />}
+                          {(pinned || showNote || showKept) && (
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {pinned && <PinnedBadge />}
+                              {showNote && <NoteBadge note={link.note ?? ''} />}
+                              {showKept && <KeptCopyBadge link={link} />}
+                            </span>
+                          )}
                         </span>
                       )}
                     </a>

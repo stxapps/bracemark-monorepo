@@ -17,6 +17,7 @@ import { displayUrl, hostFromText } from '@stxapps/shared';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Text } from '../../components/ui/text';
 import { openLink } from '../../lib/open-url';
+import { cn } from '../../lib/utils';
 import { Favicon, LinkPreviewImage } from './link-media';
 import { LinkRowMenu } from './link-row-menu';
 import { LinkTagChips } from './link-tag-chips';
@@ -28,6 +29,7 @@ import {
   type LinkItemProps,
   listNameFor,
   ListNameText,
+  MetaDot,
   NoteBadge,
   PinnedBadge,
 } from './shared';
@@ -94,6 +96,10 @@ export const LinkRow = memo(function LinkRow({
   // The line goes only when everything on it does — a pinned row with address
   // `none` still needs a line for its pin.
   const showAddressLine = !!address || !!listName || pinned || showNote || showKept;
+  // Dots between the address line's groups once the row is as wide as web's pane
+  // needs to be for them — the width its date column appears at (web's `@xl`).
+  const dots = itemWidth >= RELATIVE_TIME_MIN_ROW_WIDTH;
+  const badges = pinned || showNote || showKept;
 
   // The role follows the press, because the press has two meanings. In bulk-edit
   // the whole row IS the checkbox — Pressable is `accessible`, so it collapses the
@@ -226,19 +232,29 @@ export const LinkRow = memo(function LinkRow({
               rode along with the `flex-1` was always a no-op for the same
               reason. */}
           {showAddressLine && (
-            <View className="mt-0.5 flex-row items-center gap-1.5">
+            // Three groups — address, list name, badges — and on a wide row a dot
+            // between those present (web's list-layout.tsx has the reasoning).
+            // The address group carries the `shrink`, so a long host still
+            // ellipsizes rather than pushing the rest off the row.
+            <View className={cn('mt-0.5 flex-row items-center', dots ? 'gap-2' : 'gap-1.5')}>
               {address && (
-                <>
+                <View className="shrink flex-row items-center gap-1.5">
                   <Favicon host={hostFromText(link.url)} className="size-3.5 shrink-0 rounded-sm" />
                   <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
                     {address}
                   </Text>
-                </>
+                </View>
               )}
+              {dots && address && listName && <MetaDot className="text-sm" />}
               {listName && <ListNameText name={listName} className="text-sm" />}
-              {pinned && <PinnedBadge />}
-              {showNote && <NoteBadge />}
-              {showKept && <KeptCopyBadge />}
+              {dots && (address || listName) && badges && <MetaDot className="text-sm" />}
+              {badges && (
+                <View className="shrink-0 flex-row items-center gap-1.5">
+                  {pinned && <PinnedBadge />}
+                  {showNote && <NoteBadge />}
+                  {showKept && <KeptCopyBadge link={link} />}
+                </View>
+              )}
             </View>
           )}
           {fields.tags && (
