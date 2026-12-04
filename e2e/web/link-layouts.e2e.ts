@@ -1,9 +1,14 @@
+import type { BrowserContext, Locator, Page } from '@playwright/test';
+
 import { TABLE_MIN_PANE_WIDTH } from '@stxapps/shared';
 
+import { importArchive } from '../seed/steps';
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
-import { addLink, displayUrl } from './fixtures/links';
+import { writePagedLibrary } from './fixtures/library';
+import { addLink, chooseRowMenuItem, displayUrl, linkRow } from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
+import { scrollerOf, scrollTop, scrollToTop } from './fixtures/scroll';
 
 // The table layout end to end (docs/link-layouts.md, _the table_): the Plus gate in
 // Settings → Appearance, choosing the table, changing its columns, and the header
@@ -11,6 +16,48 @@ import { grantPlusAndLoad } from './fixtures/plan';
 // column fit have unit specs (resolve-layout.spec.ts, layout-options.spec.ts); what
 // only a browser shows is the table actually replacing the list, its semantics on
 // the virtualized rows, and a column change landing on the page.
+//
+// View options (LAYOUT-VIEW-OPTIONS-001) is here too: the popover that edits the
+// same pack in place, and the rule every popover over the list keeps — a click
+// outside only closes it (docs/accessibility.md, _a click outside a popover only
+// closes it_). Whether a click LANDS is only a browser's to say: the hook's unit
+// spec pins its order against Radix in jsdom; this pins it in Chrome.
+
+// A click at a point, the way a person makes one: whatever is on top there takes
+// it. A locator's `.click()` first waits for its target to be the topmost element,
+// which is exactly the question a popover over the page is being asked.
+async function clickAt(page: Page, target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error('nothing to click: the target has no box');
+  await page.mouse.click(box.x + Math.min(24, box.width / 2), box.y + box.height / 2);
+}
+
+// A row's link opens in a new tab. Every tab the context opens from here on is
+// counted, so a case says how many it opened on purpose — and an outside click let
+// through to the row under a popover shows up as one more.
+function countTabs(context: BrowserContext): () => number {
+  let opened = 0;
+  context.on('page', () => (opened += 1));
+  return () => opened;
+}
+
+// The positive control for "the click didn't open the link": the same click, with
+// nothing over the row, does.
+async function expectClickOpensTab(page: Page, context: BrowserContext, anchor: Locator) {
+  const tab = context.waitForEvent('page');
+  await clickAt(page, anchor);
+  await (await tab).close();
+}
+
+async function arrow(page: Page, key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(50);
+  await page.keyboard.up(key);
+}
+
+function rowAnchor(page: Page, url: string): Locator {
+  return linkRow(page, url).locator(`a[href="${url}"]`).first();
+}
 
 test.describe('link layouts', () => {
   test(
@@ -153,6 +200,19 @@ test.describe('link layouts', () => {
       await page.keyboard.press('Escape');
       await expect(grid.getByRole('button', { name: 'Choose columns' })).toBeFocused();
 
+      // A click outside the columns popover only closes it. It is non-modal (its
+      // trigger is renamed while open and must stay readable), and Radix alone
+      // lets that click land: here, on the row's link, opening it in a new tab.
+      const tabs = countTabs(app.context);
+      await grid.getByRole('button', { name: 'Choose columns' }).click();
+      await expect(columnsPopover).toBeVisible();
+      // A table row is a `role=row`, not the list's `[data-index]`.
+      const rowLink = row.locator(`a[href="${url}"]`).first();
+      await clickAt(page, rowLink);
+      await expect(columnsPopover).toHaveCount(0);
+      await expectClickOpensTab(page, app.context, rowLink);
+      expect(tabs()).toBe(1);
+
       // --- narrow: the list, the choice kept, and View options says why ----------
       await page.setViewportSize({ width: 600, height: 900 });
       await expect(grid).toHaveCount(0);
@@ -168,6 +228,134 @@ test.describe('link layouts', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await expect(page.getByRole('table', { name: 'Links' })).toBeVisible();
       await expect(page.getByText(/too narrow for the table/)).toHaveCount(0);
+    },
+  );
+
+  test(
+    'View options opens from the ⋯ menu, keeps the list scrollable behind it, and a click outside only closes it',
+    { tag: ['@LAYOUT-VIEW-OPTIONS-001', '@full', '@online', '@destructive', '@scale'] },
+    async ({ isolatedApp: app }, testInfo) => {
+      const { page, context } = app;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      // Enough rows that the list scrolls behind the popover.
+      const library = await writePagedLibrary(testInfo.outputPath('view-options.zip'), {
+        count: 40,
+        label: 'viewopts',
+      });
+      const [first, second] = library.urls;
+      await importArchive(page, library.archivePath);
+      await page.goto('/links');
+      await expect(linkRow(page, first)).toBeVisible();
+      const tabs = countTabs(context);
+
+      // --- the ⋯ menu: no button of its own, a row beside Settings ---------------
+      await expect(
+        page.getByRole('banner').getByRole('button', { name: 'View options' }),
+      ).toHaveCount(0);
+      const more = page.getByRole('button', { name: /^More options/ });
+      await more.click();
+      const items = await page.getByRole('menuitem').allInnerTexts();
+      const names = items.map((text) => text.trim());
+      expect(names.indexOf('Settings') - names.indexOf('View options')).toBe(1);
+      await page.getByRole('menuitem', { name: 'View options' }).click();
+      const viewOptions = page.getByRole('dialog', { name: 'View options' });
+      await expect(viewOptions).toBeVisible();
+      const layout = viewOptions.getByRole('radiogroup', { name: 'Layout' });
+      await expect(layout.getByRole('radio', { name: /^List/ })).toBeChecked();
+      await expect(viewOptions.getByText('On all your devices.')).toBeVisible();
+
+      // --- the list behind it still scrolls --------------------------------------
+      // Non-modal on purpose: it is read beside the rows it changes. A wheel over
+      // the list moves the list and leaves the popover up.
+      const scroller = await scrollerOf(linkRow(page, first));
+      const row = await linkRow(page, first).boundingBox();
+      if (!row) throw new Error('the first row has no box');
+      await page.mouse.move(row.x + 24, row.y + row.height / 2);
+      await page.mouse.wheel(0, 600);
+      await expect.poll(() => scrollTop(scroller)).toBeGreaterThan(0);
+      await expect(viewOptions).toBeVisible();
+      await scrollToTop(scroller);
+      await expect(linkRow(page, first)).toBeVisible();
+
+      // --- a click outside only closes it ----------------------------------------
+      // On a row's link, Radix's non-modal popover closed AND let the click open
+      // the link, taking the user off the page they were arranging.
+      await clickAt(page, rowAnchor(page, first));
+      await expect(viewOptions).toHaveCount(0);
+      expect(tabs()).toBe(0);
+      await expectClickOpensTab(page, context, rowAnchor(page, first));
+      expect(tabs()).toBe(1);
+
+      // --- the layout is a segmented control: one press, and the page follows ----
+      await more.click();
+      await page.getByRole('menuitem', { name: 'View options' }).click();
+      await expect(viewOptions).toBeVisible();
+      const list = layout.getByRole('radio', { name: /^List/ });
+      const card = layout.getByRole('radio', { name: /^Card/ });
+      // Held, not `press`ed: Radix moves the focus on a timer and checks the
+      // radio it lands on only while the arrow is still down, and `press` lets
+      // go before that timer runs. A person's keystroke outlasts it.
+      await list.focus();
+      await arrow(page, 'ArrowRight');
+      await expect(card).toBeChecked();
+      await expect(viewOptions.getByText('Preview image', { exact: true })).toBeVisible();
+      // Cards: the first two links side by side, where the list stacks them.
+      await expect
+        .poll(async () => {
+          const [a, b] = await Promise.all([
+            rowAnchor(page, first).boundingBox(),
+            rowAnchor(page, second).boundingBox(),
+          ]);
+          return a && b ? Math.abs(a.y - b.y) : Number.NaN;
+        })
+        .toBeLessThan(1);
+      // The ⋯ item's icon is the layout being rendered.
+      await page.keyboard.press('Escape');
+      await more.click();
+      await expect(
+        page.getByRole('menuitem', { name: 'View options' }).locator('svg.lucide-layout-grid'),
+      ).toHaveCount(1);
+      await page.getByRole('menuitem', { name: 'View options' }).click();
+      await card.focus();
+      await arrow(page, 'ArrowLeft');
+      await expect(list).toBeChecked();
+
+      // --- Table is Plus: the upgrade, and nothing written -----------------------
+      await layout.getByRole('radio', { name: /^Table/ }).click();
+      const paywall = page.getByRole('dialog', { name: 'Table layout' });
+      await expect(paywall).toBeVisible();
+      await paywall.getByRole('button', { name: 'Not now' }).click();
+      await expect(paywall).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await more.click();
+      await expect(
+        page.getByRole('menuitem', { name: 'View options' }).locator('svg.lucide-list'),
+      ).toHaveCount(1);
+      await page.keyboard.press('Escape');
+
+      // --- the other popovers over the list are modal: same rule ------------------
+      for (const open of [
+        () => page.getByRole('banner').getByRole('button', { name: 'Add link' }).click(),
+        () => page.getByRole('button', { name: 'Advanced search' }).click(),
+      ]) {
+        await open();
+        const popover = page.getByRole('dialog');
+        await expect(popover).toBeVisible();
+        await clickAt(page, rowAnchor(page, first));
+        await expect(popover).toHaveCount(0);
+      }
+      expect(tabs()).toBe(1);
+
+      // --- the address line's dots are a wide row's ------------------------------
+      // A pinned row: address · 📌 on a wide pane; plain gaps on a narrow one,
+      // where every pixel goes to the address.
+      await chooseRowMenuItem(page, first, 'Pin to top');
+      const pinned = linkRow(page, first);
+      await expect(pinned.getByLabel('Pinned')).toBeVisible();
+      await expect(pinned.getByText('·', { exact: true })).toBeVisible();
+      await page.setViewportSize({ width: 500, height: 900 });
+      await expect(pinned.getByLabel('Pinned')).toBeVisible();
+      await expect(pinned.getByText('·', { exact: true })).toBeHidden();
     },
   );
 });

@@ -438,11 +438,21 @@
   },
   {
     "id": "LAYOUT-TABLE-001",
-    "title": "A free account is offered the upgrade for the table; a Plus account picks it, sees its defaults at the narrowest table, changes its columns, sorts by a header (the arrow following ?order=), finds which column \"+N\" hid, and gets the list back on a narrow window with View options saying why",
+    "title": "A free account is offered the upgrade for the table; a Plus account picks it, sees its defaults at the narrowest table, changes its columns, sorts by a header (the arrow following ?order=), finds which column \"+N\" hid, closes that popover on a click outside without opening the link under it, and gets the list back on a narrow window with View options saying why",
     "surface": "web",
     "tier": "full",
     "traits": ["online", "destructive"],
     "fixture": "small",
+    "path": "web/link-layouts.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
+    "id": "LAYOUT-VIEW-OPTIONS-001",
+    "title": "View options opens from the ⋯ menu (no button of its own, beside Settings), keeps the list scrollable behind it, closes on a click outside without opening the link under it (as the modal Add and Advanced search popovers do), switches the layout by its segmented control and the ⋯ icon follows, offers the upgrade for Table, and dots the address line only on a wide pane",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive", "scale"],
+    "fixture": "scale",
     "path": "web/link-layouts.e2e.ts",
     "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
   },
