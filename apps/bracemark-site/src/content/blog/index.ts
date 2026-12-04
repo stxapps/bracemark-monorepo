@@ -106,6 +106,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'On a tablet, Bracemark’s sidebar stays open beside your links. We explain why it switches at one width, how the sidebar resizes, and what isn’t done yet.',
     publishedAt: '2026-12-04T00:00:00Z',
   },
+  {
+    slug: 'cryptography-news-december-2026',
+    title: 'What this week’s cryptography news means for your links',
+    description:
+      'This week’s advisories are about public-key cryptography. Your links are encrypted with AES-256. Our sign-in signature is the part we’re changing.',
+    publishedAt: '2026-12-05T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

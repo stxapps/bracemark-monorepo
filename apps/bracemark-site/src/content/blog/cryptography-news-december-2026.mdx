@@ -1,0 +1,113 @@
+This week NSA told the owners of US national security systems to move to post-quantum cryptography faster, and eight technology companies said organisations everywhere should. By the next day, the head of Coinbase was calling it a code red. If your links are in Bracemark, you’ll want to know what any of it means for them. This is what we read, what we checked in our own code, and what we’re changing.
+
+## What happened
+
+- **30 November.** Anthropic published [four papers on lattice cryptography](https://github.com/anthropics/formal-math/tree/main/lattices), found with an unreleased Claude model. The main one describes a quantum algorithm against the maths under ML-KEM and ML-DSA, the post-quantum standards NIST published in 2024. The papers and [the cryptographers who reviewed them](https://cirg.org/statements/1/) say it isn’t practical at the sizes those standards use. Anthropic says the results lower its long-term confidence in that family of maths, without breaking anything deployed.
+- **2 December.** NSA [advised](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) owners of national security systems to “immediately accelerate” the move to post-quantum cryptography, after what it called recent discoveries by AI companies. A [joint statement from NSA, CISA and the White House’s cyber office](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) said those discoveries “do not present an immediate and widespread threat”. Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI, and Oracle [backed the advice](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography).
+- **The same day,** Filippo Valsorda, who led security for the Go programming language at Google, [read the advisory](https://words.filippo.io/nsa-advisory/) as a sign that 256-bit elliptic curves are likely weaker than we thought, probably without a quantum computer. That family includes P-256, Curve25519, and the Ed25519 signatures built on it. Others read it as restating an old rule. Rob Joyce, who led NSA’s cybersecurity directorate, called it “a strategic call to arms” and “not a tactical emergency”.
+- **3 December.** Justin Drake of the Ethereum Foundation wrote that an improved attack on elliptic curves had been found that needs no quantum computer, and said plainly that its speed isn’t public and his estimates of it are guesses. Coinbase’s chief executive called a “code red” to speed up work already under way, while writing that there is “no immediate threat”.
+
+No one has published an attack on elliptic curves, if there is one. So below we keep what is known apart from what is read into the advisory, and we plan for the reading that would cost us the most.
+
+## Your links are encrypted with AES-256
+
+The encryption that keeps your library unreadable to us uses no public-key cryptography at all. Every link, list, tag, and setting is its own encrypted file, sealed on your device with AES-256-GCM. Your password is put through Argon2id to derive a key, and that key unlocks the one your library is encrypted with: 256 random bits, made on your device when you created the account. A recovery code, if you made one, is another 256 random bits that unlocks the same key.
+
+None of this week’s news is about those. The papers, the advisories, and the posts are all about public-key cryptography: the maths for signing, and for agreeing on a key with a computer you’ve never met. AES and the hash functions around it are a different kind. A quantum computer’s best known attack on AES-256 leaves it about as strong as a 128-bit key, which is why NSA’s own suite for its most sensitive systems still specifies AES-256. The [Anthropic research that did attack AES](https://www.anthropic.com/research/discovering-cryptographic-weaknesses), in July, broke a cut-down AES-128 with 7 of its 10 rounds, and it says no production software has to change.
+
+Are these the standard, recommended choices? All but one are:
+
+- **AES-256-GCM** is NIST’s FIPS 197 and SP 800-38D.
+- **SHA-256**, and **HKDF**, which builds separate keys from one, are FIPS 180-4 and RFC 5869, a design NIST also approves in SP 800-56C.
+- **Argon2id isn’t a NIST standard.** It’s RFC 9106. We chose it over NIST’s PBKDF2 because it makes every password guess cost 64 MiB of memory as well as time, and a password is the one secret here that a person chooses.
+- **Ed25519**, the signature in the next section, is in NIST’s FIPS 186-5.
+
+## What could be affected: how we check it’s you
+
+One thing in Bracemark does use public-key cryptography. When you sign in, your device proves it holds your account’s signing key by signing a short message with Ed25519. Our API, the service behind sign-in, sync, and billing, checks the signature against the public key it stored when you created the account. Your password never leaves the device.
+
+Ed25519 is an elliptic-curve signature. So it’s the one part of Bracemark that the worrying reading of the advisory reaches, and the one a future quantum computer would break.
+
+Breaking it would let someone act as your account. It wouldn’t let them read it. The key that signs and the key that encrypts come from the same root through a one-way step, so one doesn’t lead to the other. But acting as you is enough to do damage. Someone could sign in, delete the account, and sign out every one of your devices, and each of those erases its copy of your library the next time it connects. Anything they wrote in your place would fail the integrity check on your devices, because it isn’t encrypted under your key.
+
+They would need your account’s public key first. It’s called public because it’s safe to show, but we don’t show it: no part of our API returns it, and we don’t log it. It sits in our database and its backups.
+
+## What we’re changing
+
+We’re adding a second signature beside Ed25519: ML-DSA-87, the highest level of NIST’s post-quantum signature standard, FIPS 204. Every sign-in will carry both, and our API will check both, so someone would have to break two unrelated kinds of maths to act as you. We’re keeping Ed25519 because ML-DSA is young, and this week’s lattice papers show that young maths can surprise people.
+
+The new key comes from the same root as the old one, so there’s nothing new for you to save. Your device can only make it while that root is open, which happens when you sign in with your password or recovery code. So after the update, the app will ask for your password once. Until you do that, your account stays on Ed25519 alone.
+
+We plan to finish within the first quarter of 2027. The apps will carry the new signature, accounts will add it as their owners sign in or type their password, and then our API will refuse a sign-in that carries only Ed25519 for any account that has both. We’ll write about it here when that’s done, including how many accounts are still on Ed25519 alone.
+
+## The connection to us
+
+Your device talks to us over TLS, and that uses public-key cryptography too, to agree on a key for each connection. On 4 December we checked that the web app, this site, our API, and our link-extraction service all agree on a hybrid key exchange: X25519, an elliptic curve, combined with ML-KEM-768, NIST’s post-quantum one. A recording of that traffic stays sealed unless both are broken.
+
+Your side has to offer it. Current versions of Chrome, Firefox, and Safari do, and so does iOS 26, the oldest version our iPhone and iPad app runs on. We haven’t confirmed yet what our Android app uses, and we’ll say here when we have. Cloudflare runs [a test page](https://pq.cloudflareresearch.com) that shows which key exchange your browser used to reach it. Updating your browser, your phone, and our apps is what keeps your side current, and it’s the part we can’t do for you.
+
+## Harvest now, decrypt later
+
+The fear behind the urgency is that someone records encrypted traffic, or copies encrypted files, today, and reads them years later when they have the means. For a bookmark manager that encrypts on your device, that splits three ways.
+
+- **Your library.** Our servers hold AES-256 ciphertext, under a key we never have. Reading a copy later needs a break of AES-256, or your password.
+- **Your password.** This is the real exposure, and it has nothing to do with quantum computers. Signing in starts with your device asking our API for the copy of your key that your password locks, before you’ve proved anything. So anyone who knows your username can ask for it too, and try passwords against it on their own hardware for as long as they like. If they find it, they have your key, and your key is also what signs you in, so they can sign in as you and download your library without ever having copied it. Argon2id makes each guess cost memory and time, and hardware gets cheaper, so a copy taken today can be tried on the hardware of ten years from now. That’s why the app suggests a password of random words, and won’t accept one you type that it estimates would fall in fewer than about a billion billion guesses. That estimate is the weakest part of any account here, now and later: it’s an estimate, and a password a person chose can be easier to guess than it looks.
+- **Your traffic.** Sealed by the hybrid key exchange above. Where a device falls back to X25519 alone, a recording would hold your username, your account’s public key, and the token that keeps the device signed in, plus any address you sent to our link-extraction service if you turned on Server previews or Server read mode. That token stays the same today for as long as you keep using the device. We’re changing it to be replaced each time the session renews, so an old recording can’t hold one that still works.
+
+## Should you rotate your keys?
+
+Not on a schedule. What replacing a key can undo depends on what someone copied.
+
+A copy of your library, taken from our storage in a breach, stays under the key it was written with, whatever you or we do next. A copy of your locked key is different, and it’s the one anyone can take. It holds no links. If your key is replaced before anyone guesses your password, that copy unlocks a key that no longer signs in to anything or opens anything on our servers. But only if the new key comes with a new password. Guessing the old copy’s password is learning your password, so a new key behind the same password protects nothing.
+
+That’s why a schedule doesn’t buy much. Replacing your key every few months would race someone slowly guessing a middling password. A password the app’s estimate overrated may fall before the race starts, and against a generated one there’s nothing to race.
+
+A key needs replacing in three cases: when your password or recovery code may be known, when the key itself may be known, and when its algorithm is retired. We can’t do any of them for you. We don’t hold your keys, so any change has to run on your device, with your password. What we can build is one step, where the app does the work.
+
+Today, changing your password or your recovery code replaces the lock on your key, not the key itself. So changing your password is enough only if the old one was strong enough that a copy of the lock couldn’t be cracked. If you think someone learned it, or could guess it, changing it isn’t enough: they may already have unlocked your key, and that key hasn’t changed. The remedy we have now is a new account. Export your library, create an account, import it, and delete the old one. We plan to build a way to replace the key itself from Settings and re-encrypt your library under the new one, without leaving your account. It doesn’t have a date yet.
+
+That same step is how we’d retire AES-256, or anything else in the list above, if it ever needed replacing: your device re-encrypts your library under the successor. Our backups expire within 30 days, so a month after that, our servers would hold nothing under the old key. It can’t reach a copy someone took before.
+
+## Ready for the next one
+
+AI found these results, and it’s likely to find more. The post-quantum standards are new, too, and post-quantum candidates have fallen before: in 2022, Rainbow and SIKE, both in NIST’s final rounds, were broken on ordinary computers. So we’re building Bracemark to change its algorithms without breaking your library. Some of that is already in place:
+
+- Every encrypted file starts with a format version, so a new cipher becomes a new version that’s read beside the old one.
+- The values your keys are derived with are never edited. A new algorithm gets new values beside the old, so an update can’t lock you out of a library you already have.
+- The same test values are checked on the web, iOS, and Android, so a platform that drifts fails before it ships.
+
+And some isn’t yet:
+
+- Sign-in messages that name their algorithms, so a third can be added without guesswork.
+- A way to tell you inside the app when your account needs a step from you. We hold no email address, so the app is the only place we can reach everyone.
+- A way for our API to tell an old version of an app to update, so the last people on a retired algorithm find out.
+
+Where we can, we’ll combine different kinds of maths rather than rely on one. None of it needs us to hold a key: every change runs on your device.
+
+## What it costs to build it this way
+
+- **Some of it needs you.** Only your device can open your key, so the new signature waits until you type your password, and a key that may have leaked stays in use until you take the step.
+- **A sign-in gets heavier.** Its signatures grow from 64 bytes to about 4.7 KB. You won’t notice that on one sign-in, but it’s part of why post-quantum signatures aren’t yet the default everywhere.
+- **Old versions of the apps will stop signing in**, once our API requires both signatures.
+- **Until it’s done, the risk is that someone acts as you, not that they read your links.** If the elliptic-curve reading is right, someone with your public key and enough computing power could act as you and erase your library. We don’t think a bookmark account is where anyone would spend that, and we aren’t counting on it.
+
+## What you can do now
+
+- **Keep an export somewhere you control.** It’s the one copy that nothing done to your account can erase. It isn’t encrypted, so keep it somewhere safe.
+- **If you typed your own password, think about switching to a generated one.** It protects against anyone who asks for your locked key from now on. A copy taken before the change still opens with the old password, so it only helps if the old one couldn’t be guessed.
+- **Keep your browser, your phone, and our apps updated.**
+
+## What we read
+
+- Anthropic, [the four lattice papers](https://github.com/anthropics/formal-math/tree/main/lattices), and [Discovering cryptographic weaknesses with Claude](https://www.anthropic.com/research/discovering-cryptographic-weaknesses)
+- CIRG, [Initial assessment of Anthropic’s findings on lattice cryptography](https://cirg.org/statements/1/)
+- NSA, [the press release](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/), and CISA, [the joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities)
+- [The joint statement from eight technology companies](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography)
+- Filippo Valsorda, [What to make of the NSA advisory](https://words.filippo.io/nsa-advisory/)
+- Justin Drake, [his post of 3 December](https://x.com/drakefjustin/status/2128545577956782355), and Brian Armstrong, [Coinbase’s note to its team](https://x.com/brian_armstrong/status/2128548577576104301)
+- Rob Joyce, [his post](https://x.com/RGB_Lights/status/2128484066400047581), and Adam Back, [his post](https://x.com/adam3us/status/2128234534999408822)
+- Jason Donenfeld, [WireGuard’s plans](https://lists.zx2c4.com/pipermail/wireguard/2026-December/009817.html)
+- The UK’s NCSC, [its advice](https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography)
+- NIST, [FIPS 204, the ML-DSA standard](https://csrc.nist.gov/pubs/fips/204/final), and [Considerations for achieving crypto agility](https://csrc.nist.gov/pubs/cswp/39/upd1/considerations-for-achieving-crypto-agility/final)
+
+Every primitive we use, what each one protects, and what we do when one weakens, are in [our design notes on cryptography](https://github.com/stxapps/bracemark-monorepo/blob/main/docs/cryptography.md).

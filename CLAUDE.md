@@ -73,10 +73,12 @@ that reading comes _before_ the edit; nothing downstream will tell you.
 | **running `nx migrate`; the Expo SDK ceiling; an Xcode/macOS bump**            | `dependency-upgrades.md` ⚠      |
 | local store + encrypted file sync (the data path); what the server still holds | `local-first-sync.md` ⚠         |
 | **a schema — Dexie, expo-sqlite, an R2 payload, D1, the DO**                   | `local-first-sync.md` ⚠         |
+| the D1 databases — account tables, create-account across them, sharding        | `server-storage.md` ⚠           |
 | the read edge — indexes, liveQuery, virtual scrolling, paging                  | `client-queries.md` ⚠           |
 | link layouts — card/list/table, display options, `settings/layout.enc`         | `link-layouts.md` ⚠             |
 | links-page search (the URL⇄`LinkQuery` grammar, the UI); expo route params     | `search.md` ⚠                   |
 | accounts — key derivation, username/password rules                             | `account.md` ⚠                  |
+| **any crypto primitive, algorithm or key rotation**; news about one            | `cryptography.md` ⚠             |
 | **the create-account form** — its steps                                        | `account.md` ⚠                  |
 | **a password or username field** — what a manager suggests, saves, fills       | `password-manager.md` ⚠         |
 | **sessions — lifetime, expiry, revocation; anything that wipes a device**      | `sessions.md` ⚠                 |

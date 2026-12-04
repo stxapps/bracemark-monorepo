@@ -2,8 +2,9 @@
 
 How the server-side state is backed up, replicated and restored. Not to be
 confused with the user-facing **bracemark backup** archive (export ⇄ import),
-which is [data-lifecycle.md](./data-lifecycle.md). Why the Tier-0 set is Tier-0,
-and why it lives in D1, is [account.md](./account.md#storage-durability--the-most-critical-state-in-the-system);
+which is [data-lifecycle.md](./data-lifecycle.md). Why the Tier-0 set is Tier-0
+is [account.md](./account.md#storage-durability--the-most-critical-state-in-the-system),
+and why it lives in D1, in which databases, is [server-storage.md](./server-storage.md);
 what R2 and the Durable Object hold is [local-first-sync.md](./local-first-sync.md).
 
 ### what each store needs

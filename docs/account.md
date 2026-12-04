@@ -1251,42 +1251,29 @@ passphrase (~77 bits) the freely-served blob is not a practical risk, while
 items lead with the **entropy gate + generated passphrase** rather than gating
 the blob — that is the load-bearing mitigation.
 
-**Could we gate the blob behind a proof instead?** Requiring the client to prove
-knowledge of a password-derived secret before the server releases the blob would
-convert the _offline_ attack into an _online_, rate-limitable one. Two limits
-make this a poor trade _today_:
-
-- A naive "store a KEK public key, require a challenge signature" only helps if
-  that verifier is **never served pre-auth** (otherwise it's just another offline
-  oracle), and it still **does not survive a DB breach**: the verifier sits in the
-  same row as the `wrapped_dek`, so a dump yields the blob and it's offline-
-  attackable anyway. Gating defends only the _pre-auth-fetch_ vector — a random
-  external scraper — and mostly only when the password is weak, which is exactly
-  what the entropy gate removes. It overlaps heavily with "require strong
-  passwords" while adding frozen-contract surface.
-- The _correct_ strong form is a **PAKE — specifically OPAQUE** (asymmetric PAKE).
-  Its `export_key` output is designed precisely to encrypt a client-side secret
-  like our DEK, and because a server-held OPRF key participates in deriving the
-  KEK, the blob alone is useless without online interaction (and the OPRF key can
-  live in a KMS so a DB-only breach stays safe). That is genuinely "best" for the
-  password door — at the cost of real complexity, scarce audited Workers
-  implementations, and a frozen-contract commitment.
-
-**The DEK indirection keeps OPAQUE a future, isolated swap.** Each door wraps the
-same DEK independently, so the password door could later become OPAQUE (use its
-`export_key` as that door's KEK) **without touching the DEK, the data, or the
-recovery/passkey doors**. High-entropy doors (recovery code, passkey-PRF) never
-need a PAKE — offline-attacking a 256-bit secret is infeasible — so a hybrid
-(password = OPAQUE, others = plain KEK-wrap) composes cleanly with the model.
+**The alternatives, and why the door stays served.** Gating the blob behind a
+password-derived verifier turns the offline attack into an online,
+rate-limitable one for a random scraper, but not for a database breach unless a
+server-held pepper outside the database joins the KEK — and that pepper becomes a
+Tier-0 secret whose loss kills every password door. OPAQUE was the strong form
+on paper; since its OPRF is elliptic-curve, it falls back to offline guessing if
+discrete log falls, so it is no better than today's symmetric door against
+harvest-now-decrypt-later. The DEK indirection keeps every option an isolated
+swap of the password door alone — nothing changes for the DEK, the data or the
+other doors — and high-entropy doors (recovery code, passkey-PRF) never need any
+of it. The full comparison is [cryptography.md](./cryptography.md), _the doors
+against a harvest_.
 
 **Decision (pre-launch):** keep the blob served pre-auth; lean on the entropy
 gate + generated passphrase as the real defense; add cheap **rate-limiting** on the
 blob-fetch path to blunt mass-scraping. Username existence stays observable **by
 design** — `POST /v1/auth/check-username` requires it for signup, so masking the
 blob fetch in isolation would buy nothing; it is rate-limited, not existence-masked.
-Treat OPAQUE as the documented upgrade path for the password door, adopted only
-if online-only (or KMS-isolated breach-resistant) password protection becomes a
-requirement; skip the naive KEK-signature half-measure.
+Since 2026-12-04 the next steps are the passkey door, then letting an account
+that has one and a recovery code remove its password door; a symmetric gate
+waits until its pepper can be both lost and leaked survivably; OPAQUE waits for
+a post-quantum OPRF ([cryptography.md](./cryptography.md)). Skip the naive
+KEK-signature half-measure.
 
 > ⚠ **This section is published.** `bracemark-site`'s `/security` page states the
 > pre-auth blob and the offline attack on it in plain language — that a weak
@@ -1306,59 +1293,37 @@ requirement; skip the naive KEK-signature half-measure.
 
 ### post-quantum posture — one primitive is not, and it only signs
 
-Every primitive in the derivation is current, but **not every one is
-post-quantum**. A cryptographically relevant quantum computer breaks the
-**asymmetric** pieces (Shor) and only dents the **symmetric** ones (Grover,
-roughly halving the security bits):
+Every secret in the derivation sits behind symmetric primitives — AES-256-GCM,
+HKDF-SHA256, Argon2id — so the library's secrecy does not depend on any
+public-key algorithm. The one asymmetric piece is **Ed25519**, and it only
+**signs** the create-account, sign-in and door-change proofs. Breaking it buys
+**destruction, not disclosure**: an attacker who can forge the proof can mint a
+session, delete the account and, through a forged "sign out other devices", make
+each device erase its local copy as it next connects
+([sessions.md](./sessions.md)) — but cannot reach the DEK or the AES key, which
+sit behind HKDF under a different label. Only an export the user kept is out of
+reach. What "harvest now, decrypt later" can and can't take from this design,
+door by door, is [cryptography.md](./cryptography.md), _harvest now, decrypt
+later_.
 
-| primitive   | job                                    | against a quantum attacker                               |
-| ----------- | -------------------------------------- | -------------------------------------------------------- |
-| AES-256-GCM | encrypts the library; wraps the DEK    | ✅ ~128-bit effective — the reason it's 256              |
-| HKDF-SHA256 | derives KEKs, the auth seed, the key   | ✅ safe                                                  |
-| Argon2id    | password → KEK                         | ✅ safe — the bound is still password entropy            |
-| **Ed25519** | signs the create-account/sign-in proof | ❌ **broken** — private key recoverable from `publicKey` |
+**Decision (revised 2026-12-04): migrate now, to Ed25519 + ML-DSA-87.** The
+earlier "no migration yet — no such computer exists" assumed the only threat to
+Ed25519 was a quantum computer. NSA's 2026-12-02 advisory is read by some
+cryptographers as saying 256-bit elliptic curves may be weaker than believed
+without one. The ML-DSA keypair derives from the DEK under a new HKDF label
+minted **beside** `bracemark-auth-seed`, never an edit of it (the frozen-contract
+rule under [the derivation pipeline](#the-derivation-pipeline)) — no
+re-encryption, no new secret. ⚠ **The ordering is the tripwire:** an existing
+account registers its ML-DSA key under its old Ed25519 proof, which is only
+trustworthy while Ed25519 holds, so registration has to run while that is true.
+The design — the level, the algorithm identifiers, registration on the next
+password sign-in, then requiring the hybrid — is
+[cryptography.md](./cryptography.md), _the sign-in key_.
 
-**What breaking Ed25519 buys an attacker: authentication, not confidentiality.**
-There is no public-key _encryption_ anywhere in the model — the keypair only
-signs. Recovering the Ed25519 private key from the (stored, not secret)
-`publicKey` lets an attacker forge [the sign-in proof](#the-two-identifiers) and
-mint a session, and with it fetch, overwrite or delete the user's R2 objects. It
-does **not** lead to the DEK or the AES key: those sit behind HKDF under a
-different label, and HKDF is one-way. So the library stays unreadable, and a
-forged write still fails the GCM tag on every device; the residual is
-**vandalism of the server copy**, which each device's local store
-([local-first-sync.md](./local-first-sync.md)) survives. Likewise "harvest now,
-decrypt later" does not reach the library — what is stored is already
-AES-256-GCM ciphertext; recorded TLS traffic yields only what the server holds in
-the clear anyway, plus session tokens long expired by the time it could be read.
-
-**Why the Bitcoin-style size argument does not apply.** A post-quantum
-signature is ~38× an Ed25519 one (ML-DSA-44: 2,420 bytes against 64; public key
-1,312 against 32). That is decisive for a chain that stores every signature
-forever; here a signature is sent once per sign-in, verified, and discarded, and
-the public key is one column per user. Size is not the obstacle.
-
-**The upgrade path — additive, like every rotation here.** ML-DSA key generation
-is deterministic from a 32-byte seed (FIPS 204), so a post-quantum keypair
-derives from the DEK exactly as the Ed25519 one does: a new HKDF label minted
-**beside** `bracemark-auth-seed`, never an edit of it (the frozen-contract rule
-under [the derivation pipeline](#the-derivation-pipeline)). The data, the AES
-key and every door's wrapped blob are untouched — no re-encryption. What changes
-is the sign-in proof (a hybrid Ed25519 + ML-DSA signature, both verified), a
-second public-key column, and a new golden vector. **The ordering is the
-tripwire:** an existing account registers its new public key by signing in with
-the old Ed25519 proof, and that bootstrap is only trustworthy while Ed25519 still
-holds. Migrate while that is true; an account that never signs in during the
-window keeps a forgeable credential, bounded by the vandalism residual above.
-
-**Decision:** no migration yet — no such computer exists, and the exposure is
-integrity, not secrecy. Revisit when a hybrid becomes the platform default (the
-way TLS adopted hybrid ML-KEM key exchange) or an audited ML-DSA implementation
-is available to both clients (`@noble/post-quantum` is the candidate, from the
-same family as the `@noble/ed25519` they already share). **Never describe
-Bracemark as "quantum-safe" or "post-quantum" in user-facing copy** until the
-sign-in proof is; "the library is encrypted with AES-256" is true today, "quantum-safe" is not
-([brand-assets.md](./brand-assets.md), the claim boundary).
+⚠ **Never describe Bracemark as "quantum-safe" or "post-quantum" in user-facing
+copy** until the sign-in proof is; "the library is encrypted with AES-256" is
+true today, "quantum-safe" is not ([brand-assets.md](./brand-assets.md), the
+claim boundary).
 
 ### storage durability — the most critical state in the system
 
@@ -1387,321 +1352,32 @@ account) but lives in its own D1; the two are backed up as one set. Only the
 **bulk encrypted bookmarks** (large, and already mirrored by the client's
 local-first copy) go to R2.
 
-> **Tradeoff taken (greenfield):** splitting the directory into its own D1 means
-> the Tier-0 set spans **multiple** D1 databases with **separate** PITR timelines,
-> and create-account is **claim-then-write**, not one transaction (the three steps
-> in the schema section above). We
-> accept this now to never hit the 10 GB cap and to make adding a shard a
-> no-code-change, no-migration event. `users`↔`account_keys` atomicity and
-> username uniqueness are both preserved; only the claim↔account link is
-> non-transactional (orphan = a reclaimable directory row).
+The rest of the storage design — the three databases and their schema,
+claim-then-write create-account, why the keys aren't in the per-user Durable
+Object, and the sharding seam — is [server-storage.md](./server-storage.md);
+backing the Tier-0 set up is [server-backups.md](./server-backups.md).
 
-#### the split: D1 for the account + keys, R2 for bulk ciphertext
+### what's still open
 
-| store                 | holds                                                                       | why                                               |
-| --------------------- | --------------------------------------------------------------------------- | ------------------------------------------------- |
-| **D1** (SQLite)       | `usernames` (directory) · `users` + `account_keys` (per shard) · `sessions` | relational, `UNIQUE` username, per-db Time Travel |
-| **R2** (object store) | the bulk encrypted bookmark blobs                                           | large, cheap, no egress; not key material         |
+The pre-launch phases are done: the random-DEK root with a password door, the
+generated recovery code as a second door, the entropy gate and generated
+password, door management on web and expo, server-side key storage with the
+load-bearing sign-in check, and the CSP ([hosting.md](./hosting.md)). What isn't:
 
-A wrapped DEK is ~80 bytes (32-byte DEK + IV + GCM tag), so it lives **inline in
-D1**, in the same row as its index — not in R2. R2 has no native object
-versioning and would force a second store with no shared transaction; D1 keeps
-the keys atomic with the credential and gives them free 30-day PITR. Reserve R2
-for what it's actually best at — the large bookmark ciphertext — which the
-client also holds locally, so an R2 loss degrades to a re-sync, not a death.
-
-Concrete D1 schema, across **three databases** (split now, while greenfield —
-see [the sharding seam](#future-sharding-d1--the-seam-is-pre-cut)). The username
-is held in its own **`DIRECTORY_DB`** (the global uniqueness namespace, never
-sharded), the account rows in account **shards** (`ACCOUNTS_DB_1`, …), and
-sessions in **`SESSIONS_DB`** (high-churn, not Tier-0). Mirrored in
-`apps/bracemark-api/src/db/schemas/{directory,accounts,sessions}.sql`.
-
-```sql
--- DIRECTORY_DB --------------------------------------------------------------
-
--- the global uniqueness namespace + username→shard map. PK = the UNIQUE check;
--- the claim is a single `INSERT ... ON CONFLICT DO NOTHING` (race-free).
--- account_db_id is the EXPLICIT shard holding this user's rows (e.g. '1'),
--- assigned at create-account (assignAccountDbId) and resolved by db-routes. NOT
--- NULL — every row self-describes its shard, so adding a shard never rewrites
--- existing rows (they keep their stored id).
-CREATE TABLE usernames (
-  username      TEXT PRIMARY KEY,        -- canonical (trim→NFKC→lowercase)
-  user_id       TEXT NOT NULL,
-  account_db_id TEXT NOT NULL,           -- e.g. '1' ⇒ ACCOUNTS_DB_1
-  created_at    INTEGER NOT NULL,        -- when the name was claimed
-  deleted_at    INTEGER                  -- non-NULL = tombstone (account deleted, name stays occupied)
-);
-CREATE INDEX idx_usernames_user_id ON usernames(user_id);
-CREATE INDEX idx_usernames_created_at ON usernames(created_at); -- the daily signup report
-
--- ACCOUNTS_DB_N (one per shard) ---------------------------------------------
-
-CREATE TABLE users (
-  id         TEXT PRIMARY KEY,           -- random, server-minted (newId())
-  public_key TEXT NOT NULL UNIQUE,       -- ed25519 hex — the credential
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
--- one row per door; the wrapped DEK lives inline. Stays in the SAME shard as
--- `users` so credential + key commit together in one batch.
-CREATE TABLE account_keys (
-  user_id     TEXT NOT NULL REFERENCES users(id),
-  door_type   TEXT NOT NULL,             -- 'password' | 'recovery' | 'passkey'
-  wrapped_dek BLOB NOT NULL,             -- AES-256-GCM(KEK, DEK), aad = doorType
-  iv          BLOB NOT NULL,             -- GCM nonce for this wrap
-  version     INTEGER NOT NULL,          -- bumped on each re-wrap (audit/debug)
-  created_at  INTEGER NOT NULL,          -- door first created (stable across re-wraps)
-  updated_at  INTEGER NOT NULL,          -- last re-wrap; = created_at at insert
-  PRIMARY KEY (user_id, door_type)
-);
-
--- SESSIONS_DB ---------------------------------------------------------------
-
--- bearer-token sessions. account_db_id denormalized so the auth guard routes
--- "token → user → accounts shard" in one read. No FK (different db); not Tier-0.
-CREATE TABLE sessions (
-  id            TEXT PRIMARY KEY,
-  token_hash    TEXT NOT NULL UNIQUE,
-  user_id       TEXT NOT NULL,
-  account_db_id TEXT NOT NULL,
-  created_at    INTEGER NOT NULL,
-  expires_at    INTEGER NOT NULL,
-  last_seen_at  INTEGER NOT NULL,
-  revoked_at    INTEGER                  -- NULL, or when it was explicitly revoked
-);
-CREATE INDEX idx_sessions_user_id ON sessions(user_id);
--- cleanup's two clocks, each a range over one index (sessionsRepo.purge)
-CREATE INDEX idx_sessions_purge ON sessions(revoked_at, expires_at);
-
--- the daily per-network signup cap's counter (services/signup-cap.ts). The
--- network is an HMAC, never an address; the daily cron deletes past days.
-CREATE TABLE signup_counts (
-  network_hash TEXT NOT NULL,
-  day          INTEGER NOT NULL,          -- days since the epoch, UTC
-  count        INTEGER NOT NULL,
-  cap          INTEGER,                   -- the cap it was counted against
-  PRIMARY KEY (network_hash, day)
-);
-CREATE INDEX idx_signup_counts_day ON signup_counts(day);
-```
-
-**Create-account is cross-DB (claim-then-write).** Because the directory and the
-account rows live in different databases, there is no single transaction:
-
-1. **Claim** the username in `DIRECTORY_DB` (`INSERT … ON CONFLICT DO NOTHING`) —
-   the authoritative, race-free uniqueness gate; a lost race is a clean 409.
-2. **Write** `users` + every `account_keys` door in the shard, in one atomic
-   `db.batch` (all-or-nothing within the shard).
-3. **Compensate**: if step 2 fails, **release** the claim so the name isn't
-   orphaned (best-effort; a sweeper backstops it).
-
-Uniqueness is always enforced and `users`↔`account_keys` stay atomic; only the
-claim↔account link is non-transactional, and its worst case is a reclaimable
-orphan username — never data loss or a uniqueness violation. Claim-then-write
-(not write-then-claim) so a routine taken-username fails fast at step 1 before any
-shard write, and the only possible orphan is a tiny directory row, not an
-unreachable account carrying wrapped DEKs.
-
-#### the rules
-
-1. **Account write is one transaction; the username claim is a compensated
-   step.** Create-account writes the `users` row and its `account_keys` rows in a
-   **single shard transaction** (`db.batch`) — no ordering to get wrong within the
-   account. The `usernames` claim is in a different db, so it's the one
-   cross-store step: claim first, then write, then release on failure (the orphan
-   is a reclaimable directory row — never a half-written account). The bulk
-   ciphertext goes to R2 separately, but it is _not_ key material: a missing bulk
-   blob is recoverable from the client's local copy, so it isn't Tier-0.
-2. **Re-wrap is one atomic UPDATE.** A password change re-derives the
-   password-KEK and `UPDATE`s that door's `wrapped_dek` / `iv` / `version` in
-   place, atomically. Time Travel is the safety net if a bad write slips through
-   — no manual versioned-blob dance needed (that complexity only existed to
-   paper over R2's lack of versioning).
-3. **Revoke = delete the door's row**, deliberately (its session is revoked by a
-   marker, not deleted: [sessions.md](./sessions.md)). The DEK is unchanged, so
-   the other doors keep working — no re-encryption.
-
-#### backups & replication
-
-The export schedule, the off-Cloudflare copy, R2 replication and hygiene, and
-the restore drill for this Tier-0 set live in
-[server-backups.md](./server-backups.md).
-
-#### why not the per-user Durable Object?
-
-We already run a Durable Object per user (`idFromName(userId)`), so it's natural
-to ask why the keys don't live there. **Backup is no longer the reason not to** —
-SQLite-backed DOs now have **30-day point-in-time recovery, on by default**
-(only the legacy KV-backed DOs lack it). The reasons are structural:
-
-1. **You can't reach the DO without D1 first.** The DO is addressed by `userId`,
-   but sign-in presents a **username**. The username→userId resolution and the
-   global `UNIQUE(username)` constraint can only live in a global store (D1) — a
-   per-user DO can't enforce global uniqueness. So D1 is unavoidable regardless;
-   the only question is whether the keys join it there.
-2. **Keys-in-DO recreates the two-store hazard.** `users` in D1 + wrapped DEK in
-   the DO is the same split-brain (ordering, orphans, reconciliation) as
-   D1↔R2 — just relocated. Inline in D1 collapses it to one transaction.
-3. **The password-door blob is read _pre-auth_.** Serving it from D1 is a cheap
-   indexed read; serving it from the DO wakes the user's object on every sign-in
-   attempt — including attacker username-probes — adding latency and a
-   force-instantiation DoS surface.
-4. **One restore timeline, not N.** D1 PITR restores the credential and its keys
-   together with one command; DO PITR is per-object, so a _consistent_ restore
-   across the registry plus every affected DO is far harder.
-
-The DO's real job is **sync bookkeeping** — the user's op log and `file_sizes`
-quota map, where strong per-user ordering matters. The bookmark data itself is
-encrypted files in R2, the source of truth
-([local-first-sync.md](./local-first-sync.md#source-of-truth-r2-is-truth-the-op-log-is-an-accelerator)).
-Keep that bookkeeping there; keep the tiny, pre-auth, Tier-0 wrapped DEK beside
-its credential in D1.
-
-#### future: sharding D1 — the seam is pre-cut
-
-A single 10 GB D1 holds **millions** of accounts (≈1 KB each — `users` +
-`account_keys`), so actually needing a second shard is years away or never. But
-because this is greenfield, the **sharded topology is already in place** (cheapest
-it'll ever be) so capacity is never a worry and adding a shard migrates nobody:
-
-- the **`usernames` directory** is its own database, `DIRECTORY_DB` — the global
-  uniqueness namespace, never sharded (and ~140M usernames fit in one 10 GB db,
-  ~20× the per-shard account capacity);
-- the account rows live in shards: `ACCOUNTS_DB_1` today, `ACCOUNTS_DB_2`, … later
-  (`users` + `account_keys` always together in one shard);
-- every directory/session row carries an explicit **`account_db_id`** (NOT NULL,
-  e.g. `'1'`), assigned by `assignAccountDbId()` at create-account — so each row
-  self-describes its shard and existing rows are never rewritten when one is added;
-- **`db/db-routes.ts`** (`accountsDb(env, accountDbId)`) resolves the id → shard
-  binding by **reading** the stored id, never hashing the userId — so a user
-  never moves once assigned;
-- **sessions** live in their own `SESSIONS_DB`;
-- **create-account already pays the cross-DB cost** (claim-then-write +
-  compensate; see above) — so adding a shard later changes no code path, only
-  data: provision `ACCOUNTS_DB_2`, add its binding + a `case '2'` in
-  `db-routes.ts`, and return `'2'` from `assignAccountDbId()`. Existing rows keep
-  their stored `'1'`, untouched.
-
-What makes this work — and shard-later trivial — is the access shape, not luck:
-
-- **Shard key = `userId`.** It's random (`newId()`) and uniform, and _every_
-  access is "by this user" → a single shard. Routing is a pure function of the
-  key, never a scan.
-- **Bounded rows per user** (1 in `users`, ≤3 in `account_keys`) means no single
-  user can overflow a shard, distribution stays even, and migrating to shards
-  later is an **online, user-by-user** move (read a user's handful of rows,
-  write them to the target shard, update the directory). This holds _only_
-  because per-user-unbounded data (bookmarks) lives in R2 / the per-user DO —
-  **never put unbounded per-user data in D1**, or this property breaks.
-
-The one genuinely cross-shard concern is the global **`UNIQUE(username)`**
-constraint: usernames can't be unique across shards keyed by `userId`. Solve it
-with a tiny global **directory** table — `username → (userId, shardId)` — which
-sign-in hits first (it arrives with a username, not a userId) to both resolve
-the shard and enforce uniqueness. At ~70 B/row that directory holds **~100M+
-usernames in one 10 GB db**, so the unshardable part outscales the sharded part
-by an order of magnitude. (Algorithmic `hash(userId) % N` routing avoids a
-directory but makes changing `N` a rehash/move; the directory costs one hop but
-allows moving individual users and uneven shards.)
-
-Two things to **avoid**, as they would make sharding hard:
-
-- **Sequential / fan-out search** ("try db1, then db2…") — O(N) per lookup and it
-  breaks uniqueness ("first match wins" lets two shards both claim a username).
-  Always route deterministically via the directory or hash.
-- **Cross-user JOINs in D1** (global feeds, social graphs, "search all users") —
-  these become cross-shard scatter-gather. Everything today is per-user; keep it
-  that way.
-
-#### client-side resilience (defense in depth, not a substitute)
-
-- An active client caches the **unwrapped DEK** locally (IndexedDB, as a
-  non-extractable `CryptoKey`), so a transient server hiccup never locks a live
-  session. A _fresh_ device still depends entirely on server durability — which
-  is why the D1 backup discipline ([server-backups.md](./server-backups.md)) is
-  non-negotiable.
-- Optionally let the user **download their wrapped-DEK blob** as an explicit
-  user-held backup file — a last-ditch copy that survives even total server loss
-  (still useless without a door's secret).
-
-> Cloudflare references: [D1 limits (10 GB/db, 50k dbs)](https://developers.cloudflare.com/d1/platform/limits/);
-> the backup-side references are in [server-backups.md](./server-backups.md).
-
-### rollout — adopt the architecture now, ship doors later
-
-The architecture is the decision; the doors are incremental. Doing the DEK
-indirection **before real users exist** is the whole point — afterwards, adding
-it is a re-key migration of every account.
-
-- **Phase 0 — ✅ done.** The root is a random DEK with a **single password door**.
-  UX is identical to direct derivation, but every later door is additive (wrap
-  another copy of the DEK), not a migration.
-- **Phase 1 — ✅ done (web).** The generated **recovery code** is a second door
-  (skippable at create, add/replace in Settings), plus the generated-passphrase
-  ceremony, the zxcvbn gate, recovery sign-in, and change-password / recovery-code
-  door management. Expo parity is the remaining slice of this phase.
-- **Phase 2 — later.** Add the **passkey (PRF)** door where supported — the
-  platform-synced, per-device door that actually survives.
-- **Also later.** **DEK rotation** (the compromise remedy — see the rotation
-  section) and **expo-crypto / expo-react parity** of the door API + hooks (the
-  `shared` generators already work on both, pinned by the golden vectors).
-
-Messaging shifts from "don't lose your password" to **"lose _all_ your doors and
-the data is gone."**
-
-### open items before launch
-
-- **DEK indirection (Phase 0)** — adopt the random-DEK root + password door
-  _before_ the first real user; it's free now and a migration later.
-- **`APP_SALT`** — ✅ set to a real 256-bit high-entropy constant
-  (`crypto/params.ts`, `bracemark.app-salt.v1.…`). It can never change after the
-  first real user; a hypothetical rotation mints a `.v2.` constant rather than
-  editing it.
-- **Entropy gate** — ✅ built (zxcvbn `guessesLog10 >= PASSWORD_MIN_GUESSES_LOG10`
-  on an edited password — **never** the 0–4 `score`, see above — over both language
-  packs, plus the meter + hard length floor described above).
-- **Generated passphrase** — ✅ built (the "Secure your account" ceremony +
-  skippable recovery code + recovery sign-in + change-password/recovery door
-  management). Remaining: **DEK rotation** (compromise remedy) and **expo parity**.
-- **Change password in Safari** — ✅ measured 2026-11-04: it offers to update for the
-  untouched words (_changing a password_).
-- **Create-account on a real Mac** — ✅ run 2026-11-04 on staging, Safari 26.5.2: saved
-  after the account existed. **On a real iPhone** — not run
+- **The passkey (PRF) door**, where supported — derive its KEK from the PRF
+  secret and wrap the same DEK; nothing re-encrypts. Then let an account with a
+  passkey and a recovery code remove its password door
+  ([cryptography.md](./cryptography.md), _the doors against a harvest_).
+- **DEK rotation**, the compromise remedy, which must come with a new password and
+  recovery code ([cryptography.md](./cryptography.md), _rotation_); until then the
+  remedy is a new account ([sessions.md](./sessions.md), _which tool for which
+  case_).
+- **The hybrid Ed25519 + ML-DSA-87 proof** (_post-quantum posture_, above).
+- **The orphan-claim sweeper** — reclaim a `usernames` claim with no backing
+  `users` row ([server-storage.md](./server-storage.md), _create-account is
+  cross-DB_). Its home is the daily cron that already runs session cleanup
+  (`worker.ts` `scheduled`, [sessions.md](./sessions.md)).
+- **Create-account on a real iPhone** with a password manager
   ([password-manager.md](./password-manager.md), _open_).
-- **No-recovery messaging** — ✅ built: the create-account UI states "there is no
-  reset" and the skippable recovery step; a persistent "no recovery set" nudge
-  lives in Settings → Account.
-- **Server credential + key storage and signature verification** — **✅ built**.
-  Storage: `createAccount` claims the username in `DIRECTORY_DB`, writes
-  `users.public_key` + `account_keys` (wrapped DEK inline) atomically in the shard,
-  and releases the claim on failure. The **create-account contract** (POST
-  `/v1/auth/create-account`) and the **load-bearing sign-in check** (POST
-  `/v1/auth/read-password-door` → `unlockAccount` client-side → POST `/v1/auth/sign-in`,
-  which verifies the signature then matches `payload.publicKey` against the stored
-  key — see [the two identifiers](#the-two-identifiers)) are both wired
-  (`services/account.ts`, `routes/auth.ts`). Still open: the **orphan-claim
-  sweeper** (reclaim claims with no backing `users` row) — its home is the daily
-  cron that already runs session cleanup (`worker.ts` `scheduled`,
-  [sessions.md](./sessions.md)).
-- **CSP on bracemark-web** — the bearer token and the (non-extractable) encryption
-  key live in IndexedDB, readable by any JS on the origin (see the SECURITY note
-  in `data/session-store.ts`); a strong CSP is the real mitigation — chiefly
-  `connect-src` pinned to self + the api origin, so injected script can't
-  exfiltrate what it reads. bracemark-web is a static export, so the header is
-  attached by the per-tier **CloudFront response headers policy**, not
-  `next.config` — see [hosting.md](./hosting.md#security-headers--where-the-csp-has-to-live) for the policy details
-  and CSP gotchas (`'wasm-unsafe-eval'` for Argon2, no nonces on static export,
-  `worker-src`). Built: enforced on both tiers, and held there by the staging
-  suite ([hosting.md](./hosting.md#checking-the-deployed-candidate)).
-- **OPAQUE password door (future, optional)** — the documented upgrade path if
-  online-only (or KMS-isolated breach-resistant) password protection becomes a
-  requirement; swap the password door's KEK for OPAQUE's `export_key` in isolation
-  — no DEK/data/other-door change. Skip the naive KEK-signature half-measure.
-- **Storage durability** — schema/topology is **✅ built**: three databases
-  (`DIRECTORY_DB`, `ACCOUNTS_DB_1`, `SESSIONS_DB`), `account_keys` with the
-  **wrapped DEK inline** in the shard, and the `account_db_id` routing seam. Still
-  open: the backups — tracked in
-  [server-backups.md](./server-backups.md#still-open).
+- **The server-side backup pipeline**, beyond today's off-Cloudflare copy
+  ([server-backups.md](./server-backups.md#later--the-server-side-pipeline)).

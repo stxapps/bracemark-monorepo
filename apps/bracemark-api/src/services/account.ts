@@ -40,7 +40,7 @@ import { deleteAllUserData } from './sync';
 // proof-of-possession + the signed contract (verifyAuthProof over the shared
 // createAccountPayloadSchema), then calls this to claim + write. This service owns
 // only the claim-then-write; the route owns transport + proof. The orphan-claim
-// sweeper is still open — see docs/account.md "open items".
+// sweeper is still open — see docs/account.md "what’s still open".
 
 export type CreateAccountResult = {
   userId: string;

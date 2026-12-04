@@ -539,7 +539,7 @@ const GUARANTEES: [string, string][] = [
   // trade band sells. Nothing catches that: `bracemark-site` imports PLAN_LABELS
   // and SOURCE and nothing from `crypto`, so the sentence describing the door
   // model and the code implementing it sit in different packages with no link,
-  // and a third door (passkey-PRF, docs/account.md _phase 2_) lands the same way.
+  // and a third door (passkey-PRF, docs/account.md _what's still open_) lands the same way.
   //
   // "BEFORE IT SYNCS", never "before anything leaves the device" — the same
   // scoping the capture band's lede is written to, and for the same reason: the
