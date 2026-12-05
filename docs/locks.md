@@ -59,6 +59,33 @@ Two deliberate choices:
 - **Store a hash, not the old reversibly-encrypted password.** The recovery path
   is identical (sign out) and a one-way hash is strictly better.
 
+**The PBKDF2 choice assumes the lock password is not the account password, and
+nothing enforces that.** If someone reuses their account password as a lock
+password, the verifier becomes a second offline oracle for it, and a much cheaper
+one than the password door: PBKDF2 is neither memory-hard nor slow next to
+Argon2id, so someone holding the device's storage can guess the account
+password far faster than they could against the pre-auth wrapped DEK
+([account.md](./account.md), _why the wrapped DEK is served pre-auth_). What they
+get then is no longer "data already on this device": it is the account, on every
+device, plus anywhere else that password was used. The generated passphrase
+blunts this (at ~77 bits even PBKDF2 is out of reach); an edited, low-entropy
+account password reused as a lock password is the case it doesn't cover.
+
+Not built: **refusing a lock password that matches the account password.** The
+client doesn't keep the account password after sign-in ([account.md](./account.md)),
+but it doesn't need to: run the candidate through the password door's derivation
+(`Argon2id(canonicalizePassword(candidate), salt)`) and try to unwrap the
+password door's `wrapped_dek`. A GCM-tag pass means it is the account password,
+so refuse it. Costs to settle before building it: the sign-in's ~1–3 s, paid once
+when a lock is created or its password changed (not on unlock); the blob fetch
+needs the network, so decide what an offline lock-create does; and the refusal
+message itself confirms the account password to whoever is typing, which is
+acceptable because creating a lock already needs an unlocked, signed-in
+device. The alternative raised alongside it, dropping the verifier for a
+Keychain/Keystore key that needs user presence so the OS enforces the retry
+limit, runs against _biometric unlock_ below (nothing stored behind the
+biometry) and would reopen that decision rather than add to it.
+
 The verifier is **hex**, per the `@stxapps/shared` `crypto/encoding.ts`
 convention (short binary crypto material is hex; base64 is for size-sensitive
 payloads like images). Verifiers are device-local and never synced, so unlike
