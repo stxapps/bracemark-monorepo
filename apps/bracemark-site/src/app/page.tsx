@@ -1457,13 +1457,19 @@ export default function Page() {
             property whose entire method is that it does not ask to be taken at its
             word. Three readers tried to check it and had nothing to click.
 
-            "AND STILL RUN TODAY" IS THE PART THAT CHANGES THE READING. Without it
-            the sentence is ambiguous in the one direction that hurts — a
-            predecessor named in the past tense reads as a product this team walked
-            away from, and one reader took it exactly that way, on the band whose
-            job is to argue we will still be here. A predecessor that is still
-            answering is the opposite of churn. Present tense, deliberately: it
-            reports what runs, and promises nothing about what will.
+            THE CLOSING DATE IS SAID, NOT LEFT OUT. This clause used to read "and
+            still run today", because a predecessor named in the past tense read
+            as a product this team walked away from — one reader took it exactly
+            that way, on the band whose job is to argue we will still be here.
+            Brace.to's closure was announced on 4 December 2026, so that clause
+            became a claim we know is about to be false, and leaving the date out
+            would be the same silence the clause was written to avoid. What
+            answers "churn" now is HOW it closes: a year's notice and an import
+            path, which is this band's own argument (if we disappear, your
+            library leaves with you) shown working on a real product. "We have
+            run since" stays true while it runs; when brace.to stops answering,
+            the link and that tense go together (`PREDECESSOR` in brand.ts says
+            so). /about says the same, and the two must agree.
 
             THE HEDGE STAYS. "For whatever a track record is worth" is not the
             defect the link fixes — it is the register this band argues in, and the
@@ -1482,8 +1488,17 @@ export default function Page() {
           >
             {PREDECESSOR.name}
           </a>
-          , a bookmark manager we have run since {PREDECESSOR.since} and still run today. Same team,
-          same job — this one keeps the promise and rebuilds what it rests on.{' '}
+          , a bookmark manager we have run since {PREDECESSOR.since}. It closes at the end of 2027,
+          with a year’s notice and{' '}
+          <Link
+            className={cn(
+              'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',
+            )}
+            href="/docs/import-from-brace-to"
+          >
+            a way for its users to bring their links here
+          </Link>
+          . Same team, same job — this one keeps the promise and rebuilds what it rests on.{' '}
           <Link
             className={cn(
               'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',

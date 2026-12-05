@@ -340,12 +340,14 @@ export default function Page() {
 
                   Three things it must not become:
 
-                  - Nothing here is retired, sunset or dead. Brace.to is the one
-                    predecessor we import from and the docs describe it in the
-                    present tense (docs/data-lifecycle.md, _importing from
-                    Brace.to_); "it was sunset" would say we discontinued our own
-                    product two clauses after saying we have run it for years, and
-                    the same word aimed at the stack reintroduces the forced move.
+                  - The MOVE is not the closure. Brace.to closes at the end of
+                    2027 (announced 4 December 2026), and the paragraph after
+                    next says so plainly — but the move to Bracemark came first
+                    and was chosen, and this paragraph is about the move. Don't
+                    merge the two into "we shut Brace.to down and built this":
+                    that turns a chosen migration into a forced one after the
+                    fact, which is the fear this section answers. And keep
+                    "sunset" off the stack itself, for the same reason.
                   - No vendor-blaming, and no naming who did or did not keep what
                     going. It buys nothing and costs the register — every clause
                     here is about our decision.
@@ -365,20 +367,23 @@ export default function Page() {
                   answer to. Three readers in a positioning test went looking for
                   something to click here and found a bare product name.
 
-                  "AND STILL RUN TODAY" IS THE LOAD-BEARING CLAUSE, and it is new
-                  rather than a rewording. This paragraph could be read as churn —
-                  a team that abandons a product every few years — and one reader
-                  did read it that way. A predecessor that is still answering is
-                  the exact opposite of churn, and it was true the whole time
-                  without being said. Present tense on purpose: it describes what
-                  is running, not a commitment about what will be.
+                  THE CLOSING DATE IS SAID, in its own paragraph below. This
+                  sentence used to end "and still run today", against a reading of
+                  churn — a team that abandons a product every few years — that
+                  one reader did take. Once the closure was announced, that clause
+                  was a claim we knew would turn false, and saying nothing would be
+                  worse. The answer to churn is now how it closes: a year's notice
+                  and a way to bring the links here, the same promise this page
+                  makes about Bracemark. "We have run since" stays true while it
+                  runs; when brace.to stops answering, the link comes out and the
+                  tense is re-read.
 
-                  "Could have STAYED ON IT" replaces "could have kept it running
-                  forever", which only parsed while the page left it ambiguous
-                  whether the thing still ran. The point was never that we could
-                  have kept the lights on — it is that nothing forced the
-                  migration, which is what the replacement says without arguing
-                  with the sentence above it.
+                  "WE LEFT IT BY CHOICE" replaces "we could have stayed on it
+                  indefinitely". The closure's public reason includes that
+                  stack's elliptic-curve cryptography, so "indefinitely" now
+                  argues with our own announcement. The point was never that we
+                  could have kept the lights on forever — it is that nothing
+                  forced the migration, and the shorter clause still says that.
 
                   Both facts come from PREDECESSOR in @stxapps/shared, shared with
                   the landing page's footnote (page.tsx, _If we disappear_), which
@@ -397,18 +402,31 @@ export default function Page() {
                 >
                   {PREDECESSOR.name}
                 </a>
-                , a bookmark manager we have run since {PREDECESSOR.since} and still run today, on a
-                decentralised identity stack. That one worked, and the people who used it were
-                generous with their patience — but it was named after a domain nobody could say out
-                loud, and better ways to do the same job arrived. Nothing forced the move: that
-                stack is open source and we could have stayed on it indefinitely. We would rather
-                build on the best tools for the job than stay on that stack out of loyalty — and a
-                blockchain was never the part that kept those bookmarks private.
+                , a bookmark manager we have run since {PREDECESSOR.since} on a decentralised
+                identity stack. That one worked, and the people who used it were generous with their
+                patience — but it was named after a domain nobody could say out loud, and better
+                ways to do the same job arrived. Nothing forced the move: that stack is open source,
+                and we left it by choice. We would rather build on the best tools for the job than
+                stay on that stack out of loyalty — and a blockchain was never the part that kept
+                those bookmarks private.
               </p>
               <p>
                 This one keeps the promise and rebuilds what it rests on. The encryption is now ours
                 end to end: a key your password unlocks, with a recovery code as the second door.
                 You create an account with a username. Nothing else.
+              </p>
+              <p>
+                Brace.to closes at the end of 2027. It keeps working for the people who use it until
+                then, and they can{' '}
+                <Link
+                  className={cn(
+                    'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',
+                  )}
+                  href="/docs/import-from-brace-to"
+                >
+                  bring their links here
+                </Link>
+                .
               </p>
             </div>
           </section>

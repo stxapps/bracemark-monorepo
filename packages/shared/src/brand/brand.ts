@@ -203,15 +203,15 @@ export const STATUS = {
 // that was not rebuilt, and it re-opens the arithmetic every reader has to redo;
 // a year is stated once and stays true.
 //
-// ⚠ THE LINK IS A CLAIM THAT IT ANSWERS. Both surfaces sit inside copy that says
-// nothing here is retired or dead, so the link is load-bearing prose and not a
-// courtesy: a reader who clicks through to a domain that no longer answers has
-// been shown the opposite of the point. If brace.to ever stops serving, the link
-// comes out of BOTH surfaces and the sentences around it are re-read in the same
-// change — the tense of "we have run for years" is the part that goes stale
-// first. Nothing catches that: no lint rule, no type error, no test in either
-// runner can reach a third-party origin, and a dead link renders exactly as well
-// as a live one.
+// ⚠ THE LINK IS A CLAIM THAT IT ANSWERS. Brace.to closes at the end of 2027
+// (announced 4 December 2026), and both surfaces now say so, beside the link —
+// which stays only while the domain still serves: a reader who clicks through to
+// a domain that no longer answers has been shown the opposite of the point. When
+// brace.to stops serving, the link comes out of BOTH surfaces and the sentences
+// around it are re-read in the same change — "we have run since" and "it closes
+// at the end of 2027" both turn to past tense then. Nothing catches that: no lint
+// rule, no type error, no test in either runner can reach a third-party origin,
+// and a dead link renders exactly as well as a live one.
 export const PREDECESSOR = {
   name: 'Brace.to',
   url: 'https://brace.to',
