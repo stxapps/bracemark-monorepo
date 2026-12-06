@@ -34,11 +34,11 @@ import {
   NoteBadge,
   PinnedBadge,
   RefreshPill,
-  remeasureAll,
   rowDate,
   ShowMore,
   TITLE_CLAMP,
   useListNameMap,
+  useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useScrollTopOnQuery,
@@ -160,6 +160,9 @@ function estimateRow(
 // background sync is staged behind the refresh pill (see view-state-provider).
 const SCROLL_TOP_THRESHOLD = 8;
 
+// A row is one link, so the hook's row ⇄ link mapping is the identity both ways.
+const identity = (index: number) => index;
+
 export function ListLayout({
   links,
   sortOn,
@@ -227,11 +230,16 @@ export function ListLayout({
   // cap, a field coming or going — and the size cache keeps their old heights until
   // each remounts. Drop it, so every row is re-estimated and the mounted ones
   // re-measured at once. Keyed on the options' VALUE: the object is rebuilt whenever
-  // a settings file re-emits.
-  const optionsKey = JSON.stringify(options);
-  useEffect(() => {
-    remeasureAll(virtualizer, scrollRef.current);
-  }, [virtualizer, optionsKey]);
+  // a settings file re-emits. The row at the top of the list stays where it is on
+  // screen through the reset (the hook says why it otherwise jumps).
+  useRemeasureHoldingAnchor({
+    virtualizer,
+    getScrollElement: () => scrollRef.current,
+    resetKey: JSON.stringify(options),
+    links,
+    firstLinkOfRow: identity,
+    rowOfLink: identity,
+  });
 
   // Report only the displayed rows (index maps 1:1 to `links`) so extraction tracks the window.
   const rows = virtualizer.getVirtualItems();

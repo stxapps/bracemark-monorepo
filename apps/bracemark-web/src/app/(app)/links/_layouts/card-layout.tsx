@@ -102,11 +102,11 @@ import {
   NoteBadge,
   PinnedBadge,
   RefreshPill,
-  remeasureAll,
   rowDate,
   ShowMore,
   TITLE_CLAMP,
   useListNameMap,
+  useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useScrollTopOnQuery,
@@ -289,11 +289,17 @@ export function CardLayout({
   // correction, and the banner-height change that comes with a new `cardWidth`.
   // And an option change, which reshapes rows that are already measured — keyed on
   // the options' VALUE, since the object is rebuilt whenever a settings file
-  // re-emits.
-  const optionsKey = JSON.stringify(options);
-  useEffect(() => {
-    remeasureAll(virtualizer, scrollEl);
-  }, [virtualizer, columns, cardWidth, optionsKey, scrollEl]);
+  // re-emits. The link at the top of the grid stays where it is on screen through
+  // the reset, in whichever row it lands after a column change (the hook says why
+  // it otherwise jumps).
+  useRemeasureHoldingAnchor({
+    virtualizer,
+    getScrollElement: () => scrollEl,
+    resetKey: JSON.stringify([columns, cardWidth, options, scrollEl !== null]),
+    links,
+    firstLinkOfRow: (row) => row * columns,
+    rowOfLink: (link) => Math.floor(link / columns),
+  });
 
   // Virtual items are ROWS of `columns` cards, so the displayed LINK range is the first row's
   // first card through the last row's last card (the hook clamps the tail to `links.length`).

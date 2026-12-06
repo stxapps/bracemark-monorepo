@@ -2,11 +2,11 @@
 
 // Hooks shared by the link layouts and their row parts: the displayed-window
 // reporter, the view-change scroll reset, the return-from-reader row restore, the
-// tag id→name map, and the
+// re-measure that holds the top row in place, the tag id→name map, and the
 // engagement-aware open state used by the row overlays (menu + tag overflow
 // popover).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { useSearchParams } from 'next/navigation';
 
@@ -275,6 +275,138 @@ export function remeasureAll(
   virtualizer.measure();
   virtualizer.getTotalSize();
   root?.querySelectorAll('[data-index]').forEach((el) => virtualizer.measureElement(el));
+}
+
+// remeasureAll whenever RESET_KEY changes, HOLDING THE ROW AT THE TOP OF THE LIST
+// where it was on screen. A layout calls this instead of remeasureAll in an effect.
+//
+// remeasureAll puts every row that isn't mounted back at its ESTIMATE, and the
+// estimates sit between a row's outcomes rather than on them. So every row above
+// the viewport moves the top row by its own estimate error, and nothing moved
+// `scrollTop` with them. Scrolled down a long list, the rows on screen jumped by
+// the sum, in one frame: the render leg's anchor windows read 140 px for title
+// lines 3 → 1 and 980 px for 1 → 3 on the list layout, 442 px on the card
+// (docs/client-queries.md, _estimated vs. measured row heights_). The
+// virtualizer's own scroll adjustment covers a row that RESIZES while it is
+// mounted. It does not cover a cache dropped wholesale.
+//
+// So the hook keeps a SNAPSHOT, refreshed at every commit, of the first row wholly
+// below the top edge: the path of its first link and its start in the geometry
+// then on screen. A scroll between commits moves only the offset, so
+// the snapshot stays true, and a resize always commits (`resizeItem` notifies). On
+// a reset it takes the anchor's distance from the top edge out of that snapshot,
+// re-measures, finds the same LINK in the new measurements and sets `scrollTop` so
+// the distance is the same. By link, not row: a card grid that changed its
+// column count recomposed every row, and `rowOfLink` maps the link to its new one.
+//
+// Four details are load-bearing:
+//
+//   - The offset the anchor's distance is taken against is read in RENDER, not in
+//     the reset's effect. The new estimates move the range, rows mount in the same
+//     commit, and each one's ref callback measures it at once (`measureElement`
+//     sync-measures when not scrolling). `resizeItem` then corrects `scrollTop`
+//     for those above the viewport, all before any layout effect of this
+//     component runs. Read there, the offset was already 120 px off the snapshot's
+//     geometry, and the hold kept the list at exactly that wrong place: the anchor
+//     leg read 140 px for title lines 1 → 3 until this moved. A render that React
+//     discards writes the same pre-commit value, so the write is harmless.
+//   - Layout effects, so the jump never paints. The reset ran in a passive effect,
+//     after the paint that showed the new content at the old positions.
+//   - `scrollTop` is written directly, and `scrollOffset` with it, the way the
+//     virtualizer's own adjustment does. `scrollToOffset` would start its reconcile
+//     loop, which keeps re-scrolling to the target it was given for up to 5 s, and
+//     fights every later adjustment the virtualizer makes for a row mounting above.
+//     The eager `scrollOffset` is what the next render's range is computed from;
+//     left at the old value, that render would draw rows around the old offset at
+//     the new `scrollTop`.
+//   - The hold runs twice: in the reset's commit, and again in the commit after it
+//     (the re-render `measure()` asks for). The first `scrollTop` write is clamped
+//     by the sized box the reset's commit drew, at the old total, so a target past
+//     it lands only once the next commit has drawn the new total.
+export function useRemeasureHoldingAnchor({
+  virtualizer,
+  getScrollElement,
+  resetKey,
+  links,
+  firstLinkOfRow,
+  rowOfLink,
+}: {
+  virtualizer: Virtualizer<HTMLDivElement, Element>;
+  getScrollElement: () => HTMLElement | null;
+  resetKey: string;
+  links: readonly { path: string }[];
+  // The index in `links` of row ROW's first link, and the row link LINK sits in —
+  // the identity on the list, the column arithmetic on the card grid.
+  firstLinkOfRow: (row: number) => number;
+  rowOfLink: (link: number) => number;
+}): void {
+  // This render's values, for effects whose deps are the reset alone.
+  const latest = useRef({ getScrollElement, links, firstLinkOfRow, rowOfLink });
+  const snapshot = useRef<{ path: string; start: number } | null>(null);
+  // What the next hold restores; `fresh` while it is the reset's own commit.
+  const pending = useRef<{ path: string; delta: number; fresh: boolean } | null>(null);
+  // The scroll offset as this render found it, before this commit's own
+  // corrections (the first detail above).
+  const offsetAtRender = useRef(0);
+  offsetAtRender.current = virtualizer.scrollOffset ?? 0;
+
+  // Declared first: the effects below read it in the same commit.
+  useLayoutEffect(() => {
+    latest.current = { getScrollElement, links, firstLinkOfRow, rowOfLink };
+  });
+
+  useLayoutEffect(() => {
+    const anchor = snapshot.current;
+    const offset = offsetAtRender.current;
+    remeasureAll(virtualizer, latest.current.getScrollElement());
+    if (!anchor) return;
+    pending.current = { path: anchor.path, delta: anchor.start - offset, fresh: true };
+    holdAnchor(virtualizer, latest.current, pending.current);
+  }, [virtualizer, resetKey]);
+
+  // Every commit, after the reset above: the second hold, then the snapshot of the
+  // geometry this commit leaves on screen.
+  useLayoutEffect(() => {
+    const hold = pending.current;
+    if (hold?.fresh) hold.fresh = false;
+    else if (hold) {
+      holdAnchor(virtualizer, latest.current, hold);
+      pending.current = null;
+    }
+    // The first row WHOLLY below the top edge, not the one the edge cuts: held, the
+    // cut row's own change of height (its tag strip going, a card losing its banner)
+    // moved every row under it — 36 px for Tags off, 186 px for a card's image off.
+    // Its change is absorbed above the edge instead, where nobody is reading.
+    const offset = virtualizer.scrollOffset ?? 0;
+    let item = virtualizer.getVirtualItemForOffset(offset);
+    if (item && item.start < offset) item = virtualizer.measurementsCache[item.index + 1] ?? item;
+    const path = item && latest.current.links[latest.current.firstLinkOfRow(item.index)]?.path;
+    snapshot.current = item && path ? { path, start: item.start } : null;
+  });
+}
+
+// Put HOLD's link back at its distance from the top edge, in the measurements now
+// in force. A link that left the list (a sync took it) holds nothing.
+function holdAnchor(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  current: {
+    getScrollElement: () => HTMLElement | null;
+    links: readonly { path: string }[];
+    rowOfLink: (link: number) => number;
+  },
+  hold: { path: string; delta: number },
+): void {
+  const scrollEl = current.getScrollElement();
+  const link = current.links.findIndex((candidate) => candidate.path === hold.path);
+  if (!scrollEl || link < 0) return;
+  // `getTotalSize()` brings the public `measurementsCache` up to date first
+  // (`getMeasurements` itself is private).
+  virtualizer.getTotalSize();
+  const item = virtualizer.measurementsCache[current.rowOfLink(link)];
+  if (!item) return;
+  const target = Math.max(0, item.start - hold.delta);
+  virtualizer.scrollOffset = target;
+  if (Math.abs(scrollEl.scrollTop - target) >= 1) scrollEl.scrollTop = target;
 }
 
 // A measured row's height, rounded UP. The default reading rounds to the nearest

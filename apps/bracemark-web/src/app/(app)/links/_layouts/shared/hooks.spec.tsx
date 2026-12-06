@@ -30,6 +30,14 @@
 //     selection holds still across two different searches and doesn't move at
 //     all for a sort change, which reorders every row.
 //
+//   useRemeasureHoldingAnchor — an option change, or a card grid's new column
+//     count, drops every measured height, and the rows above the viewport fall back
+//     to their estimates. Unheld, the rows on screen jumped by the sum of those
+//     estimate errors in one frame (the render leg read 980 px for one title-lines
+//     change). What fails silently is the hold itself: the row on screen must stay
+//     put, follow its LINK into whichever grid row it lands in, and still land when
+//     the first write was clamped by a sized box that hadn't grown yet.
+//
 //   useRestoreReturnRow — the reader's ✕ and Back come back to a links tree that
 //     was unmounted, so the view returns at its top and first page. The hook pages
 //     until the link the reader showed is loaded and scrolls it into view, once.
@@ -37,6 +45,7 @@
 //     link through the whole library, jumping the pane after the user has taken
 //     the scroll, or restoring in a view the link was never opened from.
 
+import type { Virtualizer } from '@tanstack/react-virtual';
 import { act, render } from '@testing-library/react';
 
 import type { LinkQuery } from '@stxapps/shared';
@@ -44,6 +53,7 @@ import type { LinkView } from '@stxapps/web-react';
 
 import {
   useEngagedOpen,
+  useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useScrollTopOnQuery,
@@ -243,6 +253,193 @@ describe('useScrollTopOnQuery', () => {
     const view = render(<Probe />);
     act(() => view.rerender(<Probe />));
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRemeasureHoldingAnchor', () => {
+  // The virtualizer's arithmetic, without its DOM: every row starts measured at
+  // `measured(row)`; `measure()` drops them all to `estimate`; `measureElement` on
+  // a mounted row (a `[data-index]` under the scroller) measures it again.
+  function fakeVirtualizer(rows: number, estimate: number, measured: (row: number) => number) {
+    const fake = {
+      count: rows,
+      estimate,
+      measured,
+      sizes: Array.from({ length: rows }, (_, row) => measured(row)),
+      scrollOffset: 0 as number | null,
+      measurementsCache: [] as { index: number; start: number; size: number; end: number }[],
+      getTotalSize() {
+        let start = 0;
+        fake.measurementsCache = fake.sizes.slice(0, fake.count).map((size, index) => {
+          const item = { index, start, size, end: start + size };
+          start += size;
+          return item;
+        });
+        return start;
+      },
+      getVirtualItemForOffset(offset: number) {
+        fake.getTotalSize();
+        return [...fake.measurementsCache].reverse().find((item) => item.start <= offset);
+      },
+      measure() {
+        fake.sizes = Array.from({ length: fake.count }, () => fake.estimate);
+      },
+      measureElement(el: Element) {
+        const row = Number(el.getAttribute('data-index'));
+        fake.sizes[row] = fake.measured(row);
+      },
+    };
+    return fake;
+  }
+
+  // A scroller whose `scrollTop` clamps to `max`, as a browser's does to the
+  // sized box it last laid out, with the rows MOUNTED under it.
+  function fakeScroller(mounted: number[]) {
+    const state = { top: 0, max: Infinity, mounted };
+    const element = {
+      get scrollTop() {
+        return state.top;
+      },
+      set scrollTop(value: number) {
+        state.top = Math.min(Math.max(0, value), state.max);
+      },
+      querySelectorAll: () =>
+        state.mounted.map((row) => ({
+          getAttribute: () => String(row),
+        })),
+    };
+    return { state, element: element as unknown as HTMLElement };
+  }
+
+  const linksOf = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ path: `links/l${i}.enc` }));
+
+  type Fake = ReturnType<typeof fakeVirtualizer>;
+  function Probe(props: {
+    fake: Fake;
+    scroller: HTMLElement;
+    resetKey: string;
+    links: { path: string }[];
+    columns?: number;
+  }) {
+    const columns = props.columns ?? 1;
+    useRemeasureHoldingAnchor({
+      virtualizer: props.fake as unknown as Virtualizer<HTMLDivElement, Element>,
+      getScrollElement: () => props.scroller,
+      resetKey: props.resetKey,
+      links: props.links,
+      firstLinkOfRow: (row) => row * columns,
+      rowOfLink: (link) => Math.floor(link / columns),
+    });
+    return null;
+  }
+
+  // Row 50 at 5,000, scrolled 50 px into it. The rows start at their estimate
+  // (100) because the hook re-measures on mount too, as the layouts always have:
+  // a fixture whose estimate differed would move the geometry before the test did.
+  function scrolledDown(fake: Fake, scroller: ReturnType<typeof fakeScroller>) {
+    fake.scrollOffset = 5050;
+    scroller.state.top = 5050;
+  }
+
+  it('leaves the scroll alone on the first render, with nothing yet on screen to hold', () => {
+    const fake = fakeVirtualizer(100, 100, () => 100);
+    const scroller = fakeScroller([48, 49, 50, 51]);
+    scrolledDown(fake, scroller);
+    render(<Probe fake={fake} scroller={scroller.element} resetKey="a" links={linksOf(100)} />);
+    expect(scroller.state.top).toBe(5050);
+  });
+
+  it('keeps the first whole row where it was on screen when a reset re-estimates the rows above', () => {
+    const fake = fakeVirtualizer(100, 100, () => 100);
+    const scroller = fakeScroller([48, 49, 50, 51]);
+    scrolledDown(fake, scroller);
+    const links = linksOf(100);
+    const view = render(
+      <Probe fake={fake} scroller={scroller.element} resetKey="a" links={links} />,
+    );
+
+    // Title lines 3 → 1: the mounted rows measure 60, the rest fall to the new 80 estimate.
+    fake.measured = () => 60;
+    fake.estimate = 80;
+    act(() =>
+      view.rerender(<Probe fake={fake} scroller={scroller.element} resetKey="b" links={links} />),
+    );
+
+    // Held is row 51, the first wholly below the edge, 50 px under it. It now
+    // starts at 48 × 80 + 3 × 60 = 4,020, so the scroll goes to 3,970. Unheld, it
+    // stayed at 5,050 and the row jumped 1,080 px up.
+    expect(scroller.state.top).toBe(3970);
+    // Carried eagerly, so the next render's range is computed where the list now is.
+    expect(fake.scrollOffset).toBe(3970);
+  });
+
+  it('follows the top link into its new row when the grid changes its column count', () => {
+    // 600 links, 3 a row: the edge cuts row 100 (20,000), so held is row 101 —
+    // links 303–305, at 20,200, 100 px below the edge.
+    const fake = fakeVirtualizer(200, 200, () => 200);
+    const scroller = fakeScroller([99, 100, 101]);
+    fake.scrollOffset = 20100;
+    scroller.state.top = 20100;
+    const links = linksOf(600);
+    const view = render(
+      <Probe fake={fake} scroller={scroller.element} resetKey="3" links={links} columns={3} />,
+    );
+
+    // 2 a row: link 303 is now in row 151, at 30,200.
+    fake.count = 300;
+    act(() =>
+      view.rerender(
+        <Probe fake={fake} scroller={scroller.element} resetKey="2" links={links} columns={2} />,
+      ),
+    );
+    expect(scroller.state.top).toBe(30100);
+  });
+
+  it('lands the target on the next commit when the first write was clamped', () => {
+    const fake = fakeVirtualizer(100, 100, () => 100);
+    const scroller = fakeScroller([48, 49, 50, 51]);
+    scrolledDown(fake, scroller);
+    const links = linksOf(100);
+    const view = render(
+      <Probe fake={fake} scroller={scroller.element} resetKey="a" links={links} />,
+    );
+
+    // Title lines 1 → 3: everything grows, and the reset's commit still drew the
+    // sized box at the old total, so the browser clamps the first write.
+    fake.measured = () => 140;
+    fake.estimate = 120;
+    scroller.state.max = 5500;
+    act(() =>
+      view.rerender(<Probe fake={fake} scroller={scroller.element} resetKey="b" links={links} />),
+    );
+    expect(scroller.state.top).toBe(5500);
+
+    // The re-render `measure()` asks for draws the new total; the second hold lands.
+    scroller.state.max = Infinity;
+    act(() =>
+      view.rerender(<Probe fake={fake} scroller={scroller.element} resetKey="b" links={links} />),
+    );
+    // Row 51 at 48 × 120 + 3 × 140 = 6,180, less the 50 px it sat below the edge.
+    expect(scroller.state.top).toBe(6130);
+  });
+
+  it('holds nothing when the top link has left the list', () => {
+    const fake = fakeVirtualizer(100, 100, () => 100);
+    const scroller = fakeScroller([48, 49, 50, 51]);
+    scrolledDown(fake, scroller);
+    const links = linksOf(100);
+    const view = render(
+      <Probe fake={fake} scroller={scroller.element} resetKey="a" links={links} />,
+    );
+
+    fake.measured = () => 60;
+    fake.estimate = 80;
+    const without = links.filter((link) => link.path !== 'links/l51.enc');
+    act(() =>
+      view.rerender(<Probe fake={fake} scroller={scroller.element} resetKey="b" links={without} />),
+    );
+    expect(scroller.state.top).toBe(5050);
   });
 });
 

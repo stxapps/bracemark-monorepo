@@ -6,8 +6,8 @@
 export { addressText, listNameFor, rowDate, TITLE_CLAMP } from './fields';
 export {
   measureRowHeight,
-  remeasureAll,
   useListNameMap,
+  useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useRootScale,
