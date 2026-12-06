@@ -28,7 +28,7 @@ import { isRaindropCsvHeader } from '../import/raindrop';
 import { capFolderPath } from '../import/resolve';
 import { parseUrlText } from '../import/text';
 import type { Extraction, Link, List, Tag } from '../sync/entities';
-import { EXTRACTIONS_PREFIX, LINKS_PREFIX, rekey } from '../sync/paths';
+import { extractionPathForLink } from '../sync/paths';
 import { ARCHIVE_ID, mergeSystemLists, TRASH_ID } from '../sync/system-lists';
 import { TREE_MAX_DEPTH } from '../sync/tree';
 import { canonicalUrlKey, normalizeUrl } from '../url/url';
@@ -163,7 +163,7 @@ function readBackup(
   const extractions = new Map(of('extraction').map((entry) => [entry.path, entry.data]));
   const links: LibraryLink[] = of('link').map((entry) => ({
     link: entry.data as Link,
-    extraction: extractions.get(rekey(entry.path, LINKS_PREFIX, EXTRACTIONS_PREFIX)) as
+    extraction: extractions.get(extractionPathForLink(entry.path)) as
       Extraction | undefined,
   }));
   links.sort((a, b) => b.link.createdAt - a.link.createdAt);

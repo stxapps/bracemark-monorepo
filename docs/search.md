@@ -117,7 +117,8 @@ links". `url`/`title` are the field-scoped counterparts. All of them AND togethe
 with lists/tags like any other clause. How `text` is actually evaluated (it carries the
 title half, so — like a `title` clause — it forces the link↔extraction join and drops
 the exact count) is a read-engine concern: see
-[client-queries.md](./client-queries.md) and `needsExtractionJoin` in `queries.ts`.
+[client-queries.md](./client-queries.md) and `needsExtractionJoin` in `@stxapps/shared`
+`sync/link-match.ts`, which both read layers call.
 
 **`note` is the one advanced rung with no basic counterpart, and that is the
 decision, not an omission.** The combined haystack is `url ⊕ title` and stays that
@@ -132,7 +133,7 @@ Mechanically it is the CHEAPEST text clause in the grammar: `link.note` lives in
 `links/{id}.enc` beside the url, so `noteMatches` runs on the decoded link inside the
 sync filter walk and never triggers `needsExtractionJoin` — it costs a scan, not a
 join. It does count as a text clause for `hasTextClause`, so like every other one it
-drops the exact total (the survivors are only known after the decode). Both read layers spell the pair as
+drops the exact total (the survivors are only known after the decode). Both read layers call the pair as
 `linkFieldsMatch` = url ∧ note, so the link-blob half of a filter has ONE call site
 per walk.
 

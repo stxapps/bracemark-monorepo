@@ -43,7 +43,6 @@ import {
 import type { z } from 'zod';
 
 import type {
-  Clause,
   Extraction,
   ExtractionItem,
   LinkItem,
@@ -59,30 +58,34 @@ import type {
 } from '@stxapps/shared';
 import {
   canonicalUrlKey,
+  clauseEmpty,
   compareRank,
   dropCachedEntity,
   dropCachedExtraction,
   dropCachedLink,
+  extractionPathForLink,
   EXTRACTIONS_PREFIX,
   extractionSchema,
   FILES_PREFIX,
   getCachedEntity,
   getCachedExtraction,
   getCachedLink,
+  hasTextClause,
   INSECURE_HTTP_REASON,
   isFacetEligible,
   isInsecureHttpFailure,
+  linkFieldsMatch,
   LINKS_PREFIX,
   linkSchema,
   LISTS_PREFIX,
   listSchema,
   listWithPathId,
   mergeSystemLists,
+  needsExtractionJoin,
   pathFromId,
   PINS_PREFIX,
   pinSchema,
   pinWithPathId,
-  rekey,
   setCachedEntity,
   setCachedExtraction,
   setCachedLink,
@@ -94,6 +97,8 @@ import {
   TAGS_PREFIX,
   tagSchema,
   tagWithPathId,
+  textMatches,
+  titleMatches,
   toLinkView,
   TRASH_ID,
 } from '@stxapps/shared';
@@ -191,12 +196,6 @@ function decodeCachedExtraction(row: ItemRow): ExtractionItem | undefined {
   }
   setCachedExtraction(row.path, row.updatedAt, itemUpdatedAt, extraction);
   return extraction;
-}
-
-// The `extractions/{id}.enc` path shadowing a link's `links/{id}.enc` — the
-// writer-split's co-key (shared entities.ts); a prefix swap.
-function extractionPathForLink(linkPath: string): string {
-  return rekey(linkPath, LINKS_PREFIX, EXTRACTIONS_PREFIX);
 }
 
 // toLinkView (shared sync/link-view.ts), memoized on the IDENTITY of its two inputs — both come out of the
@@ -452,7 +451,7 @@ export async function readFileUris(
 // extraction row simply has no token to find.
 
 // The `extractions/{id}.enc` path co-keyed to an `items` row's `links/{id}.enc` path,
-// in SQL — `extractionPathForLink` above, expressed so the correlation can happen in
+// in SQL — shared `extractionPathForLink` (sync/paths.ts), expressed so the correlation can happen in
 // the database. The prefix lengths come from the constants (never a literal `7`), so a
 // namespace rename can't silently desync this from `rekey`.
 const extractionPathSql = sql`${EXTRACTIONS_PREFIX} || substr(${items.path}, ${LINKS_PREFIX.length + 1})`;
@@ -779,15 +778,9 @@ export async function readLinksPendingTitleImageForLinkPaths(
 
 // --- link query --------------------------------------------------------------
 
-function clauseEmpty(c: Clause): boolean {
-  return c.any.length === 0 && c.all.length === 0 && c.none.length === 0;
-}
-
-function hasTextClause(q: LinkQuery): boolean {
-  return (
-    !clauseEmpty(q.url) || !clauseEmpty(q.title) || !clauseEmpty(q.text) || !clauseEmpty(q.note)
-  );
-}
+// The text predicates are web's, written once for both platforms in
+// `@stxapps/shared` (sync/link-match.ts). What stays here reads this engine's
+// rows: the junction-built tag sets and the column predicate over them.
 
 // The tag-id sets for a set of link paths, from the junction table — the
 // column predicates' stand-in for web's `record.itemTagIds` array. Only built
@@ -827,45 +820,6 @@ function columnMatches(row: ItemRow, tagIds: readonly string[], q: LinkQuery): b
 // junction map the predicates above would read.
 function hasTagClause(q: LinkQuery): boolean {
   return !clauseEmpty(q.tags);
-}
-
-// Substring word match over one field. Words are pre-lowercased by the parser;
-// the haystack is lowercased here.
-function wordsMatch(haystack: string, c: Clause): boolean {
-  const h = haystack.toLowerCase();
-  if (c.all.length > 0 && !c.all.every((w) => h.includes(w))) return false;
-  if (c.any.length > 0 && !c.any.some((w) => h.includes(w))) return false;
-  if (c.none.length > 0 && c.none.some((w) => h.includes(w))) return false;
-  return true;
-}
-
-// A query needs the link↔extraction JOIN when it filters on the resolved title
-// (`title`, or `text` whose haystack includes it) — web queries.ts, verbatim.
-function needsExtractionJoin(q: LinkQuery): boolean {
-  return !clauseEmpty(q.title) || !clauseEmpty(q.text);
-}
-
-function urlMatches(link: LinkItem, q: LinkQuery): boolean {
-  return wordsMatch(link.url, q.url);
-}
-
-// `link.note` lives in the link blob like the url, so this needs no join either —
-// web queries.ts `noteMatches`/`linkFieldsMatch`, verbatim.
-function noteMatches(link: LinkItem, q: LinkQuery): boolean {
-  return wordsMatch(link.note ?? '', q.note);
-}
-
-function linkFieldsMatch(link: LinkItem, q: LinkQuery): boolean {
-  return urlMatches(link, q) && noteMatches(link, q);
-}
-
-function titleMatches(link: LinkItem, extraction: Extraction | undefined, q: LinkQuery): boolean {
-  return wordsMatch(link.customTitle ?? extraction?.title ?? '', q.title);
-}
-
-function textMatches(link: LinkItem, extraction: Extraction | undefined, q: LinkQuery): boolean {
-  const title = link.customTitle ?? extraction?.title ?? '';
-  return wordsMatch(`${link.url} ${title}`, q.text);
 }
 
 // The sort column backing each sort dimension (db.ts's compound indexes cover

@@ -249,7 +249,7 @@ const COMPARISON: { label: string; cell: (plan: Plan) => Cell }[] = [
   // everyone arriving from a paid tier elsewhere fills that silence with full-text
   // search inside saved pages — the same misread `PLAN_CARD_COPY` retired
   // "Advanced search" for, one storefront over (iap/plans.ts). The basic haystack
-  // is url ⊕ title (`textMatches`, web-react data/queries.ts); a host is inside the
+  // is url ⊕ title (`textMatches`, shared sync/link-match.ts); a host is inside the
   // address, so nothing is left out by not listing it.
   //
   // The scope half STAYS. There is no cap on what is searched, on either plan, and

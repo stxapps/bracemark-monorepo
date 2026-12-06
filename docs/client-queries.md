@@ -80,7 +80,9 @@ for the title/image), never on the index-served browse path. (`text` is the basi
 "words, all links" clause; `url`/`title`/`note` are the field-scoped advanced clauses
 — the grammar that names them is [search.md](./search.md). `note` is the cheap one:
 it reads the link blob the walk already decodes for `url`, so it never triggers the
-join, and both ports call the pair through one `linkFieldsMatch`.)
+join, and both ports call the pair through one `linkFieldsMatch`. The text
+predicates are written once for both, in `@stxapps/shared` `sync/link-match.ts`;
+only the column predicate, which reads each engine's own row, stays per port.)
 
 **Why not project a `displayTitle` column onto the link record instead?** It would
 make `title` index-/scan-served again, but it would have to be derived from a

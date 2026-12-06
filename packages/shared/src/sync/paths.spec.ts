@@ -2,6 +2,7 @@ import { syncPathSchema } from './endpoints';
 import * as paths from './paths';
 import {
   ENC_SUFFIX,
+  extractionPathForLink,
   EXTRACTIONS_PREFIX,
   ID_KEYED_PREFIXES,
   LINKS_PREFIX,
@@ -67,5 +68,13 @@ describe('rekey maps a path to its co-keyed shadow', () => {
     const original = 'links/aZ09_-.enc';
     const shadow = rekey(original, LINKS_PREFIX, EXTRACTIONS_PREFIX);
     expect(rekey(shadow, EXTRACTIONS_PREFIX, LINKS_PREFIX)).toBe(original);
+  });
+
+  // The named shadow every read edge, export and import looks a link's extraction
+  // up by. Swapped prefixes would find no extraction for any link — and no error
+  // anywhere, since a missing extraction is the normal "not extracted yet" state.
+  it('names the extraction shadow of a link', () => {
+    const link = 'links/aZ09_-.enc';
+    expect(extractionPathForLink(link)).toBe(rekey(link, LINKS_PREFIX, EXTRACTIONS_PREFIX));
   });
 });

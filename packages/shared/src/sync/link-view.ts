@@ -66,6 +66,18 @@ export const LINK_VIEW_FIELDS = {
   screenshotId: true,
 } satisfies Record<keyof LinkViewFields, true>;
 
+// The title a link SHOWS: the user's override, else the extracted one. One rule
+// for the row (`toLinkView`) and for what a title or basic search matches against
+// (link-match.ts), so a search always runs over the title on screen. `undefined`
+// when there is neither — the view falls back to the URL host, a search to an
+// empty haystack.
+export function resolvedLinkTitle(
+  link: LinkItem,
+  extraction: Extraction | undefined,
+): string | undefined {
+  return link.customTitle ?? extraction?.title;
+}
+
 // Resolve one link + its (optional) extraction into the display row the UI
 // renders — the override-wins join (`customTitle ?? extraction.title`, etc.).
 // Both read edges call it per row (expo memoizes it on the identity of its two
@@ -73,7 +85,7 @@ export const LINK_VIEW_FIELDS = {
 export function toLinkView(link: LinkItem, extraction: Extraction | undefined): LinkView {
   return {
     ...link,
-    title: link.customTitle ?? extraction?.title,
+    title: resolvedLinkTitle(link, extraction),
     imageId: link.customImageId ?? extraction?.imageId,
     readModeId: extraction?.readModeId,
     pageCopyId: extraction?.pageCopyId,

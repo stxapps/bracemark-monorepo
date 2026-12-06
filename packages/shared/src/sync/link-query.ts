@@ -95,7 +95,7 @@ export function emptyQuery(): LinkQuery {
 //
 // Both apps' NoteBadge lights its matched state on this, and it is a property of
 // the QUERY, not of the row — no per-row re-matching, and nothing to keep in step
-// with either read layer's `noteMatches`. `note` ANDs into every walk like any
+// with `noteMatches` (link-match.ts). `note` ANDs into every walk like any
 // other clause, so if a positive note term ran then EVERY link in the result
 // contains those words; and a link with no note can't satisfy one (the haystack is
 // empty), which is exactly the set that renders no badge. So "the badge is shown"

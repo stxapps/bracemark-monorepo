@@ -73,6 +73,14 @@ export function rekey(path: string, from: string, to: string): string {
   return pathFromId(idFromPath(path, from), to);
 }
 
+// The `extractions/{id}.enc` path shadowing a link's `links/{id}.enc` — the
+// writer-split's co-key (entities.ts). The one shadow every read edge, export and
+// import looks up per link, so it gets a name rather than a `rekey` with both
+// prefixes spelled out at each site.
+export function extractionPathForLink(linkPath: string): string {
+  return rekey(linkPath, LINKS_PREFIX, EXTRACTIONS_PREFIX);
+}
+
 // The `{id}` segment of an id-keyed path — the charset every namespace in
 // ID_KEYED_PREFIXES shares. ONE definition, read by the two gates that have to
 // agree on it: `syncPathSchema` (sync/endpoints.ts) builds its wire regex from the

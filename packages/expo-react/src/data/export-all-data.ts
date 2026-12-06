@@ -54,7 +54,7 @@ import {
   EXPORT_MIME,
   exportFileName,
   extractionFileIds,
-  EXTRACTIONS_PREFIX,
+  extractionPathForLink,
   extractionSchema,
   FILES_PREFIX,
   foldersPastMaxDepth,
@@ -68,7 +68,6 @@ import {
   pathFromId,
   PINS_PREFIX,
   pinSchema,
-  rekey,
   serializeBackupItems,
   serializeBackupManifest,
   sessionVerdictOf,
@@ -257,7 +256,7 @@ async function gatherLinks(
     await yieldToMain();
     const slice = included.slice(i, i + GATHER_CHUNK);
     const exRecords = await bulkGetItems(
-      slice.map(({ path }) => rekey(path, LINKS_PREFIX, EXTRACTIONS_PREFIX)),
+      slice.map(({ path }) => extractionPathForLink(path)),
     );
     slice.forEach(({ path, link }, j) => {
       const extraction = parseBlob(exRecords[j]?.data ?? undefined, extractionSchema);
@@ -329,7 +328,7 @@ async function assembleBracemarkZip(
   for (const { path, link, extraction } of links) {
     lines.push(jsonlLine(path, link));
     if (extraction !== undefined) {
-      lines.push(jsonlLine(rekey(path, LINKS_PREFIX, EXTRACTIONS_PREFIX), extraction));
+      lines.push(jsonlLine(extractionPathForLink(path), extraction));
     }
   }
   for (const { path, entity } of pins) lines.push(jsonlLine(path, entity));

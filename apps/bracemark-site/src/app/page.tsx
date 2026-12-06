@@ -342,8 +342,8 @@ const CAPTURE = [
 //
 // What the merge cost, stated because the next person to reorder this needs it.
 // The old comment justified the order by keeping Notes two rows clear of Search,
-// since BASIC search matches the URL and the title only (`textMatches`, web-react
-// data/queries.ts) — reaching a note takes the Plus editor's "Note contains" field
+// since BASIC search matches the URL and the title only (`textMatches`, shared
+// sync/link-match.ts) — reaching a note takes the Plus editor's "Note contains" field
 // (docs/search.md), a paid rung with no business widening a free-tier list. At six
 // cells that separation no longer exists: nothing is more than one cell from
 // anything, and the order below buys only that the two never share a row. So

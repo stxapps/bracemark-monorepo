@@ -15,8 +15,6 @@ import Dexie from 'dexie';
 import type { z } from 'zod';
 
 import type {
-  Clause,
-  Extraction,
   ExtractionItem,
   LinkItem,
   LinkQuery,
@@ -31,26 +29,30 @@ import type {
 } from '@stxapps/shared';
 import {
   canonicalUrlKey,
+  clauseEmpty,
   compareRank,
   dropCachedExtraction,
   dropCachedLink,
+  extractionPathForLink,
   EXTRACTIONS_PREFIX,
   extractionSchema,
   FILES_PREFIX,
   getCachedExtraction,
   getCachedLink,
+  hasTextClause,
   isFacetEligible,
+  linkFieldsMatch,
   LINKS_PREFIX,
   linkSchema,
   LISTS_PREFIX,
   listSchema,
   listWithPathId,
   mergeSystemLists,
+  needsExtractionJoin,
   pathFromId,
   PINS_PREFIX,
   pinSchema,
   pinWithPathId,
-  rekey,
   setCachedExtraction,
   setCachedLink,
   SETTINGS_GENERAL_PATH,
@@ -61,6 +63,8 @@ import {
   TAGS_PREFIX,
   tagSchema,
   tagWithPathId,
+  textMatches,
+  titleMatches,
   toLinkView,
   TRASH_ID,
 } from '@stxapps/shared';
@@ -167,13 +171,6 @@ function decodeCachedExtraction(record: ItemRecord): ExtractionItem | undefined 
   }
   setCachedExtraction(record.path, record.updatedAt, itemUpdatedAt, extraction);
   return extraction;
-}
-
-// The `extractions/{id}.enc` path shadowing a link's `links/{id}.enc` — same `{id}`,
-// the writer-split's co-key (entities.ts). Both are id-keyed namespaces, so this is a
-// prefix swap.
-function extractionPathForLink(linkPath: string): string {
-  return rekey(linkPath, LINKS_PREFIX, EXTRACTIONS_PREFIX);
 }
 
 // Batch-join a page of links with their co-keyed extractions (one `bulkGet` by path,
@@ -692,15 +689,10 @@ export async function readLinksPendingTitleImageForLinkPaths(
 
 // --- link query --------------------------------------------------------------
 
-function clauseEmpty(c: Clause): boolean {
-  return c.any.length === 0 && c.all.length === 0 && c.none.length === 0;
-}
-
-function hasTextClause(q: LinkQuery): boolean {
-  return (
-    !clauseEmpty(q.url) || !clauseEmpty(q.title) || !clauseEmpty(q.text) || !clauseEmpty(q.note)
-  );
-}
+// The text predicates (`hasTextClause`, `needsExtractionJoin`, `linkFieldsMatch`,
+// `titleMatches`, `textMatches`, `clauseEmpty`) are written once for both
+// platforms in `@stxapps/shared` (sync/link-match.ts). The column predicate stays
+// here: it reads this engine's record shape.
 
 // Predicates the indexed COLUMNS can answer without decoding the blob — list id
 // and tag ids (db.ts). The driver index pre-narrows for one positive clause;
@@ -718,65 +710,6 @@ function columnMatches(record: ItemRecord, q: LinkQuery): boolean {
   if (q.tags.all.length > 0 && !q.tags.all.every((t) => tagIds.includes(t))) return false;
   if (q.tags.none.length > 0 && q.tags.none.some((t) => tagIds.includes(t))) return false;
   return true;
-}
-
-// Substring word match over one field. Words are pre-lowercased by the parser;
-// the haystack is lowercased here.
-function wordsMatch(haystack: string, c: Clause): boolean {
-  const h = haystack.toLowerCase();
-  if (c.all.length > 0 && !c.all.every((w) => h.includes(w))) return false;
-  if (c.any.length > 0 && !c.any.some((w) => h.includes(w))) return false;
-  if (c.none.length > 0 && c.none.some((w) => h.includes(w))) return false;
-  return true;
-}
-
-// A query needs the link↔extraction JOIN when it filters on the resolved title: the
-// `title` clause (field-scoped) or the `text` clause (whose haystack includes the
-// title). Both read `extraction.title`, which lives in `extractions/`, so neither can
-// run in the sync walk — they force the join and drop the exact count.
-function needsExtractionJoin(q: LinkQuery): boolean {
-  return !clauseEmpty(q.title) || !clauseEmpty(q.text);
-}
-
-// The URL text predicate — on the decoded LINK (url lives in `links/`), so it can run
-// inside the sync filter walk. Never index-served (text is in the blob): a JS post-filter
-// (the "scan for now" choice; the scalable upgrade is a write-time `*itemSearchWords`
-// token index).
-function urlMatches(link: LinkItem, q: LinkQuery): boolean {
-  return wordsMatch(link.url, q.url);
-}
-
-// The note predicate — like `url`, it reads the decoded LINK (`link.note` lives in
-// `links/{id}.enc`), so it runs in the sync filter walk and never forces the
-// extraction join. An absent note is an empty haystack: an `any`/`all` term fails,
-// a `none`-only term passes — the same rule `titleMatches` follows.
-function noteMatches(link: LinkItem, q: LinkQuery): boolean {
-  return wordsMatch(link.note ?? '', q.note);
-}
-
-// Both link-blob predicates in one call — the half of a text filter that needs
-// nothing but the link. Every site that used to call `urlMatches` alone calls
-// this, so adding a link-scoped field never means auditing the call sites again.
-function linkFieldsMatch(link: LinkItem, q: LinkQuery): boolean {
-  return urlMatches(link, q) && noteMatches(link, q);
-}
-
-// The title text predicate — on the RESOLVED display title (`customTitle ?? extraction.title`).
-// `customTitle` is on the link, but `extraction.title` lives in the co-keyed
-// `extractions/{id}.enc`, so a title clause forces the link↔extraction JOIN; it can't run
-// in the sync walk. An empty haystack is fine: an `any` term fails (nothing to match), a
-// `none`-only term passes (nothing excluded).
-function titleMatches(link: LinkItem, extraction: Extraction | undefined, q: LinkQuery): boolean {
-  return wordsMatch(link.customTitle ?? extraction?.title ?? '', q.title);
-}
-
-// The BASIC-search predicate — words matched against the combined url⊕title haystack
-// (host is already inside url), so a word may match in either half. Needs the
-// extraction join for the title half, like `titleMatches`; an empty title half is
-// fine (wordsMatch passes a `none`-only clause and fails an `any`/`all` one).
-function textMatches(link: LinkItem, extraction: Extraction | undefined, q: LinkQuery): boolean {
-  const title = link.customTitle ?? extraction?.title ?? '';
-  return wordsMatch(`${link.url} ${title}`, q.text);
 }
 
 // The compound index + record column backing each sort dimension. Both
