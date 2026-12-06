@@ -81,10 +81,38 @@ when a lock is created or its password changed (not on unlock); the blob fetch
 needs the network, so decide what an offline lock-create does; and the refusal
 message itself confirms the account password to whoever is typing, which is
 acceptable because creating a lock already needs an unlocked, signed-in
-device. The alternative raised alongside it, dropping the verifier for a
-Keychain/Keystore key that needs user presence so the OS enforces the retry
-limit, runs against _biometric unlock_ below (nothing stored behind the
-biometry) and would reopen that decision rather than add to it.
+device.
+
+That check has limits, and they shape which fix is worth building:
+
+- **A later password change can make the two match.** The check would have to
+  run again, and the place it can run is cheap. A fresh sign-in has no locks to
+  check, because sign-out wipes them. A change on _another_ device expires this
+  device's session, and it resumes with the new password and its locks intact
+  ([sessions.md](./sessions.md), _changing the password expires the other
+  sessions_). At that moment the client holds the new account password, so it
+  can test it against each lock's verifier at PBKDF2 speed, with no Argon2id and
+  no fetch. What it does on a match (ask for a new lock password, say why) is
+  undecided.
+- **It catches exact matches only.** A variant of the account password passes
+  (`…2024` as the lock, `…2025!` as the account), and once PBKDF2 gives up the
+  lock password, a handful of variants against the password door is cheap. Reuse
+  on other sites is out of reach of any check.
+
+Two alternatives answer what the check can't, each reopening a decision rather
+than adding to it:
+
+- **Argon2id at the sign-in's parameters for the verifier.** Then the verifier
+  is no cheaper an oracle than the pre-auth wrapped DEK, so reuse and variants
+  stop mattering: guessing the lock password costs what guessing the account
+  password already does. It works the same on web and expo. The cost is the
+  sign-in's ~1–3 s on every unlock, against the "instant" goal in the first
+  bullet above, and that bullet's "no real protection" is true of the data
+  behind the lock but not of a reused password.
+- **A Keychain/Keystore key that needs user presence**, instead of a stored
+  verifier, so there is no hash on the device to guess and the OS enforces the
+  retry limit. It runs against _biometric unlock_ below (nothing stored behind
+  the biometry), and it is expo-only: a browser has no equivalent keystore.
 
 The verifier is **hex**, per the `@stxapps/shared` `crypto/encoding.ts`
 convention (short binary crypto material is hex; base64 is for size-sensitive
