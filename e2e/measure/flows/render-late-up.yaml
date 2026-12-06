@@ -9,8 +9,8 @@ appId: com.bracemark.app
     times: ${FLINGS}
     commands:
       - swipe:
-          start: 50%, 30%
-          end: 50%, 75%
+          start: 70%, 30%
+          end: 70%, 75%
           duration: 150
 - tapOn:
     id: 'measure-end'

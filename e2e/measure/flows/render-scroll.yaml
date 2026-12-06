@@ -5,7 +5,12 @@
 # its first page (flows/render-show-all.yaml), and ends wherever the flings left
 # it.
 #
-# The swipes run between 30% and 75% of the screen's height down its middle:
+# The swipes run at 70% of the screen's width, not its middle: on a landscape
+# tablet (a Lenovo Tab M10 Plus, 2026-12-06) the probe's controls reach past the
+# middle at 72–78% of the height, a swipe from (50%, 75%) started ON a control,
+# and the list never moved — every other flow here shares the lane. 70% is in
+# the list pane even with the rail docked, and clear of the FAB below. They run
+# between 30% and 75% of the screen's height:
 # below the topbar and the search bar, above the measurement controls in the
 # bottom-leading corner (components/measure-probe.tsx), and left of the FAB. A
 # 150 ms swipe over that span is a fling, not a drag, so each one hands the list
@@ -31,16 +36,16 @@ appId: com.bracemark.app
     times: ${FLINGS}
     commands:
       - swipe:
-          start: 50%, 75%
-          end: 50%, 30%
+          start: 70%, 75%
+          end: 70%, 30%
           duration: 150
 - assertNotVisible: '${TOP_ROW}'
 - repeat:
     times: ${FLINGS}
     commands:
       - swipe:
-          start: 50%, 30%
-          end: 50%, 75%
+          start: 70%, 30%
+          end: 70%, 75%
           duration: 150
 - tapOn:
     id: 'measure-end'

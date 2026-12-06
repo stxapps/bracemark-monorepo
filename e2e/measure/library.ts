@@ -1,13 +1,25 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { type Extraction, EXTRACTIONS_PREFIX } from '@stxapps/shared';
+import {
+  type Extraction,
+  EXTRACTIONS_PREFIX,
+  idFromPath,
+  type Link,
+  LINKS_PREFIX,
+  SETTINGS_GENERAL_PATH,
+  type SettingsGeneral,
+  type Tag,
+  TAGS_PREFIX,
+} from '@stxapps/shared';
 
 import { buildBackupArchive } from '../seed/archive';
 import { seedUser } from '../seed/catalog';
 import { buildLargeLibrary } from '../seed/large';
-import { buildLibrary } from '../seed/library';
+import { buildLibrary, pad, type SeedLibrary } from '../seed/library';
+import { previewPng } from '../seed/png';
 import { buildWorstLibrary } from '../seed/worst';
+import { type OptionPreset, presetLayoutItem } from './layout-presets';
 
 // The two inputs the data-path measurement feeds the app, at a size the caller
 // picks. Paid plans have no link cap (`maxLinks: null`, shared iap/plans.ts), so
@@ -84,9 +96,16 @@ export async function writeBookmarksHtml(path: string, count: number): Promise<v
 export async function writeBackupLibrary(
   path: string,
   count: number,
-  options: { images?: boolean; scatterIds?: boolean } = {},
+  options: {
+    images?: boolean;
+    scatterIds?: boolean;
+    data?: LibraryData;
+    preset?: OptionPreset;
+  } = {},
 ): Promise<void> {
-  const seeded = buildLibrary({ ...seedUser('plus-full'), links: count }, { now: Date.now() });
+  const data = options.data ?? 'seed';
+  const pages = data === 'live' ? await liveExtractionPages() : undefined;
+  const seeded = buildMeasuredLibrary(count, data, options.preset, pages);
   const library = options.scatterIds ? { ...seeded, items: scatterLinkIds(seeded.items) } : seeded;
   await mkdir(dirname(path), { recursive: true });
   if (options.images) {
@@ -119,8 +138,12 @@ export async function writeSplitBackups(
   linksPath: string,
   previewsPath: string,
   count: number,
+  options: { data?: LibraryData; preset?: OptionPreset } = {},
 ): Promise<void> {
-  const library = buildLibrary({ ...seedUser('plus-full'), links: count }, { now: Date.now() });
+  if (options.data === 'live') {
+    throw new Error('late-previews splits the previews off; --data live has none to split');
+  }
+  const library = buildMeasuredLibrary(count, options.data ?? 'seed', options.preset);
   const isPreview = (path: string) => path.startsWith(EXTRACTIONS_PREFIX);
   await mkdir(dirname(linksPath), { recursive: true });
   await mkdir(dirname(previewsPath), { recursive: true });
@@ -155,9 +178,12 @@ export async function writeSplitBackups(
 // render leg's tree legs restore it (`--library worst`, measure/render-*.ts):
 // the sidebars and the settings tables mount a row per list and tag, and
 // `plus-full`'s 24 and 40 is not where anyone feels that.
-export async function writeWorstBackup(path: string): Promise<void> {
+export async function writeWorstBackup(path: string, preset?: OptionPreset): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, buildBackupArchive(buildWorstLibrary({ now: Date.now() })));
+  await writeFile(
+    path,
+    buildBackupArchive(withPreset(buildWorstLibrary({ now: Date.now() }), preset)),
+  );
 }
 
 // A Bracemark backup of the `plus-large` library (seed/large.ts): 300 lists and
@@ -166,9 +192,12 @@ export async function writeWorstBackup(path: string): Promise<void> {
 // this size the iOS share sheet's list picker, every row mounted, took the share
 // extension to its memory cap (docs/share-sheet.md), and the in-app pickers and
 // the sidebar mount the same rows.
-export async function writeLargeBackup(path: string): Promise<void> {
+export async function writeLargeBackup(path: string, preset?: OptionPreset): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, buildBackupArchive(buildLargeLibrary({ now: Date.now() })));
+  await writeFile(
+    path,
+    buildBackupArchive(withPreset(buildLargeLibrary({ now: Date.now() }), preset)),
+  );
 }
 
 // Every `seed-link-<n>` — a link's path, its extraction's and its pin's, and the
@@ -187,4 +216,240 @@ function scatterLinkIds<T>(items: T[]): T[] {
     return `seed-link-${x.toString(16).padStart(8, '0')}`;
   });
   return JSON.parse(json) as T[];
+}
+
+// --- the render leg's library: `--data` and `--options` ------------------------------
+
+// Which links the render leg restores (docs/e2e.md, _the render leg_, **the varied
+// library**). `seed` is `plus-full` as the seed builds it, which every render reading
+// before 2026-12-06 used; `varied` is the same library made to look like a real one
+// where a row's HEIGHT and an image's MEMORY are concerned. The data and sync legs
+// keep `seed`: what they price is records, not rows.
+export const LIBRARY_DATA = ['varied', 'seed', 'live'] as const;
+export type LibraryData = (typeof LIBRARY_DATA)[number];
+
+export function parseLibraryData(raw: string): LibraryData {
+  if (!(LIBRARY_DATA as readonly string[]).includes(raw)) {
+    throw new Error(`--data takes ${LIBRARY_DATA.join(', ')}, not ${raw}`);
+  }
+  return raw as LibraryData;
+}
+
+// `plus-full` at COUNT links — as seeded, varied, or pointed at PAGES to extract
+// live — with PRESET's `layout.enc` beside it.
+export function buildMeasuredLibrary(
+  count: number,
+  data: LibraryData,
+  preset: OptionPreset = 'default',
+  pages?: string[],
+): SeedLibrary {
+  const now = Date.now();
+  const seeded = buildLibrary({ ...seedUser('plus-full'), links: count }, { now });
+  const shaped =
+    data === 'varied'
+      ? varyLibrary(seeded)
+      : data === 'live'
+        ? liveLibrary(seeded, pages ?? [], now)
+        : seeded;
+  return withPreset(shaped, preset, now);
+}
+
+// `--data live`: previews EXTRACTED while the list is browsed, rather than pulled
+// (docs/e2e.md, _the render leg_, **live extraction**). Every link points at a
+// page of the production marketing site's docs and blog — an origin we own,
+// which e2e already reads for the read-mode cases (fixtures.json,
+// `bracemark-article-page`), and the only kind an extractor's SSRF guard lets a
+// run reach, since a local page is refused. Each carries a unique `?e2e=m<i>`
+// query, which the site ignores, as the online extraction cases' do. No link has
+// an extraction, so every row arrives bare, and the account allows both fetching
+// paths: `deviceExtractionMode: 'all'` (expo back-fills displayed rows) and
+// `serverExtraction` (web's in-page drain, worked by the local extractor). The
+// drains take only DISPLAYED rows, so a run fetches the pages its windows show —
+// a few hundred requests to our own CDN, never the library's thousand.
+function liveLibrary(library: SeedLibrary, pages: string[], now: number): SeedLibrary {
+  if (pages.length === 0) throw new Error('--data live needs the live page list');
+  const items = library.items.flatMap((item) => {
+    if (item.path.startsWith(EXTRACTIONS_PREFIX)) return [];
+    if (item.path === SETTINGS_GENERAL_PATH) {
+      const settings: SettingsGeneral = {
+        deviceExtractionMode: 'all',
+        serverExtraction: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      return [{ path: item.path, data: settings }];
+    }
+    if (!item.path.startsWith(LINKS_PREFIX)) return [item];
+    const i = seedIndex(idFromPath(item.path, LINKS_PREFIX)) ?? 0;
+    const link: Link = { ...(item.data as Link), url: `${pages[i % pages.length]}?e2e=m${i}` };
+    return [{ path: item.path, data: link }];
+  });
+  return { ...library, items, files: [], counts: { ...library.counts, extractions: 0, files: 0 } };
+}
+
+// The docs and blog pages the marketing site lists in its sitemap now — read at
+// run time, so a page a deploy adds or removes follows without an edit here.
+export async function liveExtractionPages(): Promise<string[]> {
+  const response = await fetch('https://bracemark.com/sitemap.xml', {
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`bracemark.com/sitemap.xml answered ${response.status}`);
+  const pages = [
+    ...new Set(
+      (await response.text()).match(/https:\/\/bracemark\.com\/(?:docs|blog)\/[a-z0-9-]+/g) ?? [],
+    ),
+  ];
+  if (pages.length < 10) {
+    throw new Error(`bracemark.com/sitemap.xml lists ${pages.length} docs/blog pages — too few`);
+  }
+  return pages;
+}
+
+function withPreset(
+  library: SeedLibrary,
+  preset: OptionPreset = 'default',
+  now = Date.now(),
+): SeedLibrary {
+  const item = presetLayoutItem(preset, now);
+  return item ? { ...library, items: [...library.items, item] } : library;
+}
+
+// Why `seed` under-reads the three things a row can vary by:
+//
+//   - TITLES. Eight short templates, 25–50 characters: at list width and at a
+//     medium card's nearly every one is a single line, so title lines 1, 2 and 3
+//     render the same rows and no row's height ever varies.
+//   - TAGS. Zero to three, so tag lines 2 and 3 are almost never reached.
+//   - IMAGES. A 64×64 PNG on one link in three. A real preview is up to 1024 px
+//     (`PREVIEW_MAX_DIMENSION`, shared image/preview.ts), and what an app holds for
+//     a decoded image is its pixels: 16 KB against about 2.2 MB, so a memory
+//     reading on the seed's images said nothing about a phone's limit.
+//
+// So `varied` keeps every id, url, list, pin, date and count the seed makes, and
+// with them the search leg's arithmetic (render-web.ts, SEARCH_QUERIES: the added
+// words hold no topic, so `postgres` is still one link in 24), and changes only:
+//
+//   - each title (the extraction's, and the user override built from it) to a
+//     length drawn from TITLE_LENGTHS: 30% as seeded, 32% about two list lines on
+//     a phone, 28% long enough to hit a cap of 3 anywhere, 10% CJK / Hangul /
+//     Arabic with emoji, whose advances differ from Latin's;
+//   - one link in seven to five to eight tags;
+//   - every link whose extraction is done (~87%) to a preview image, mostly
+//     1024×536 (the 1.91:1 most previews are), every tenth 1024×1024, every
+//     seventh 600×315.
+//
+// The images are flat two-tone PNGs from the seed's own encoder (seed/png.ts), so
+// they compress to a few KB in the archive and through the sync but decode to the
+// full pixel count. That makes the MEMORY real; it does not make the decode CPU a
+// JPEG's — a photo's decode would still read heavier.
+function varyLibrary(library: SeedLibrary): SeedLibrary {
+  const tagIds = library.items
+    .filter((item) => item.path.startsWith(TAGS_PREFIX))
+    .map((item) => (item.data as Tag).id);
+  const files: SeedLibrary['files'] = [];
+  const items = library.items.map((item) => {
+    if (item.path.startsWith(LINKS_PREFIX)) {
+      const link = { ...(item.data as Link) };
+      const i = seedIndex(idFromPath(item.path, LINKS_PREFIX));
+      if (i === undefined) return item;
+      if (link.customTitle) {
+        link.customTitle = `${varyTitle(link.customTitle.replace(/ \(my copy\)$/, ''), i)} (my copy)`;
+      }
+      link.tagIds = varyTags(link.tagIds, tagIds, i);
+      return { path: item.path, data: link };
+    }
+    if (item.path.startsWith(EXTRACTIONS_PREFIX)) {
+      const extraction = { ...(item.data as Extraction) };
+      const i = seedIndex(extraction.id);
+      // No title is a failed or permanent extraction: it keeps no image either.
+      if (i === undefined || !extraction.title) return item;
+      extraction.title = varyTitle(extraction.title, i);
+      extraction.imageId = `seed-image-${pad(i, 4)}`;
+      files.push({ id: extraction.imageId, bytes: largePreview(i) });
+      return { path: item.path, data: extraction };
+    }
+    return item;
+  });
+  return { ...library, items, files, counts: { ...library.counts, files: files.length } };
+}
+
+// `seed-link-0042` → 42.
+function seedIndex(id: string): number | undefined {
+  const match = /^seed-link-(\d+)$/.exec(id);
+  return match ? Number(match[1]) : undefined;
+}
+
+// A 32-bit integer mix, so the buckets below don't line up with the seed's own
+// `i % n` rotations (topic, host, shape) and each length meets every shape.
+function mix(n: number): number {
+  let x = Math.imul(n ^ 0x2545f491, 0x9e3779b1) >>> 0;
+  x = (x ^ (x >>> 15)) >>> 0;
+  x = Math.imul(x, 0x85ebca6b) >>> 0;
+  return (x ^ (x >>> 13)) >>> 0;
+}
+
+// Clauses a long title is built from. Ordinary words, and NONE of the seed's
+// topics or the search leg's sentinels: an added `postgres` would change what the
+// search leg's `topic` query walks.
+const CLAUSES = [
+  'what we learned after running it for three years',
+  'a long read with diagrams and a few honest caveats',
+  'from the first prototype to the version we still ship',
+  'including the parts that went wrong and how we noticed',
+  'with benchmarks, a reading list and a short glossary',
+  'the questions people asked most after the talk',
+  'a practical walkthrough for teams that are short on time',
+  'why the obvious approach failed and what replaced it',
+  'notes from the migration, week by week, in order',
+  'and the one setting nobody remembers to change',
+  'an annotated checklist you can copy into your own docs',
+  'with a postscript on cost, latency and on-call load',
+];
+
+// Titles whose characters are not Latin advances — the tag fit's `advanceUnits`
+// case, and a line breaker's.
+const WIDE = [
+  '読む価値のある長い記事、図と注釈つき 📚',
+  '운영에 대한 긴 글과 메모, 그리고 체크리스트 🧭',
+  'مقالة طويلة عن التشغيل والملاحظات والدروس المستفادة',
+  '深入浅出：从原型到生产的完整笔记 ✨🚀',
+];
+
+// The length a link's title is given: cumulative percent → how much to add.
+function varyTitle(title: string, i: number): string {
+  const bucket = mix(i) % 100;
+  const clause = (k: number) => CLAUSES[(i * 7 + k * 5) % CLAUSES.length];
+  if (bucket < 30) return title;
+  if (bucket < 62) return `${title}: ${clause(0)}`;
+  if (bucket < 90) return `${title}: ${clause(0)}, ${clause(1)} — ${clause(2)}`;
+  return `${title} — ${WIDE[i % WIDE.length]}`;
+}
+
+// One link in seven gets five to eight tags; the rest keep the seed's.
+function varyTags(seeded: string[], tagIds: string[], i: number): string[] {
+  if (tagIds.length === 0 || mix(i ^ 0x5bd1e995) % 7 !== 0) return seeded;
+  const count = Math.min(5 + (i % 4), tagIds.length);
+  const picked = new Set(seeded);
+  for (let k = 0; picked.size < count; k++) picked.add(tagIds[(i * 11 + k * 7) % tagIds.length]);
+  return [...picked];
+}
+
+// The preview image for link I. Memoized by hue and shape: there are only 24 × 3
+// of them, and encoding a 1024-px image a thousand times would cost the run tens
+// of seconds for bytes no reading tells apart.
+const previews = new Map<string, Uint8Array>();
+function largePreview(i: number): Uint8Array {
+  const shape =
+    i % 10 === 0
+      ? { width: 1024, height: 1024 }
+      : i % 7 === 0
+        ? { width: 600, height: 315 }
+        : { width: 1024, height: 536 };
+  const key = `${i % 24}:${shape.width}x${shape.height}`;
+  let bytes = previews.get(key);
+  if (!bytes) {
+    bytes = previewPng(i % 24, shape);
+    previews.set(key, bytes);
+  }
+  return bytes;
 }

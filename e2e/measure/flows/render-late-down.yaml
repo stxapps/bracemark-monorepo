@@ -23,7 +23,7 @@ appId: com.bracemark.app
     times: ${FLINGS}
     commands:
       - swipe:
-          start: 50%, 75%
-          end: 50%, 30%
+          start: 70%, 75%
+          end: 70%, 30%
           duration: 150
 - assertNotVisible: '${TOP_ROW}'

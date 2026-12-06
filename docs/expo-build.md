@@ -93,6 +93,11 @@ then simulators) and so needs a real TTY — `npm run ios:lan` from
 `apps/bracemark-expo`, not through nx. `ios` stays on the default simulator and
 `.env.development`; `npm run expo:ios -- --device` adds the picker for one run
 (npm appends the args, so `-- --device "<name>"` skips the prompt as well).
+`--device` takes the phone's name or its **hardware** UDID, the
+`00008101-…` form `xcrun xctrace list devices` prints. It does not take the
+CoreDevice identifier that `xcrun devicectl list devices` prints: given that,
+it answered `No device UDID or name matching` (2026-12-06). The `devicectl`
+commands below take the CoreDevice identifier.
 
 ⚠ **`expo run:ios` reuses a Metro already serving this app, and then its own
 origins do nothing.** It starts a Metro only when :8081 is free; if one started

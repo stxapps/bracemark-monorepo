@@ -117,7 +117,11 @@
         // (bracemark-web) is the browser caller that needs CORS; the extension and the
         // future mobile app are NOT browser-CORS-bound (extension background fetch
         // is exempt; native has no CORS), so don't add extension/native origins.
-        "CORS_ORIGINS": "http://localhost:3000",
+        // 3001 too: the render leg's production export of the web app is served
+        // there (e2e/measure/render-web.ts, `--data live`), and without it every
+        // extraction its drain sent was refused at the preflight. bracemark-api's
+        // development CORS already lists the same pair.
+        "CORS_ORIGINS": "http://localhost:3000,http://localhost:3001",
       },
       // Native rate-limit bindings, one per volume tier (middleware/rate-limit.ts).
       // period is 10 or 60 only; 'tight' (10/10s ≈ 1 req/s) is the strictest the

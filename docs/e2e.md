@@ -4245,7 +4245,9 @@ the links list costs the JS thread to **draw**, not to load: a fast scroll down
 it and back, and the docked rail put away and brought back, in each link
 layout. They are what to re-run when a link item, the list, or anything per-row
 (a hook, a live read, a menu) changes. A scroll that shows blank space, or a
-rail toggle that hangs, is the symptom they turn into a number. Two **tree
+rail toggle that hangs, is the symptom they turn into a number — through dropped
+frames and stalls, its cause. Blank space itself is not read (⚠ under **the
+anchor sampler**, below), and a row that jumps is read on web only (`anchor`). Two **tree
 legs** do the same for the surfaces that mount a row per list and per tag
 ([client-queries.md](./client-queries.md), _the tree surfaces mount every
 row_): the links sidebar and the Settings → Lists and Tags tables.
@@ -4263,11 +4265,15 @@ npm run measure:render:ios -- --library worst --legs sidebar,settings
 npm run measure:render:web -- --library worst --legs sidebar,settings
 npm run measure:render:android -- --library worst --legs settings --repeat 1 --profile
 npm run measure:render:ios -- --device <udid> --legs scroll --release  # an installed Release build
+npm run measure:render:web -- --options max            # the heaviest display options
+npm run measure:render:ios -- --options min --layouts card
+npm run measure:render:web -- --data seed --options default  # the library every reading before 2026-12-06 used
 ```
 
 Each run restores one fresh Plus account from a `plus-full`-shaped backup of
-`--links` links (1,000 by default) **with** its preview images, waits for the
-sync to settle, then for each layout runs the legs below. The native runner
+`--links` links (1,000 by default) **with** its preview images — the **varied**
+library unless `--data seed` says otherwise, under the `--options` preset (both
+below) — waits for the sync to settle, then for each layout runs the legs below. The native runner
 restores the library **on web** and signs the device in to pull it. That is not
 the data leg's on-device picker import: an iPad's Files picker is a remote view
 that exposes nothing to XCUITest, neither its sidebar nor its tiles, and the
@@ -4357,9 +4363,55 @@ in the app (`answerMs`, `lib/stall-probe.ts`), and the window counts stalls from
 that change, not from the typing before it (`flows/render-search.yaml`).
 
 `--legs` picks any of
-`idle,first-session,late-previews,scroll,rail,sidebar,settings,dialogs,search`
+`idle,first-session,late-previews,scroll,rail,browse,anchor,sidebar,settings,dialogs,search,views`
 (all but `late-previews` by default; `idle` and `dialogs` are native-only, and a
-web run skips them).
+web run skips them; `views` is web-only, and a native run skips it). `browse` and
+`anchor` run on both, by different instruments (below).
+
+**The quick pass** is the user's first hour with a big library, one run each,
+about 10 minutes a platform, and the place to start before a full run:
+
+```sh
+npm run measure:render:web -- --layouts list --repeat 1 --legs first-session,scroll,anchor,search,views
+npm run measure:render:ios -- --layouts list --repeat 1 --legs first-session,scroll,search,anchor,late-previews --record
+npm run measure:render:web -- --data live --legs browse --skip-build     # previews extracted while reading
+npm run measure:render:ios -- --data live --layouts list --repeat 1 --legs browse --record
+```
+
+- **views** (web): a list, then a tag, picked in the sidebar from an empty search,
+  timed from the click to the first row (`answerMs`, `VIEW_TARGETS`).
+- **browse** (both): reading down the list rather than flinging it — ten short
+  scrolls on web, eight short drags on native, each followed by a pause long enough
+  to settle on. ⚠ **The previews drain takes only rows the user SETTLES on** (the
+  displayed-rows report waits 300 ms of stillness), so a fling extracts nothing:
+  the first `--data live` scroll windows read 0 previews extracted, by design, not
+  failure. On web the anchor is tracked over each pause; on native the row at the top
+  is read off the view hierarchy before and after each pause.
+- **anchor**, on native: per View options control (`NATIVE_OPTION_STEPS`, default
+  preset only), from Show All flung to its middle, the first whole row read off the
+  hierarchy, the change made through the real sheet
+  (`flows/render-view-option.yaml`) and the row read again. Net only: a jump the list
+  corrects while the sheet still covers it is not seen. A row label leads with the
+  missing-image letter (`L, lab.example.dev/…`), which comes and goes with the image
+  option, so it is stripped from the key; kept, the image step read a row as lost
+  that had not moved.
+
+**Live extraction (`--data live`).** Every link points at a page of the production
+marketing site's docs and blog, read from `bracemark.com/sitemap.xml` at run time
+(41 pages on 2026-12-06), each with a unique `?e2e=m<i>` query the site ignores. No
+link has an extraction, and the account allows both paths: `serverExtraction` (web's
+drain, worked by the local extractor) and `deviceExtractionMode: 'all'` (expo's). The
+runners also check both through the real controls before measuring
+(`ensureServerExtraction`, `flows/render-extraction-all.yaml`), and web counts the
+previews each window extracted as its positive control. Why this origin:
+**an origin we own** is what the read-mode cases already use, and an extractor's
+SSRF guard refuses a local page. The drains take displayed rows only, so a run
+fetches what its windows show, a few hundred pages from our own CDN. ⚠ **The local
+extractor has to accept the export's origin**: its `development` `CORS_ORIGINS`
+listed only `:3000`, so the render leg's export on `:3001` had every extraction
+refused at the preflight and read 0 with no error anywhere. It lists both now, like
+the api's. What this does not measure: the page fetch and parse cost on a phone's
+JS thread at real network latency, which only a device run carries.
 `--library worst` restores the `plus-worst` library (109 lists down a 100-deep
 chain, 100 tags, names at their bounds) instead of the `plus-full` shape, and
 `--library large` the `plus-large` one (300 lists, 300 tags; `seed/large.ts`)
@@ -4368,6 +4420,104 @@ beside them: their size is fixed. The tree legs are what they are for.
 `plus-full`'s 24 lists and 40 tags are not where anyone feels the tree surfaces
 — which is also why a change to them is read on `plus-full` too: it is where a
 virtualizer's own overhead would show, with nothing to virtualize.
+
+⚠ **The varied library (`--data`, default `varied`).** `plus-full` as the seed
+builds it under-reads every way a link item can vary, and nothing said so: its
+eight title templates run 25–50 characters, so at list width and in a medium card
+nearly every title is one line and title lines 1, 2 and 3 drew the same rows; its
+links carry zero to three tags, so tag lines 2 and 3 were almost never reached; and
+its preview is a 64×64 PNG on one link in three, where a real one is up to 1024 px
+(`PREVIEW_MAX_DIMENSION`). An app holds a decoded image as pixels, about 16 KB
+against 2.2 MB, so the memory readings below say nothing about a phone's limit.
+`varied` (`measure/library.ts`, `varyLibrary`) keeps every id, url, list, pin, date
+and count, and so the search leg's arithmetic (`postgres` is still 42 links of
+1,000), and changes three things: titles to a spread of lengths (median 74
+characters, 90th percentile 188, a tenth CJK / Hangul / Arabic with emoji), one link
+in seven to five to eight tags, and every link whose extraction is done (869 of
+1,000) to a preview of 1024×536, 1024×1024 or 600×315. The images are flat PNGs from
+the seed's encoder: 7.2 MB over the sync and full-size once decoded. So the memory is
+real, and the decode CPU is not a photo's. `--data seed` restores the old library, the
+only way to compare with a reading from before 2026-12-06. Both refuse
+`--library worst|large`, which are fixed.
+
+**The options presets (`--options`, default `default`).** Every reading before
+2026-12-06 was taken at the default display options, one point in the space
+[link-layouts.md](./link-layouts.md) opens. `measure/layout-presets.ts` holds three:
+`default` (no `layout.enc`), `max` (title and tag lines 3, the list name on, small
+cards, the tall banner, the card's info line with a date: the most height and the most
+cells a commit can hold) and `min` (one line each, no preview image, large cards).
+The preset rides in the restored backup as `settings/layout.enc`, so a device gets it
+with the library's pull and no runner drives the options UI. The layout pick
+afterwards writes `linksLayout` alone and merges the rest. Web checks it took:
+`pickLayout` reads `Max title lines` back off Settings → Appearance and fails the run
+on a mismatch. ⚠ Native has no such check yet. A device that read the defaults would
+be reported as the preset.
+
+**The anchor sampler (web).** Dropped frames are the cost. Whether the list holds
+its place is measured by `VIEW_SCRIPT` in `render-web.ts`, a second
+`requestAnimationFrame` loop over the scroller (marked `data-measure-scroller`):
+
+- **anchor**: the first row link whose top is inside the viewport, tracked by its
+  address and found again every frame (a row can remount). Reports its largest and
+  final move on screen, the frames it moved over a pixel, and the frames it was
+  unmounted. It runs only while nothing scrolls, so any move is a jump: during
+  `late-previews` from the turn to the end of the rest, as previews land on a still
+  list, and in the **anchor** leg.
+- **The anchor leg**: per layout and run, Show All wheeled 5,000 px down and left
+  to rest, then two windows. **anchor rail**: the rail hidden and shown. A width
+  change re-measures the mounted rows and leaves the unmounted ones at their old
+  heights, and in the card layout it can change the column count, which recomposes
+  every row. **anchor title-lines**: the cap moved as far as it goes (1 ↔ 3) in View
+  options, the non-modal popover opened and closed outside the window. That runs
+  `remeasureAll` ([client-queries.md](./client-queries.md), _estimated vs. measured
+  row heights_), which puts every unmounted row back at its estimate. An anchor
+  that holds reads 0 px. A recomposed card grid may move the row by design, so read
+  a card reading against the column count.
+- The sampler reads layout once a frame, in its own rAF, before the paint that lays
+  out anyway. That costs little but not nothing, so windows that don't report it
+  don't run it.
+- **First reading**, dev server at 1× CPU, 300 varied links, `--options max`,
+  2026-12-06, one run each, so a check that the leg works and not a number to
+  record: the rail held the list at 0 px. Title lines 3 → 1 moved the list's top row
+  140 px in one frame, and the card's 442 px. The card's rail reading, 1,436 px at
+  most and 21 px at the end, includes the small cards' column count changing. From
+  `--options min`, title lines 1 → 3 moved the list's top row 980 px, also in one
+  frame. In both directions the jump is the size of the estimate error above the
+  viewport: `remeasureAll` resets the unmounted rows to their estimates and keeps
+  `scrollTop`. That was the bug, fixed below.
+- **After the fix** (`useRemeasureHoldingAnchor`, client-queries.md, _estimated vs.
+  measured row heights_), same setup, two runs each: title lines 3 → 1 read 0 px in
+  both layouts. 1 → 3 read 20 px on the list (the row straddling the top edge is the
+  one held, and its own growth, one title line, moves the row under it) and 0 px on
+  the card. The card's rail read 142–151 px: the column count changed, so most
+  cards changed rows and the tracked one cannot stay put.
+
+⚠ **On web, blank space is not measured, and a page script can't measure it.** A sampler
+that checked each frame for viewport the rows didn't cover was built beside the
+anchor and read 0. On the card layout at 6× CPU on the dev server, a window with
+62 s of blocking and 4,357 dropped frames still read 0. It is 0 by construction:
+the virtualizer renders the new range synchronously in the scroll handler, which
+runs before rAF in the same frame, so every frame a page script samples is already
+covered. The blank a person sees comes in the frames Chrome's compositor scrolls on
+its own while the main thread is busy, and no page script runs in those. Dropped
+frames are the nearest reading. A direct one needs the compositor's own output: a
+DevTools trace with screenshots, or a screen recording. That is the same route
+native needs, since FlashList 2 dropped its blank-area tracking (`useBenchmark`
+reports JS frames only).
+
+**Native blank space: `--record`** (iOS simulator so far). Each scroll, first-session,
+late-previews and browse window is screen-recorded (`simctl io recordVideo`) and read
+frame by frame (`measure/blank-video.ts`): decoded small and grey, a pixel row in the
+list's band counts as empty when it is one flat tone, and a run of empty rows taller
+than 15% of the screen is a blank band. Every link row draws a title and a rule, so
+painted rows never make one. Two controls, run on real frames: an untouched clip
+reads 0 of 91 frames, the same clip with a white band painted across reads 91 of 91.
+⚠ **The probe's readout draws over the list** (lower leading corner), and its text
+broke every pixel row it crossed, so a blank band behind it could never read as flat:
+the first readings were taken with it unmasked. It is masked now (`BLANK_BAND.mask`),
+and a band painted only beside it reads 91 of 91. The encoder shares the Mac's CPU
+with the simulator, so a recorded window's dropped frames are not comparable with an
+unrecorded one's.
 
 ⚠ **Clear Metro's transform cache between a production Metro of your own and a
 run** (`rm -rf "$TMPDIR/metro-cache"`). `EXPO_PUBLIC_MEASURE_STALLS` is inlined
@@ -4484,11 +4634,35 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   `[A-Za-z0-9_-]` only, which every username and generated password here is, and
   refuses anything else rather than mangle it in the device shell. iOS keeps the
   one-flow forms. Taps are slow on that phone too, about 11 s each while Maestro
-  waits for the view tree to settle, so a phone run takes several times an AVD's.
+  waits for the view tree to settle, so a phone run takes several times an AVD's
+  (the next bullet has the numbers).
   `requestAnimationFrame` is no alternative, though it reads clean at idle: on
   bridgeless React Native it is `setTimeout(0)` re-armed from JS
   (`TimerManager.cpp`), so it skips a frame whenever JS answers late and read
   nearly twice the timer under a scroll (1,272 against 699).
+- **⚠ On a physical Android device, Maestro's waits set a window's length, not
+  the flings.** Medians per `tapOn` from Maestro's own logs
+  (`~/.maestro/tests/<run>/maestro.log`), 2026-12-06. A tap has three parts:
+  finding the element (command start to `Tapping on element`), aiming
+  (to `Tap aimed via settled hierarchy`), and waiting after the tap (to
+  `Something has changed`).
+
+  | device                                    | taps | find  | aim   | after  |
+  | ----------------------------------------- | ---- | ----- | ----- | ------ |
+  | iPhone 17 Pro simulator                   | 428  | 0.2 s | 0.2 s | 0.9 s  |
+  | Galaxy S23, Android 16                    | 89   | 0.5 s | 1.7 s | 11.2 s |
+  | Lenovo Tab M10 Plus (3rd gen), Android 13 | 134  | 3.0 s | 4.2 s | 6.7 s  |
+
+  Finding is one hierarchy dump. On the tablet a dump takes seconds, so every
+  part is slow, and a popover that opens at once is followed by about 10 s of
+  nothing before the next tap. The S23 dumps fast, but its after-tap wait ran
+  about 11 s on the links screen and 6–7 s in Settings, for a reason not yet
+  read. Swipes are paced the same way: in a scroll window they started a median
+  3.4 s apart on the simulator, 3.8 s on the S23 and 6.2 s on the tablet. So the
+  same 16 flings made windows of 56, 71 and 150 s, mostly waiting. Read a device
+  window **per fling, never per second**. Don't compare a window made by hand
+  (about 1.5 s a fling) with a driven one by rate.
+
 - **On Android the probe also sees the UI thread.** React Native's timers are
   driven from it there, so a tick waits out native view creation as well as
   JS. A Hermes profile of the same window can read less busy time than the
@@ -4521,8 +4695,12 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   sync fetches no image either, none are. Compare it with `scroll` in the same
   run: the gap is what a first sight costs.
 - **The fling is a fling.** A 150 ms swipe over 45% of the screen hands the
-  list momentum, and the next swipe catches it mid-flight. That is the scroll
-  that outruns the render, not a reading pace.
+  list momentum. That is the scroll that outruns the render, not a reading pace.
+  ⚠ The flow sends the swipes back to back, but Maestro waits between them
+  (3.4 s on the simulator, 6.2 s on a slow tablet: the bullet on Maestro's waits,
+  above). So most of a fling's momentum is spent before the next one starts, and
+  a swipe rarely catches the list mid-flight. By hand, about 1.5 s apart, it
+  does.
 - **⚠ The native commit runs on the JS thread, built for debug.** A Hermes
   profile of the list's fling (_finding what owns a native stall_, below)
   showed most of each stall in `[Host Function] completeRoot`. That is Fabric's
@@ -4550,6 +4728,33 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   simulator that is already set up and install on the clone. The clone keeps the
   device's settings, and the original keeps its development build. A new simulator
   fails at sign-in with AutoFill on ([app-drivers.md](./app-drivers.md)).
+- **⚠ A physical iPhone is read by hand.** Nothing here drives one: it would need
+  WebDriverAgent signed for the phone ([app-drivers.md](./app-drivers.md)). The
+  probe's readout is drawn on the screen and logged nowhere. So on the iPhone 12
+  (2026-12-06), a person tapped `measure-begin-<label>`, made the gesture, tapped
+  `end` and took a screenshot, then AirDropped it to the Mac to be read. The
+  setup, as run:
+  - **The local stack** (`npm run dev`). Its Workers bind `0.0.0.0`, so the phone
+    reaches them by the Mac's `.local` name ([device-testing.md](./device-testing.md)).
+  - **A production Metro carrying the probe, on the `.local` origins.** Run it from
+    `apps/bracemark-expo`, after clearing the transform cache (⚠ below):
+    `BRACEMARK_NONPROD_RELEASE=1 EXPO_PUBLIC_API_URL=http://$(scutil --get LocalHostName).local:8787 EXPO_PUBLIC_SITE_URL=http://$(scutil --get LocalHostName).local:3001 EXPO_PUBLIC_MEASURE_STALLS=1 npx expo start --no-dev --minify --port 8081 < /dev/null`.
+    Check the bundle as `assertMeasurementBundle` does: the live `baseUrl` names
+    the `.local` api, and `measure-stall-reading` is in it. The bundle still
+    mentions `api.bracemark.com`, but only in comments and a permission string.
+  - **The development build:** `npx expo run:ios --device <hardware UDID>`, which
+    builds, installs and leaves the app to that Metro
+    ([expo-build.md](./expo-build.md), _`ios:lan`_).
+  - **The account.** No runner restores a library and then stops, so a one-off
+    script ran `launchApp` → `grantPlusAndLoad` → `restoreLibrary`
+    (`render-web.ts`), the path `render-mobile.ts` takes, and printed the
+    credentials for the phone.
+  - **A hand-made window is not a driven one.** 16 flings by hand took 18–23 s.
+    Maestro took 56–150 s for the same 16 (the bullet on Maestro's waits, above).
+    Compare by fling and by longest stall, not by rate.
+  - **A Release build for the phone** takes the environment in the bullet above,
+    but with the `.local` origins in place of `localhost`, since `localhost` on
+    the phone is the phone. It needs no Metro. Not yet run.
 - **Production bundle, calibrated.** It uses the same `measure/native.ts`
   harness as the data leg: production JS on the development client with the api
   pinned, plus the probe's calibration on every reading. A simulator runs at the
@@ -4567,6 +4772,9 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   `first-session` took the native heap from 284 to 281–283 MB and PSS from
   470–476 to 473–492 MB per window; `idle`, `scroll` and `search` sat in the same
   band (269–310 MB heap). A thousand previews leave nothing behind that this sees.
+  ⚠ Those were the seed's 64×64 previews on one link in three (**the varied
+  library**, above), so they do not speak for real preview sizes. Re-read on
+  `--data varied`.
 
 **Readings — expo, 2026-10-27**, measured on **My List, 31 rows** (⚠ above), so
 compare them with nothing since. iPad (A16) simulator (iOS 26.5),
@@ -4859,6 +5067,68 @@ All, not to the app. Each cell is answered in / longest stall.
   longest stall in any search window was 124 ms; a word every link holds answers
   in a sixteenth of the time, and a word nothing holds takes about as long as
   before (2.1–3.2 s against 2.2 s) as many short tasks instead of one.
+
+**Readings — five devices on the varied library, 2026-12-06**, the first on
+`--data varied` (**the varied library**, above) and the first across real
+hardware. Every phone ran a **debug development build** carrying the production
+bundle. 1,000 links, default options, list layout, Show All, 8 flings each way,
+**one run each**, from `3437a086` with uncommitted changes. The two Android
+phones were held at their top refresh rate. The iPhone 12 was read by hand
+(**a physical iPhone is read by hand**, above). Each cell is dropped frames /
+stalls / longest stall / blocking, then the window's length.
+_Calibration_ is the probe's fixed JS loop: lower is a faster engine.
+
+| device                                                 | calibration    | first-session                            | scroll                                  |
+| ------------------------------------------------------ | -------------- | ---------------------------------------- | --------------------------------------- |
+| iPhone 17 Pro simulator, iOS 26.5                      | 777–829 ms     | 287 / 26 / 239 ms / 819 ms, 56 s         | 271 / 26 / 263 ms / 683 ms, 56 s        |
+| iPhone 12, iOS 26.5, by hand                           | 776 ms         | 418 / 28 / **1,202 ms** / 4,559 ms, 23 s | 257 / 26 / 379 ms / 2,197 ms, 18 s      |
+| Galaxy S23, Android 16, 120 Hz                         | 847–1,083 ms   | 429 / 33 / 350 ms / 1,582 ms, 61 s       | 453 / 38 / 239 ms / 1,578 ms, 71 s      |
+| Lenovo Tab M10 Plus (3rd gen), Android 13, 60 Hz, wide | 2,031–2,070 ms | 1,470 / 120 / 367 ms / 12,773 ms, 108 s  | 1,653 / 131 / 477 ms / 12,735 ms, 150 s |
+
+The idle floor read 0 / 0 on the S23 and 55 dropped frames / 2 stalls / 54 ms
+longest over 45 s on the tablet. Neither iOS device was read idle; the
+simulator's reads 0 (**the idle window**, above). The Pixel 8 AVD was not run
+on the varied library. Its last warm scrolls, on the seed's library (**the idle
+window** readings, 2026-12-02), read 38–113 dropped frames and 51–79 ms
+longest: the Mac's speed. It is no proxy for a phone.
+
+Search on the same devices. Each cell is answered in / longest stall.
+
+| query            | simulator   | iPhone 12    | S23          | tablet             |
+| ---------------- | ----------- | ------------ | ------------ | ------------------ |
+| every `example`  | 82 / 71 ms  | 114 / 103 ms | 151 / 123 ms | 392 / 343 ms       |
+| topic `postgres` | 323 / 81 ms | 189 / 86 ms  | 514 / 143 ms | **1,477** / 373 ms |
+| none `zqxjvk`    | 158 / 51 ms | 147 / 0      | 366 / 127 ms | 968 / 297 ms       |
+
+- **Blocking per fling separates the devices.** Simulator 43–51 ms, S23 99 ms,
+  iPhone 12 137 ms warm, tablet about 800 ms. The tablet's engine is about 2.4×
+  the S23's, and its blocking is 8×. Blocking counts only the part of a stall
+  past 50 ms, so a slower engine pushes stalls that were just under the line
+  over it, and the total climbs faster than the engine slows (the iPad's
+  _`blocking` overstates the gap_, above, is the same effect). The tablet also
+  ran wide, landscape, more rows to a screen. That was not separated out.
+- **⚠ Cold reads like warm, so the cost is the scroll's own commit.** First-session
+  and scroll are within runs' noise on the simulator, the S23 and the tablet. That
+  is the per-scroll commit of **the native commit runs on the JS thread**,
+  above, and not the first sight of a preview or the pull. Work on the phones'
+  scroll belongs there. The exception is the iPhone 12's first-session: about
+  twice its scroll, with a 1,202 ms stall, the longest any device read. One run,
+  by hand, so it has to be repeated on a fresh account before it means anything.
+- **The search cost is the topic word everywhere.** `postgres` matches 42 links,
+  so filling a page walks most of the library. It answered in under 0.6 s on
+  every phone but the tablet, where it took 1.5 s.
+- **Memory.** No app was killed. The simulator's footprint reached 838 MB after
+  `late-previews` (555–616 MB in the other windows). A simulator never kills
+  for memory, so the check that matters is the iPhone 12 (4 GB), which stayed
+  up through the session; its memory was not read. Tablet PSS 511–573 MB with
+  50–71 MB swapped late in the run. S23 PSS 559–603 MB.
+- **What these do not say.** Each is one run on a debug build. On the iPad
+  simulator a Release build dropped 1–3 frames where the debug build dropped
+  390 (_the iPad's list layout_, above). So "rough on the tablet" may not be
+  what an installed app does. **A Release build on the tablet is the reading
+  that decides whether a budget device needs scroll work.** Blank space was not
+  read on any phone. The simulator's recordings read 0 blank frames of 20,666
+  across `first-session`, `scroll`, `late-previews` and `browse`.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

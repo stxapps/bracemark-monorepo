@@ -157,13 +157,15 @@ to cover it isn't worth it.
 
 #### the local port map
 
-| dev server                              | port   | pinned in                                 | consumed by                            |
-| --------------------------------------- | ------ | ----------------------------------------- | -------------------------------------- |
-| bracemark-web (`npm run dev`)           | `3000` | `apps/bracemark-web/package.json`         | site's `NEXT_PUBLIC_APP_URL`, api CORS |
-| bracemark-site (`npm run dev:site`)     | `3001` | `apps/bracemark-site/package.json`        | web + expo `*_SITE_URL`, api CORS      |
-| bracemark-extension (`npm run dev:ext`) | `3002` | `apps/bracemark-extension/wxt.config.ts`  | nothing                                |
-| bracemark-api (`npm run dev`)           | `8787` | `apps/bracemark-api/wrangler.jsonc`       | every frontend's `*_API_URL`           |
-| bracemark-extractor (`npm run dev`)     | `8788` | `apps/bracemark-extractor/wrangler.jsonc` | web's `NEXT_PUBLIC_EXTRACTOR_URL`      |
+| dev server                              | port   | pinned in                                 | consumed by                                     |
+| --------------------------------------- | ------ | ----------------------------------------- | ----------------------------------------------- |
+| bracemark-web (`npm run dev`)           | `3000` | `apps/bracemark-web/package.json`         | site's `NEXT_PUBLIC_APP_URL`, api CORS          |
+| bracemark-site (`npm run dev:site`)     | `3001` | `apps/bracemark-site/package.json`        | web + expo `*_SITE_URL`, api + extractor CORS ¹ |
+| bracemark-extension (`npm run dev:ext`) | `3002` | `apps/bracemark-extension/wxt.config.ts`  | nothing                                         |
+| bracemark-api (`npm run dev`)           | `8787` | `apps/bracemark-api/wrangler.jsonc`       | every frontend's `*_API_URL`                    |
+| bracemark-extractor (`npm run dev`)     | `8788` | `apps/bracemark-extractor/wrangler.jsonc` | web's `NEXT_PUBLIC_EXTRACTOR_URL`               |
+
+¹ The extractor's local CORS lists 3001 for the render leg's production export of the web app, which `e2e/measure` serves there (docs/e2e.md, _the render leg_, **live extraction**), not for the site.
 
 **3000 and 3001 are contractual; 3002 is not.** The two Next ports are baked into
 `.env.development` files and into bracemark-api's dev `CORS_ORIGINS`, so moving

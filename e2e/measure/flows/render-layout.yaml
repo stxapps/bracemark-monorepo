@@ -3,8 +3,15 @@
 # named link layout, and back to a laid-out links list. Starts and ends on the
 # links screen. The pick itself is mobile/flows/parts/visual-layout.yaml's.
 #
-# Parameters: LAYOUT — the radio's label, `List` or `Card`; E2E_WIDTH — `wide`
-# or `narrow`, for open-settings.yaml's branch.
+# Then the positive control for `--options` (measure/layout-presets.ts): the
+# layout's own title-lines trigger, read back off the same page, has to show the
+# preset's cap. A `layout.enc` the device never pulled would otherwise be measured,
+# and labelled, as the preset — web's pickLayout makes the same check.
+#
+# Parameters: LAYOUT — the radio's label, `List` or `Card`; LAYOUT_ID — the same,
+# `list` or `card`, as the option rows' testIDs spell it; TITLE_LINES — the preset's
+# cap, `1`, `2` or `3`; E2E_WIDTH — `wide` or `narrow`, for open-settings.yaml's
+# branch.
 appId: com.bracemark.app
 ---
 - runFlow:
@@ -22,6 +29,16 @@ appId: com.bracemark.app
 - tapOn: '(.*, )?${LAYOUT}(, .*)?'
 - waitForAnimationToEnd:
     timeout: 5000
+# The trigger is `appearance-<source>-<layout>-title-lines` (layout-options-controls
+# .tsx), labelled `Max title lines: <n>` — or its value alone, where a platform reads
+# the text over the label; the id pins it to this row either way.
+- scrollUntilVisible:
+    element:
+      id: 'appearance-.*-${LAYOUT_ID}-title-lines'
+    direction: DOWN
+- assertVisible:
+    id: 'appearance-.*-${LAYOUT_ID}-title-lines'
+    text: '(.*Max title lines: )?${TITLE_LINES}'
 - tapOn:
     id: 'settings-close'
 - extendedWaitUntil:

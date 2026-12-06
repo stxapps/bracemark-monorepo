@@ -339,8 +339,12 @@ export async function holdRefreshRate(
   const adb = (args: string[]) =>
     capture('adb', ['-s', deviceId, 'shell', ...args], { timeoutMs: 15_000 });
   const display = (await adb(['dumpsys', 'display'])).stdout;
-  const rates = /supportedRefreshRates \[([^\]]*)\]/.exec(display)?.[1];
-  const hz = Math.max(...(rates ?? '').split(',').map((rate) => Math.round(Number(rate))));
+  // `supportedRefreshRates [60.0, 120.0]` where the build prints it (the S23, the
+  // AVDs); otherwise the display's modes, `supportedModes [{… fps=60.000004 …}]` —
+  // a Lenovo Tab M10 Plus (3rd gen) on Android 13 prints only that, one 60 Hz mode.
+  const listed = /supportedRefreshRates \[([^\]]*)\]/.exec(display)?.[1]?.split(',');
+  const rates = listed ?? [...display.matchAll(/\bfps=([\d.]+)/g)].map((match) => match[1] ?? '');
+  const hz = Math.max(...rates.map((rate) => Math.round(Number(rate))));
   if (!Number.isFinite(hz) || hz <= 0)
     throw new Error('no supportedRefreshRates in dumpsys display');
   const keys = ['min_refresh_rate', 'peak_refresh_rate'];

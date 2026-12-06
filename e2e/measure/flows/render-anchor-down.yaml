@@ -1,0 +1,17 @@
+# The render leg's native anchor windows (e2e/measure/render-mobile.ts, `anchor`):
+# fling the links list down FLINGS times from the top of Show All, then let its
+# momentum run out, so the list rests in its middle before an option changes.
+# The swipes are render-scroll.yaml's, for the reasons given there.
+#
+# Parameters: FLINGS — swipes down.
+appId: com.bracemark.app
+---
+- repeat:
+    times: ${FLINGS}
+    commands:
+      - swipe:
+          start: 70%, 75%
+          end: 70%, 30%
+          duration: 150
+- waitForAnimationToEnd:
+    timeout: 5000

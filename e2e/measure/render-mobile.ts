@@ -15,8 +15,10 @@ import { type Credentials as AccountCredentials } from '../web/fixtures/account'
 import { API_URL, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
+import { type BlankVideoReading, readBlankBands, recordSimulator } from './blank-video';
 import { printSummary, startProfile } from './hermes-profile';
-import { writeSplitBackups } from './library';
+import { type OptionPreset, parseOptionPreset, PRESET_TITLE_LINES } from './layout-presets';
+import { type LibraryData, parseLibraryData, writeSplitBackups } from './library';
 import { formatMemory, type MemoryReading, readMemory } from './memory';
 import {
   APP_ID,
@@ -58,13 +60,18 @@ import {
 //   npm run measure:render:ios                      # the one booted simulator
 //   npm run measure:render:android -- --layouts list --repeat 5
 //   npm run measure:render:ios -- --library worst --legs sidebar,settings
+//   npm run measure:render:ios -- --options max     # the heaviest display options
+//   npm run measure:render:ios -- --layouts list --repeat 1 --legs first-session,scroll,search --record
+//                                                   # the quick pass, blank space read off the screen
 //   npm run measure:render:ios -- --device <udid>   # one of several booted
 //
 // NOT A TEST, for measure/data-web.ts's reason: numbers for a person to read,
 // compare before and after a change, and record.
 //
 // One fresh Plus account per run, restored ON WEB from a `plus-full`-shaped
-// backup WITH its preview images (measure/library.ts) — the image slot is part
+// backup WITH its preview images (measure/library.ts) — the varied library by
+// default (`--data`), under `--options`' display options (measure/layout-presets.ts),
+// which the device pulls with the library — the image slot is part
 // of what a row costs to mount, so a library without them would under-read the
 // list — then pulled by the device and left to come to rest before anything is
 // measured: a sync still running writes `items` rows the whole time, and every
@@ -173,6 +180,8 @@ interface Options {
   deviceId: string;
   library: Library;
   links: number;
+  data: LibraryData;
+  preset: OptionPreset;
   legs: Leg[];
   layouts: Layout[];
   flings: number;
@@ -186,6 +195,10 @@ interface Options {
   // client: the only reading of absolute smoothness (docs/e2e.md, _the render
   // leg_). The build has to carry the probe and the local api; no runner makes it.
   release: boolean;
+  // A screen recording of each scroll window, read for blank space (blank-video.ts).
+  // iOS simulator only so far; the encoder shares the Mac's CPU with the simulator,
+  // so a recorded window's dropped frames are not comparable with an unrecorded one's.
+  record: boolean;
 }
 
 type ParsedOptions = Omit<Options, 'deviceId'> & { deviceId?: string };
@@ -204,6 +217,11 @@ interface RenderRun {
   // app had no process to read.
   memory?: MemoryReading;
   memoryBefore?: MemoryReading;
+  // `--record` only: blank bands on the screen through the window.
+  blank?: BlankVideoReading;
+  // browse only: the row at the top's move over each pause (null: it left the
+  // screen), and the most rows on screen at once whose title was extracted live.
+  browse?: { moves: (number | null)[]; extractedRowsSeen: number };
 }
 
 // late-previews flings this many times the scroll leg's, each way, and rests this
@@ -222,6 +240,9 @@ function parseOptions(argv: string[]): ParsedOptions {
   let library: Library = 'full';
   let links = 1_000;
   let linksGiven = false;
+  let data: LibraryData = 'varied';
+  let dataGiven = false;
+  let preset: OptionPreset = 'default';
   let legs: Leg[] = [...DEFAULT_LEGS];
   let layouts: Layout[] = ['list', 'card'];
   let flings = 8;
@@ -229,6 +250,7 @@ function parseOptions(argv: string[]): ParsedOptions {
   let repeat = 3;
   let profile = false;
   let release = false;
+  let record = false;
   const count = (arg: string, raw: string) => {
     const n = Number(raw.replaceAll('_', ''));
     if (!Number.isInteger(n) || n < 1) throw new Error(`${arg} takes a positive whole number`);
@@ -250,7 +272,11 @@ function parseOptions(argv: string[]): ParsedOptions {
     else if (arg === '--links') {
       links = count(arg, value());
       linksGiven = true;
-    } else if (arg === '--legs') legs = parseLegs(value());
+    } else if (arg === '--data') {
+      data = parseLibraryData(value());
+      dataGiven = true;
+    } else if (arg === '--options') preset = parseOptionPreset(value());
+    else if (arg === '--legs') legs = parseLegs(value());
     else if (arg === '--layouts') {
       const names = value().split(',');
       const unknown = names.find((name) => !(name in LAYOUTS));
@@ -261,6 +287,7 @@ function parseOptions(argv: string[]): ParsedOptions {
     else if (arg === '--repeat') repeat = count(arg, value());
     else if (arg === '--profile') profile = true;
     else if (arg === '--release') release = true;
+    else if (arg === '--record') record = true;
     else throw new Error(`unknown option ${arg}`);
   }
   if (!platform) {
@@ -269,7 +296,10 @@ function parseOptions(argv: string[]): ParsedOptions {
         '`npm run measure:render:ios`, `measure:render:android`.',
     );
   }
-  assertLibraryLinks(library, linksGiven);
+  assertLibraryLinks(library, linksGiven, dataGiven);
+  if (record && platform !== 'ios') {
+    throw new Error('--record reads an iOS simulator recording; Android has no reader yet');
+  }
   if (release && profile)
     throw new Error('--profile needs Metro, which a --release run has none of');
   return {
@@ -277,6 +307,8 @@ function parseOptions(argv: string[]): ParsedOptions {
     deviceId,
     library,
     links,
+    data,
+    preset,
     legs,
     layouts,
     flings,
@@ -284,6 +316,7 @@ function parseOptions(argv: string[]): ParsedOptions {
     repeat,
     profile,
     release,
+    record,
   };
 }
 
@@ -315,6 +348,7 @@ async function main(): Promise<void> {
     ? { stop: async () => undefined }
     : await startMetro(options.platform, runDir, { minify: !options.profile });
   const runs: RenderRun[] = [];
+  const anchors: AnchorRun[] = [];
   try {
     if (options.legs.includes('late-previews')) {
       for (const layout of options.layouts) {
@@ -338,6 +372,16 @@ async function main(): Promise<void> {
     if (options.legs.includes('scroll') || options.legs.includes('rail')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureLayout(runDir, layout, width, options)));
+      }
+    }
+    if (credentials && options.legs.includes('browse')) {
+      for (const layout of options.layouts) {
+        runs.push(...(await measureBrowse(runDir, layout, width, options)));
+      }
+    }
+    if (credentials && options.legs.includes('anchor')) {
+      for (const layout of options.layouts) {
+        anchors.push(...(await measureAnchors(layout, width, options)));
       }
     }
     runs.push(...(await measureTrees(runDir, width, options)));
@@ -364,12 +408,16 @@ async function main(): Promise<void> {
         : 'production (--no-dev --minify) on the development client',
     library: options.library,
     links: options.library === 'full' ? options.links : null,
+    data: options.library === 'full' ? options.data : null,
+    options: options.preset,
     flings: options.flings,
     toggles: options.toggles,
     checkout: tree,
     runs,
+    anchors,
   });
   report(runs);
+  reportAnchors(anchors);
   console.log(`\nresults: ${resultsPath}`);
 }
 
@@ -385,7 +433,7 @@ async function restoreLibrary(runDir: string, options: Options): Promise<Credent
   try {
     // Plus: free caps a library at 200 links (web/fixtures/plan.ts).
     await grantPlusAndLoad(app.page, app.credentials.username);
-    await restoreOnWeb(app.page, runDir, options.library, options.links);
+    await restoreOnWeb(app.page, runDir, options.library, options.links, options);
     return app.credentials;
   } finally {
     await app.close();
@@ -412,6 +460,197 @@ async function signInSettled(
   await waitForSync(options);
   console.log(`  (pulled in ${seconds(Date.now() - started)} — not probed)`);
   await flow('close-settings.yaml', options);
+  // `--data live`: the device's extraction mode checked, and set, through the real
+  // control (flows/render-extraction-all.yaml).
+  if (options.data === 'live') {
+    await flow('render-extraction-all.yaml', options, { E2E_WIDTH: width });
+  }
+}
+
+// The native browse leg: web's `browse` by the native route. Per run, from the top
+// of Show All, NATIVE_BROWSE_STEPS short drags (flows/render-browse-step.yaml),
+// each followed by a NATIVE_BROWSE_PAUSE_MS hold — long enough for the previews
+// drain to take the rows on screen — with the row at the top read off the view
+// hierarchy before and after the hold: a move there is previews landing on the
+// rows being read and shifting them. The probe's `scroll` window spans it all for
+// dropped frames, and `--record` reads it for blank space. Under `--data live`,
+// rows whose title came from a bracemark.com page (`· Bracemark`) are counted off
+// the same hierarchy: the positive control that extraction ran.
+const NATIVE_BROWSE_STEPS = 8;
+const NATIVE_BROWSE_PAUSE_MS = 2500;
+
+async function measureBrowse(
+  runDir: string,
+  layout: Layout,
+  width: E2EWidth,
+  options: Options,
+): Promise<RenderRun[]> {
+  const runs: RenderRun[] = [];
+  await pickLayout(layout, width, options);
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  for (let run = 1; run <= options.repeat; run++) {
+    console.log(`\nbrowse, ${layout} layout, run ${run}/${options.repeat}`);
+    await openShowAll(width, options);
+    const moves: (number | null)[] = [];
+    let extractedRowsSeen = 0;
+    await flow('probe-begin.yaml', options, { LABEL: 'scroll' });
+    const blank = await recorded(runDir, options, `browse-${layout}-${run}`, async () => {
+      for (let step = 0; step < NATIVE_BROWSE_STEPS; step++) {
+        await flow('render-browse-step.yaml', options);
+        const before = await firstWholeRow(options);
+        await new Promise((resolve) => setTimeout(resolve, NATIVE_BROWSE_PAUSE_MS));
+        const rows = await rowsOnScreen(options);
+        const row = rows.find((candidate) => candidate.label.startsWith(before.key));
+        moves.push(row ? row.top - before.top : null);
+        extractedRowsSeen = Math.max(
+          extractedRowsSeen,
+          rows.filter((candidate) => / · Bracemark\b/.test(candidate.label)).length,
+        );
+      }
+    });
+    await flow('probe-end.yaml', options, { LABEL: 'scroll' });
+    const reading = await readWindow(options, 'scroll');
+    console.log(
+      `  pauses moved the row at the top ${moves.map((m) => (m === null ? 'off' : `${m}`)).join(', ')} px; ` +
+        `up to ${extractedRowsSeen} extracted rows on screen`,
+    );
+    runs.push({
+      leg: 'browse',
+      layout,
+      run,
+      ...reading,
+      blank,
+      browse: { moves, extractedRowsSeen },
+    });
+  }
+  return runs;
+}
+
+// The native anchor leg: whether the list HOLDS ITS PLACE when a View options
+// change lands — web's anchor windows, by the only route a native run has, the
+// view hierarchy. From Show All flung to its middle and at rest, per option: the
+// first row wholly inside the list read off the hierarchy (its label, and its top
+// on screen), the change made through the real sheet (flows/render-view-option
+// .yaml), and the same row read again once things settle. The move is net, from
+// before the sheet opened to after it closed — a jump and its correction inside
+// the sheet's time are not seen — and `lost` means the row left the screen.
+// Defined for the default preset's values, which each step goes from and back to.
+interface AnchorRun {
+  leg: string;
+  layout: Layout;
+  row: string;
+  movePx: number | null;
+}
+
+const ANCHOR_FLINGS = 4;
+const ANCHOR_SETTLE_MS = 2000;
+
+const NATIVE_OPTION_STEPS: Record<
+  Layout,
+  { name: string; trigger: string; to: string; back: string }[]
+> = {
+  list: [
+    { name: 'title-lines', trigger: 'view-list-title-lines', to: '3', back: '2' },
+    { name: 'tag-lines', trigger: 'view-list-tag-lines', to: '3', back: '1' },
+    { name: 'image', trigger: 'view-list-image', to: 'none', back: 'none' },
+    { name: 'tags', trigger: 'view-list-tags', to: 'none', back: 'none' },
+  ],
+  card: [
+    { name: 'card-size', trigger: 'view-card-size', to: 'small', back: 'medium' },
+    { name: 'image', trigger: 'view-card-image', to: 'off', back: 'tall' },
+    { name: 'title-lines', trigger: 'view-card-title-lines', to: '3', back: '2' },
+    { name: 'tag-lines', trigger: 'view-card-tag-lines', to: '3', back: '1' },
+    { name: 'tags', trigger: 'view-card-tags', to: 'none', back: 'none' },
+  ],
+};
+
+async function measureAnchors(
+  layout: Layout,
+  width: E2EWidth,
+  options: Options,
+): Promise<AnchorRun[]> {
+  if (options.preset !== 'default') {
+    console.log(`\nanchor, ${layout}: skipped — its steps are written for the default preset`);
+    return [];
+  }
+  await pickLayout(layout, width, options);
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  await openShowAll(width, options);
+  await flow('render-anchor-down.yaml', options, { FLINGS: String(ANCHOR_FLINGS) });
+  await new Promise((resolve) => setTimeout(resolve, ANCHOR_SETTLE_MS));
+  const runs: AnchorRun[] = [];
+  const optionId = (trigger: string, value: string) =>
+    value === 'none' ? 'none' : `${trigger}-${value}`;
+  for (const step of NATIVE_OPTION_STEPS[layout]) {
+    console.log(`\nanchor ${step.name}, ${layout} layout`);
+    const before = await firstWholeRow(options);
+    await flow('render-view-option.yaml', options, {
+      TRIGGER: step.trigger,
+      OPTION: optionId(step.trigger, step.to),
+    });
+    await new Promise((resolve) => setTimeout(resolve, ANCHOR_SETTLE_MS));
+    const after = await rowTop(options, before.key);
+    const movePx = after === null ? null : after - before.top;
+    console.log(`  "${before.key}…" moved ${movePx === null ? 'off the screen' : `${movePx} px`}`);
+    runs.push({ leg: `anchor ${step.name}`, layout, row: before.key, movePx });
+    await flow('render-view-option.yaml', options, {
+      TRIGGER: step.trigger,
+      OPTION: optionId(step.trigger, step.back),
+    });
+    await new Promise((resolve) => setTimeout(resolve, ANCHOR_SETTLE_MS));
+  }
+  return runs;
+}
+
+// The link rows inside `links-list` on screen now, by their labels: a row's label
+// carries its host (`/\.\w+/`), which is how topRow tells rows from the rest.
+async function rowsOnScreen(
+  options: Options,
+): Promise<{ label: string; top: number; listTop: number }[]> {
+  const root = parseHierarchy(await maestroHierarchy(options));
+  const [list] = findNodes(root, (attributes) => attributes['resource-id'] === 'links-list');
+  if (!list) throw new Error('no links-list on screen to anchor on');
+  const listTop = boxOf(list).top;
+  return findNodes(list, (attributes) =>
+    /\.\w+/.test(attributes.accessibilityText || attributes.text || ''),
+  ).map((node) => ({
+    // A row with no preview image leads its label with the fallback's letter
+    // (`L, lab.example.dev/…`), which comes and goes with the image option — kept,
+    // it made the image step's row unfindable afterwards.
+    label: (node.attributes?.accessibilityText || node.attributes?.text || '')
+      .replaceAll('\n', ' ')
+      .replace(/^\S, /, ''),
+    top: boxOf(node).top,
+    listTop,
+  }));
+}
+
+// The first row wholly below the list's top edge: a key off the front of its
+// label (the title leads it, and the fields after it can change with the option),
+// and its top on screen.
+async function firstWholeRow(options: Options): Promise<{ key: string; top: number }> {
+  const rows = (await rowsOnScreen(options)).filter((row) => row.top >= row.listTop);
+  const [first] = rows.sort((a, b) => a.top - b.top);
+  if (!first) throw new Error('no whole link row in links-list to anchor on');
+  return { key: first.label.slice(0, 40), top: first.top };
+}
+
+async function rowTop(options: Options, key: string): Promise<number | null> {
+  const row = (await rowsOnScreen(options)).find((candidate) => candidate.label.startsWith(key));
+  return row ? row.top : null;
+}
+
+function reportAnchors(anchors: AnchorRun[]): void {
+  if (anchors.length === 0) return;
+  printTable(
+    ['anchor', 'layout', 'row', 'moved'],
+    anchors.map((run) => [
+      run.leg,
+      run.layout,
+      `${run.row.slice(0, 28)}…`,
+      run.movePx === null ? 'off the screen' : `${run.movePx} px`,
+    ]),
+  );
 }
 
 // The idle control (header): the window opened and closed by two flows, and the
@@ -467,14 +706,16 @@ async function measureLayout(
   width: E2EWidth,
   options: Options,
 ): Promise<RenderRun[]> {
-  await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
+  await pickLayout(layout, width, options);
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
   const runs: RenderRun[] = [];
   for (let run = 1; run <= options.repeat && options.legs.includes('scroll'); run++) {
     console.log(`\nscroll, ${layout} layout, run ${run}/${options.repeat}`);
     await openShowAll(width, options);
-    await profiled(runDir, options, `scroll-${layout}-${run}`, () => scrollFlow('scroll', options));
-    runs.push({ leg: 'scroll', layout, run, ...(await readWindow(options, 'scroll')) });
+    const blank = await recorded(runDir, options, `scroll-${layout}-${run}`, () =>
+      profiled(runDir, options, `scroll-${layout}-${run}`, () => scrollFlow('scroll', options)),
+    );
+    runs.push({ leg: 'scroll', layout, run, ...(await readWindow(options, 'scroll')), blank });
   }
   if (width !== 'wide') return runs;
   if (options.legs.includes('rail')) await openShowAll(width, options);
@@ -496,6 +737,44 @@ async function scrollFlow(label: 'scroll' | 'first-session', options: Options): 
   });
 }
 
+// A scroll window under a screen recording when the run asks for one, read for
+// blank bands once it is written (blank-video.ts). The list's band of the screen
+// is below the topbar and above the FAB; the probe's readout and controls sit
+// over its lower leading corner and are masked (measured off an iPhone 17 Pro
+// recording, 2026-12-06: x to 45%, y 57–82%). A band is 15% of the screen —
+// more than a row's height, so a short row's flat margins either side of its ⋯
+// in the masked strip can't make one.
+const BLANK_BAND = {
+  top: 0.14,
+  bottom: 0.86,
+  minBand: 0.15,
+  mask: { right: 0.47, top: 0.57, bottom: 0.82 },
+};
+
+async function recorded(
+  runDir: string,
+  options: Options,
+  name: string,
+  run: () => Promise<void>,
+): Promise<BlankVideoReading | undefined> {
+  if (!options.record) {
+    await run();
+    return undefined;
+  }
+  const recording = await recordSimulator(options.deviceId, join(runDir, `${name}.mp4`));
+  try {
+    await run();
+  } finally {
+    await recording.stop();
+  }
+  const blank = await readBlankBands(recording.file, BLANK_BAND);
+  console.log(
+    `  blank bands in ${blank.blankFrames}/${blank.frames} frames, tallest ${blank.worstBandPct}% ` +
+      `of the screen${blank.worstStill ? ` (${blank.worstStill})` : ''}`,
+  );
+  return blank;
+}
+
 // The first-session leg (header), per run: a wiped sign-in, the pull waited out
 // unmeasured — a race with it would read differently every run — the layout, and
 // the flings on Show All. What the window then holds is what a first scroll pays
@@ -513,15 +792,17 @@ async function measureFirstSessions(
   for (let run = 1; run <= options.repeat; run++) {
     console.log(`\nfirst-session, ${layout} layout, run ${run}/${options.repeat}`);
     await signInSettled(credentials, width, options);
-    await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
+    await pickLayout(layout, width, options);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     await openShowAll(width, options);
     const memoryBefore = await memoryOf(options);
-    await profiled(runDir, options, `first-session-${layout}-${run}`, () =>
-      scrollFlow('first-session', options),
+    const blank = await recorded(runDir, options, `first-session-${layout}-${run}`, () =>
+      profiled(runDir, options, `first-session-${layout}-${run}`, () =>
+        scrollFlow('first-session', options),
+      ),
     );
     const reading = await readWindow(options, 'first-session');
-    runs.push({ leg: 'first-session', layout, run, ...reading, memoryBefore });
+    runs.push({ leg: 'first-session', layout, run, ...reading, memoryBefore, blank });
   }
   return runs;
 }
@@ -539,9 +820,12 @@ async function measureLatePreviews(
   if (options.library !== 'full') {
     throw new Error('late-previews splits the plus-full library; it takes no --library');
   }
-  const linksBackup = join(runDir, `late-links-${options.links}.zip`);
-  const previewsBackup = join(runDir, `late-previews-${options.links}.zip`);
-  await writeSplitBackups(linksBackup, previewsBackup, options.links);
+  const linksBackup = join(runDir, `late-links-${options.links}-${options.data}.zip`);
+  const previewsBackup = join(runDir, `late-previews-${options.links}-${options.data}.zip`);
+  await writeSplitBackups(linksBackup, previewsBackup, options.links, {
+    data: options.data,
+    preset: options.preset,
+  });
   const runs: RenderRun[] = [];
   for (let run = 1; run <= options.repeat; run++) {
     console.log(`\nlate-previews, ${layout} layout, run ${run}/${options.repeat}`);
@@ -551,7 +835,7 @@ async function measureLatePreviews(
       await importBackup(page, linksBackup);
     });
     await signInSettled(credentials, width, options);
-    await flow('render-layout.yaml', options, { LAYOUT: LAYOUTS[layout], E2E_WIDTH: width });
+    await pickLayout(layout, width, options);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     await openShowAll(width, options);
     await onWeb(credentials, async (page, account) => {
@@ -565,16 +849,18 @@ async function measureLatePreviews(
     const topRowPattern = await topRow(options);
     const memoryBefore = await memoryOf(options);
     const name = `late-previews-${layout}-${run}`;
-    await profiled(runDir, options, name, async () => {
-      // Three times the scroll leg's flings: the list keeps moving, away from the
-      // top, for as long as the pull's first batches take.
-      const flings = String(options.flings * LATE_FLING_FACTOR);
-      await flow('render-late-down.yaml', options, { FLINGS: flings, TOP_ROW: topRowPattern });
-      await new Promise((resolve) => setTimeout(resolve, LATE_REST_MS));
-      await flow('render-late-up.yaml', options, { FLINGS: flings });
-    });
+    const blank = await recorded(runDir, options, name, () =>
+      profiled(runDir, options, name, async () => {
+        // Three times the scroll leg's flings: the list keeps moving, away from the
+        // top, for as long as the pull's first batches take.
+        const flings = String(options.flings * LATE_FLING_FACTOR);
+        await flow('render-late-down.yaml', options, { FLINGS: flings, TOP_ROW: topRowPattern });
+        await new Promise((resolve) => setTimeout(resolve, LATE_REST_MS));
+        await flow('render-late-up.yaml', options, { FLINGS: flings });
+      }),
+    );
     const reading = await readWindow(options, 'late-previews');
-    runs.push({ leg: 'late-previews', layout, run, ...reading, memoryBefore });
+    runs.push({ leg: 'late-previews', layout, run, ...reading, memoryBefore, blank });
   }
   return runs;
 }
@@ -594,6 +880,17 @@ async function onWeb(
   } finally {
     await app.close();
   }
+}
+
+// The layout picked in Settings → Appearance, with the preset's title-lines cap
+// checked on the same page (flows/render-layout.yaml), and back to the links list.
+async function pickLayout(layout: Layout, width: E2EWidth, options: Options): Promise<void> {
+  await flow('render-layout.yaml', options, {
+    LAYOUT: LAYOUTS[layout],
+    LAYOUT_ID: layout,
+    TITLE_LINES: String(PRESET_TITLE_LINES[options.preset]),
+    E2E_WIDTH: width,
+  });
 }
 
 // The whole library, at the top of its first page, with the view change's own
@@ -756,6 +1053,7 @@ function report(runs: RenderRun[]): void {
     reading.lateness ? `${reading.ticks} · ${reading.lateness.join('/')}` : '—',
     memoryBefore ? `${formatMemory(memoryBefore)} → ${formatMemory(memory)}` : formatMemory(memory),
   ]);
+  const blanks = runs.filter((run) => run.blank);
   printTable(
     [
       'leg',
@@ -772,6 +1070,19 @@ function report(runs: RenderRun[]): void {
     ],
     rows,
   );
+
+  if (blanks.length > 0) {
+    printTable(
+      ['blank space', 'layout', 'run', 'frames with a band', 'tallest band'],
+      blanks.map(({ leg, layout, run, blank }) => [
+        leg,
+        layout ?? '—',
+        String(run),
+        `${blank?.blankFrames}/${blank?.frames}`,
+        `${blank?.worstBandPct}% of the screen`,
+      ]),
+    );
+  }
 
   // The median per leg and layout — the number to compare across a change.
   const groups = new Map<string, RenderRun[]>();

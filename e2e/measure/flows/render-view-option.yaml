@@ -1,0 +1,34 @@
+# The render leg's native anchor windows (e2e/measure/render-mobile.ts, `anchor`):
+# one View options change, made the way a person makes it — the links topbar's ⋯,
+# View options, the row, the value — and the sheet closed again. Starts and ends
+# on the links screen, wherever the list was.
+#
+# Parameters: TRIGGER — the row's testID (`view-<layout>-<option>`,
+# layout-options-controls.tsx); OPTION — the value's testID (`<TRIGGER>-<value>`),
+# or `none` for a switch, where tapping the row is the change.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'links-more-options'
+- tapOn:
+    id: 'links-view-options'
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: '${TRIGGER}'
+    direction: DOWN
+- tapOn:
+    id: '${TRIGGER}'
+- runFlow:
+    when:
+      true: ${OPTION != 'none'}
+    commands:
+      - tapOn:
+          id: '${OPTION}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'view-options-close'
+- waitForAnimationToEnd:
+    timeout: 5000

@@ -236,6 +236,24 @@ layouts also read a row's height rounded UP (`measureRowHeight`): a banner's
 aspect makes a fractional card height, and rounding down placed each next row up
 to a pixel into the one above.
 
+⚠ **A reset holds the row at the top of the list** (`useRemeasureHoldingAnchor`,
+`_layouts/shared/hooks.ts`, which both layouts call instead of `remeasureAll` in an
+effect). Dropping the cache puts every unmounted row above the viewport back at its
+estimate, and `scrollTop` does not move with them. So scrolled down a long list, the
+rows on screen jumped by the sum of those estimate errors, in one frame. The render
+leg's anchor windows (e2e.md, _the render leg_) read 980 px for one title-lines
+change on the list layout and 442 px on the card. The virtualizer's own scroll
+adjustment covers a row that resizes while mounted, not a cache dropped wholesale.
+The hook snapshots the top row's first link and start at every commit, and after the
+reset sets `scrollTop` so that link is the same distance from the top edge. It
+follows the link, not the row, into whatever grid row a column change puts it. It is
+not only for the user's own option change: `layout.enc` syncs, so another device's
+change re-lays this list out mid-read, and the card grid resets on every column or
+width change (the rail, a window resize). The hook's comment carries the four details
+it depends on; the one that is silent when wrong is that the offset is read in
+RENDER, since rows mounting in the reset's commit correct `scrollTop` before any
+layout effect runs.
+
 - **The list layout** measures the row itself. Heights cache by `getItemKey`,
   which is the link **path** rather than the default index, so a search or re-sort
   can't leave a measurement describing whichever link used to sit at that

@@ -1,0 +1,14 @@
+# One step of the render leg's native browse window (e2e/measure/render-mobile.ts,
+# `browse`): a short DRAG up the list, the way a reader moves on by a few rows —
+# not render-scroll.yaml's fling. The runner then holds still long enough for the
+# previews drain to take the rows now on screen, and reads where the row at the
+# top went. The span keeps render-scroll.yaml's lane: below the bars, above the
+# probe's controls, left of the FAB.
+appId: com.bracemark.app
+---
+- swipe:
+    start: 70%, 70%
+    end: 70%, 40%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 3000

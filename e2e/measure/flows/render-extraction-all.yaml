@@ -1,0 +1,26 @@
+# The render leg's `--data live` (e2e/measure/render-mobile.ts): Settings → Link
+# previews → `all`, so this device back-fills the previews of the rows it shows.
+# The restored backup already carries `all`; this picks it again through the real
+# control and asserts it, so a run whose setting did not arrive fails here rather
+# than measuring a list that never extracts. Picking it twice changes nothing.
+# Starts and ends on the links screen. The pick is mobile/flows/extract-all.yaml's.
+#
+# Parameters: E2E_WIDTH — `wide` or `narrow`, for open-settings.yaml's branch.
+appId: com.bracemark.app
+---
+- runFlow:
+    file: ../../mobile/flows/subflows/open-settings.yaml
+    env:
+      SECTION: link-previews
+- tapOn:
+    id: 'extraction-mode-all'
+- runFlow:
+    file: ../../mobile/flows/subflows/assert-radio-checked.yaml
+    env:
+      RADIO_ID: extraction-mode-all
+- tapOn:
+    id: 'settings-close'
+- extendedWaitUntil:
+    visible:
+      id: 'links-list'
+    timeout: 20000
