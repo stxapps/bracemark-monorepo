@@ -72,9 +72,9 @@ import {
 import { Switch } from '@stxapps/web-ui/components/ui/switch';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
-// Each layout's glyph — on Appearance's layout radios, and on the View options
-// trigger and menu item, which show the layout the page is RENDERING
-// (view-options-popover.tsx, useViewOptionsIcon). One map, so the icon that opens
+// Each layout's glyph — on Appearance's layout radios, and on the ⋯ menu's View
+// options item, which shows the layout the page is RENDERING
+// (more-options-menu.tsx, useViewOptionsIcon). One map, so the icon that opens
 // View options is always the one on the radio it has selected. Never
 // `SlidersHorizontal` for View options: that glyph is Advanced search, the button
 // beside it (docs/link-layouts.md, _the two places to edit_).

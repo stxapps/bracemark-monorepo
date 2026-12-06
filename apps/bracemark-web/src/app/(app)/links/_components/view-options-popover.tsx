@@ -17,7 +17,6 @@
 // (layout-options-controls.tsx).
 
 import { useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 
 import { LAYOUT_OPTION_COPY, SORT_ON_OPTION_COPY, SORT_ORDER_OPTION_COPY } from '@stxapps/react';
@@ -44,7 +43,6 @@ import { Separator } from '@stxapps/web-ui/components/ui/separator';
 import { useOutsideClickOnlyCloses } from '@stxapps/web-ui/hooks/use-outside-click-only-closes';
 
 import { useLinksViewState } from '../_contexts/view-state-provider';
-import { resolveLayout } from '../_layouts/resolve-layout';
 
 import {
   ChoiceRow,
@@ -61,21 +59,6 @@ import { usePaywall } from '@/contexts/paywall-provider';
 // the layout is a choice made once and rarely revisited, which a menu row serves
 // as well. An icon alone also didn't say what it opened; the menu row is labelled.
 // (Below `md` it was a fifth icon that squeezed the title to "My …" at 320px.)
-// The glyph of the layout the page is RENDERING, for the ⋯ menu's item — beside
-// its label, the current view at a glance. Rendered, not stored: a table the
-// account isn't entitled to, a layout this build doesn't know, or a table in a
-// pane too narrow for it all show the list, so they show the list's icon. Width 0
-// is resolveLayout's "assume it fits"; main.tsx measures the pane and reports a
-// table that doesn't as `tableTooNarrow`.
-export function useViewOptionsIcon(): LucideIcon {
-  const { linksLayout } = useSettings();
-  const { entitlements } = useEntitlements();
-  const { tableTooNarrow } = useLinksViewState();
-  const rendered = tableTooNarrow
-    ? 'list'
-    : resolveLayout(linksLayout, entitlements.tableLayout, 0);
-  return LAYOUT_ICONS[rendered];
-}
 
 // Controlled, and ANCHORED to `children` (the topbar's action group, ⋯ last in
 // it): it has no trigger of its own, and the menu item that opens it is gone by

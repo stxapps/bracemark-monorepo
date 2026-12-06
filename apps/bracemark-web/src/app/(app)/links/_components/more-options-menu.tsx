@@ -33,6 +33,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  type LucideIcon,
   MoreHorizontal,
   RefreshCw,
   Settings,
@@ -41,7 +42,7 @@ import {
 import Link from 'next/link';
 
 import { getSyncPhase } from '@stxapps/shared';
-import { useLocks, useSync } from '@stxapps/web-react';
+import { useEntitlements, useLocks, useSettings, useSync } from '@stxapps/web-react';
 import { Button } from '@stxapps/web-ui/components/ui/button';
 import {
   DropdownMenu,
@@ -54,7 +55,26 @@ import { useSignOutFlow } from '@stxapps/web-ui/contexts/sign-out-provider';
 
 import { SUPPORT_URL } from '../../../../lib/site';
 import { DEFAULT_SECTION_ID } from '../../settings/sections';
-import { useViewOptionsIcon } from './view-options-popover';
+import { useLinksViewState } from '../_contexts/view-state-provider';
+import { resolveLayout } from '../_layouts/resolve-layout';
+
+import { LAYOUT_ICONS } from '@/components/layout-options-controls';
+
+// The glyph of the layout the page is RENDERING, for the View options item —
+// beside its label, the current view at a glance. Rendered, not stored: a table
+// the account isn't entitled to, a layout this build doesn't know, or a table in
+// a pane too narrow for it all show the list, so they show the list's icon. Width
+// 0 is resolveLayout's "assume it fits"; main.tsx measures the pane and reports a
+// table that doesn't as `tableTooNarrow`.
+function useViewOptionsIcon(): LucideIcon {
+  const { linksLayout } = useSettings();
+  const { entitlements } = useEntitlements();
+  const { tableTooNarrow } = useLinksViewState();
+  const rendered = tableTooNarrow
+    ? 'list'
+    : resolveLayout(linksLayout, entitlements.tableLayout, 0);
+  return LAYOUT_ICONS[rendered];
+}
 
 // `onBulkEdit`: the topbar hands its Select links toggle in here when the bar is too
 // narrow to hold it as a button (topbar.tsx, COMPACT_BAR_REM) — present, the item
