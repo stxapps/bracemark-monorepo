@@ -363,9 +363,9 @@ describe('bulkWriteLinks', () => {
     // synced, but the user still holds its row (a bulk selection, a staged
     // snapshot) and edits it — so the write falls back to the caller's object,
     // which is a `LinkView`. `linkSchema` is a `looseObject`, the projector
-    // indexes none of these names and `toView` overwrites all four on read, so
+    // indexes none of these names and `toLinkView` overwrites all of them on read, so
     // nothing downstream would ever report them; they would just ride the blob to
-    // every device. Stripped at the write edge instead (queries.ts `toItem`).
+    // every device. Stripped at the write edge instead (shared `toLinkItem`).
     const view = {
       url: 'https://a.example',
       tagIds: [],

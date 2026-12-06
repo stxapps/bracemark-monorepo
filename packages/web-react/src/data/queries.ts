@@ -40,7 +40,6 @@ import {
   getCachedExtraction,
   getCachedLink,
   isFacetEligible,
-  LINK_VIEW_FIELDS,
   LINKS_PREFIX,
   linkSchema,
   LISTS_PREFIX,
@@ -62,6 +61,7 @@ import {
   TAGS_PREFIX,
   tagSchema,
   tagWithPathId,
+  toLinkView,
   TRASH_ID,
 } from '@stxapps/shared';
 
@@ -84,9 +84,11 @@ export type {
 export { linkIdOf } from '@stxapps/shared';
 
 // The display row (`LinkView` — a link joined with its extraction) and one page
-// of them (`LinksResult`) live in `@stxapps/shared` (sync/link-view.ts) beside
-// the comparisons both links hooks make over them; it's the canonical doc for
-// what each field means. Re-exported for the same facade reason as above.
+// of them (`LinksResult`) live in `@stxapps/shared` (sync/link-view.ts), with the
+// join that builds the row (`toLinkView`, called by joinExtractions below), the
+// strip that undoes it (`toLinkItem`, mutations.ts) and the comparisons both links
+// hooks make; it's the canonical doc for what each field means. Re-exported for
+// the same facade reason as above.
 export type { LinksResult, LinkView, LinkViewFields } from '@stxapps/shared';
 
 // --- the query grammar -------------------------------------------------------
@@ -174,43 +176,6 @@ function extractionPathForLink(linkPath: string): string {
   return rekey(linkPath, LINKS_PREFIX, EXTRACTIONS_PREFIX);
 }
 
-// Resolve one link + its (optional) extraction into the display row the UI renders —
-// the override-wins join (`customTitle ?? extraction.title`, etc.).
-function toView(link: LinkItem, extraction: Extraction | undefined): LinkView {
-  return {
-    ...link,
-    title: link.customTitle ?? extraction?.title,
-    imageId: link.customImageId ?? extraction?.imageId,
-    readModeId: extraction?.readModeId,
-    pageCopyId: extraction?.pageCopyId,
-    screenshotId: extraction?.screenshotId,
-  };
-}
-
-// The inverse of toView: drop the fields the JOIN adds, so a row snapshot can
-// go back to the write edge as a stored link. Every UI call site hands a
-// `LinkView` to a mutation whose signature says `LinkItem` — the two are
-// assignable, so TypeScript cannot catch it — and `links/{id}.enc` must never
-// carry an extraction-owned key. Nothing would report it if one did:
-// `linkSchema` is a `looseObject`, so an unknown field is PRESERVED (that is what
-// lets a newer client's field round-trip through an older one), the projector
-// indexes none of these names, and the read edge overwrites every one in `toView`
-// — so the junk is invisible locally while being encrypted and pushed to every
-// device, and re-spread by every later write of that link. It would also squat on
-// names a future `linkSchema` could claim; `title` in particular lived in this
-// namespace before the writer-split (docs/link-extraction.md).
-//
-// Strips by LINK_VIEW_FIELDS (shared sync/link-view.ts), the list the compiler
-// holds to `LinkViewFields`, so it cannot drift from the fields `toView` adds.
-// Lives HERE, beside `toView`, and is applied at the write edge (mutations.ts
-// writeLink / bulkWriteLinks) rather than per caller, so the rule holds for
-// every writer including share-store's.
-export function toItem(link: LinkItem): LinkItem {
-  const item = { ...link } as Record<string, unknown>;
-  for (const field of Object.keys(LINK_VIEW_FIELDS)) delete item[field];
-  return item as LinkItem;
-}
-
 // Batch-join a page of links with their co-keyed extractions (one `bulkGet` by path,
 // memoized decode) and resolve each to a display row. The page is small (one virtual
 // window), so this is cheap; it's the deliberate cost of keeping `links/` user-only
@@ -221,7 +186,7 @@ async function joinExtractions(links: LinkItem[]): Promise<LinkView[]> {
   return links.map((link, i) => {
     const record = records[i];
     const extraction = record ? decodeCachedExtraction(record) : undefined;
-    return toView(link, extraction);
+    return toLinkView(link, extraction);
   });
 }
 

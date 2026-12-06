@@ -46,6 +46,7 @@ import {
   type Tag,
   tagSchema,
   type ThemeState,
+  toLinkItem,
   UnreadablePathError,
   utf8,
 } from '@stxapps/shared';
@@ -53,7 +54,7 @@ import {
 import { db, type ItemRecord, type PendingOpRecord } from './db';
 import { enqueueDelete, enqueuePut, pendingDeleteRecord, pendingPutRecord } from './pending-store';
 import { parseBlob, toItemRecord } from './projection';
-import { type LinkItem, toItem, type WithPath } from './queries';
+import { type LinkItem, type WithPath } from './queries';
 import { assertAccountStillOwnsStore, unreadablePathSet } from './sync-store';
 
 // The stores every local write's rw transaction locks: the record, its pending op, and
@@ -308,10 +309,10 @@ export async function writeLink(
 ): Promise<void> {
   const now = Date.now();
   const next: WithPath<Link> = {
-    // `toItem` first: callers hand us a ROW SNAPSHOT, which is a `LinkView` at
-    // every UI call site, and its four joined display fields must not be spread
-    // into the blob (see toItem — nothing downstream would report it).
-    ...toItem(link),
+    // `toLinkItem` first: callers hand us a ROW SNAPSHOT, which is a `LinkView`
+    // at every UI call site, and its joined display fields must not be spread
+    // into the blob (see toLinkItem — nothing downstream would report it).
+    ...toLinkItem(link),
     ...patch,
     createdAt: link.createdAt === 0 ? now : link.createdAt,
     updatedAt: now,
@@ -355,7 +356,7 @@ export async function bulkWriteLinks(username: string, edits: LinkEdit[]): Promi
       const stored = record ? parseBlob(record.data, linkSchema) : undefined;
       // The stored blob is clean by construction; the snapshot fallback is a row
       // the UI is holding, so it goes through the same strip writeLink applies.
-      const current: Link = stored ?? toItem(snapshot as LinkItem);
+      const current: Link = stored ?? toLinkItem(snapshot as LinkItem);
       const next: Link = {
         ...current,
         ...patch,

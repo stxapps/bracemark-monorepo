@@ -63,6 +63,7 @@ import {
   type Tag,
   tagSchema,
   type ThemeState,
+  toLinkItem,
   UnreadablePathError,
   utf8,
   type WithPath,
@@ -79,7 +80,7 @@ import {
 } from './item-store';
 import { enqueueDeleteTx, enqueuePutsTx, enqueuePutTx } from './pending-store';
 import { type ItemRecord, parseBlob, toItemRecord } from './projection';
-import { type LinkItem, toItem } from './queries';
+import { type LinkItem } from './queries';
 import { assertAccountOwnsStoreTx, unreadablePathSet, unreadablePathSetTx } from './sync-store';
 
 // Persist one path's bytes locally and queue the upload, producing the bytes
@@ -281,7 +282,7 @@ export async function bulkWriteLinks(username: string, edits: LinkEdit[]): Promi
       const stored = existing?.data ? parseBlob(existing.data, linkSchema) : undefined;
       // The stored blob is clean by construction; the snapshot fallback is a row
       // the UI is holding, so it goes through the same strip writeLink applies.
-      const current: Link = stored ?? toItem(snapshot as LinkItem);
+      const current: Link = stored ?? toLinkItem(snapshot as LinkItem);
       const next: Link = {
         ...current,
         ...patch,
@@ -309,9 +310,9 @@ export async function writeLink(
 ): Promise<void> {
   const now = Date.now();
   const next: WithPath<Link> = {
-    // `toItem` first — web mutations.ts's rule, verbatim: a caller's row snapshot
-    // is a `LinkView`, and its joined display fields must not enter the blob.
-    ...toItem(link),
+    // `toLinkItem` first — web mutations.ts's rule: a caller's row snapshot is a
+    // `LinkView`, and its joined display fields must not enter the blob.
+    ...toLinkItem(link),
     ...patch,
     createdAt: link.createdAt === 0 ? now : link.createdAt,
     updatedAt: now,

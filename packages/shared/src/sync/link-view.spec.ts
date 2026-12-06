@@ -1,3 +1,4 @@
+import type { Extraction } from './entities';
 import type { LinkItem } from './items';
 import { emptyQuery } from './link-query';
 import {
@@ -7,6 +8,8 @@ import {
   type LinkView,
   type LinkViewFields,
   previewsMoved,
+  toLinkItem,
+  toLinkView,
 } from './link-view';
 
 // The joined fields, from the list under test — a new one joins every table here.
@@ -80,5 +83,46 @@ describe('previewsMoved', () => {
   it('is false for the same row objects', () => {
     const links = [row('a', 1, { title: 'Title' }), row('b')];
     expect(previewsMoved(page(links), page([...links]))).toBe(false);
+  });
+});
+
+describe('toLinkView / toLinkItem', () => {
+  // An extraction carrying every field the join reads.
+  const extraction: Extraction = {
+    id: 'a',
+    title: 'Extracted',
+    imageId: 'extracted-img',
+    readModeId: 'read',
+    pageCopyId: 'copy',
+    screenshotId: 'shot',
+    facets: {},
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  it("lets the user's override win, and falls back to the extraction without one", () => {
+    const plain = row('a');
+    expect(toLinkView(plain, extraction)).toMatchObject({
+      title: 'Extracted',
+      imageId: 'extracted-img',
+    });
+    const custom = { ...plain, customTitle: 'Mine', customImageId: 'my-img' };
+    expect(toLinkView(custom, extraction)).toMatchObject({ title: 'Mine', imageId: 'my-img' });
+  });
+
+  // The write edge's guarantee: a row snapshot goes back as exactly the stored
+  // link. A joined key left behind rides the blob to every device unreported.
+  it('strips every joined field, giving back the link the view was built from', () => {
+    const link = row('a');
+    const view = toLinkView(link, extraction);
+    for (const field of VIEW_FIELD_KEYS) expect(view[field]).toBeDefined();
+    expect(toLinkItem(view)).toEqual(link);
+  });
+
+  // `linkSchema` is loose so a newer client's field round-trips through this one;
+  // a strip that picked the known fields instead would drop it on every edit.
+  it("keeps a field it doesn't know", () => {
+    const fromNewerClient = { ...row('a'), futureField: 'kept' } as LinkItem;
+    expect(toLinkItem(toLinkView(fromNewerClient, extraction))).toEqual(fromNewerClient);
   });
 });

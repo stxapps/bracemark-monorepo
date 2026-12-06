@@ -1,10 +1,13 @@
-// The display row both read edges hand the UI, and the comparisons both links
-// screens make over a page of them. Written once here because the two platforms'
-// read layers (web-react and expo-react data/queries.ts) build the same row by
-// the same join, and the two links hooks (bracemark-web `_hooks/use-links.ts`,
-// bracemark-expo `features/links/use-links.ts`) make the same staged-repaint
-// decision over it — the copies used to be kept equal only by comments.
+// The display row both read edges hand the UI — the join that builds it, the
+// strip that undoes it — and the comparisons both links screens make over a page
+// of them. Written once here because the two platforms' read layers (web-react
+// and expo-react data/queries.ts) build the same row by the same join, their
+// write edges (mutations.ts) strip it the same way, and the two links hooks
+// (bracemark-web `_hooks/use-links.ts`, bracemark-expo
+// `features/links/use-links.ts`) make the same staged-repaint decision over it —
+// the copies used to be kept equal only by comments.
 
+import type { Extraction } from './entities';
 import type { LinkItem } from './items';
 import type { LinkQuery } from './link-query';
 
@@ -14,7 +17,7 @@ import type { LinkQuery } from './link-query';
 // (`customTitle ?? extraction.title`, `customImageId ?? extraction.imageId`); the heavy
 // refs come straight from the extraction. A link with no extraction yet resolves
 // `title`/`imageId` to `customTitle`/`customImageId` (or `undefined` → the view falls
-// back to the URL host). Each platform's `toView` builds it.
+// back to the URL host). `toLinkView` builds it.
 export interface LinkViewFields {
   title?: string;
   imageId?: string;
@@ -48,12 +51,13 @@ export interface LinksResult {
   limit: number;
 }
 
-// The keys the display join ADDS, as a value — the one list both platforms'
-// `toItem` strip by and `previewsMoved` compares, and the reason `LinkViewFields`
-// is a named type rather than an inline literal. This is a rule the compiler
-// keeps: `satisfies` rejects a typo or a key the join doesn't add, and `Record`
-// over `keyof LinkViewFields` rejects a MISSING one — so a new joined field
-// cannot be introduced without the strip and the comparison learning about it.
+// The keys the display join ADDS, as a value — the one list `toLinkItem` strips
+// by and `previewsMoved` compares, and the reason `LinkViewFields` is a named type
+// rather than an inline literal. Proximity to `toLinkView` would only be a
+// convention; this is a rule the compiler keeps: `satisfies` rejects a typo or a
+// key the join doesn't add, and `Record` over `keyof LinkViewFields` rejects a
+// MISSING one — so a new joined field cannot be introduced without the strip and
+// the comparison learning about it.
 export const LINK_VIEW_FIELDS = {
   title: true,
   imageId: true,
@@ -61,6 +65,45 @@ export const LINK_VIEW_FIELDS = {
   pageCopyId: true,
   screenshotId: true,
 } satisfies Record<keyof LinkViewFields, true>;
+
+// Resolve one link + its (optional) extraction into the display row the UI
+// renders — the override-wins join (`customTitle ?? extraction.title`, etc.).
+// Both read edges call it per row (expo memoizes it on the identity of its two
+// inputs — expo-react queries.ts, `viewOf`).
+export function toLinkView(link: LinkItem, extraction: Extraction | undefined): LinkView {
+  return {
+    ...link,
+    title: link.customTitle ?? extraction?.title,
+    imageId: link.customImageId ?? extraction?.imageId,
+    readModeId: extraction?.readModeId,
+    pageCopyId: extraction?.pageCopyId,
+    screenshotId: extraction?.screenshotId,
+  };
+}
+
+// The inverse of toLinkView: drop the fields the JOIN adds, so a row snapshot can
+// go back to the write edge as a stored link. Every UI call site hands a
+// `LinkView` to a mutation whose signature says `LinkItem` — the two are
+// assignable, so TypeScript cannot catch it — and `links/{id}.enc` must never
+// carry an extraction-owned key. Nothing would report it if one did:
+// `linkSchema` is a `looseObject`, so an unknown field is PRESERVED (that is what
+// lets a newer client's field round-trip through an older one), the projector
+// indexes none of these names, and the read edge overwrites every one in
+// `toLinkView` — so the junk is invisible locally while being encrypted and
+// pushed to every device, and re-spread by every later write of that link. It
+// would also squat on names a future `linkSchema` could claim; `title` in
+// particular lived in this namespace before the writer-split
+// (docs/link-extraction.md).
+//
+// Lives HERE, beside `toLinkView` and LINK_VIEW_FIELDS, so the lists of names
+// cannot drift, and is applied at both write edges (mutations.ts writeLink /
+// bulkWriteLinks) rather than per caller, so the rule holds for every writer
+// including share-store's.
+export function toLinkItem(link: LinkItem): LinkItem {
+  const item = { ...link } as Record<string, unknown>;
+  for (const field of Object.keys(LINK_VIEW_FIELDS)) delete item[field];
+  return item as LinkItem;
+}
 
 // A cheap fingerprint of a page's ROWS: equal iff the same links, at the same
 // versions, in the same order. Lets the links hook tell a real update from a

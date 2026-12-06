@@ -310,7 +310,7 @@ preview landing (below); or while idle (`engaged` false —
 ⚠ **A preview landing is not a row change, and it applies while engaged.** The
 pill's signature is the page's rows: `path:updatedAt` in order, plus the counts.
 It is blind to the fields the extraction join adds (`title`, `imageId`, the kept
-copies' ids — `toView`). That is right for the pill, because an extraction moves
+copies' ids — `toLinkView`). That is right for the pill, because an extraction moves
 no row: the same links stay in the same order, and only a row's contents change.
 But held, a preview never showed. On a fresh sign-in the reader scrolls straight
 away, so the screen showed bare urls and no image. The previews landed
@@ -329,8 +329,9 @@ scroll-adjust-on-resize on web. The field comparison matters on web. Dexie's
 would repaint the list for every unrelated write while scrolled. Expo shares
 unchanged rows (`viewOf`) and `sameObservedLinks` drops an equal re-run before it
 reaches `live`. The signature, the comparison and the field list are written
-once, in `@stxapps/shared` (`sync/link-view.ts`, beside `LinkView` itself), and
-both platforms' `toItem` strip by that same `LINK_VIEW_FIELDS`. It is typed
+once, in `@stxapps/shared` (`sync/link-view.ts`, beside `LinkView` itself and
+the join `toLinkView`), and both write edges strip by that same
+`LINK_VIEW_FIELDS` (`toLinkItem`). It is typed
 `satisfies Record<keyof LinkViewFields, true>`, so a new joined field fails
 typecheck until it is listed. `link-view.spec.ts` pins the two functions (the
 signature blind to every joined field, the comparison seeing each one, fresh
