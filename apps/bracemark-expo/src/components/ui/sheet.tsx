@@ -35,10 +35,10 @@
 //
 // DRAWN IN THE TREE, NOT PORTALED — inside `SheetHost`, which
 // `(app)/links/_layout.tsx` wraps around the links Drawer. Each opener's host
-// (link-add-host.tsx, link-edit-host.tsx, search-bar.tsx's AdvancedSearchHost)
-// sits between SheetHost and the Drawer, renders the Drawer wrapped in
-// `SheetCovered`, and its sheet as a SIBLING after it. Three things follow from
-// where that is:
+// (link-add-host.tsx, link-edit-host.tsx, search-bar.tsx's AdvancedSearchHost,
+// view-options.tsx's ViewOptionsHost) sits between SheetHost and the Drawer,
+// renders the Drawer wrapped in `SheetCovered`, and its sheet as a SIBLING
+// after it. Three things follow from where that is:
 //
 //   - REACH. The sheet is `absolute inset-0` against SheetHost's box, which is
 //     the whole links section — the docked rail as well as the screen. Drawn

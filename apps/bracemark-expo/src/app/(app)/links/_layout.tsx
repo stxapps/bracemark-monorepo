@@ -51,12 +51,12 @@ import { ViewOptionsHost } from '../../../features/links/view-options';
 // route is covered.
 //
 // SheetHost wraps the Drawer rather than living in the screen, so a sheet — the
-// add panel, the link editor, Advanced Search (components/ui/sheet.tsx) — spans
-// the docked rail too. The three hosts inside it own those sheets' open state
-// and draw each sheet as a sibling AFTER the covered Drawer
-// (features/links/link-add-host.tsx, link-edit-host.tsx, search-bar.tsx); all
-// sit inside LinksPageProvider because the bodies read the viewing list and the
-// query.
+// add panel, the link editor, Advanced Search, View options
+// (components/ui/sheet.tsx) — spans the docked rail too. The four hosts inside
+// it own those sheets' open state and draw each sheet as a sibling AFTER the
+// covered Drawer (features/links/link-add-host.tsx, link-edit-host.tsx,
+// search-bar.tsx, view-options.tsx); all sit inside LinksPageProvider because
+// the add, edit and search bodies read the viewing list and the query.
 export default function LinksLayout() {
   const paused = usePausedWhileCovered();
   return (

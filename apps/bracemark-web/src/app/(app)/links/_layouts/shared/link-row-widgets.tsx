@@ -138,10 +138,10 @@ export function KeptCopyBadge({ link }: { link: LinkView }) {
   );
 }
 
-// The middle dot between the address line's groups — the address, the list name,
-// the badges — shown only where the line has room for it: hidden by default, and
-// the caller passes the container query that reveals it (the list's pane at `@xl`,
-// a card's own width at `@xs/card`) along with its line's text size. `aria-hidden`:
+// The middle dot between the list row's address-line groups — the address, the
+// list name, the badges — shown only where the line has room for it: hidden by
+// default, and the caller passes the container query that reveals it (the pane's
+// `@xl`) along with its line's text size. `aria-hidden`:
 // it is punctuation for the eye, and the link's accessible name keeps reading
 // address, list, badges. bracemark-expo's twin is features/links/shared.tsx.
 export function MetaDot({ className }: { className: string }) {

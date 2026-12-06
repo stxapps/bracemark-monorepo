@@ -526,11 +526,12 @@ export function useListNameMap(): Map<string, string> {
   return useMemo(() => treeNameMap(tree), [tree]);
 }
 
-// The middle dot between the address line's groups — web's MetaDot
-// (link-row-widgets.tsx), which says why. Native has no container query, so the
-// CALLER decides whether its line is wide enough (the row from its width, as its
-// date column does; a card from its own) and renders this only then. Hidden from
-// the screen reader: punctuation for the eye, not part of the row's name.
+// The middle dot between a line's groups — web's MetaDot (link-row-widgets.tsx),
+// which says why. Native has no container query, so the CALLER decides whether
+// to render it: the row's address line from the row's width, as its date column
+// does; the card's info line whenever both the list name and the date show.
+// Hidden from the screen reader: punctuation for the eye, not part of the link's
+// name.
 export function MetaDot({ className }: { className: string }) {
   return (
     <Text
