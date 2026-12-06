@@ -35,13 +35,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 
-import { TRASH_ID } from '@stxapps/shared';
+import { linksSignature, previewsMoved, TRASH_ID } from '@stxapps/shared';
 import {
   excludeLists,
   type LinkItem,
   type LinksResult,
-  type LinkView,
-  type LinkViewFields,
   readLinks,
   useLocks,
   useSync,
@@ -77,40 +75,9 @@ export interface UseLinksResult {
   applyPending: () => void;
 }
 
-// A cheap fingerprint of the page's ROWS: equal iff the same links, at the same
-// versions, in the same order. Lets us tell a real update from a re-run that
-// returns identical rows — a write to an unrelated record (or another list) still
-// re-fires the live query, and we don't want that to light the pill. Deliberately
-// blind to the fields the extraction join adds (title, image): an equal signature
-// over a different result means only those moved, which promotes even while
-// engaged (below).
-function signatureOf(result: LinksResult): string {
-  const rows = result.links.map((link) => `${link.path}:${link.updatedAt}`).join('|');
-  return `${rows}#${result.pinnedCount}/${result.total ?? '?'}/${result.hasMore}`;
-}
-
-// The fields the read edge's extraction join adds to a row (`toView` in
-// web-react's queries.ts): what a preview landing changes. The `satisfies` makes
-// a joined field added there a type error here until it is listed.
-const PREVIEW_FIELDS = {
-  title: true,
-  imageId: true,
-  readModeId: true,
-  pageCopyId: true,
-  screenshotId: true,
-} satisfies Record<keyof LinkViewFields, true>;
-
-function samePreview(a: LinkView, b: LinkView): boolean {
-  return (Object.keys(PREVIEW_FIELDS) as (keyof LinkViewFields)[]).every(
-    (field) => a[field] === b[field],
-  );
-}
-
-// Whether any row's preview fields differ between two results whose signatures
-// match (so row i is the same link at the same version in both).
-function previewsMoved(held: LinksResult, next: LinksResult): boolean {
-  return next.links.some((link, i) => link !== held.links[i] && !samePreview(link, held.links[i]));
-}
+// The page comparisons — `linksSignature` (the rows, blind to the joined
+// fields) and `previewsMoved` (only the joined fields) — are shared with
+// bracemark-expo's port, in @stxapps/shared sync/link-view.ts.
 
 export function useLinks(): UseLinksResult {
   const { query: urlQuery } = useLinksPage();
@@ -213,8 +180,8 @@ export function useLinks(): UseLinksResult {
 
   // Above the promotion, which reads them. Recomputed on the re-render a promotion
   // triggers, since they are memoized on the objects, not on this render.
-  const liveSig = useMemo(() => (live ? signatureOf(live) : undefined), [live]);
-  const displayedSig = useMemo(() => (displayed ? signatureOf(displayed) : undefined), [displayed]);
+  const liveSig = useMemo(() => (live ? linksSignature(live) : undefined), [live]);
+  const displayedSig = useMemo(() => (displayed ? linksSignature(displayed) : undefined), [displayed]);
 
   // Promote or hold — DURING RENDER, for the reason in the header: `hasPending`
   // below is derived from `displayed`, so a promotion made in an effect commits a

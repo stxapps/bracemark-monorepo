@@ -1,0 +1,84 @@
+import type { LinkItem } from './items';
+import { emptyQuery } from './link-query';
+import {
+  LINK_VIEW_FIELDS,
+  type LinksResult,
+  linksSignature,
+  type LinkView,
+  type LinkViewFields,
+  previewsMoved,
+} from './link-view';
+
+// The joined fields, from the list under test — a new one joins every table here.
+const VIEW_FIELD_KEYS = Object.keys(LINK_VIEW_FIELDS) as (keyof LinkViewFields)[];
+
+const row = (id: string, updatedAt = 1, view: LinkViewFields = {}): LinkView => ({
+  ...({
+    path: `links/${id}.enc`,
+    url: `https://example.com/${id}`,
+    listId: 'my-list',
+    tagIds: [],
+    createdAt: 1,
+    updatedAt,
+  } satisfies LinkItem),
+  ...view,
+});
+
+const page = (links: LinkView[], extra: Partial<LinksResult> = {}): LinksResult => ({
+  links,
+  pinnedCount: 0,
+  total: links.length,
+  hasMore: false,
+  query: emptyQuery(),
+  limit: 50,
+  ...extra,
+});
+
+// A changed value for one joined field, whatever its type.
+const changed = (field: keyof LinkViewFields): LinkViewFields => ({ [field]: `new-${field}` });
+
+describe('linksSignature', () => {
+  // Blind to the joined fields, or a preview landing reads as a row change: it
+  // lights the refresh pill instead of promoting while engaged, and a reader
+  // scrolled down sees bare urls until they press it.
+  it.each(VIEW_FIELD_KEYS)('does not move when only %s changes', (field) => {
+    const held = page([row('a'), row('b')]);
+    const next = page([row('a', 1, changed(field)), row('b')]);
+    expect(linksSignature(next)).toBe(linksSignature(held));
+  });
+
+  // Each of these is a real row change and must stage behind the pill while
+  // engaged — an equal signature would let it repaint under the reader.
+  it.each([
+    ['a link edited', page([row('a', 2), row('b')])],
+    ['the order', page([row('b'), row('a')])],
+    ['a link added', page([row('a'), row('b'), row('c')])],
+    ['the pinned count', page([row('a'), row('b')], { pinnedCount: 1 })],
+    ['the total', page([row('a'), row('b')], { total: 9 })],
+    ['an unknown total', page([row('a'), row('b')], { total: undefined })],
+    ['hasMore', page([row('a'), row('b')], { hasMore: true })],
+  ])('moves on %s', (_, next) => {
+    expect(linksSignature(next)).not.toBe(linksSignature(page([row('a'), row('b')])));
+  });
+});
+
+describe('previewsMoved', () => {
+  it.each(VIEW_FIELD_KEYS)('is true when %s lands on a row', (field) => {
+    const held = page([row('a'), row('b')]);
+    expect(previewsMoved(held, page([row('a'), row('b', 1, changed(field))]))).toBe(true);
+  });
+
+  // Web's Dexie read builds new row objects on every re-run. Going by identity,
+  // every unrelated write would repaint the list while the reader is scrolled.
+  it('is false for fresh row objects with equal fields', () => {
+    const view = { title: 'Title', imageId: 'img' };
+    const held = page([row('a', 1, view), row('b')]);
+    expect(previewsMoved(held, page([row('a', 1, { ...view }), row('b')]))).toBe(false);
+  });
+
+  // Expo's read shares unchanged rows (expo-react queries.ts, `viewOf`).
+  it('is false for the same row objects', () => {
+    const links = [row('a', 1, { title: 'Title' }), row('b')];
+    expect(previewsMoved(page(links), page([...links]))).toBe(false);
+  });
+});

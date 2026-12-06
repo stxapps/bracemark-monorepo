@@ -21,6 +21,8 @@ import type {
   LinkItem,
   LinkQuery,
   LinkSortOn,
+  LinksResult,
+  LinkView,
   ListItem,
   PinItem,
   SettingsGeneral,
@@ -38,6 +40,7 @@ import {
   getCachedExtraction,
   getCachedLink,
   isFacetEligible,
+  LINK_VIEW_FIELDS,
   LINKS_PREFIX,
   linkSchema,
   LISTS_PREFIX,
@@ -80,21 +83,11 @@ export type {
 } from '@stxapps/shared';
 export { linkIdOf } from '@stxapps/shared';
 
-// A link row resolved for DISPLAY: the user-authored link joined with its
-// machine-derived `extractions/{id}.enc` (the writer-split — docs/link-extraction.md).
-// The UI reads these resolved fields. `title`/`imageId` apply the override-wins rule
-// (`customTitle ?? extraction.title`, `customImageId ?? extraction.imageId`); the heavy
-// refs come straight from the extraction. A link with no extraction yet resolves
-// `title`/`imageId` to `customTitle`/`customImageId` (or `undefined` → the view falls
-// back to the URL host).
-export interface LinkViewFields {
-  title?: string;
-  imageId?: string;
-  readModeId?: string;
-  pageCopyId?: string;
-  screenshotId?: string;
-}
-export type LinkView = LinkItem & LinkViewFields;
+// The display row (`LinkView` — a link joined with its extraction) and one page
+// of them (`LinksResult`) live in `@stxapps/shared` (sync/link-view.ts) beside
+// the comparisons both links hooks make over them; it's the canonical doc for
+// what each field means. Re-exported for the same facade reason as above.
+export type { LinksResult, LinkView, LinkViewFields } from '@stxapps/shared';
 
 // --- the query grammar -------------------------------------------------------
 
@@ -105,30 +98,6 @@ export type LinkView = LinkItem & LinkViewFields;
 // surface (and its barrel) keeps carrying it for app consumers.
 export type { Clause, LinkQuery, ListClause } from '@stxapps/shared';
 export { emptyQuery } from '@stxapps/shared';
-
-// One page of results. `total` is the exact match count ONLY when it's a cheap
-// index `.count()` (a plain browse view); it's `undefined` once any predicate
-// runs in JS (text words — they can't be counted without decoding the whole
-// match set), so the UI shows a non-exact count under search. `hasMore` is always
-// known (the query fetches one past the page to detect it).
-export interface LinksResult {
-  // Pinned matching links FIRST (in pin-rank order), then the page of the rest.
-  // Display-resolved (link joined with its extraction — see LinkView).
-  links: LinkView[];
-  // How many leading entries of `links` are pinned — the boundary the UI draws its
-  // pinned section / "move up·down" affordances at. The pinned segment is always
-  // returned whole (pins are few); `limit`/"show more" pages only the rest.
-  pinnedCount: number;
-  total?: number;
-  hasMore: boolean;
-  // The page identity this result was computed for — the exact `query`/`limit`
-  // passed to `readLinks`, echoed back so a reader can tell whether a result
-  // reflects the page it currently wants vs. a stale one from before a query/limit
-  // change (useLiveQuery returns the previous result for one render after its deps
-  // change). See use-links.ts.
-  query: LinkQuery;
-  limit: number;
-}
 
 // --- query composition -------------------------------------------------------
 
@@ -218,20 +187,6 @@ function toView(link: LinkItem, extraction: Extraction | undefined): LinkView {
   };
 }
 
-// The keys the display join ADDS, as a value — the one list `toItem` strips by,
-// and the reason `LinkViewFields` is a named type rather than an inline literal.
-// Proximity to `toView` would only be a convention; this is a rule the compiler
-// keeps: `satisfies` rejects a typo or a key the join doesn't add, and `Record`
-// over `keyof LinkViewFields` rejects a MISSING one — so a new joined field
-// cannot be introduced without the strip learning about it.
-const VIEW_FIELDS = {
-  title: true,
-  imageId: true,
-  readModeId: true,
-  pageCopyId: true,
-  screenshotId: true,
-} satisfies Record<keyof LinkViewFields, true>;
-
 // The inverse of toView: drop the fields the JOIN adds, so a row snapshot can
 // go back to the write edge as a stored link. Every UI call site hands a
 // `LinkView` to a mutation whose signature says `LinkItem` — the two are
@@ -245,12 +200,14 @@ const VIEW_FIELDS = {
 // names a future `linkSchema` could claim; `title` in particular lived in this
 // namespace before the writer-split (docs/link-extraction.md).
 //
-// Lives HERE, beside `toView`, so the two lists of names cannot drift, and is
-// applied at the write edge (mutations.ts writeLink / bulkWriteLinks) rather than
-// per caller, so the rule holds for every writer including share-store's.
+// Strips by LINK_VIEW_FIELDS (shared sync/link-view.ts), the list the compiler
+// holds to `LinkViewFields`, so it cannot drift from the fields `toView` adds.
+// Lives HERE, beside `toView`, and is applied at the write edge (mutations.ts
+// writeLink / bulkWriteLinks) rather than per caller, so the rule holds for
+// every writer including share-store's.
 export function toItem(link: LinkItem): LinkItem {
   const item = { ...link } as Record<string, unknown>;
-  for (const field of Object.keys(VIEW_FIELDS)) delete item[field];
+  for (const field of Object.keys(LINK_VIEW_FIELDS)) delete item[field];
   return item as LinkItem;
 }
 

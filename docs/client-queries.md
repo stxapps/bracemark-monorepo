@@ -318,7 +318,7 @@ underneath, and nothing showed them until the reader scrolled back to the top,
 closed the menu, or reached the next page — when every one held so far landed at
 once. The pill never lit for them, because the signatures matched. So a result
 with an **equal signature in which some row's joined fields differ** promotes
-even while engaged (`previewsMoved` in both `use-links.ts`). Its rows are still
+even while engaged (`previewsMoved`, which both `use-links.ts` call). Its rows are still
 the user's rows, so an open menu keeps its anchor. The editors are hoisted with
 snapshot drafts ([editors.md](./editors.md)), so nothing under them is lost. What
 does move is a height: a title going from one line to three. A row above the
@@ -328,9 +328,14 @@ scroll-adjust-on-resize on web. The field comparison matters on web. Dexie's
 `readLinks` builds new row objects on every re-run, so "equal signature" alone
 would repaint the list for every unrelated write while scrolled. Expo shares
 unchanged rows (`viewOf`) and `sameObservedLinks` drops an equal re-run before it
-reaches `live`. The fields are listed with `satisfies Record<keyof
-LinkViewFields, true>`, so a new joined field fails typecheck until it is listed.
-Both `use-links.spec.tsx` cover both sides: a preview promotes without the pill,
+reaches `live`. The signature, the comparison and the field list are written
+once, in `@stxapps/shared` (`sync/link-view.ts`, beside `LinkView` itself), and
+both platforms' `toItem` strip by that same `LINK_VIEW_FIELDS`. It is typed
+`satisfies Record<keyof LinkViewFields, true>`, so a new joined field fails
+typecheck until it is listed. `link-view.spec.ts` pins the two functions (the
+signature blind to every joined field, the comparison seeing each one, fresh
+objects with equal fields not counting as a move), and both
+`use-links.spec.tsx` cover the hooks' sides: a preview promotes without the pill,
 and a row change in the same result still stages. `SYNC-PREVIEW-ENGAGED-WEB-001`
 / `-IOS-001` / `-ANDROID-001` are the painted proof: another client's preview,
 pulled under a scrolled list, paints in place with no pill. Each fails with the

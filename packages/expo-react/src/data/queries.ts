@@ -49,6 +49,8 @@ import type {
   LinkItem,
   LinkQuery,
   LinkSortOn,
+  LinksResult,
+  LinkView,
   ListItem,
   PinItem,
   SettingsGeneral,
@@ -70,6 +72,7 @@ import {
   INSECURE_HTTP_REASON,
   isFacetEligible,
   isInsecureHttpFailure,
+  LINK_VIEW_FIELDS,
   LINKS_PREFIX,
   linkSchema,
   LISTS_PREFIX,
@@ -118,28 +121,10 @@ export type {
 } from '@stxapps/shared';
 export { emptyQuery, excludeLists, linkIdOf } from '@stxapps/shared';
 
-// A link row resolved for DISPLAY — the override-wins link↔extraction join.
-// Field semantics: web-react queries.ts `LinkView`.
-export interface LinkViewFields {
-  title?: string;
-  imageId?: string;
-  readModeId?: string;
-  pageCopyId?: string;
-  screenshotId?: string;
-}
-export type LinkView = LinkItem & LinkViewFields;
-
-// One page of results — web-react queries.ts `LinksResult`, verbatim: `total`
-// exact only for plain browse views, `query`/`limit` echo the page identity for
-// the reader's stale-result check (use-links).
-export interface LinksResult {
-  links: LinkView[];
-  pinnedCount: number;
-  total?: number;
-  hasMore: boolean;
-  query: LinkQuery;
-  limit: number;
-}
+// The display row (`LinkView` — the override-wins link↔extraction join) and one
+// page of them (`LinksResult`): one definition for both platforms, in
+// `@stxapps/shared` (sync/link-view.ts), which documents each field.
+export type { LinksResult, LinkView, LinkViewFields } from '@stxapps/shared';
 
 // Keep `IN (...)` lists under SQLite's bound-variable ceiling (item-store's
 // convention); exclude sets (pins) and page chunks stay well below it.
@@ -225,20 +210,6 @@ function toView(link: LinkItem, extraction: Extraction | undefined): LinkView {
   };
 }
 
-// The keys the display join ADDS, as a value — the one list `toItem` strips by,
-// and the reason `LinkViewFields` is a named type rather than an inline literal.
-// Proximity to `toView` would only be a convention; this is a rule the compiler
-// keeps: `satisfies` rejects a typo or a key the join doesn't add, and `Record`
-// over `keyof LinkViewFields` rejects a MISSING one — so a new joined field
-// cannot be introduced without the strip learning about it.
-const VIEW_FIELDS = {
-  title: true,
-  imageId: true,
-  readModeId: true,
-  pageCopyId: true,
-  screenshotId: true,
-} satisfies Record<keyof LinkViewFields, true>;
-
 // The inverse of toView: drop the fields the JOIN adds, so a row snapshot can
 // go back to the write edge as a stored link. Every UI call site hands a
 // `LinkView` to a mutation whose signature says `LinkItem` — the two are
@@ -252,12 +223,14 @@ const VIEW_FIELDS = {
 // names a future `linkSchema` could claim; `title` in particular lived in this
 // namespace before the writer-split (docs/link-extraction.md).
 //
-// Lives HERE, beside `toView`, so the two lists of names cannot drift, and is
-// applied at the write edge (mutations.ts writeLink / bulkWriteLinks) rather than
-// per caller, so the rule holds for every writer including share-store's.
+// Strips by LINK_VIEW_FIELDS (shared sync/link-view.ts), the list the compiler
+// holds to `LinkViewFields`, so it cannot drift from the fields `toView` adds.
+// Lives HERE, beside `toView`, and is applied at the write edge (mutations.ts
+// writeLink / bulkWriteLinks) rather than per caller, so the rule holds for
+// every writer including share-store's.
 export function toItem(link: LinkItem): LinkItem {
   const item = { ...link } as Record<string, unknown>;
-  for (const field of Object.keys(VIEW_FIELDS)) delete item[field];
+  for (const field of Object.keys(LINK_VIEW_FIELDS)) delete item[field];
   return item as LinkItem;
 }
 

@@ -70,6 +70,7 @@ export * from './sync/extraction';
 export * from './sync/items';
 export * from './sync/layout-options';
 export * from './sync/link-query';
+export * from './sync/link-view';
 export * from './sync/lock-coverage';
 export * from './sync/paths';
 export * from './sync/pull-fan-out';
