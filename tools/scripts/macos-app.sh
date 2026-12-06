@@ -83,14 +83,20 @@ VERSION="$(xcodebuild -project Bracemark.xcodeproj -target Bracemark -configurat
 BUILD="$(xcodebuild -project Bracemark.xcodeproj -target Bracemark -configuration Release -showBuildSettings |
   sed -n 's/^ *CURRENT_PROJECT_VERSION = //p' | head -1)"
 
-step "build number: $VERSION ($BUILD) against App Store Connect"
-NEXT="$(asc builds next-build-number --app "$APP_ID" --version "$VERSION" --platform MAC_OS --output json |
+# Against every Mac build, not only this version's (no --version, unlike
+# ios-bundle.sh). macOS compares CFBundleVersion itself to tell an update from an
+# older build, so App Store Connect wants each Mac upload's build number higher than
+# any earlier one, whatever the version. A per-version check answers 1 for a new
+# version and passes a reset, which then fails only at upload, after the archive.
+# docs/architecture.md, _project versions_.
+step "build number: $VERSION ($BUILD) against every Mac build on App Store Connect"
+NEXT="$(asc builds next-build-number --app "$APP_ID" --platform MAC_OS --output json |
   node -pe 'JSON.parse(require("fs").readFileSync(0)).nextBuildNumber')"
 [[ "$BUILD" =~ ^[0-9]+$ && "$NEXT" =~ ^[0-9]+$ ]] ||
   die "can't compare build numbers (local '$BUILD', next on App Store Connect '$NEXT')"
 ((BUILD >= NEXT)) ||
-  die "build $BUILD is already taken for $VERSION — set CURRENT_PROJECT_VERSION in apps/bracemark-macos/Config/Base.xcconfig to $NEXT (or higher) and rerun"
-echo "ok — the next free build number for $VERSION is $NEXT"
+  die "build $BUILD is not above every earlier Mac build — a Mac build number never resets for a new version. Set CURRENT_PROJECT_VERSION in apps/bracemark-macos/Config/Base.xcconfig to $NEXT (or higher) and rerun"
+echo "ok — the next free Mac build number, for any version, is $NEXT"
 
 rm -rf "$ARCHIVE"
 step "archive"

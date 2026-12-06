@@ -596,7 +596,10 @@ Extension" target copies that folder into the appex. From
   which asks for Touch ID when a script did the clicking.
 - `npm run bundle` — the App Store build: production api (the script refuses
   anything else), Release archive in `build/`, build number checked against App
-  Store Connect, commit recorded (`store-release.sh`).
+  Store Connect, commit recorded (`store-release.sh`). The build number
+  (`CURRENT_PROJECT_VERSION`) must be higher than every earlier Mac build's and
+  never resets for a new version, unlike iOS's
+  ([architecture.md](./architecture.md), _project versions_).
 - `npm run upload`, then once it is submitted for review `npm run tag` (`macos/<version>-<build>`,
   [hosting.md](./hosting.md#which-build-is-in-a-store--store-tags)).
 

@@ -636,7 +636,22 @@ the Chrome Web Store and AMO for the browser extension, App Store Connect and
 Play for the app, whose `ios.buildNumber` and `android.versionCode` move
 separately from its `version` ([expo-build.md](./expo-build.md), _versions — one
 key, three consumers_). The two do not track each other: different stores,
-different cadences. The bump commit says when a number moved, not what shipped;
+different cadences.
+
+**A build number resets per version on iOS only.** App Store Connect needs an
+iOS build number to be unique only within its version, so `ios.buildNumber`
+goes back to 1 when `version` moves (`ios/1.4.1-1`). Play orders builds by
+`android.versionCode` alone, so that number only goes up. The Mac app's
+`CURRENT_PROJECT_VERSION` behaves like Android's even though it shares the iOS
+app's App Store record. macOS compares `CFBundleVersion` itself to decide whether
+an update is newer, so each Mac upload needs a build number higher than every
+earlier Mac build, of any version. After `1.0.0 (2)` comes `1.0.1 (3)`, never
+`1.0.1 (1)` (Apple's TN2420). Each build script checks its own rule before the
+archive starts: `ios-bundle.sh` against that version's builds, `macos-app.sh`
+against every Mac build. A per-version check on the Mac would answer 1 for a
+new version and pass a reset that App Store Connect then refuses at upload.
+
+The bump commit says when a number moved, not what shipped;
 that is a tag per store,
 [hosting.md](./hosting.md#which-build-is-in-a-store--store-tags), _which build is
 in a store_.

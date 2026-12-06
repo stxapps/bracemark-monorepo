@@ -9,11 +9,14 @@
 BRACEMARK_APP_ID = com.bracemark.app
 BRACEMARK_EXTENSION_ID = $(BRACEMARK_APP_ID).safari-extension
 
-// Read by App Store Connect, which refuses an upload that reuses a build number
-// for a version: bump CURRENT_PROJECT_VERSION for every upload, and
-// MARKETING_VERSION for every release. Separate from the iOS app's numbers,
-// which live in apps/bracemark-expo/app.config.ts. docs/architecture.md,
-// _project versions_.
+// Read by App Store Connect: bump CURRENT_PROJECT_VERSION for every upload, and
+// MARKETING_VERSION for every release. Unlike iOS, CURRENT_PROJECT_VERSION never
+// resets to 1 for a new version. Each Mac upload needs a number higher than every
+// earlier Mac build, whatever its version, because macOS compares this number to
+// tell an update from an older build (so 1.0.0 (2) is followed by 1.0.1 (3), as
+// Android's versionCode is). `npm run bundle` checks it. Separate from the iOS
+// app's numbers, which live in apps/bracemark-expo/app.config.ts.
+// docs/architecture.md, _project versions_.
 MARKETING_VERSION = 1.0.0
 CURRENT_PROJECT_VERSION = 2
 
