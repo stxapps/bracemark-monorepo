@@ -18,5 +18,5 @@ export { EmptyState, RefreshPill, ShowMore } from './layout-chrome';
 export { Favicon, LinkPreviewImage } from './link-media';
 export { LinkRowMenu } from './link-row-menu';
 export { KeptCopyBadge, LinkRowSelect, MetaDot, NoteBadge, PinnedBadge } from './link-row-widgets';
-export { hasKnownTags, LinkTagChips } from './link-tag-chips';
+export { hasKnownTags, LinkTagChips, WEB_CHIP_METRICS } from './link-tag-chips';
 export type { LinkLayoutProps } from './types';

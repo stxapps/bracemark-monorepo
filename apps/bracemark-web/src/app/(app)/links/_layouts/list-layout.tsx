@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder } from 'lucide-react';
 
-import { chipStripHeight, fitChips, TAG_CHIP_METRICS } from '@stxapps/react';
+import { chipStripHeight, fitChips, TAG_CHIP_LINE_HEIGHT } from '@stxapps/react';
 import { displayUrl, hostFromText, type ListOptions, openableUrl } from '@stxapps/shared';
 import { type LinkView, useSettings } from '@stxapps/web-react';
 import { useElementWidth } from '@stxapps/web-ui/hooks/use-element-size';
@@ -43,6 +43,7 @@ import {
   useRestoreReturnRow,
   useScrollTopOnQuery,
   useTagMap,
+  WEB_CHIP_METRICS,
 } from './shared';
 
 // Row heights are MEASURED, not budgeted. The title is clamped (two lines by
@@ -128,9 +129,6 @@ const DATE_CHROME = 72;
 // The `@xl` container width the date column appears at (36rem at a 16px root).
 const DATE_MIN_PANE = 576;
 
-// No per-line ceiling here: web measures, and its strip is bounded by lines alone.
-const WEB_CHIP_METRICS = { ...TAG_CHIP_METRICS, maxPerLine: Infinity };
-
 function estimateRow(
   link: LinkView,
   pinned: boolean,
@@ -151,7 +149,8 @@ function estimateRow(
     const height =
       stripWidth > 0
         ? chipStripHeight(fitChips(names, stripWidth, options.tagLines, 1, WEB_CHIP_METRICS))
-        : 24 + ((options.tagLines - 1) / 2) * (24 + TAG_CHIP_METRICS.gap);
+        : TAG_CHIP_LINE_HEIGHT +
+          ((options.tagLines - 1) / 2) * (TAG_CHIP_LINE_HEIGHT + WEB_CHIP_METRICS.gap);
     text += STRIP_GAP + height;
   }
   return GUTTER + Math.max(text, fields.image ? THUMBNAIL : 0);

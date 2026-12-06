@@ -69,7 +69,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder } from 'lucide-react';
 
-import { chipStripHeight, fitChips, TAG_CHIP_METRICS } from '@stxapps/react';
+import { chipStripHeight, fitChips } from '@stxapps/react';
 import {
   CARD_IMAGE_ASPECTS,
   CARD_SIZE_WIDTHS,
@@ -111,6 +111,7 @@ import {
   useRestoreReturnRow,
   useScrollTopOnQuery,
   useTagMap,
+  WEB_CHIP_METRICS,
 } from './shared';
 
 // Column count tracks the scroll container's content width (below) rather than a
@@ -170,8 +171,6 @@ const CARD_PADDING = 24 + 16;
 const STRIP_PADDING = 12;
 // The strip's own inset (px-3) and the card's 1px border, both sides.
 const STRIP_CHROME = 24 + 2;
-// No per-line ceiling here: web measures, and its strip is bounded by lines alone.
-const WEB_CHIP_METRICS = { ...TAG_CHIP_METRICS, maxPerLine: Infinity };
 
 function estimateCard(
   link: LinkView,

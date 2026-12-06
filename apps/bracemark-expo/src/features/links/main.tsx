@@ -186,14 +186,30 @@ type ItemExtra = {
   viewedListId: string | null;
 };
 
-// What a list row leaves its tag strip, from the pane's width: the row's pl-4 +
-// pr-2, the thumbnail's 64 + gap-3, the date column (~60 + gap-3) where it shows,
-// and the ⋯ menu's 32 + gap-3 — or, while selecting, the checkbox slot that holds
-// the same 32 + gap-3 in its place (link-row.tsx). An estimate, for the strips'
-// first render only (the stripWidth box below).
+// What a list row spends beside its tag strip (link-row.tsx's classes), named as
+// web's list-layout.tsx names the same numbers. An estimate, for the strips' first
+// render only (the stripWidth box below): overstate the chrome and a strip guesses
+// a line short of the width it gets, which its own `onLayout` then corrects.
+// The row's pl-4 + pr-2.
+const ROW_PADDING = 16 + 8;
+// The ⋯ menu's 32 + gap-3 — or, while selecting, the checkbox slot that holds the
+// same 32 + gap-3 in its place.
+const ROW_TRAILING_SLOT = 32 + 12;
+// The thumbnail's 64 + gap-3, with the `image` field on.
+const THUMBNAIL_CHROME = 64 + 12;
+// The date column (~60 + gap-3), where the row is wide enough to show it.
+const DATE_CHROME = 60 + 12;
+
 function rowStripWidthEstimate(paneWidth: number, options: LayoutOptions['list']): number {
   const date = options.fields.date !== 'none' && paneWidth >= RELATIVE_TIME_MIN_ROW_WIDTH;
-  return Math.max(0, paneWidth - 24 - 44 - (options.fields.image ? 76 : 0) - (date ? 72 : 0));
+  return Math.max(
+    0,
+    paneWidth -
+      ROW_PADDING -
+      ROW_TRAILING_SLOT -
+      (options.fields.image ? THUMBNAIL_CHROME : 0) -
+      (date ? DATE_CHROME : 0),
+  );
 }
 
 export function Main() {

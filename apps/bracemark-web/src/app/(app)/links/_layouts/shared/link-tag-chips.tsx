@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { type ChipMetrics, TAG_CHIP_METRICS } from '@stxapps/react';
 import { type LinkView } from '@stxapps/web-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@stxapps/web-ui/components/ui/popover';
 
@@ -79,6 +80,13 @@ const FIRST_TAG_CHIP_CLASS = `${TAG_CHIP_BASE} min-w-0 shrink`;
 // recycle pools.)
 export const hasKnownTags = (link: LinkView, tagsById: Map<string, string>) =>
   link.tagIds.some((id) => tagsById.has(id));
+
+// The shared chip-fit metrics (@stxapps/react chip-fit.ts) as THIS strip draws
+// them, for the layouts' row-height estimates (`fitChips`, `chipStripHeight`).
+// Without the per-line ceiling: that's bracemark-expo's (five, past which tags
+// compete with the title); this strip measures its real chips and is bounded by
+// lines alone. Here, beside the strip, so both layouts estimate the strip it is.
+export const WEB_CHIP_METRICS: ChipMetrics = { ...TAG_CHIP_METRICS, maxPerLine: Infinity };
 
 // gap-1 on the chip row and clone (both axes); the measurement math mirrors it
 // when asking whether the "+N" chip still fits after a kept chip.
