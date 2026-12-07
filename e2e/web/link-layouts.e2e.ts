@@ -5,6 +5,7 @@ import { TABLE_MIN_PANE_WIDTH } from '@stxapps/shared';
 import { importArchive } from '../seed/steps';
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
+import { clickAt } from './fixtures/layout';
 import { writePagedLibrary } from './fixtures/library';
 import { addLink, chooseRowMenuItem, displayUrl, linkRow } from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
@@ -22,15 +23,6 @@ import { scrollerOf, scrollTop, scrollToTop } from './fixtures/scroll';
 // outside only closes it (docs/accessibility.md, _a click outside a popover only
 // closes it_). Whether a click LANDS is only a browser's to say: the hook's unit
 // spec pins its order against Radix in jsdom; this pins it in Chrome.
-
-// A click at a point, the way a person makes one: whatever is on top there takes
-// it. A locator's `.click()` first waits for its target to be the topmost element,
-// which is exactly the question a popover over the page is being asked.
-async function clickAt(page: Page, target: Locator): Promise<void> {
-  const box = await target.boundingBox();
-  if (!box) throw new Error('nothing to click: the target has no box');
-  await page.mouse.click(box.x + Math.min(24, box.width / 2), box.y + box.height / 2);
-}
 
 // A row's link opens in a new tab. Every tab the context opens from here on is
 // counted, so a case says how many it opened on purpose — and an outside click let

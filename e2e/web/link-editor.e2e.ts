@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
-import { isNarrow } from './fixtures/layout';
+import { clickAt, isNarrow } from './fixtures/layout';
 import {
   addLink,
   addLinkButton,
@@ -110,8 +110,12 @@ test.describe('link editors', () => {
       await page.getByRole('textbox', { name: 'Note' }).fill(draftNote);
 
       // The two accidental vectors of the anchored popover: Escape, and a press
-      // outside it. The outside press lands on the topbar's title, which is not
-      // a control, so a refused close is the only thing it can cause. Narrow,
+      // outside it. The outside press is aimed at the topbar's title, which is not
+      // a control, so a refused close is the only thing it can cause. It is a
+      // press at a POINT (clickAt), not a locator click: the popover is modal, so
+      // the body under it takes no pointer events and Playwright's "is the title
+      // on top?" wait would never pass — the press is meant for the popover's
+      // outside-press handler, not for the title. Narrow,
       // quick-add is a bottom sheet (link-add-surface.tsx) over an overlay that
       // takes the press instead — and the title there is the drawer's button,
       // under that overlay — so the press is the overlay's top-left corner,
@@ -127,7 +131,7 @@ test.describe('link editors', () => {
       await page.keyboard.press('Escape');
       await expect(quickAdd).toHaveAttribute('data-state', 'open');
       if (isNarrow(page)) await page.mouse.click(4, 4);
-      else await page.locator('h1').first().click();
+      else await clickAt(page, page.locator('h1').first());
       await expect(quickAdd).toHaveAttribute('data-state', 'open');
       await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue(draftNote);
 

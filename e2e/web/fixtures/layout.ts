@@ -72,3 +72,15 @@ export async function openSearchBox(page: Page): Promise<Locator> {
   }
   return box;
 }
+
+// A click at a point, the way a person makes one: whatever is on top there takes
+// it. A locator's `.click()` first waits for its target to be the topmost element,
+// which is exactly the question a popover over the page is being asked — and a
+// MODAL popover (every one over the links page, docs/accessibility.md, _a click
+// outside a popover only closes it_) sets `pointer-events: none` on the body, so
+// that wait never ends: Playwright reports `<html> intercepts pointer events`.
+export async function clickAt(page: Page, target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error('nothing to click: the target has no box');
+  await page.mouse.click(box.x + Math.min(24, box.width / 2), box.y + box.height / 2);
+}
