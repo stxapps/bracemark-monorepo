@@ -34,6 +34,18 @@ expo-sqlite + expo-file-system (native) one table over from the verifier. So:
   the device and technical skill, who can read the decrypted rows directly.
 - **This is why charging for it isn't charging for privacy**: E2E — the actual
   privacy guarantee — stays free; only the convenience gate is a Plus lever.
+- **The local store stays plaintext, by decision.** Encrypting it under a key
+  the lock releases (a random data key wrapped once per unlock path) is the
+  design that would turn the lock into protection at rest, and it is declined
+  on cost, not doubted. Every local read runs on the plain rows and their
+  indexes: links-page search ([search.md](./search.md)), the indexed queries
+  and live lists ([client-queries.md](./client-queries.md)), and the sync
+  engine's writes ([local-first-sync.md](./local-first-sync.md)). Encrypting
+  them reopens all three and adds a migration that has to wipe the old
+  plaintext. Data at rest is left to the device: its passcode and the OS's
+  disk encryption. Anyone past those, holding the storage of an unlocked or
+  compromised device, reads the links directly; no lock password, strong or
+  weak, changes that.
 
 Everything below follows from that framing. Because a lock guards decrypted
 data, the design optimizes for _feel_ (instant unlock) and _breadth of the gate_
@@ -66,10 +78,23 @@ one than the password door: PBKDF2 is neither memory-hard nor slow next to
 Argon2id, so someone holding the device's storage can guess the account
 password far faster than they could against the pre-auth wrapped DEK
 ([account.md](./account.md), _why the wrapped DEK is served pre-auth_). What they
-get then is no longer "data already on this device": it is the account, on every
-device, plus anywhere else that password was used. The generated passphrase
-blunts this (at ~77 bits even PBKDF2 is out of reach); an edited, low-entropy
-account password reused as a lock password is the case it doesn't cover.
+get then is no longer "data already on this device": the device holds only the
+data key and a session, but the password unwraps the DEK itself, and the DEK
+signs in at will, survives _sign out other devices_ and a password change, and
+can delete the account ([sessions.md](./sessions.md)); and the password itself
+works anywhere else it was used. The generated passphrase blunts this (at ~77 bits even
+PBKDF2 is out of reach); an edited, low-entropy account password reused as a
+lock password is the case it doesn't cover.
+
+**Decided: PBKDF2 stays, and the answer to reuse is a warning first.** A lock
+password's strength protects nothing behind the lock (_what it is_, above); it
+matters only when it is also the account password. That case needs a weak,
+edited account password, reuse, and someone already holding the storage, so
+it doesn't justify the sign-in's ~1–3 s on every unlock, least of all on the
+web, where no biometric skips the wait. The planned first step is a line in the
+lock editor's password field telling the user not to use their sign-in
+password. Not built yet. The match check below stays the next step if reuse
+ever needs more than a warning.
 
 Not built: **refusing a lock password that matches the account password.** The
 client doesn't keep the account password after sign-in ([account.md](./account.md)),
@@ -86,14 +111,23 @@ device.
 That check has limits, and they shape which fix is worth building:
 
 - **A later password change can make the two match.** The check would have to
-  run again, and the place it can run is cheap. A fresh sign-in has no locks to
-  check, because sign-out wipes them. A change on _another_ device expires this
-  device's session, and it resumes with the new password and its locks intact
-  ([sessions.md](./sessions.md), _changing the password expires the other
-  sessions_). At that moment the client holds the new account password, so it
-  can test it against each lock's verifier at PBKDF2 speed, with no Argon2id and
-  no fetch. What it does on a match (ask for a new lock password, say why) is
-  undecided.
+  run again, and every place it can run is cheap. A change on _this_ device
+  holds the new password at the moment of the change. A change on _another_
+  device expires this device's session, and it resumes with the new password
+  and its locks intact ([sessions.md](./sessions.md), _changing the password
+  expires the other sessions_). Either way the client holds the new account
+  password, so it can test it against each lock's verifier at PBKDF2 speed,
+  with no Argon2id and no fetch. A fresh sign-in has no locks to check, because
+  sign-out wipes them. What it does on a match (ask for a new lock password,
+  say why) is undecided.
+- **A device that isn't opened is never rechecked.** Change the account
+  password on one device to match a lock password on another, and the other
+  device holds a matching verifier until it resumes or is signed out. If it
+  never runs again (a laptop in a drawer, a browser profile nobody opens), the
+  recheck never happens. The device that made the change can't check for it,
+  because verifiers never leave their device, and sending them anywhere would
+  make the oracle this section is about. The window can't be closed, only
+  ended, and reading it still takes that device's storage.
 - **It catches exact matches only.** A variant of the account password passes
   (`…2024` as the lock, `…2025!` as the account), and once PBKDF2 gives up the
   lock password, a handful of variants against the password door is cheap. Reuse
