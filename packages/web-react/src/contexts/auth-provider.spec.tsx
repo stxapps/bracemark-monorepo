@@ -305,6 +305,40 @@ describe('the rule, as a table', () => {
     expect(text('reason')).toBe('revoked');
   });
 
+  // The sign-out's own revocation, heard first by a sync request that left before
+  // its POST: the same wipe the sign-out was about to make, so a deliberate one —
+  // not "signed out from another device" (docs/sessions.md, _a sign-out's own
+  // revocation_). Once the window closes, the verdict means a remote wipe again.
+  it('wipes on `session_revoked` during this generation’s own sign-out as signed-out', async () => {
+    await signedIn();
+    let endSignOut = () => undefined as void;
+    act(() => {
+      endSignOut = auth.beginSignOut('gen-1');
+    });
+
+    await verdict('revoked');
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(mockClearData).toHaveBeenCalledTimes(1);
+    expect(stub.__persisted()).toBeNull();
+    expect(text('reason')).toBe('signed-out');
+    endSignOut();
+  });
+
+  it('still reads `session_revoked` as a remote wipe outside its sign-out window', async () => {
+    await signedIn();
+    act(() => {
+      // Another generation's window, and this one's, opened and closed.
+      auth.beginSignOut('gen-0');
+      auth.beginSignOut('gen-1')();
+    });
+
+    await verdict('revoked');
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(text('reason')).toBe('revoked');
+  });
+
   it('keeps everything on `session_expired`/`session_unknown`, and pauses', async () => {
     await signedIn();
 

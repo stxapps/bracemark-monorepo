@@ -181,7 +181,10 @@ export function useLinks(): UseLinksResult {
   // Above the promotion, which reads them. Recomputed on the re-render a promotion
   // triggers, since they are memoized on the objects, not on this render.
   const liveSig = useMemo(() => (live ? linksSignature(live) : undefined), [live]);
-  const displayedSig = useMemo(() => (displayed ? linksSignature(displayed) : undefined), [displayed]);
+  const displayedSig = useMemo(
+    () => (displayed ? linksSignature(displayed) : undefined),
+    [displayed],
+  );
 
   // Promote or hold — DURING RENDER, for the reason in the header: `hasPending`
   // below is derived from `displayed`, so a promotion made in an effect commits a

@@ -14,7 +14,7 @@ import { getSession } from '../data/session-store';
 
 export function useSignOut() {
   const api = useApiClient();
-  const { endSession } = useAuth();
+  const { endSession, beginSignOut } = useAuth();
 
   return useMutation({
     mutationFn: async (target: { generation: string | null } | void) => {
@@ -26,6 +26,13 @@ export function useSignOut() {
       // TanStack can start this mutation after a resume replaced that target;
       // then neither server revocation nor local teardown belongs to this call.
       if (target && target.generation !== generation) return;
+
+      // From here until endSession has run, a `session_revoked` for this generation
+      // is the answer to the POST below, not a remote wipe: a sync request already
+      // in flight lands after the revocation with exactly that verdict, and the
+      // provider must end the session as this sign-out, not as "signed out from
+      // another device" (docs/sessions.md, _a sign-out's own revocation_).
+      const endSignOut = beginSignOut(generation);
 
       // Step 1: ask the server to revoke this session, while the bearer token is
       // still held (once endSession clears the local session, the token is gone).
@@ -47,7 +54,11 @@ export function useSignOut() {
       // which wipes every device-local per-account cache (decrypted rows,
       // plaintext file blobs, the cached subscription copy) so the next account
       // on this device doesn't inherit this one's state.
-      await endSession({ generation });
+      try {
+        await endSession({ generation });
+      } finally {
+        endSignOut();
+      }
     },
   });
 }

@@ -205,9 +205,7 @@ async function gatherLinks(
   for (let i = 0; i < included.length; i += GATHER_CHUNK) {
     if (i > 0) await yieldToMain();
     const chunk = included.slice(i, i + GATHER_CHUNK);
-    const exRecords = await db.items.bulkGet(
-      chunk.map(({ path }) => extractionPathForLink(path)),
-    );
+    const exRecords = await db.items.bulkGet(chunk.map(({ path }) => extractionPathForLink(path)));
     chunk.forEach(({ path, link }, j) => {
       const extraction = parseBlob(exRecords[j]?.data, extractionSchema);
       // The link still goes, with no extraction — it shows the same way in the app.

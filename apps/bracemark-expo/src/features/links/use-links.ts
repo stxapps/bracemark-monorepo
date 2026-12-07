@@ -161,7 +161,10 @@ export function useLinks(): UseLinksResult {
   // Above the promotion, which reads them. Recomputed on the re-render a promotion
   // triggers, since they are memoized on the objects, not on this render.
   const liveSig = useMemo(() => (live ? linksSignature(live) : undefined), [live]);
-  const displayedSig = useMemo(() => (displayed ? linksSignature(displayed) : undefined), [displayed]);
+  const displayedSig = useMemo(
+    () => (displayed ? linksSignature(displayed) : undefined),
+    [displayed],
+  );
 
   // Promotion: first paint, the user's own query/limit change (page identity
   // read off the result's echoed `query`/`limit`), an unacknowledged local edit,

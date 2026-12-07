@@ -527,6 +527,31 @@ owns the lifecycle there, so `withSessionLock` (`session-store.ts`) is an
 in-process queue. These races are acceptance requirements, not optional
 follow-up hardening.
 
+### a sign-out's own revocation
+
+A sign-out is two steps: `useSignOut` POSTs `/v1/auth/sign-out`, which revokes the
+row, and only then calls `endSession`. Any request of the same generation that is
+already in flight — a sync cycle's `files/list`, say — can land between them, and
+it carries exactly the verdict a remote wipe does: `session_revoked`, for the
+generation still persisted. Read as that, the user's own sign-out ended on
+/sign-in under "This device was signed out from another device" instead of on the
+marketing site. The data outcome was the same wipe; the reason and the
+destination were wrong. Staging's latency showed it (`WEB-ACCOUNT-008` failing
+its first attempt in a full run, the sync's 401 half a second after the POST
+left); locally the window is too short to hit.
+
+As built, both stacks: `useSignOut` opens a window on the provider
+(`beginSignOut(generation)`) before the POST and closes it after `endSession`,
+in a `finally`. A `session_revoked` for a generation with an open window tears
+down as `'signed-out'`. Everything else about the verdict is unchanged — it is
+still decided under the lifecycle lock against the persisted record, and a
+generation without a window still wipes as `'revoked'`.
+
+The window is per context. A web tab, or the browser extension's popup, that
+hears the verdict while **another** context is signing out still reads it as
+`'revoked'`, and announces it so. That is the rarer case — the other context
+has to be mid-cycle in the same half second — and it leaves the same wipe.
+
 ### one record per run
 
 **⚠ A run of requests made with one record's key sends that record's token.**

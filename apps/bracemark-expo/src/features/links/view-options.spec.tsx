@@ -1,5 +1,5 @@
 import { Dimensions, Pressable, Text as RNText } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { SheetHost } from '../../components/ui/sheet';
 import { useViewOptions, ViewOptionsHost } from './view-options';
@@ -118,7 +118,13 @@ describe('View options (expo)', () => {
 
   describe('on a wide window', () => {
     beforeEach(() => Dimensions.set({ window: tablet, screen: tablet }));
-    afterEach(() => Dimensions.set({ window: phone, screen: phone }));
+    // Unmount first: RNTL's own cleanup is a top-level afterEach, which jest runs
+    // after this one, so the sheet would still be subscribed to the window and
+    // re-render outside act (docs/testing.md, _an update that lands after act()_).
+    afterEach(() => {
+      cleanup();
+      Dimensions.set({ window: phone, screen: phone });
+    });
 
     it('opens over an undimmed list, where web opens its popover', () => {
       openSheet();

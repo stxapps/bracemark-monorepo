@@ -14,10 +14,16 @@ import { useSignOut } from './use-sign-out';
 let mockGeneration = 'gen-1';
 const mockCall = jest.fn();
 const mockEndSession = jest.fn((..._args: unknown[]) => Promise.resolve());
+// The provider's sign-out window, logged as it opens and closes.
+let mockWindow: string[] = [];
+const mockBeginSignOut = jest.fn((generation: string | null) => {
+  mockWindow.push(`open ${generation}`);
+  return () => void mockWindow.push(`close ${generation}`);
+});
 
 jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) }));
 jest.mock('../contexts/auth-provider', () => ({
-  useAuth: () => ({ endSession: mockEndSession }),
+  useAuth: () => ({ endSession: mockEndSession, beginSignOut: mockBeginSignOut }),
 }));
 jest.mock('../data/session-store', () => ({
   getSession: () => ({ generation: mockGeneration }),
@@ -36,6 +42,8 @@ beforeEach(() => {
   mockGeneration = 'gen-1';
   mockCall.mockReset();
   mockEndSession.mockClear();
+  mockBeginSignOut.mockClear();
+  mockWindow = [];
 });
 
 it('ends the generation whose token it sent, not one a resume minted meanwhile', async () => {
@@ -85,4 +93,37 @@ it('revokes and ends an explicitly targeted session that is still current', asyn
 
   expect(mockCall).toHaveBeenCalledTimes(1);
   expect(mockEndSession).toHaveBeenCalledWith({ generation: 'gen-1' });
+});
+
+// The POST revokes the session before endSession runs, and a sync request already in
+// flight lands in between with `session_revoked`. The window around both steps is what
+// tells the provider that verdict answers this sign-out (docs/sessions.md, _a
+// sign-out's own revocation_) — so it opens before the POST and closes only after
+// the local end, whichever way each one goes.
+it('holds the sign-out window open from before the request until the local end', async () => {
+  mockCall.mockImplementation(() => {
+    mockWindow.push('request');
+    return Promise.resolve({});
+  });
+  mockEndSession.mockImplementationOnce(() => {
+    mockWindow.push('end');
+    return Promise.resolve();
+  });
+  const { result } = renderSignOut();
+
+  await act(() => result.current.mutateAsync());
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+  expect(mockWindow).toEqual(['open gen-1', 'request', 'end', 'close gen-1']);
+});
+
+it('closes the sign-out window when the local end fails', async () => {
+  mockCall.mockResolvedValue({});
+  mockEndSession.mockImplementationOnce(() => Promise.reject(new Error('storage')));
+  const { result } = renderSignOut();
+
+  await act(() => result.current.mutateAsync().catch(() => undefined));
+  await waitFor(() => expect(result.current.isError).toBe(true));
+
+  expect(mockWindow).toEqual(['open gen-1', 'close gen-1']);
 });

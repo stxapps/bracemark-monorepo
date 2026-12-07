@@ -1,6 +1,6 @@
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { readerDocSchema } from '@stxapps/shared';
 import { type DomNode, readerCaptureFromArticle } from '@stxapps/shared/reader/reader-doc-from-dom';
@@ -44,6 +44,41 @@ const FINAL = new URL('https://example.com/blog/post');
 type Walked = WalkedNode;
 
 const attributes = (n: number) => Array.from({ length: n }, (_, i) => ` a${i}`).join('');
+
+// What a slow path leaves behind, counted while `run` runs — not the clock. A synchronous read
+// can't be timed out, and a wall-clock bound goes red on a busy machine (`npm run test` runs every
+// project at once) while saying nothing on a fast one (docs/testing.md, _jest cannot time out a
+// synchronous test_). Each counts the call that IS the repeated work:
+//
+// - `retries`: Readability's `_removeFlag`, the step before each extra pass of `_grabArticle`.
+//   LinearReadability charges the pass first and calls through only if the meter allows it, so a
+//   call that reaches here is a pass that ran.
+// - `copies`: linkedom's `setAttributeNode`, which `_simplifyNestedElements` calls for each
+//   attribute it carries from a wrapper down to its only child.
+function counted<T>(method: 'retries' | 'copies', run: () => T): { value: T; calls: number } {
+  const [owner, name] =
+    method === 'retries'
+      ? [Readability.prototype, '_removeFlag']
+      : [ownerOf('setAttributeNode'), 'setAttributeNode'];
+  const spy = vi.spyOn(owner as unknown as Record<string, (...args: unknown[]) => unknown>, name);
+  try {
+    return { value: run(), calls: spy.mock.calls.length };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+// The prototype in linkedom's element chain that defines `name`.
+function ownerOf(name: string): object {
+  let proto: object | null = Object.getPrototypeOf(
+    parseHTML('<p></p>').document.createElement('p'),
+  );
+  while (proto && !Object.prototype.hasOwnProperty.call(proto, name)) {
+    proto = Object.getPrototypeOf(proto);
+  }
+  if (!proto) throw new Error(`no linkedom element defines ${name}`);
+  return proto;
+}
 
 // A Netscape bookmarks file the way the app's export writes one (the measured 10,000-bookmark file's
 // shape): folders of three subfolders and their own bookmarks, a tag pair on most, a note on every
@@ -401,9 +436,10 @@ describe('the work Readability repeats, counted as it runs', () => {
   ])('stops %s', (_, html) => {
     expect(withinReadModeMarkup(html)).toBe(true);
     expect(withinReadModeBounds(parseHTML(html).document as unknown as Walked)).toBe(true);
-    const started = Date.now();
-    expect(readModeFromHtml(html, FINAL, 7)).toBeNull();
-    expect(Date.now() - started).toBeLessThan(3000);
+    // Stopped inside the first pass: no retry ran. Uncharged, the last page ran all three.
+    const read = counted('retries', () => readModeFromHtml(html, FINAL, 7));
+    expect(read.value).toBeNull();
+    expect(read.calls).toBe(0);
   });
 
   // A long read, its text re-read for each wrapper above it, as Readability does for every page:
@@ -501,9 +537,10 @@ describe('the strings Readability would read in quadratic time', () => {
     const hostile = chains(100, 250);
     expect(withinReadModeMarkup(hostile)).toBe(true);
     expect(withinReadModeBounds(parseHTML(hostile).document as unknown as Walked)).toBe(true);
-    const started = Date.now();
-    expect(readModeFromHtml(hostile, FINAL, 7)?.doc.blocks.length).toBeGreaterThan(0);
-    expect(Date.now() - started).toBeLessThan(1000);
+    // Nothing carried down: with the wrappers' attributes left on, this copies 38,208 of them.
+    const read = counted('copies', () => readModeFromHtml(hostile, FINAL, 7));
+    expect(read.value?.doc.blocks.length).toBeGreaterThan(0);
+    expect(read.calls).toBe(0);
   });
 
   it('keeps an honest srcset, and drops one the regex would retry from every character', () => {

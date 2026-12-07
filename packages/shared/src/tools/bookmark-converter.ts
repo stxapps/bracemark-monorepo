@@ -163,8 +163,7 @@ function readBackup(
   const extractions = new Map(of('extraction').map((entry) => [entry.path, entry.data]));
   const links: LibraryLink[] = of('link').map((entry) => ({
     link: entry.data as Link,
-    extraction: extractions.get(extractionPathForLink(entry.path)) as
-      Extraction | undefined,
+    extraction: extractions.get(extractionPathForLink(entry.path)) as Extraction | undefined,
   }));
   links.sort((a, b) => b.link.createdAt - a.link.createdAt);
   const lists = mergeSystemLists(

@@ -151,6 +151,33 @@ unreachable account carrying wrapped DEKs.
    marker, not deleted: [sessions.md](./sessions.md)). The DEK is unchanged, so
    the other doors keep working — no re-encryption.
 
+### a write D1 dropped
+
+D1 retries a read-only query that fails for a transient reason on its own, and
+hands a **write** back: `D1_ERROR: Network connection lost.`, or a message saying
+its object was reset. Such a failure does not say whether the write landed, so
+whether to retry is the caller's call, made per write
+(`apps/bracemark-api/src/lib/d1-retry.ts`, `retryTransientD1`: three tries, a
+short jittered wait, only those messages).
+
+The one write that retries today is the session INSERT (`issueSession`), and it
+can because each attempt mints its own id and token: an attempt that landed
+unseen leaves a row whose token nobody holds, which idles out and is purged.
+Specimen, staging, 2026-12-07: create-account's session INSERT failed with the
+dropped connection 13 s in, **after** the account rows were written. The client
+got a 500 and "Could not create account. Please try again.", and the username
+was already its own — a retry with it answers `username_taken`. An e2e case read
+it as an account that never came (`IAP-WEB-001`, red as a pass on retry).
+
+⚠ **Before wrapping another write**, the test is the one above: the function must
+build the write afresh each time, and an earlier attempt that landed must be
+harmless. An `INSERT` with a caller-supplied key, a counter increment
+(`signup_counts`) and the username claim are not — a landed claim re-run
+answers `username_taken` to its own owner. If every try fails, create-account
+still leaves the account written and the session missing; settling that the
+way a lost door rotation is settled ([api-contracts.md](./api-contracts.md),
+_a timeout does not mean nothing happened_) is open.
+
 ### backups & replication
 
 The export schedule, the off-Cloudflare copy, R2 replication and hygiene, and

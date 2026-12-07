@@ -87,6 +87,12 @@ interface AuthContextValue {
   // A `target` that no longer matches the persisted record changes nothing but
   // this context's view of it. Defaults to a deliberate 'signed-out' (→ '/').
   endSession: (target: EndTarget, reason?: EndReason) => Promise<void>;
+  // useSignOut's window, opened before its POST and closed (by calling the
+  // returned function) once its endSession has run. While it is open, a
+  // `session_revoked` verdict for this generation is the server answering OUR
+  // sign-out — a sync request that left before the POST and landed after the
+  // revocation — so it ends the session as 'signed-out', not as a remote wipe.
+  beginSignOut: (generation: string | null) => () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -113,6 +119,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const usernameRef = useRef(username);
   usernameRef.current = username;
+
+  // The generations this process is signing out right now (beginSignOut), with a
+  // count, since a second sign-out of the same one may overlap the first.
+  const signingOutRef = useRef(new Map<string, number>());
 
   // Show a persisted record in React state.
   const adopt = useCallback(
@@ -271,8 +281,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!persisted || persisted.generation !== generation) return;
         // THE ONE WIPE A SERVER CAN TRIGGER: our own `session_revoked` envelope,
         // for the session this device still holds.
+        //
+        // Unless this process is signing that session out itself: useSignOut's POST
+        // revokes it before its endSession runs, and a sync request already in
+        // flight lands in between with this same verdict. Same wipe, other reason —
+        // read as 'revoked', a deliberate sign-out said "signed out from another
+        // device" (docs/sessions.md, _a sign-out's own revocation_).
         if (verdict === 'revoked') {
-          await teardown('revoked');
+          await teardown(signingOutRef.current.has(generation) ? 'signed-out' : 'revoked');
           return;
         }
         // `session_expired` / `session_unknown`: keep everything, pause sync, ask
@@ -287,6 +303,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [adopt, teardown],
   );
+
+  const beginSignOut = useCallback((generation: string | null) => {
+    if (generation === null) return () => undefined;
+    const open = signingOutRef.current;
+    open.set(generation, (open.get(generation) ?? 0) + 1);
+    let closed = false;
+    return () => {
+      if (closed) return;
+      closed = true;
+      const left = (open.get(generation) ?? 1) - 1;
+      if (left > 0) open.set(generation, left);
+      else open.delete(generation);
+    };
+  }, []);
 
   useEffect(
     () => onSessionVerdict((event) => void onVerdict(event).catch(() => undefined)),
@@ -318,8 +348,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reason,
       setSession,
       endSession,
+      beginSignOut,
     }),
-    [status, username, sessionState, reason, setSession, endSession],
+    [status, username, sessionState, reason, setSession, endSession, beginSignOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

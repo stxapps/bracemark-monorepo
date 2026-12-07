@@ -1,6 +1,7 @@
 import { SESSION_RETENTION } from '@stxapps/shared';
 
 import { sessionsRepo } from '../db/repositories/sessions';
+import { retryTransientD1 } from '../lib/d1-retry';
 import type { Bindings } from '../lib/env';
 import { hashToken, newId, newSessionToken } from '../lib/ids';
 
@@ -36,20 +37,27 @@ export async function issueSession(
   env: Bindings,
   user: { id: string; accountDbId: string },
 ): Promise<IssuedSession> {
-  const token = newSessionToken();
-  const sessionId = newId();
-  const now = Date.now();
+  // A dropped D1 connection is retried (lib/d1-retry.ts), and each attempt mints
+  // its own id and token. An attempt that landed unseen leaves a row whose token
+  // nobody holds: it is never presented, idles out and is purged like any other.
+  // Create-account calls this AFTER the account rows are written, so a failure
+  // here leaves an account the caller was told to "try again" for.
+  return retryTransientD1(async () => {
+    const token = newSessionToken();
+    const sessionId = newId();
+    const now = Date.now();
 
-  await sessionsRepo(env.SESSIONS_DB).insert({
-    id: sessionId,
-    tokenHash: await hashToken(token),
-    userId: user.id,
-    accountDbId: user.accountDbId,
-    expiresAt: now + SESSION_IDLE_MS,
-    now,
+    await sessionsRepo(env.SESSIONS_DB).insert({
+      id: sessionId,
+      tokenHash: await hashToken(token),
+      userId: user.id,
+      accountDbId: user.accountDbId,
+      expiresAt: now + SESSION_IDLE_MS,
+      now,
+    });
+
+    return { token, sessionId };
   });
-
-  return { token, sessionId };
 }
 
 // Slide an authenticated session's idle deadline (the throttle and the

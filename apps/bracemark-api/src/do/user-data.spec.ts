@@ -374,8 +374,15 @@ describe('callUserData', () => {
 // leaves it keeps data after the user asked for none, and a row the alarm never
 // drops breaks /privacy's "until shortly after the period they count ends".
 describe('UserDataDO transfer count', () => {
-  const NOV = Date.UTC(2026, 10, 9);
-  const DEC = Date.UTC(2026, 11, 2);
+  // The month running now and the next one, from the real clock — never fixed
+  // dates. A count sets the DO's alarm for just past its month, and the runtime
+  // fires an alarm already past at once, so a month that has ended by the time the
+  // suite runs loses its row before the test reads it. Fixed at 2026-11-09 and
+  // 2026-12-02, three cases went red on 2026-12-01 with nothing changed. The
+  // alarm case below dates its ended month on purpose.
+  const now = new Date();
+  const THIS_MONTH = now.getTime();
+  const NEXT_MONTH = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 2);
 
   async function row(stub: ReturnType<typeof userDataStub>) {
     return runInDurableObject(stub, (_instance, state) =>
@@ -390,8 +397,8 @@ describe('UserDataDO transfer count', () => {
   it('adds a sign batch’s paths to the month’s puts', async () => {
     const stub = userDataStub(env, 'transfer-puts');
 
-    const first = await stub.putGate(1000, NOV);
-    const second = await stub.putGate(250, NOV);
+    const first = await stub.putGate(1000, THIS_MONTH);
+    const second = await stub.putGate(250, THIS_MONTH);
 
     expect(first.puts).toMatchObject({ before: 0, after: 1000 });
     expect(second.puts).toMatchObject({ before: 1000, after: 1250 });
@@ -408,7 +415,7 @@ describe('UserDataDO transfer count', () => {
         { op: 'put', path: 'links/b.enc', updatedAt: 1001, size: 3 },
         { op: 'delete', path: 'links/c.enc', updatedAt: 1002, size: 0 },
       ],
-      NOV,
+      THIS_MONTH,
     );
     expect(commits).toMatchObject({ before: 0, after: 2 });
 
@@ -424,7 +431,7 @@ describe('UserDataDO transfer count', () => {
           fence: { generation: 99, position: 0 },
         },
       ],
-      NOV,
+      THIS_MONTH,
     );
     expect(stale.stale).toEqual(['links/d.enc']);
     expect(stale.commits).toBeUndefined();
@@ -433,26 +440,26 @@ describe('UserDataDO transfer count', () => {
 
   it('starts a new month at zero, counting the call that crosses into it', async () => {
     const stub = userDataStub(env, 'transfer-rollover');
-    await stub.putGate(5000, NOV);
+    await stub.putGate(5000, THIS_MONTH);
 
-    const december = await stub.putGate(10, DEC);
+    const nextMonth = await stub.putGate(10, NEXT_MONTH);
 
-    expect(december.puts).toMatchObject({ before: 0, after: 10 });
+    expect(nextMonth.puts).toMatchObject({ before: 0, after: 10 });
     expect(await row(stub)).toEqual([
-      expect.objectContaining({ puts: 10, commits: 0, period: december.puts?.period }),
+      expect.objectContaining({ puts: 10, commits: 0, period: nextMonth.puts?.period }),
     ]);
   });
 
   it('takes back a refused batch, within its month only', async () => {
     const stub = userDataStub(env, 'transfer-refund');
-    const { puts } = await stub.putGate(400, NOV);
-    const november = puts?.period ?? -1;
+    const { puts } = await stub.putGate(400, THIS_MONTH);
+    const thisMonth = puts?.period ?? -1;
 
-    await stub.refundPuts(400, november);
+    await stub.refundPuts(400, thisMonth);
     expect((await row(stub))[0]?.puts).toBe(0);
 
-    await stub.putGate(30, DEC);
-    await stub.refundPuts(30, november); // November's refund, in December
+    await stub.putGate(30, NEXT_MONTH);
+    await stub.refundPuts(30, thisMonth); // this month's refund, in the next
     expect((await row(stub))[0]?.puts).toBe(30);
   });
 
@@ -469,12 +476,12 @@ describe('UserDataDO transfer count', () => {
 
     const committed = await stub.commitOps(
       [{ op: 'put', path: 'links/a.enc', updatedAt: 1000, size: 3 }],
-      NOV,
+      THIS_MONTH,
     );
     expect(committed.results).toEqual([{ path: 'links/a.enc', updatedAt: 1000 }]);
     expect(committed.commits).toBeUndefined();
 
-    const gate = await stub.putGate(5, NOV);
+    const gate = await stub.putGate(5, THIS_MONTH);
     expect(gate.usage).toMatchObject({ totalBytes: 3 });
     expect(gate.puts).toBeUndefined();
     expect(error).toHaveBeenCalled();
@@ -483,17 +490,17 @@ describe('UserDataDO transfer count', () => {
   // The first seam. If this fails, "import, wipe, repeat" resets its own count.
   it('survives delete-all-data', async () => {
     const stub = userDataStub(env, 'transfer-wipe');
-    await stub.putGate(700, NOV);
+    await stub.putGate(700, THIS_MONTH);
 
     await stub.wipeAll();
 
-    expect((await stub.putGate(1, NOV)).puts).toMatchObject({ before: 700, after: 701 });
+    expect((await stub.putGate(1, THIS_MONTH)).puts).toMatchObject({ before: 700, after: 701 });
   });
 
   // The second seam: deleting the account is the one thing that clears it.
   it('is cleared by account deletion', async () => {
     const stub = userDataStub(env, 'transfer-delete');
-    await stub.putGate(700, NOV);
+    await stub.putGate(700, THIS_MONTH);
 
     await stub.clearTransferBudget();
 

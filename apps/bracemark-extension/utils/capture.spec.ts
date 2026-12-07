@@ -68,7 +68,12 @@ function injectFor(after?: () => void, { safari = false } = {}) {
         (globalThis as Record<string, unknown>)[PAGE_META_GLOBAL] = meta;
         after?.();
         if (safari) {
-          return [{ result: null, error: 'JavaScript execution returned a result of an unsupported type' }];
+          return [
+            {
+              result: null,
+              error: 'JavaScript execution returned a result of an unsupported type',
+            },
+          ];
         }
         result = await meta;
       } else {
