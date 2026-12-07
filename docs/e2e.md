@@ -3029,7 +3029,13 @@ a connection cut mid-response was not ruled out.
 "Network connection lost" in the api log, on a case that passes when re-run.
 Specimen: `WEB-ACCOUNT-*`, 2026-10-27, first run after `npm run dev` —
 "Could not sign in. Please try again.", a `sign-in 503` in the api log, then 8
-of 8 green twice running. A pass-after-retry still counts as red here (_artifacts
+of 8 green twice running. Second specimen: `WEB-ACCOUNT-011`, 2026-12-07, also
+the first run after the stack came up — the welcome's mint lost its
+`read-password-door` (`POST … 503 (331ms)` beside two `OPTIONS /v1/iap/status
+503` in the api log; a CORS refusal in the trace, since the proxy's 503 carries
+no `Access-Control-Allow-Origin`), so the case saw "Could not create a recovery
+code…" instead of the lost-answer message it stages, and `put-recovery-door` was
+never reached; its retry passed. A pass-after-retry still counts as red here (_artifacts
 and retries_), so re-run the case instead of raising its timeouts. Do not answer
 it with a client retry on 503 for `POST`s either: sign-in carries a signed,
 timestamped payload, and a write may already have landed.
