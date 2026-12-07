@@ -43,16 +43,45 @@ async function rowTop(page: Page, url: string): Promise<number> {
   return box.y;
 }
 
-// The first of `urls` whose row is painted wholly inside the scroller's box.
-async function firstPaintedRow(page: Page, scroller: Locator, urls: string[]): Promise<string> {
-  const view = await scroller.boundingBox();
-  if (!view) throw new Error('scroller has no box');
-  for (const url of urls) {
-    if ((await linkRow(page, url).count()) === 0) continue;
-    const box = await linkRow(page, url).boundingBox();
-    if (box && box.y >= view.y && box.y + box.height <= view.y + view.height) return url;
-  }
-  throw new Error('no fixture row is painted inside the scroller');
+// The first of `urls` whose row is painted wholly inside the scroller's box, once
+// the virtualizer has settled on the new offset.
+//
+// ⚠ One in-page read, not a `count()` then a `boundingBox()` per row. `scrollTo`
+// moves the scroller at once, but the virtualizer re-renders on the scroll event
+// after it, so for a few ms the rows of the OLD window are still mounted. A row
+// counted then and unmounted before the next round trip left `boundingBox()`
+// waiting its whole 15s timeout for an element that never comes back (measured
+// 2026-12-07: `row-000` counted, then gone 3ms later, four attempts out of four
+// on a loaded machine, none on an idle one). Polled until two reads agree on the
+// row and its top, so the anchor is not taken off a window still being measured.
+async function firstPaintedRow(scroller: Locator, urls: string[]): Promise<string> {
+  const seen: { previous: string | null; anchor: string | null } = { previous: null, anchor: null };
+  await expect
+    .poll(
+      async () => {
+        const read = await scroller.evaluate((el, wanted) => {
+          const view = el.getBoundingClientRect();
+          const tops = new Map<string, number>();
+          for (const row of el.querySelectorAll('[data-index]')) {
+            const box = row.getBoundingClientRect();
+            if (box.top < view.top || box.bottom > view.bottom) continue;
+            for (const a of row.querySelectorAll('a[href]')) {
+              tops.set(a.getAttribute('href') ?? '', box.top);
+            }
+          }
+          const url = wanted.find((u) => tops.has(u));
+          return url === undefined ? null : `${tops.get(url)} ${url}`;
+        }, urls);
+        const settled = read !== null && read === seen.previous;
+        seen.previous = read;
+        if (settled) seen.anchor = read.slice(read.indexOf(' ') + 1);
+        return settled;
+      },
+      { message: 'no fixture row settles painted inside the scroller', intervals: [50] },
+    )
+    .toBe(true);
+  if (seen.anchor === null) throw new Error('unreachable: the poll settled without an anchor');
+  return seen.anchor;
 }
 
 test.describe('sync', () => {
@@ -84,7 +113,7 @@ test.describe('sync', () => {
       // painted position is what must not move.
       await scroller.evaluate((el) => el.scrollTo({ top: 1200 }));
       await expect.poll(() => scrollTop(scroller)).toBe(1200);
-      const anchor = await firstPaintedRow(page, scroller, library.urls);
+      const anchor = await firstPaintedRow(scroller, library.urls);
       const offset = await scrollTop(scroller);
       const anchorTop = await rowTop(page, anchor);
 
