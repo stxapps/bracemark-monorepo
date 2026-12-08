@@ -291,6 +291,55 @@ current release and still needs only macOS 26.6; the secondary tables now agree
 that Xcode 26.x stops at macOS 26, and Apple still says nothing. Xcode 27
 debugs iOS 17 and later only.
 
+**Installed beside 26.6 on 2026-12-08**, on macOS 26.7.2: Xcode **27.2
+(27B52)** at `/Applications/Xcode-27.app`, from the `.xip` (Apple-signed per
+`pkgutil --check-signature`). The `.xip` expands to a folder named `Xcode.app`,
+so rename it **before** it goes into `/Applications`, or it replaces 26.6.
+`xcode-select` still points at `Xcode.app` (26.6), which builds every release,
+and it stays that way until the Xcode move itself. Pick 27 per command instead:
+
+```sh
+X27=/Applications/Xcode-27.app/Contents/Developer
+DEVELOPER_DIR=$X27 xcodebuild -version        # Xcode 27.2
+sudo $X27/usr/bin/xcodebuild -runFirstLaunch  # done once; by path, since sudo drops DEVELOPER_DIR
+DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS
+```
+
+First launch installs system-wide parts that both Xcodes share (the device and
+simulator frameworks), so 26.6 was re-proved after it: a Debug simulator build
+of `bracemark-expo` from a fresh `prebuild --clean` succeeded on 26.6, and a
+Debug `assembleDebug` succeeded beside it. Afterwards the simulator held two
+iOS 27.2 runtimes, ~7.7 GB each: `24B8117`, the general one, and `24B91016s`
+(`iOS-27-2-iPhone19-4`), which only adds one new iPhone model (an "iPhone Duo"
+simulator). The second was deleted the same day (`xcrun simctl runtime delete
+<id>`, then its now-unavailable simulator); `24B8117` is the one to keep.
+`expo run:ios` is not expected to work under Xcode 27 (the DeviceHub break,
+above), so the side-by-side build goes through `xcodebuild` with
+`DEVELOPER_DIR`. If Xcode 27 offers "Update to recommended settings" on a
+tracked project (`bracemark-macos`), decline it until the Xcode move.
+
+Xcode 27 also created eleven default iOS 27.2 simulators; all but **iPhone 18
+Pro** and **iPad (A16)** — the iOS 27 counterparts of the narrow and wide e2e
+simulators — were deleted the same day. Those two are enough for the
+side-by-side build: what it tests (does SDK 54 build and launch under the
+iOS 27 SDK — the UIScene failure, above) does not depend on the screen.
+
+**The iPhone Duo is a layout check for the Xcode 27 release, not before.** Read
+from its simulator profile on 2026-12-08 (`iPhone19,4`, iOS 27.1+): two
+integrated screens at 3×, about **466 × 678 pt** (rounded corners on one side
+only) and **669 × 951 pt** — so it looks like a foldable. Both are wider than
+any earlier iPhone (~440 pt at most). Against the 768 pt line in
+[safe-area.md](./safe-area.md) (_wide windows on native_), the large screen
+upright stays one pane with drawer rails, but at 669 pt it is nearly as wide as
+an iPad mini upright (744 pt), a width no iPhone has been tested at; on its side
+(951 pt) the rails dock, as on a large phone on its side. An app built against
+an older SDK usually gets a compatibility mode on a new screen shape, as Apple
+has done before, so the Duo's real layout probably shows only once the app is
+built with the iOS 27 SDK.
+Unverified. Check it with the Xcode 27 release (_the order_, below), which
+means downloading the device-specific runtime again (~7.8 GB,
+`xcodebuild -downloadPlatform iOS`).
+
 **The clock is now set: April 2027.** Apple's developer news of 2026-09-09 says
 that from April 2027, iOS and iPadOS uploads to App Store Connect must be built
 with the **iOS 27 SDK** (Xcode 27); the day was not given as of 2026-12-08, so
@@ -313,7 +362,7 @@ is that Xcode 26.x cannot deploy to or debug an iOS 27 device. So the iPhone 12
 stays on iOS 26.5 until (1) the hardware gates still open in _the app-side
 blocker_ (above) have run on it — the memory gate's runs C and D were taken on
 26.5, and the rest of the gate should be comparable with them — and (2) Xcode 27
-is installed beside 26.6. Then upgrade it, and re-run
+is installed beside 26.6 (done 2026-12-08, above). Then upgrade it, and re-run
 `SHARE-IOS-MEMORY-RELEASE-001` on iOS 27: users are on it, and the share
 extension's memory cap is the OS's to change. An iOS update is effectively
 one-way, which is why the order matters.
@@ -328,7 +377,10 @@ Android 17 devices (One UI 9 on Samsung) are no reason to move either, checked
 2026-12-08: most of Android 17's behaviour changes apply only to apps that
 **target** API 37 — at 36 the RemoteViews memory limit, for one, only logs a
 warning. A test phone can take the OS update whenever it likes. The SDK 58 bump
-is what brings target 37 in (_the target window_, below).
+is what brings target 37 in (_the target window_, below). The Galaxy S23 took
+its latest update on 2026-12-08 (Android 17 / One UI 9, as reported; the build
+was not read off the phone), so readings on it from then on are not comparable
+with the Android 16 ones in the other docs without saying so.
 
 #### the target window
 
@@ -417,11 +469,12 @@ Everything waits on the April 2027 upload rule (_Xcode 27 and macOS 27_, above),
 and the SDK bump is the only long item on its path; the rest is either free now
 or should come after it.
 
-- **Now, independent of the SDK.** `brew upgrade` (then one Debug build per
-  platform — `watchman`, `zulu@17` and `ruby-build` are in the outdated set);
-  the newest Node 24.x patch (24 is LTS, and `engines` asks `>=24`); and an
-  in-range `npm update` on the Workers side — `wrangler` was 4.105 against a
-  `latest` of 4.171, all inside `^4.98.0`.
+- **Now, independent of the SDK.** `brew upgrade` **done 2026-12-08**,
+  and both Debug builds after it passed (iOS simulator on Xcode 26.6,
+  `assembleDebug` on zulu 17.0.21.1). Still open: the newest Node 24.x patch
+  (24 is LTS, and `engines` asks `>=24`); and an in-range `npm update` on the
+  Workers side — `wrangler` was 4.105 against a `latest` of 4.171, all inside
+  `^4.98.0`.
 - **Soon, its own change: Next 16.1 → 16.5.** Both Next apps pin `~16.1.6`
   ([architecture.md](./architecture.md), _the web side is different_), and 16.1
   has had no patch since 16.1.7 (2026-03-16). That is not a security hole here —
@@ -434,19 +487,21 @@ or should come after it.
   `compatibility_date` (`2026-06-01`) moves on its own, not as a side effect.
 - **December 2026: the SDK 54 work and the fallback.** Close the share
   extension's phase 1 hardware gates and do phase 2 (_the app-side blocker_,
-  above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6 and
-  make the side-by-side SDK 54 build.
+  above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6
+  (**done 2026-12-08**) and make the side-by-side SDK 54 build (still to do).
 - **January–February 2027: SDK 58** (phase 3), proved on Xcode 26.6 if that is
   quicker — SDK 58 accepts it — then built with Xcode 27.
 - **By the end of March 2027: an iOS release built with Xcode 27** — and a
-  `bracemark-macos` one, if the rule turns out to cover macOS.
+  `bracemark-macos` one, if the rule turns out to cover macOS. Before it
+  ships, run it on the iPhone Duo simulator, both screens (_Xcode 27 and
+  macOS 27_, above).
 - **After that: macOS 27**, once nothing that ships still needs Xcode 26.6.
 - **Nx 24 after the SDK bump**, by _running `nx migrate`_ below. It carries
   nothing the bump needs, and no Nx release has an SDK 58 lane to make it
   easier.
-- **Test devices**: the iPhone 12 to iOS 27 once Xcode 27 is installed and the
-  26.5 gates are in (_Xcode 27 and macOS 27_); an Android 17 / One UI 9 phone
-  whenever (_the Play Store deadline_, above).
+- **Test devices**: the iPhone 12 to iOS 27 once the 26.5 gates are in — Xcode
+  27 is installed (_Xcode 27 and macOS 27_); the Galaxy S23 is on Android 17 /
+  One UI 9 since 2026-12-08 (_the Play Store deadline_, above).
 
 #### running `nx migrate` — apply the `@nx/*` bumps, nothing else
 
