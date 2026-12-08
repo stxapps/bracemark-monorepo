@@ -469,12 +469,39 @@ Everything waits on the April 2027 upload rule (_Xcode 27 and macOS 27_, above),
 and the SDK bump is the only long item on its path; the rest is either free now
 or should come after it.
 
-- **Now, independent of the SDK.** `brew upgrade` **done 2026-12-08**,
-  and both Debug builds after it passed (iOS simulator on Xcode 26.6,
-  `assembleDebug` on zulu 17.0.21.1). Still open: the newest Node 24.x patch
-  (24 is LTS, and `engines` asks `>=24`); and an in-range `npm update` on the
-  Workers side — `wrangler` was 4.105 against a `latest` of 4.171, all inside
-  `^4.98.0`.
+- **Now, independent of the SDK — done 2026-12-08.** `brew upgrade`, and both
+  Debug builds after it passed (iOS simulator on Xcode 26.6, `assembleDebug` on
+  zulu 17.0.21.1). Node **24.23.0** (24 is LTS, and `engines` asks `>=24`): a
+  running Nx daemon still points at the Node binary nvm just removed and fails
+  with `spawn …/v24.22.1/bin/node ENOENT`, so run `npx nx reset` after a Node
+  bump.
+- **The Workers side, 2026-12-08 — not the in-range update it looked like.**
+  wrangler moved 4.105 → **4.171.1**, and that brought two of the deferred
+  majors along with it. From 4.108, wrangler's (optional) peer is
+  `@cloudflare/workers-types ^5`; from 4.117 it runs on miniflare 5, a beta as
+  of 4.171. And every `@cloudflare/vitest-pool-workers` pins one wrangler
+  exactly: 0.16.20 → 4.105.0, and the last release, 0.23.0, → 4.124.0. That
+  package is **deprecated**, renamed to `@cloudflare/vitest-plugin`, which pins
+  no wrangler and uses the same miniflare as wrangler 4.171. So it went as one
+  change: `wrangler ^4.171.1`, `@cloudflare/workers-types ^5.20261207.1`,
+  `@cloudflare/vitest-plugin ^1.10.4` in place of the pool (same API —
+  `cloudflareTest`, `readD1Migrations`, the `/types` subpath, `cloudflare:test`),
+  hono 4.13 and vitest 4.1.12 in range. The plugin pins `zod 4.6.6` exactly,
+  and npm lifted the root `zod` 4.4.3 → 4.6.6 for every project. That lift
+  is a security fix in its own right: GHSA-mrhx-c7xc-m3w5 (high, memory
+  exhaustion validating oversized constrained collections) covers `<4.6.6`,
+  and the api and the extractor validate untrusted request bodies with zod.
+  So all seven manifests now floor at `^4.6.6`, so that a re-solve can't drop
+  below the fix. A later zod patch nests a second copy under the plugin until
+  the plugin moves too, which is harmless: it is test-only. Install it as uninstall-then-install, not by editing
+  both manifests and running `npm install`: the one-step re-solve nested a
+  separate wrangler/miniflare/workerd under each worker app and under the
+  plugin, even with the root slots empty, and `npm dedupe` would fix that
+  only by also moving unrelated (Expo-side) packages. Proved by the two workers'
+  suites, `deploy --dry-run` of all six worker environments, and the whole
+  workspace's lint, typecheck and tests. The new runtime showed up one race in
+  `user-data.spec.ts` (an alarm in the past fires on its own), now waited out
+  with `vi.waitFor`.
 - **Soon, its own change: Next 16.1 → 16.5.** Both Next apps pin `~16.1.6`
   ([architecture.md](./architecture.md), _the web side is different_), and 16.1
   has had no patch since 16.1.7 (2026-03-16). That is not a security hole here —
@@ -482,8 +509,8 @@ or should come after it.
   reach — but it changes the build output, so it goes alone and through
   [reproducible-builds.md](./reproducible-builds.md).
 - **Deferred majors**, each its own change when there is a reason: `hono` 5,
-  `@cloudflare/workers-types` 5, `@cloudflare/vitest-pool-workers` 0.23 (outside
-  `^0.16`), `vitest` 5, `eslint` 10, TypeScript 7. Workers'
+  `vitest` 5 (`@cloudflare/vitest-plugin` already accepts `^4.1 || ^5`),
+  `eslint` 10, TypeScript 7. Workers'
   `compatibility_date` (`2026-06-01`) moves on its own, not as a side effect.
 - **December 2026: the SDK 54 work and the fallback.** Close the share
   extension's phase 1 hardware gates and do phase 2 (_the app-side blocker_,

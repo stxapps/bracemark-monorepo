@@ -302,7 +302,7 @@ preference, and not by drift.
 | runner       | projects                                            | why                                                                       |
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------------------- |
 | **jest 30**  | all 7 packages + `web`, `site`, `extension`, `expo` | jsdom for web, `jest-expo` for React Native. Pinned in the root manifest. |
-| **vitest 4** | `bracemark-api`, `bracemark-extractor`              | `@cloudflare/vitest-pool-workers` runs specs **inside workerd**.          |
+| **vitest 4** | `bracemark-api`, `bracemark-extractor`              | `@cloudflare/vitest-plugin` runs specs **inside workerd**.                |
 
 The two Workers apps are the exception that explains itself: their tests run in
 the real runtime via miniflare, so `bracemark-api` gets real local D1, a real

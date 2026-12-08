@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig, type Plugin } from 'vitest/config';
 
 // bracemark-extractor's tests run INSIDE the Workers runtime (workerd via miniflare),

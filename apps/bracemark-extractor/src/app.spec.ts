@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 // app.request(path, init, env) — the third arg is the bindings the handlers see.
-// Under vitest-pool-workers `env` is the REAL local Workers env (rate limits).
+// Under @cloudflare/vitest-plugin `env` is the REAL local Workers env (rate limits).
 describe('bracemark-extractor', () => {
   it('returns a welcome message on the root route', async () => {
     const res = await app.request('/', {}, env);

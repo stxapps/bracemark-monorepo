@@ -7,7 +7,7 @@
 // _the globals a `platform:agnostic` package may assume_). Both reason about
 // what the source *says*. This file is the only place in the workspace where
 // that source is executed by a non-Node engine at test time, because
-// bracemark-api's suite runs INSIDE workerd via @cloudflare/vitest-pool-workers
+// bracemark-api's suite runs INSIDE workerd via @cloudflare/vitest-plugin
 // (see vitest.config.ts). It lives in this app for that reason alone — it tests
 // the dependency, not the api.
 //

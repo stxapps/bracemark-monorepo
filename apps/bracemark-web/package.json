@@ -65,7 +65,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "serwist": "9.5.11",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@serwist/cli": "^9.5.11",

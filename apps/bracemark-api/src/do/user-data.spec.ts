@@ -510,10 +510,13 @@ describe('UserDataDO transfer count', () => {
   it('is dropped by the alarm once its month is over, and not before', async () => {
     const ended = userDataStub(env, 'transfer-alarm-ended');
     await ended.putGate(10, Date.UTC(2020, 0, 5));
-    // That month's alarm is in the past, so the runtime may already have fired
-    // it; running it again is a no-op then. Either way the alarm dropped the row.
+    // That month's alarm is in the past, so the runtime fires it on its own, and
+    // runDurableObjectAlarm finds nothing left to run. That includes the gap where
+    // the runtime has taken the alarm but not yet delivered it, so a single read
+    // can land before the drop (1 run in 4 of the full suite, vitest-plugin 1.10 /
+    // workerd 2026-12-03). Wait for the drop instead of reading once.
     await runDurableObjectAlarm(ended);
-    expect(await row(ended)).toEqual([]);
+    await vi.waitFor(async () => expect(await row(ended)).toEqual([]));
 
     const running = userDataStub(env, 'transfer-alarm-running');
     await running.putGate(10);

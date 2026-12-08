@@ -65,7 +65,7 @@ async function verdict(token: string): Promise<string> {
 }
 
 // app.request(path, init, env) — the third arg is the bindings the handlers see.
-// Under vitest-pool-workers `env` is the REAL local Workers env (D1/R2/DO/rate
+// Under @cloudflare/vitest-plugin `env` is the REAL local Workers env (D1/R2/DO/rate
 // limits), so the username routes that query DIRECTORY_DB actually run. Storage
 // is isolated per test (see vitest.config.ts) and seeded with migrations only.
 describe('auth routes', () => {

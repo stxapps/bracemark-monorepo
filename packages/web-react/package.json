@@ -42,7 +42,7 @@
     "@zip.js/zip.js": "^2.8.26",
     "dexie": "^4.4.3",
     "dexie-react-hooks": "^4.4.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.101.0",

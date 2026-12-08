@@ -23,7 +23,7 @@
     "@hookform/resolvers": "^5.2.2",
     "@stxapps/shared": "*",
     "react-hook-form": "^7.71.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.101.0",

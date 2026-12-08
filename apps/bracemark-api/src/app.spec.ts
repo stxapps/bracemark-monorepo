@@ -8,7 +8,7 @@ import { LOCAL_BLOB_PATH_PREFIX } from './r2/local';
 import { app } from './app';
 
 // app.request(path, init, env) — the third arg is the bindings the handlers see.
-// Under vitest-pool-workers `env` is the REAL local Workers env (D1/R2/DO/rate
+// Under @cloudflare/vitest-plugin `env` is the REAL local Workers env (D1/R2/DO/rate
 // limits). Storage is isolated per test (see vitest.config.ts) and seeded with
 // migrations only. Route-group coverage lives next to each router
 // (routes/auth.spec.ts, routes/sync.spec.ts); this file covers only the
