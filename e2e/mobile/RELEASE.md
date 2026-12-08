@@ -469,7 +469,8 @@ drawers; on its side, widen it past 768 for the docked rails.
    Read: the reader's title sits right of the controls.
 2. **Wide, on its side.** The docked rail's lockup sits right of the controls.
    Hide the rail: the topbar's Show button does too, and opens the rail.
-3. **Stage Manager**, a small window: step 1 again.
+3. **Stage Manager**, a small window: step 1 again. Then maximise it: no
+   controls, and every bar back where it is full screen.
 4. **Full Screen Apps, and back.** Every one of those bars is where it was
    before this check, with no space at the left, both ways round. Then
    **restart the device** and check again. iOS 26.5 went on reporting the

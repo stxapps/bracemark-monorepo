@@ -21,7 +21,9 @@ iPad's mode, new or upgraded, has not been checked.
 then.** In Windowed Apps a window the size of the screen (820 × 1180 upright on
 the iPad (A16), or 1180 × 820 on its side) showed no controls and reported none.
 Every smaller window showed them: 375 × 486 upright, 585 × 820 and 825.5 × 820
-on its side, and the same 375 × 486 in Stage Manager. The doc's first
+on its side, and the same 375 × 486 in Stage Manager. A maximised Stage Manager
+window showed none either (seen by hand on the simulator, 2026-12-08; its
+insets were not logged). The doc's first
 measurement, 2026-10-31, found a 632 × 384 window on a landscape screen after a
 turn. On 2026-12-08 a turn kept the window screen-sized. Which size iPadOS picks
 after a turn, and whether it remembers one per orientation, is still not known.
@@ -98,9 +100,9 @@ only when the device restarted. Read raw, that moved every corner bar 50pt
 right in full screen. The 2025 forum report that the region did not reset after
 leaving a window was on a beta, and it still holds on 26.5. So `useCornerPadding`
 uses the corner only when the window is smaller than the screen, the rule every
-measurement so far follows. The cost is a screen-sized window that does show
-controls, if one exists. None was seen, but Stage Manager's maximised window was
-not tried.
+measurement so far follows, Stage Manager's maximised window included. The cost
+is a screen-sized window that does show controls, if one exists. None has been
+seen.
 
 **On Expo SDK 58 the module goes.** react-native-safe-area-context added
 `useSafeAreaInsets({ cornerAdaptation: 'horizontal' })` in **5.11.0**
@@ -147,9 +149,9 @@ The iPad (A16) simulator, iOS 26.5, a Debug build, 2026-12-08. Insets are
 
 1. **A real iPad.** Everything above is the simulator. Run `WINDOW-CONTROLS-IOS-001`
    on one, and read its Multitasking mode out of the box.
-2. **Stage Manager's maximised window**, and an external display. Does a
-   screen-sized window there show the controls? If it does, the window-size guard
-   hides them from the fix.
+2. **An external display.** Does a window filling it show the controls? If it
+   does, the window-size guard hides them from the fix. (Stage Manager's
+   maximised window on the iPad's own screen shows none.)
 3. **What fires on a mode change?** Resize and rotation reach the view (the
    reports above came that way). A switch between modes, with the app in the
    background, was only read after the app came back.

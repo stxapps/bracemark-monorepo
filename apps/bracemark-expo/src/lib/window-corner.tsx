@@ -81,7 +81,7 @@ export function useWindowCorner(): WindowCornerReport | null {
  * with no controls drawn, through app relaunches, until the device restarted,
  * and every corner bar sat 50pt to the right for nothing. Every window that
  * showed the controls was smaller than the screen, and every screen-sized one,
- * Windowed Apps included, showed none.
+ * Windowed Apps and a maximised Stage Manager window included, showed none.
  */
 export function useCornerPadding(base: number, contentOffset = 0): number {
   return cornerPadding(useWindowCorner(), base, contentOffset);
