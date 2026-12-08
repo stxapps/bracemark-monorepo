@@ -33,6 +33,10 @@ import { Text } from './ui/text';
 // once that view's rows are shown and the thread is quiet (lib/stall-probe.ts,
 // `answerMs`).
 const SEARCH_WINDOWS = ['search-every', 'search-topic', 'search-none'] as const;
+// The views leg's windows, one per target (e2e/measure/render-web.ts, VIEW_TARGETS):
+// a list and a tag picked in the sidebar. Timed like a search — from the view
+// change, so opening the drawer is not in it, to that view's rows and quiet.
+const VIEWS_WINDOWS = ['views-list', 'views-tag'] as const;
 export const LINKS_WINDOWS = [
   'idle',
   'first-session',
@@ -43,22 +47,25 @@ export const LINKS_WINDOWS = [
   'dialogs-move',
   'dialogs-tags',
   ...SEARCH_WINDOWS,
+  ...VIEWS_WINDOWS,
 ] as const;
 export const SETTINGS_WINDOWS = ['settings-about', 'settings-lists', 'settings-tags'] as const;
 
 // The windows whose end waits for the JS thread to go quiet: the tree legs, whose
 // rows mount a slice a frame (lib/use-progressive-count.ts), so the first row a
 // flow can wait for is on screen while the rest are still coming; and the search
-// windows, whose read is still walking when the flow sees the topbar say Search.
-// Not scroll or rail, whose readings are recorded against an end at the tap.
+// windows and the views windows, whose read is still walking when the flow sees
+// the topbar's new title. Not scroll or rail, whose readings are recorded against
+// an end at the tap.
 const QUIET_END: ReadonlySet<string> = new Set([
   'sidebar',
   'dialogs-move',
   'dialogs-tags',
   ...SEARCH_WINDOWS,
+  ...VIEWS_WINDOWS,
   ...SETTINGS_WINDOWS,
 ]);
-const FROM_VIEW_CHANGE: ReadonlySet<string> = new Set(SEARCH_WINDOWS);
+const FROM_VIEW_CHANGE: ReadonlySet<string> = new Set([...SEARCH_WINDOWS, ...VIEWS_WINDOWS]);
 // The window the last begin press opened — what decides how `end` closes it.
 let openLabel: string | null = null;
 

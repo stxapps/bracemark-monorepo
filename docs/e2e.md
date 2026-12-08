@@ -4371,8 +4371,8 @@ that change, not from the typing before it (`flows/render-search.yaml`).
 `--legs` picks any of
 `idle,first-session,late-previews,scroll,rail,browse,anchor,sidebar,settings,dialogs,search,views`
 (all but `late-previews` by default; `idle` and `dialogs` are native-only, and a
-web run skips them; `views` is web-only, and a native run skips it). `browse` and
-`anchor` run on both, by different instruments (below).
+web run skips them). `browse`, `anchor` and `views` run on both, by different
+instruments (below).
 
 **The quick pass** is the user's first hour with a big library, one run each,
 about 10 minutes a platform, and the place to start before a full run:
@@ -4384,8 +4384,14 @@ npm run measure:render:web -- --data live --legs browse --skip-build     # previ
 npm run measure:render:ios -- --data live --layouts list --repeat 1 --legs browse --record
 ```
 
-- **views** (web): a list, then a tag, picked in the sidebar from an empty search,
-  timed from the click to the first row (`answerMs`, `VIEW_TARGETS`).
+- **views** (both): a list, then a tag, picked in the sidebar (`VIEW_TARGETS`). Web
+  starts from an empty search and times the click to the first row (`answerMs`).
+  Native starts from Show All and times the view change to that view's rows, in the
+  app, as the search leg does (`views-list`/`views-tag` windows,
+  `flows/render-views.yaml`), so opening the drawer is not in the reading. The tag is
+  picked with Lists collapsed, as `render-show-all.yaml` picks its tag, and Lists
+  is opened again after the window. The targets are `plus-full`'s, so a native run
+  under another `--library` skips the leg.
 - **browse** (both): reading down the list rather than flinging it — ten short
   scrolls on web, eight short drags on native, each followed by a pause long enough
   to settle on. ⚠ **The previews drain takes only rows the user SETTLES on** (the
@@ -4418,6 +4424,58 @@ listed only `:3000`, so the render leg's export on `:3001` had every extraction
 refused at the preflight and read 0 with no error anywhere. It lists both now, like
 the api's. What this does not measure: the page fetch and parse cost on a phone's
 JS thread at real network latency, which only a device run carries.
+
+**Many hosts (`--data hosts`).** The varied library with its links spread over
+about 330 hosts for 1,000 links (`measure/library.ts`, `spreadHost`): four in ten
+on a few popular hosts, the rest on a tail of hosts holding up to three links saved
+around the same time. The seed's 18 hosts are a handful of favicon fetches a
+session. A real library's tail puts a new host on most rows, and favicons never
+sync ([link-extraction-favicons.md](./link-extraction-favicons.md)), so a first
+sign-in fetches one per host it shows, each ending in a `favicons` write that
+re-runs the reads of the rows showing that host. Previews and extractions are kept,
+so favicons are the only thing left to fetch, apart from the seed's few failed
+extractions retrying. The account allows both clients' favicon paths, and the
+runners check each through the real control, as under `live`: `serverExtraction`
+(web's guess goes through the extractor's proxy) and `deviceExtractionMode: 'all'`
+(expo's un-gestured guess). Run it on `first-session` and `browse`: those are the
+windows that meet hosts the device has not asked about. Later windows find the
+cache warm.
+
+```sh
+npm run measure:render:web -- --data hosts --layouts list --repeat 1 --legs first-session,browse
+npm run measure:render:ios -- --data hosts --layouts list --repeat 1 --legs first-session,browse
+```
+
+- **Two kinds of host, because no run may reach a site we do not own** and the
+  extractor's SSRF guard refuses a local one. The popular hosts are four origins of
+  ours that serve a real `/favicon.ico` (`OWNED_HOSTS`: bracemark.com,
+  app.bracemark.com, status.bracemark.com, stxapps.com; multi-size ICO, 11–32 KB, up
+  to about a second each). Their icons are fetched, sniffed, stored `ok`, and swapped
+  in for the monogram on about a third of the rows, which is the decode and the image
+  mount. The tail is `.invalid`: every fetch fails fast and records `none`, and it is
+  what makes the queue long (four in flight). Not the `www.` hosts, which redirect,
+  since following a redirect is each fetcher's own call. Not brace.to or
+  justnote.cc, which are being retired. What it still leaves out: a site that hangs
+  until the timeout, an oversized icon, an HTML page served as one (the last two are
+  unit-tested, `extract/favicon.ts`). Every url keeps `example` (in the tail's host,
+  in an owned link's path), so the search leg's `every` query still matches every one.
+- **⚠ An owned host is kept off every row a device shows before the window opens**:
+  the newest 80 links (`FIRST_SCREENS`, the first screens of Show All at any width),
+  the pinned block above them, and My List, where the app lands. Otherwise those
+  icons are cached during the sign-in and the layout pick, and the window never sees
+  one land. They are also kept off a link whose extraction failed: the `all` drain
+  retries it, and a page of ours would answer.
+- **Each first-session window counts its favicon rows** before, after, and after
+  8 s at rest: web from its Dexie `favicons` table, native from the app's sqlite,
+  read from outside the app (`countAppRows`, `runner/device-files.ts`). That is the
+  positive control. A cold window that wrote none throws, because then the guess
+  never ran (server previews off, no extractor, or the device mode below `all`),
+  and the window measured a list with nothing landing on it. So does one that stored
+  no real icon (`ok`) in the window or the rest after it: only the tail answered,
+  so the window held no decode and no swap. That means bracemark.com was
+  unreachable from the extractor or the device. The native count needs a simulator
+  or a debuggable Android build, which `run-as` can read.
+
 `--library worst` restores the `plus-worst` library (109 lists down a 100-deep
 chain, 100 tags, names at their bounds) instead of the `plus-full` shape, and
 `--library large` the `plus-large` one (300 lists, 300 tags; `seed/large.ts`)

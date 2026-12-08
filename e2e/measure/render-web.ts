@@ -40,6 +40,8 @@ import { printTable } from './native';
 //   npm run measure:render:web -- --library worst --legs sidebar,settings
 //   npm run measure:render:web -- --options max   # the heaviest display options
 //   npm run measure:render:web -- --data seed --options default  # as before 2026-12-06
+//   npm run measure:render:web -- --data hosts --layouts list --repeat 1 \
+//     --legs first-session,browse                 # a favicon per host, ~330 hosts
 //   npm run measure:render:web -- --trace         # + a DevTools trace per run
 //   npm run measure:render:web -- --layouts list --repeat 1 \
 //     --legs first-session,scroll,anchor,search,views   # the quick pass, ~10 min
@@ -192,10 +194,11 @@ export const SEARCH_START_EMPTY = 'qvzxqj';
 
 // The views leg's targets: a list and a tag picked in the sidebar, each timed from
 // the click to its rows on screen. Both are `plus-full`'s (seed/library.ts): a
-// root list with sub-lists, and the first tag.
+// root list with sub-lists, and the first tag. `id` is the row's, which the native
+// flow taps by (flows/render-views.yaml) — buildTree's first id in each tree.
 export const VIEW_TARGETS = [
-  { name: 'list', item: 'Reading list' },
-  { name: 'tag', item: 'to-read' },
+  { name: 'list', kind: 'list', item: 'Reading list', id: 'seed-list-00' },
+  { name: 'tag', kind: 'tag', item: 'to-read', id: 'seed-tag-00' },
 ] as const;
 
 // The settings leg's switches, baseline first. `row` is the rename field every
@@ -264,6 +267,13 @@ interface RenderRun extends LegResult {
   // so a fling extracts little and its rest the rows it stopped on.
   extracted?: number;
   extractedAtRest?: number;
+  // `--data hosts` only: favicon rows (an icon or a `none`) the page's store gained
+  // over the window, and in the LIVE_REST_MS after it — one per host the window's
+  // rows showed for the first time on this profile, a floor for the same reason —
+  // and how many of those, in both, were real icons (`ok`, an owned host's).
+  favicons?: number;
+  faviconsAtRest?: number;
+  faviconIcons?: number;
 }
 
 // Frames counted off requestAnimationFrame: a gap of more than one and a half
@@ -541,7 +551,9 @@ async function main(): Promise<void> {
       // and synced before any other profile signs in, so the first-session
       // profiles pull it. A run whose opt-in never landed would measure a list that
       // extracts nothing.
-      if (options.data === 'live') {
+      // `--data hosts` rides the same switch: web's favicon guess goes through the
+      // extractor's proxy, behind this opt-in (docs/link-extraction-favicons.md).
+      if (options.data === 'live' || options.data === 'hosts') {
         await ensureServerExtraction(app.page);
         await waitForSync(app.page);
       }
@@ -747,11 +759,30 @@ async function measureFirstSessions(
       await pickLayout(device.page, layout, options.preset);
       await openShowAll(device.page);
       const measure = measureOptions(options, runDir, `first-session-${layout}`, run);
-      runs.push(
-        await counted(device.page, options, () =>
-          scrollWindow(device.page, layout, run, 'first-session', measure, options.wheels),
-        ),
+      const result = await counted(device.page, options, () =>
+        scrollWindow(device.page, layout, run, 'first-session', measure, options.wheels),
       );
+      // The positive control: a new profile scrolling Show All meets hosts it has
+      // never asked for. None written means the guess never ran — the opt-in off,
+      // or no extractor to proxy it — and the window measured a list at rest. No
+      // real icon means only the `.invalid` tail answered: the owned hosts (kept
+      // off the first screens, measure/library.ts) never landed, so the window
+      // held no decode and no swap.
+      if (options.data === 'hosts') {
+        if ((result.favicons ?? 0) + (result.faviconsAtRest ?? 0) === 0) {
+          throw new Error(
+            'first-session under --data hosts wrote no favicon row: is the local extractor up, ' +
+              'and Server previews on?',
+          );
+        }
+        if ((result.faviconIcons ?? 0) === 0) {
+          throw new Error(
+            'first-session under --data hosts stored no real icon: can the local extractor ' +
+              'reach bracemark.com?',
+          );
+        }
+      }
+      runs.push(result);
     } finally {
       await device.close();
     }
@@ -1410,14 +1441,33 @@ async function latePreviewsWindow(
   return { ...result, late, anchor };
 }
 
-// A scroll window, and under `--data live` the extractions that landed in it,
-// read off the store before and after (late in the window's tail, so a fetch
-// still in flight lands uncounted — a floor).
+// A scroll window, and under `--data live` the extractions that landed in it, or
+// under `--data hosts` the favicon rows, read off the store before and after (late
+// in the window's tail, so a fetch still in flight lands uncounted — a floor).
 async function counted(
   page: Page,
   options: Options,
   window: () => Promise<RenderRun>,
 ): Promise<RenderRun> {
+  if (options.data === 'hosts') {
+    const before = await countFavicons(page);
+    const result = await window();
+    const inWindow = await countFavicons(page);
+    await page.waitForTimeout(LIVE_REST_MS);
+    const atRest = await countFavicons(page);
+    const icons = atRest.ok - before.ok;
+    console.log(
+      `  ${inWindow.all - before.all} favicon rows written inside the window, ` +
+        `${atRest.all - inWindow.all} in the ${LIVE_REST_MS / 1000} s at rest after it; ` +
+        `${icons} of them real icons`,
+    );
+    return {
+      ...result,
+      favicons: inWindow.all - before.all,
+      faviconsAtRest: atRest.all - inWindow.all,
+      faviconIcons: icons,
+    };
+  }
   if (options.data !== 'live') return window();
   const before = await countLocalExtractions(page);
   const result = await window();
@@ -1443,6 +1493,37 @@ async function ensureServerExtraction(page: Page): Promise<void> {
   await page.waitForTimeout(2000);
   if ((await toggle.getAttribute('data-state')) !== 'checked') await toggle.click();
   await expect(toggle).toHaveAttribute('data-state', 'checked');
+}
+
+// The page's own favicon rows (web-react data/db.ts, `favicons`, keyed by host),
+// read without a frame of UI: all of them, and the `ok` ones that hold an icon.
+// Walked rather than counted, since `status` has no index.
+async function countFavicons(page: Page): Promise<{ all: number; ok: number }> {
+  return page.evaluate(
+    () =>
+      new Promise<{ all: number; ok: number }>((resolve, reject) => {
+        const open = indexedDB.open('bracemark-data');
+        open.onerror = () => reject(open.error ?? new Error('indexedDB.open failed'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('favicons', 'readonly');
+          const counts = { all: 0, ok: 0 };
+          const cursor = tx.objectStore('favicons').openCursor();
+          cursor.onsuccess = () => {
+            const at = cursor.result;
+            if (!at) return;
+            counts.all += 1;
+            if ((at.value as { status?: string }).status === 'ok') counts.ok += 1;
+            at.continue();
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve(counts);
+          };
+          tx.onerror = () => reject(tx.error ?? new Error('favicon walk failed'));
+        };
+      }),
+  );
 }
 
 // How many `extractions/` records the page's own store holds: the reader's pull,

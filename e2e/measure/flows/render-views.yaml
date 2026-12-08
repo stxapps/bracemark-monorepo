@@ -1,0 +1,86 @@
+# The render leg's views window (e2e/measure/render-mobile.ts): open the probe's
+# LABEL window, then pick a list or a tag in the links sidebar. The window counts
+# nothing until the links screen's view changes — so on a phone the drawer opening
+# is not in it — and its `end` waits for that view's rows to be shown and the
+# thread to go quiet (expo-react lib/stall-probe.ts, `answerMs`), so the flow may
+# press it as soon as the topbar shows TITLE. Starts on Show All
+# (flows/render-show-all.yaml: both sections open, the rail at its top) and ends
+# on the picked view, both sections open again.
+#
+# The tag is picked with Lists collapsed first, as render-show-all.yaml picks its
+# tag: with Lists open, a 24-list tree puts the Tags section below the drawer's
+# fold, and `scrollUntilVisible` on a wide window swipes the list instead. The
+# collapse is before the view change, so it is not in the reading.
+#
+# The window opens BEFORE the drawer does, for render-sidebar.yaml's reason: on a
+# narrow window the drawer covers the probe's controls in the bottom-leading
+# corner. A pick closes the drawer, so `measure-end` is in reach again after it.
+#
+# Parameters: LABEL — `views-list` or `views-tag`; KIND — `list` or `tag`; ROW —
+# the target's id; TITLE — its name, as the topbar prints it; LIST_ROW — the first
+# list's id; E2E_WIDTH — `wide` or `narrow`.
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'measure-begin-${LABEL}'
+- runFlow:
+    file: ../../mobile/flows/subflows/open-links-navigation.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'links-nav-section-lists'
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KIND === 'tag'}
+    commands:
+      - tapOn:
+          id: 'links-nav-section-lists'
+      - extendedWaitUntil:
+          notVisible:
+            id: 'links-nav-list-${LIST_ROW}'
+          timeout: 10000
+- tapOn:
+    id: 'links-nav-${KIND}-${ROW}'
+- extendedWaitUntil:
+    visible:
+      id: 'links-title'
+      text: '${TITLE}'
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: 'measure-end'
+    timeout: 10000
+- tapOn:
+    id: 'measure-end'
+- extendedWaitUntil:
+    visible:
+      id: 'measure-stall-reading'
+      text: '.*"label":"${LABEL}".*'
+    timeout: 300000
+
+# Lists open again, as render-show-all.yaml expects to find it.
+- runFlow:
+    when:
+      true: ${KIND === 'tag'}
+    commands:
+      - runFlow:
+          file: ../../mobile/flows/subflows/open-links-navigation.yaml
+      - extendedWaitUntil:
+          visible:
+            id: 'links-nav-section-lists'
+          timeout: 10000
+      - tapOn:
+          id: 'links-nav-section-lists'
+      - extendedWaitUntil:
+          visible:
+            id: 'links-nav-list-${LIST_ROW}'
+          timeout: 10000
+      - runFlow:
+          when:
+            true: ${E2E_WIDTH !== 'wide'}
+          commands:
+            # The scrim, right of the drawer: a tap there closes it.
+            - tapOn:
+                point: 95%, 50%
+- waitForAnimationToEnd:
+    timeout: 5000

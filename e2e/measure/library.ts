@@ -7,6 +7,8 @@ import {
   idFromPath,
   type Link,
   LINKS_PREFIX,
+  MY_LIST_ID,
+  PINS_PREFIX,
   SETTINGS_GENERAL_PATH,
   type SettingsGeneral,
   type Tag,
@@ -223,9 +225,11 @@ function scatterLinkIds<T>(items: T[]): T[] {
 // Which links the render leg restores (docs/e2e.md, _the render leg_, **the varied
 // library**). `seed` is `plus-full` as the seed builds it, which every render reading
 // before 2026-12-06 used; `varied` is the same library made to look like a real one
-// where a row's HEIGHT and an image's MEMORY are concerned. The data and sync legs
-// keep `seed`: what they price is records, not rows.
-export const LIBRARY_DATA = ['varied', 'seed', 'live'] as const;
+// where a row's HEIGHT and an image's MEMORY are concerned. `live` and `hosts` are
+// the varied or seeded library with an enrichment left to fetch while it is read:
+// previews extracted from our own site, or a favicon per host across a few hundred
+// hosts. The data and sync legs keep `seed`: what they price is records, not rows.
+export const LIBRARY_DATA = ['varied', 'seed', 'live', 'hosts'] as const;
 export type LibraryData = (typeof LIBRARY_DATA)[number];
 
 export function parseLibraryData(raw: string): LibraryData {
@@ -250,8 +254,111 @@ export function buildMeasuredLibrary(
       ? varyLibrary(seeded)
       : data === 'live'
         ? liveLibrary(seeded, pages ?? [], now)
-        : seeded;
+        : data === 'hosts'
+          ? hostsLibrary(varyLibrary(seeded), now)
+          : seeded;
   return withPreset(shaped, preset, now);
+}
+
+// `--data hosts`: the varied library spread over a few hundred hosts, so a first
+// scroll fills the FAVICON queue (docs/e2e.md, _the render leg_, **many hosts**).
+// The seed's 18 hosts are a handful of fetches a session, where a real library's
+// tail of one-off sites is a new host on most rows — and favicons are the one
+// enrichment that never syncs (docs/link-extraction-favicons.md), so every device
+// buys every host's on its own first sight of it. Each fetch ends in a favicons-
+// table write, and each write re-runs the reads of the rows showing that host.
+//
+// Two kinds of host, because no run may reach a site we do not own, and an
+// extractor's SSRF guard refuses a local one:
+//
+//   - The POPULAR hosts are OWNED_HOSTS, origins of ours that serve a real
+//     `/favicon.ico` (multi-size ICO, 11–32 KB). Their icons are fetched, sniffed,
+//     stored `ok` and swapped in for the monogram on every row of that host — the
+//     decode and the image mount the tail never causes — and each fetch takes up to
+//     a second, so a slot stays held the way a slow site holds it.
+//   - The TAIL is `.invalid`: every fetch fails fast and records `none`. It is what
+//     makes the queue long.
+//
+// An owned host is kept off every row the device shows BEFORE the window opens —
+// the first screens of Show All, the pinned block above them, and My List, where
+// the app lands — or its icon would be cached by then and the window would never
+// see one land. And off a link whose extraction failed: the `all` drain retries
+// those, and a page of ours would answer it.
+//
+// Previews and extractions stay, so the only fetching left is favicons (and the
+// seed's few failed extractions retrying, on `.invalid`, which fail as fast). The
+// account allows both clients' favicon paths: `serverExtraction` (web's guess rides
+// the extractor's proxy) and `deviceExtractionMode: 'all'` (expo's un-gestured
+// guess). `example` stays in every url — in the tail's host, in an owned link's
+// path — so the search leg's `every` query still matches every one.
+function hostsLibrary(library: SeedLibrary, now: number): SeedLibrary {
+  const pinned = new Set(
+    library.items
+      .filter((item) => item.path.startsWith(PINS_PREFIX))
+      .map((item) => idFromPath(item.path, PINS_PREFIX)),
+  );
+  const extracted = new Set(
+    library.items
+      .filter((item) => item.path.startsWith(EXTRACTIONS_PREFIX) && (item.data as Extraction).title)
+      .map((item) => (item.data as Extraction).id),
+  );
+  let settingsFound = false;
+  const items = library.items.map((item) => {
+    if (item.path === SETTINGS_GENERAL_PATH) {
+      settingsFound = true;
+      const settings: SettingsGeneral = {
+        ...(item.data as SettingsGeneral),
+        deviceExtractionMode: 'all',
+        serverExtraction: true,
+        updatedAt: now,
+      };
+      return { path: item.path, data: settings };
+    }
+    if (!item.path.startsWith(LINKS_PREFIX)) return item;
+    const id = idFromPath(item.path, LINKS_PREFIX);
+    const i = seedIndex(id);
+    if (i === undefined) return item;
+    const link = item.data as Link;
+    const ownable =
+      i >= FIRST_SCREENS && !pinned.has(id) && link.listId !== MY_LIST_ID && extracted.has(id);
+    const host = spreadHost(i, ownable);
+    const url = OWNED_HOSTS.includes(host)
+      ? link.url.replace(/^https:\/\/[^/]+/, `https://${host}/example`)
+      : link.url.replace(/^https:\/\/[^/]+/, `https://${host}`);
+    return { path: item.path, data: { ...link, url } };
+  });
+  if (!settingsFound) throw new Error('--data hosts: the seed library carries no general settings');
+  return { ...library, items };
+}
+
+// Origins of ours that answer `/favicon.ico` with the icon itself (checked
+// 2026-12-08). Not the `www.` hosts, which redirect to the apex: a redirect is the
+// fetcher's call to follow, and the two clients' fetchers need not agree. Not
+// brace.to or justnote.cc either, which serve one today and are being retired.
+const OWNED_HOSTS: readonly string[] = [
+  'bracemark.com',
+  'app.bracemark.com',
+  'status.bracemark.com',
+  'stxapps.com',
+];
+
+// Links newer than this are on the screens a device shows before a window opens
+// (Show All's first screens, at any width), so they never get an owned host.
+const FIRST_SCREENS = 80;
+
+// Link I's host. Four links in ten land on a popular host (the handful of sites a
+// library returns to): an owned one where OWNABLE, else one of POPULAR_INVALID; the
+// rest on a tail where a host holds the links saved around the same time, up to
+// three — a site read in one sitting. About 330 hosts for 1,000 links, and a
+// screenful of Show All is mostly hosts not seen yet.
+const POPULAR_INVALID = 16;
+function spreadHost(i: number, ownable: boolean): string {
+  if (mix(i ^ 0x68e31da4) % 10 < 4) {
+    return ownable
+      ? OWNED_HOSTS[mix(i) % OWNED_HOSTS.length]
+      : `popular-${pad(mix(i) % POPULAR_INVALID, 2)}.example.invalid`;
+  }
+  return `site-${pad(Math.floor(i / 3), 4)}.example.invalid`;
 }
 
 // `--data live`: previews EXTRACTED while the list is browsed, rather than pulled

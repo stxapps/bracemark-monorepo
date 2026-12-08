@@ -7,6 +7,7 @@ import { type Page } from '@playwright/test';
 import { MEASURE_OUTPUT, profileDir } from '../paths';
 import { type NativePlatform } from '../runner/cli';
 import { deviceWidth, resolveDevice } from '../runner/device';
+import { countAppRows } from '../runner/device-files';
 import { boxOf, findNodes, parseHierarchy } from '../runner/hierarchy';
 import { createRunId, maestroHierarchy, writeJson } from '../runner/lib';
 import { assertOriginOwnedByRepo } from '../runner/stack';
@@ -49,6 +50,7 @@ import {
   restoreLibrary as restoreOnWeb,
   SEARCH_QUERIES,
   SETTINGS_TARGETS,
+  VIEW_TARGETS,
 } from './render-web';
 
 // What scrolling the links list and docking/undocking its rail cost
@@ -64,6 +66,8 @@ import {
 //   npm run measure:render:ios -- --layouts list --repeat 1 --legs first-session,scroll,search --record
 //                                                   # the quick pass, blank space read off the screen
 //   npm run measure:render:ios -- --device <udid>   # one of several booted
+//   npm run measure:render:ios -- --data hosts --layouts list --repeat 1 --legs first-session,browse
+//                                                   # a favicon per host, ~330 hosts
 //
 // NOT A TEST, for measure/data-web.ts's reason: numbers for a person to read,
 // compare before and after a change, and record.
@@ -136,6 +140,10 @@ import {
 //             with no table), to Lists and to Tags, each until its rows are in
 //             (flows/render-settings.yaml).
 //
+//   views     per target in render-web.ts VIEW_TARGETS (a list, then a tag), the
+//             row picked in the links sidebar from Show All, timed in the app from
+//             the view change to its rows (`answerMs`) and read for its stalls
+//             from that change until quiet (flows/render-views.yaml).
 //   search    per query in render-web.ts SEARCH_QUERIES (every link, one in 24,
 //             none), a text search committed from Show All, timed in the app
 //             from the view change to its rows (`answerMs`) and read for its
@@ -222,7 +230,15 @@ interface RenderRun {
   // browse only: the row at the top's move over each pause (null: it left the
   // screen), and the most rows on screen at once whose title was extracted live.
   browse?: { moves: (number | null)[]; extractedRowsSeen: number };
+  // `--data hosts`, first-session only: favicon rows (an icon or a `none`) the
+  // app's store gained over the window, and in FAVICON_REST_MS after it at rest,
+  // and how many of those, in both, were real icons (`ok`, an owned host's).
+  favicons?: { inWindow: number; atRest: number; icons: number };
 }
+
+// How long the first-session window's favicon count waits at rest after it: the
+// drain's tail, four in flight at a time (expo-react contexts/favicon-provider.tsx).
+const FAVICON_REST_MS = 8000;
 
 // late-previews flings this many times the scroll leg's, each way, and rests this
 // long at the turn: about what a 1,000-link pull's tail took to land on an iPhone
@@ -385,6 +401,9 @@ async function main(): Promise<void> {
       }
     }
     runs.push(...(await measureTrees(runDir, width, options)));
+    if (options.legs.includes('views')) {
+      runs.push(...(await measureViews(runDir, width, options)));
+    }
     if (options.legs.includes('search')) {
       runs.push(...(await measureSearch(runDir, width, options)));
     }
@@ -460,9 +479,11 @@ async function signInSettled(
   await waitForSync(options);
   console.log(`  (pulled in ${seconds(Date.now() - started)} — not probed)`);
   await flow('close-settings.yaml', options);
-  // `--data live`: the device's extraction mode checked, and set, through the real
-  // control (flows/render-extraction-all.yaml).
-  if (options.data === 'live') {
+  // `--data live` and `--data hosts`: the device's extraction mode checked, and set,
+  // through the real control (flows/render-extraction-all.yaml). Under `hosts` the
+  // mode is what licenses the favicon guess for a synced link, not extraction
+  // (docs/link-extraction-favicons.md).
+  if (options.data === 'live' || options.data === 'hosts') {
     await flow('render-extraction-all.yaml', options, { E2E_WIDTH: width });
   }
 }
@@ -796,15 +817,75 @@ async function measureFirstSessions(
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     await openShowAll(width, options);
     const memoryBefore = await memoryOf(options);
+    const before = options.data === 'hosts' ? await faviconCounts(runDir, options) : undefined;
     const blank = await recorded(runDir, options, `first-session-${layout}-${run}`, () =>
       profiled(runDir, options, `first-session-${layout}-${run}`, () =>
         scrollFlow('first-session', options),
       ),
     );
     const reading = await readWindow(options, 'first-session');
-    runs.push({ leg: 'first-session', layout, run, ...reading, memoryBefore, blank });
+    const favicons =
+      before === undefined ? undefined : await faviconsSince(runDir, options, before);
+    runs.push({ leg: 'first-session', layout, run, ...reading, memoryBefore, blank, favicons });
   }
   return runs;
+}
+
+// The favicon rows in the app's own store (expo-react data/db.ts, `favicons`),
+// read off the device's sqlite from outside the app (runner/device-files.ts): all
+// of them, and the `ok` ones whose icon is on disk.
+async function faviconCounts(runDir: string, options: Options): Promise<FaviconCounts> {
+  const count = (where?: string) =>
+    countAppRows({
+      platform: options.platform,
+      deviceId: options.deviceId,
+      tables: ['favicons'],
+      workDir: join(runDir, 'favicon-count'),
+      where,
+    });
+  return { all: await count(), ok: await count("status = 'ok'") };
+}
+
+interface FaviconCounts {
+  all: number;
+  ok: number;
+}
+
+// The first-session window's favicon count, and its positive control: a wiped
+// device scrolling Show All meets hosts it has never asked for, so none written
+// means the guess never ran — the mode below `all` — and the window measured a
+// list with nothing landing on it. No real icon means only the `.invalid` tail
+// answered: the owned hosts (kept off the first screens, measure/library.ts) never
+// landed, so the window held no decode and no swap.
+async function faviconsSince(
+  runDir: string,
+  options: Options,
+  before: FaviconCounts,
+): Promise<{ inWindow: number; atRest: number; icons: number }> {
+  const inWindow = await faviconCounts(runDir, options);
+  await new Promise((resolve) => setTimeout(resolve, FAVICON_REST_MS));
+  const atRest = await faviconCounts(runDir, options);
+  const counts = {
+    inWindow: inWindow.all - before.all,
+    atRest: atRest.all - inWindow.all,
+    icons: atRest.ok - before.ok,
+  };
+  console.log(
+    `  ${counts.inWindow} favicon rows written inside the window, ` +
+      `${counts.atRest} in the ${FAVICON_REST_MS / 1000} s at rest after it; ` +
+      `${counts.icons} of them real icons`,
+  );
+  if (counts.inWindow + counts.atRest === 0) {
+    throw new Error(
+      'first-session under --data hosts wrote no favicon row: is the link previews mode `all`?',
+    );
+  }
+  if (counts.icons === 0) {
+    throw new Error(
+      'first-session under --data hosts stored no real icon: can the device reach bracemark.com?',
+    );
+  }
+  return counts;
 }
 
 // The late-previews leg (header), per run: a fresh account restored on web with
@@ -994,6 +1075,49 @@ async function measureTrees(
     await flow('bulk-exit.yaml', options);
   }
 
+  return runs;
+}
+
+// The views leg (header), per target and run: from Show All, a list or a tag
+// picked in the links sidebar (flows/render-views.yaml), timed in the app from the
+// view change to its rows (`answerMs`). Web starts from an empty search, so that no
+// row is on screen until the target's are; the app times the view itself and
+// needs no such start, so the run starts where the search leg's does. The
+// targets are `plus-full`'s, so another `--library` skips the leg.
+async function measureViews(
+  runDir: string,
+  width: E2EWidth,
+  options: Options,
+): Promise<RenderRun[]> {
+  if (options.library !== 'full') {
+    console.log(
+      `\nviews: skipped — its targets are plus-full’s, not --library ${options.library}’s`,
+    );
+    return [];
+  }
+  const runs: RenderRun[] = [];
+  for (const target of VIEW_TARGETS) {
+    const label = `views-${target.name}`;
+    for (let run = 1; run <= options.repeat; run++) {
+      console.log(`\nviews ${target.name}, run ${run}/${options.repeat}`);
+      await openShowAll(width, options);
+      await profiled(runDir, options, `${label}-${run}`, () =>
+        flow('render-views.yaml', options, {
+          LABEL: label,
+          KIND: target.kind,
+          ROW: target.id,
+          TITLE: target.item,
+          LIST_ROW: FIRST_ROWS[options.library].list,
+          E2E_WIDTH: width,
+        }),
+      );
+      const reading = await readWindow(options, label);
+      if (reading.reading.answerMs === undefined) {
+        throw new Error(`${label}: the window closed with no answer timed — did the view change?`);
+      }
+      runs.push({ leg: `views ${target.name}`, layout: null, run, ...reading });
+    }
+  }
   return runs;
 }
 

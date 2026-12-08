@@ -276,12 +276,15 @@ export async function scanAppSandbox(options: {
 // `bracemark-data.db` (expo-react data/db.ts, DB_NAME), by its schema names, as
 // the web runner addresses Dexie's. The database and its WAL are copied off the
 // device into `workDir` first and read there, so the host never takes a lock on
-// the live file, and rows still only in the WAL are counted.
+// the live file, and rows still only in the WAL are counted. `where`, if given, is
+// a condition every table's rows must meet — a literal the caller writes, never
+// input from outside the run.
 export async function countAppRows(options: {
   platform: NativePlatform;
   deviceId: string;
   tables: string[];
   workDir: string;
+  where?: string;
 }): Promise<number> {
   const database = DATABASE;
   await rm(options.workDir, { recursive: true, force: true });
@@ -311,7 +314,8 @@ export async function countAppRows(options: {
     }
   }
 
-  const sql = options.tables.map((table) => `(SELECT COUNT(*) FROM ${table})`).join(' + ');
+  const where = options.where ? ` WHERE ${options.where}` : '';
+  const sql = options.tables.map((table) => `(SELECT COUNT(*) FROM ${table}${where})`).join(' + ');
   const result = await capture('sqlite3', [join(options.workDir, database), `SELECT ${sql};`]);
   const count = Number(result.stdout.trim());
   if (!Number.isInteger(count)) throw new Error(`sqlite3 answered "${result.stdout.trim()}"`);
