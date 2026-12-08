@@ -28,7 +28,12 @@ license: MIT
   `modules/bracemark-input` beside it is the smallest complete specimen — one
   Kotlin module, one main-queue function, an optional lookup on the JS side
   (`src/lib/placeholder-ellipsis.ts`) and a spec holding the two halves' names
-  to each other.
+  to each other. `modules/bracemark-window` is the native-VIEW specimen: one
+  iOS-only `ExpoView` with an event, looked up optionally
+  (`src/lib/window-corner.tsx`) and kept out of the share extension through
+  `excludedExpoModules` in `app.config.ts`. Do the same for any new app-only
+  module: every Expo module the share extension links is instantiated at its
+  start, against its memory cap (`docs/share-sheet.md`).
 - **Qualify the word "extension", always.** Two unrelated things carry the name:
   the **browser extension** (`bracemark-extension`, a separate app) and the iOS
   **share extension** (a native target inside `bracemark-expo`, created by

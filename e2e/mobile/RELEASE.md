@@ -445,3 +445,40 @@ exits with it. Unlock, run `npm run expo:start`, and open the app with
 
 Record the build, the AVD's Android and Gboard versions, and a pass or fail for
 each step. Note the rail width at step 1 if a row clipped.
+
+## iPad windows
+
+`WINDOW-CONTROLS-IOS-001` `release` `online` `ios`
+
+In an iPad window, iPadOS draws its close, minimize and tile controls over the
+app's top-left corner, and every bar that starts there moves its first element
+to where they end (docs/ipad-window.md). Nothing automated runs in a window: the
+wide iOS runs refuse any iPad not in Full Screen Apps, because a window breaks
+`WINDOW-ROTATE-IOS-001`. So this is by hand, on the iPad (A16) simulator or an
+iPad.
+
+**Setup.** _Settings → Multitasking & Gestures → Windowed Apps._ Open Bracemark,
+signed in, and drag the resize grip in the window's bottom-right corner until the
+window is well short of the screen. Upright, about 375 × 486 is narrow, with the
+drawers; on its side, widen it past 768 for the docked rails.
+
+1. **Narrow, upright.** The links topbar's drawer button and the list name sit
+   right of the controls, with clear space between. Press the drawer button's
+   glyph: the drawer opens, and its Bracemark lockup sits right of the controls.
+   Settings (the ⋯ menu): its topbar and its drawer, the same. A link's ⋯ →
+   Read: the reader's title sits right of the controls.
+2. **Wide, on its side.** The docked rail's lockup sits right of the controls.
+   Hide the rail: the topbar's Show button does too, and opens the rail.
+3. **Stage Manager**, a small window: step 1 again.
+4. **Full Screen Apps, and back.** Every one of those bars is where it was
+   before this check, with no space at the left, both ways round. Then
+   **restart the device** and check again. iOS 26.5 went on reporting the
+   controls after the switch back until a restart; the app ignores that for a
+   window the size of the screen, and this step is what would show that it
+   stopped.
+
+**Pass:** nothing under the controls, and every press lands. **Fail:** a glyph,
+the lockup or a title under the controls, or a press on a glyph that expands the
+controls instead.
+
+Leave the device in Full Screen Apps, upright, or the next wide run is refused.

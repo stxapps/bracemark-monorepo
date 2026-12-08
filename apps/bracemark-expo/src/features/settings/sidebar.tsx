@@ -52,6 +52,7 @@ import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
 import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
 import { cn } from '../../lib/utils';
+import { useCornerPadding } from '../../lib/window-corner';
 import { SETTINGS_SECTIONS, type SettingsSection } from './sections';
 
 const StyledSafeAreaView = withUniwind(SafeAreaView);
@@ -106,6 +107,10 @@ function NavItem({
 }
 
 export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
+  // At the window's left edge, docked or as the drawer: the lockup starts where
+  // an iPad window's controls end (docs/ipad-window.md).
+  const cornerPadding = useCornerPadding(16);
+
   return (
     // `bg-popover` + `border-r`: the drawer's lifted fill and its one edge, the
     // same pair the links rail wears — features/links/sidebar.tsx carries the
@@ -115,7 +120,10 @@ export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
       {/* `h-14` and a hairline under it — the same height and the same rule the
           topbar beside it carries, so the two meet across the frame instead of
           the drawer's header floating a few pixels off the bar it covers. */}
-      <View className="h-14 justify-center border-b border-border px-4">
+      <View
+        className="h-14 justify-center border-b border-border pr-4"
+        style={{ paddingLeft: cornerPadding }}
+      >
         <BrandLockup />
       </View>
 

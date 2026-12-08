@@ -507,7 +507,7 @@ Four things nothing would flag:
 
 bracemark-expo runs on every window a phone, a tablet or a foldable can hand it
 ([expo-build.md](./expo-build.md), _devices_): an iPad full screen or in Split
-View, Slide Over or Stage Manager; an Android tablet, a split-screen half, a
+View, Slide Over, a window (iPadOS 26's Windowed Apps) or Stage Manager; an Android tablet, a split-screen half, a
 freeform window; a foldable folded or open; a Flip's cover screen; any phone on
 its side. It does not ask which. **The layout changes at one window width, 768 —
 Uniwind's `md` — and at nothing else.**
@@ -704,6 +704,13 @@ Eight things nothing would flag:
   Anything that measures against `Dimensions.get('screen')` is measuring the
   wrong box there. The dropdown menus did, through @rn-primitives, and are
   corrected in `ui/dropdown-menu.tsx` (_safe area on native_, below).
+- ⚠ **In an iPad window the top-left corner is the system's.** iPadOS 26 draws
+  its window controls there, and plain `useSafeAreaInsets()` reports a left inset
+  of 0 under them. A bar that starts at the window's left edge takes its leading
+  padding from `useCornerPadding` (`src/lib/window-corner.tsx`), which moves its
+  first element past them; the five bars that do, the measurements and the
+  stale-report guard are in [ipad-window.md](./ipad-window.md). A new surface
+  with something in that corner needs the same.
 
 **Not yet verified on a device.** This shape was written and checked on a desk
 — typecheck, lint, the unit specs, and an `expo prebuild` read back for both
@@ -715,7 +722,8 @@ wide_). Its first device runs, 2026-10-23, held all of those — the resize on
 the tablet AVD, the rest on it on its side and on the iPad (A16) upright; the
 reds on the way were the harness
 (e2e.md, _what the first wide runs found_). What they do not cover is below. Before a release: run
-each on an iPad (full screen, both Split View widths, rotation across 768), a
+each on an iPad (full screen, both Split View widths, rotation across 768, and a
+window: `WINDOW-CONTROLS-IOS-001`, `e2e/mobile/RELEASE.md`, _iPad windows_), a
 tablet AVD, and the foldable AVD (`bracemark-fold`,
 [app-drivers.md](./app-drivers.md), _the fold AVD_) folding and
 unfolding with the add panel open — the release checklist

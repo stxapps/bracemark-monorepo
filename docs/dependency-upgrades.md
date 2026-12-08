@@ -13,11 +13,17 @@ hold until the design changes; the findings below are research against
 third-party release state and go stale on their own. Re-verify anything with a
 date on it before acting on it, and re-date it when you do.
 
-#### what caps the Expo SDK is `expo-share-extension`, not Nx or Expo
+#### what caps the Expo SDK is the share extension's port, not Nx or Expo
 
 Re-researched 2026-11-06 (first written 2026-07-31, when the answer was
 `@nx/expo`). The repo is on **Expo SDK 54 / RN 0.81.5 / React 19.1.0** and
 **Nx 23.1.1**.
+
+**`expo-share-extension` is no longer a dependency** (checked 2026-12-08: not in
+any `package.json`, the lockfile or `node_modules`). It was vendored into
+`apps/bracemark-expo` on 2026-11-09 (`e02df077`; _the app-side blocker_, below).
+What holds the SDK at 54 now is that vendored code's own move to 58, phases 2
+and 3 below, not a package waiting on a release.
 
 **Expo and React Native are not the wait.** RN **0.88.1** is npm `latest` (0.89
 is at RC), and **SDK 58** (GA 2026-09-29) ships it — `react-native: 0.88.1` in
@@ -47,9 +53,9 @@ are a few lines each; the targets can be `expo` scripts. So if `withNxMetro`
 fails on SDK 58, **replace it rather than wait for a lane**. Untried as of this
 date.
 
-#### the app-side blocker — `expo-share-extension`, and the plan: vendor it
+#### the app-side blocker — the share extension, vendored from `expo-share-extension`
 
-Its stable ceiling is **5.0.6 = SDK 54**. Only `6.0.0-beta` (published
+The package's stable ceiling was **5.0.6 = SDK 54**. Only `6.0.0-beta` (published
 2026-02-23, described as "for testing with expo v55") goes further. The iOS
 **share extension** — the share sheet target inside `bracemark-expo`, not the
 browser extension ([share-sheet.md](./share-sheet.md)) — is a shipped feature,
@@ -330,6 +336,15 @@ that bump: delete the module folder,
 field, type a character, clear it, and see the placeholder still on one line.
 Until then the module is harmless to leave in: it sets the same value upstream
 would.
+
+**And a second.** `apps/bracemark-expo/modules/bracemark-window` reads the safe
+area adapted to the iPadOS 26 window controls, which react-native-safe-area-context
+reads itself from **5.11** (`useSafeAreaInsets({ cornerAdaptation })`), and SDK
+58 pins `~5.11.1` (55 pins `~5.6.2`, 56 and 57 `~5.7.0`). In that bump: feed
+`useCornerPadding` (`src/lib/window-corner.tsx`) from that hook, keeping its
+window-size guard, then delete the module, the provider in `src/app/_layout.tsx`
+and its `excludedExpoModules` entry, and run `WINDOW-CONTROLS-IOS-001`
+([ipad-window.md](./ipad-window.md), _the fix_).
 
 **Drop the `@expo/metro` override as part of that bump.** Root `package.json`
 carries `"overrides": { "@nx/expo": { "@expo/metro": "~54.2.0" } }` only because

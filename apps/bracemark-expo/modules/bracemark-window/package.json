@@ -1,0 +1,6 @@
+{
+  "name": "bracemark-window",
+  "version": "0.0.1",
+  "private": true,
+  "description": "iOS only: BracemarkWindowCorner, a sizeless native view that reports the safe area adapted to the iPadOS 26 window controls (UIView.edgeInsets(for: .safeArea(cornerAdaptation:))), which react-native-safe-area-context only reads from 5.11 — Expo SDK 58's pin. Mounted once at the app root (src/lib/window-corner.tsx); never linked into the share extension (app.config.ts, excludedExpoModules). Delete it for useSafeAreaInsets({ cornerAdaptation }) when the app reaches SDK 58 (docs/ipad-window.md). Local Expo module, autolinked from apps/bracemark-expo/modules."
+}

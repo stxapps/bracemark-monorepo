@@ -26,7 +26,7 @@ import { Button } from '../../components/ui/button';
 import { Icon } from '../../components/ui/icon';
 import { useSheetOpen } from '../../components/ui/sheet';
 import { Text } from '../../components/ui/text';
-import { cn } from '../../lib/utils';
+import { useCornerPadding } from '../../lib/window-corner';
 import { MoreOptionsMenu } from './more-options-menu';
 import { useLinksPage } from './page-provider';
 import { ShowRailButton, useSidebarRail } from './sidebar-rail';
@@ -65,6 +65,7 @@ export function Topbar() {
   const navigation = useNavigation();
   const { wide, docked } = useSidebarRail();
   const { searchVisible, setSearchOpen, restorePreSearch } = useLinksViewState();
+  const cornerPadding = useCornerPadding(12, -4);
 
   // Closing DISMISSES the search: with the bar gone, a committed search
   // ('none' selection) would keep filtering the list with no visible surface
@@ -117,14 +118,16 @@ export function Topbar() {
   };
 
   return (
-    // `pl-4` while docked: with no leading button the title IS the bar's first
-    // element, and 16 puts it on the same inset as the rail's lockup across the
-    // border, where `px-3` alone was sized for a button's empty margin.
+    // 16 on the left while docked: with no leading button the title IS the bar's
+    // first element, and 16 puts it on the same inset as the rail's lockup across
+    // the border, where 12 alone was sized for a button's empty margin. Docked,
+    // the rail owns the window's corner; otherwise this bar does, and in an iPad
+    // window the system's controls sit over it, so its first button starts where
+    // they end (`useCornerPadding`, docs/ipad-window.md). `-4` is the button's
+    // `-ml-1`.
     <View
-      className={cn(
-        'h-14 shrink-0 flex-row items-center gap-2 border-b border-border px-3',
-        docked && 'pl-4',
-      )}
+      className="h-14 shrink-0 flex-row items-center gap-2 border-b border-border pr-3"
+      style={{ paddingLeft: docked ? 16 : cornerPadding }}
     >
       {/* hitSlop, on this and every other chrome button in the app: the boxes
           are 36, under both platform floors (iOS HIG 44pt, Material 48dp), and

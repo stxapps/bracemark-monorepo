@@ -1963,6 +1963,16 @@
     "artifacts": ["manual-checklist"]
   },
   {
+    "id": "WINDOW-CONTROLS-IOS-001",
+    "title": "In an iPad window, every top-left control and title clears the system's window controls and answers a press, and full screen they stay where they were",
+    "surface": "native",
+    "tier": "release",
+    "traits": ["online", "ios"],
+    "fixture": "small",
+    "path": "mobile/RELEASE.md",
+    "artifacts": ["manual-checklist"]
+  },
+  {
     "id": "VISUAL-APP-001",
     "title": "The app's named visual checkpoints on a phone and a tablet, light and dark",
     "surface": "native",

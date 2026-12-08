@@ -99,6 +99,7 @@ that reading comes _before_ the edit; nothing downstream will tell you.
 | light/dark theme; a Tailwind class, a `data-*` variant, a `--color-*` token    | `theme.md` ⚠                    |
 | safe-area insets, viewport sizing, popup positioning; the links rail's width   | `safe-area.md` ⚠                |
 | **an expo screen on a wide window** — tablets, foldables, rotation, the rails  | `safe-area.md` ⚠                |
+| **an iPad window** — the system's window controls in the top-left corner       | `ipad-window.md` ⚠              |
 | **the soft keyboard** — avoidance, dismissal, why a field is stuck             | `soft-keyboard.md` ⚠            |
 | `bracemark-extension` auth, Safari; **how long its background worker lives**   | `browser-extension.md` ⚠        |
 | the iOS **share extension** — its process, its imports, its sheet              | `share-sheet.md` ⚠              |

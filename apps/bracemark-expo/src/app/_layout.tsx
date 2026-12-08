@@ -20,6 +20,7 @@ import { ApiClientProvider } from '@stxapps/react';
 import { SplashHold } from '../components/splash-hold';
 import { ThemeProvider } from '../contexts/theme-provider';
 import { apiClient } from '../lib/api-client';
+import { WindowCornerProvider } from '../lib/window-corner';
 
 import '../../global.css';
 
@@ -156,20 +157,22 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <KeyboardProvider>
-        <QueryClientProvider client={queryClient}>
-          <ApiClientProvider client={apiClient}>
-            <AuthProvider>
-              <SplashHold />
-              <ThemeProvider>
-                <StatusBar style="auto" />
-                <RootNavigator />
-                <PortalHost />
-              </ThemeProvider>
-            </AuthProvider>
-          </ApiClientProvider>
-        </QueryClientProvider>
-      </KeyboardProvider>
+      <WindowCornerProvider>
+        <KeyboardProvider>
+          <QueryClientProvider client={queryClient}>
+            <ApiClientProvider client={apiClient}>
+              <AuthProvider>
+                <SplashHold />
+                <ThemeProvider>
+                  <StatusBar style="auto" />
+                  <RootNavigator />
+                  <PortalHost />
+                </ThemeProvider>
+              </AuthProvider>
+            </ApiClientProvider>
+          </QueryClientProvider>
+        </KeyboardProvider>
+      </WindowCornerProvider>
     </GestureHandlerRootView>
   );
 }

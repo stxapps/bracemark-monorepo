@@ -197,6 +197,11 @@ const config: ExpoConfig = {
           // is unaffected — only an install-action build flattens them — which
           // is why the e2e Release builds never saw it. docs/share-sheet.md.
           'expo-image-manipulator',
+          // The app root's window-corner view (src/lib/window-corner.tsx): the
+          // share sheet is a form sheet, never a window with controls, and an
+          // Expo native view is exactly the ~14MB this target cannot spend
+          // (BracemarkShareSwipeGuardModule.swift).
+          'bracemark-window',
           // NEVER CALLED FROM THE SHEET, and linking one is not free: every
           // Expo module this target links is instantiated when the share
           // extension starts, against a hard 120MB cap the sheet runs close to

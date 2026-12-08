@@ -1,11 +1,12 @@
 ## iPad windows
 
-What bracemark-expo does in iPadOS 26's windowed multitasking, and the open bug
-in it: **the system's window controls sit on top of the app's top-left corner.**
+What bracemark-expo does in iPadOS 26's windowed multitasking, and how it keeps
+its top-left corner clear of **the system's window controls**, which iPadOS
+draws over the app's content there.
 
-**Status: found and measured, not designed or built.** This doc holds what is
-known so the design can start from it. No app code handles the window controls
-yet. The rules for layout at any window size are in
+**Status: fixed and measured on the simulator, 2026-12-08; not yet on an iPad.**
+Every bar that starts at the window's left edge moves its first element to
+where the controls end. The rules for layout at any window size are in
 [safe-area.md](./safe-area.md), _wide windows on native_. The simulator setting
 the e2e runs need is in [app-drivers.md](./app-drivers.md), _the iPad simulator_.
 
@@ -16,93 +17,143 @@ Screen Apps, Windowed Apps and Stage Manager. Every new iPad simulator starts in
 **Windowed Apps** (read on a never-booted iPad simulator, iOS 26.5). A real
 iPad's mode, new or upgraded, has not been checked.
 
-Windowed does not always look windowed. Upright on the iPad (A16), the app filled
-the screen at 820 × 1180, with a resize grip in the bottom-right corner and no
-window controls in the screenshots. Turned on its side, the same app became a
-632 × 384 window with the controls showing. Why it took that size, whether iPadOS
-remembers it per orientation, and at which sizes the controls appear have not
-been worked out.
+**The controls show when the window is smaller than the screen, and only
+then.** In Windowed Apps a window the size of the screen (820 × 1180 upright on
+the iPad (A16), or 1180 × 820 on its side) showed no controls and reported none.
+Every smaller window showed them: 375 × 486 upright, 585 × 820 and 825.5 × 820
+on its side, and the same 375 × 486 in Stage Manager. The doc's first
+measurement, 2026-10-31, found a 632 × 384 window on a landscape screen after a
+turn. On 2026-12-08 a turn kept the window screen-sized. Which size iPadOS picks
+after a turn, and whether it remembers one per orientation, is still not known.
 
-**Resizing already works.** A 384pt-wide window is under 768, so the app used its
-narrow layout, with the drawer and the sheet, as
+**Resizing already worked.** A window under 768 wide gets the narrow layout,
+with the drawer and the sheet, and one of 768 or more docks the rails, as
 [safe-area.md](./safe-area.md) says it should.
 
-### the bug
+### the problem
 
-⚠ **The window controls cover the links topbar's drawer button.** They also cover
-the "M" of the list name in the topbar and the logo in the drawer's header.
-Nothing reports this: no lint, type or test failure, and the e2e runs now refuse
-this mode (_test coverage_, below).
+⚠ **In a window, the controls sat on top of the corner's controls.** They
+covered the links topbar's drawer button and the "M" of the list name, the
+drawer's lockup, and the docked rail's lockup. A press on the button only worked
+through a sliver at its lower edge. Nothing reports this: no lint, type or test
+failure, and the e2e runs refuse this mode (_test coverage_, below).
 
-Measured on the iPad (A16) simulator, iOS 26.5, Maestro 2.8.0, 2026-10-31, in the
-632 × 384 window on a landscape screen:
+### the fix
 
-| what                       | where, from the window's top-left | result                                 |
-| -------------------------- | --------------------------------- | -------------------------------------- |
-| the controls, as drawn     | x 21–62, y 21–43                  | the system's                           |
-| a tap left of the controls | (13, 38)                          | never reached the app; controls expand |
-| a tap at the button's foot | (25, 56)                          | opened the drawer                      |
-
-So the button works only through a sliver at its lower edge. **The controls' touch
-area is larger than the pill that is drawn**, and a press on it expands them over
-more of the corner, so an inset that only clears the drawn 62pt may not be enough.
-A tap directly on the pill, and the exact size of the touch area, were not
-measured.
-
-The button is `links-open-navigation` in `features/links/topbar.tsx`: `size="icon-sm"`,
-`hitSlop={6}`, `-ml-1`.
-
-**Not checked yet**, and likely to share the problem because they use the same
-corner: the Settings topbar (`settings-open-navigation`), the docked rail in a
-window of 768 or wider, the rail's Show button while it is put away, and any
-sheet or dialog with an action in its top-left corner. Stage Manager was not
-tried either, and a real iPad has not been used at all.
-
-### the direction
-
-**Keep supporting windows, and move the app's content out of the way.**
-
-**Opting out is not an option.** `UIRequiresFullScreen` is deprecated. Apple's
-TN3192 says the key is ignored and offers
+**Keep supporting windows, and move the app's content out of the way.** Opting
+out is not possible: `UIRequiresFullScreen` is deprecated, and Apple's TN3192
+says the key is ignored, offering
 `UIRequiresFullScreenIgnoredStartingWithVersion` only as a temporary step during
 migration. It would also give up Split View, against the no-orientation-lock
 decision in [expo-build.md](./expo-build.md).
 
-System navigation bars adapt to the controls by themselves, according to Apple's
-guidance. Bracemark's topbars are custom, so they have to do this themselves.
+**Content moves sideways, not down.** System navigation bars and toolbars make
+room by themselves, and in other apps on the simulator they move their leading
+items right, beside the controls, keeping the bar's height. Bracemark's bars are
+custom, so they do it themselves, the same way. Pushing the bar down instead
+would cost about 44pt of a window that can be under 500 tall.
 
-### candidates
+**The number comes from iOS 26's layout regions.**
+`UIView.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))` is the safe
+area with its leading edge moved past whatever holds the corner: the display's
+rounding full screen, the controls in a window. Plain `safeAreaInsets` does not
+move for the controls. That is all react-native-safe-area-context 5.6 reads, so
+`useSafeAreaInsets()` reported a left inset of 0 under them.
 
-| approach                                                         | needs                                                 | doubt                                                                                                  |
-| ---------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| read `edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))` | a small expo module, and a way to hear window changes | **first to try.** In the iOS 26.5 SDK's headers, but untested here. See _open questions_               |
-| a fixed leading inset when the window is smaller than the screen | `useSafeAreaFrame()` against the screen, JS only      | the fallback. A guessed number; misses a full-screen-sized window showing controls, if that can happen |
-| `UISceneWindowingControlStyle.minimalStyle`                      | a scene delegate, which the app does not have         | only shrinks the controls, so the content may still sit under them. Not a fix alone                    |
-| `UIRequiresFullScreen`                                           | a plist key                                           | rejected, above                                                                                        |
+The pieces:
 
-Any of these ends in the same place: a leading inset the topbars and the drawer's
-header apply, so one shared hook is the likely shape, next to the safe-area
-handling in [safe-area.md](./safe-area.md). The existing modules are in
-`apps/bracemark-expo/modules/`.
+- **`modules/bracemark-window`**, iOS only. One sizeless native view
+  (`BracemarkWindowCorner`), mounted once in `src/app/_layout.tsx` so it fills
+  the window. It reads the plain, `.horizontal` and `.vertical` insets in
+  `safeAreaInsetsDidChange`, `layoutSubviews` and `didMoveToWindow`, with the
+  window and screen sizes, and sends JS a report only when one changes. A view,
+  not a module function, because the values belong to a view and UIKit tells a
+  view when they change. No notification for the controls exists; apps on
+  Apple's forums read the region in `layoutSubviews` too, as
+  react-native-safe-area-context 5.11 does.
+- **It is never linked into the share extension**: `app.config.ts`,
+  `excludedExpoModules`. The share sheet is a form sheet, never a window with
+  controls, and an Expo native view costs about 14MB in that process
+  ([share-sheet.md](./share-sheet.md)).
+- **`src/lib/window-corner.tsx`**: the provider, and
+  `useCornerPadding(base, contentOffset)`, the leading padding for a bar at the
+  window's left edge. It is the larger of the bar's own padding and the corner,
+  measured past the plain safe area that the screen's `SafeAreaView` already
+  pays. `contentOffset` moves the bar's first element, not its padding edge, to
+  the corner: `-4` for a `-ml-1` button, `+4` for a `pl-1` title.
+  `window-corner.spec.ts` holds the measured reports below.
+- **The bars that use it**: the links topbar unless the rail is docked
+  (`features/links/topbar.tsx`), the settings topbar on a narrow window
+  (`features/settings/topbar.tsx`), both sidebars' lockup rows, docked or in the
+  drawer (`features/links/sidebar.tsx`, `features/settings/sidebar.tsx`), and
+  `ReaderTopbar` (`features/reader/topbar.tsx`), the reader's and the capture
+  screen's. Nothing else starts in the corner. The landing and auth screens are
+  centred columns, dialogs are centred, the sheets rise from the bottom, and the
+  screenshot viewer's close is top-right.
+
+⚠ **Only while the window is smaller than the screen.** After a switch from
+Windowed Apps back to Full Screen Apps, iOS 26.5 went on reporting the
+controls' 66 with none drawn. It did so through an app relaunch, and stopped
+only when the device restarted. Read raw, that moved every corner bar 50pt
+right in full screen. The 2025 forum report that the region did not reset after
+leaving a window was on a beta, and it still holds on 26.5. So `useCornerPadding`
+uses the corner only when the window is smaller than the screen, the rule every
+measurement so far follows. The cost is a screen-sized window that does show
+controls, if one exists. None was seen, but Stage Manager's maximised window was
+not tried.
+
+**On Expo SDK 58 the module goes.** react-native-safe-area-context added
+`useSafeAreaInsets({ cornerAdaptation: 'horizontal' })` in **5.11.0**
+(2026-10-27), on the same UIKit call. Expo SDK 54 pins `~5.6.0`, 55 `~5.6.2`,
+56 and 57 `~5.7.0`, and **58 `~5.11.1`**. Moving it ahead of the SDK's pin would
+break the rule in [architecture.md](./architecture.md), _dependency versions_.
+At the SDK 58 bump, read the corner from that hook, keep the window-size guard
+above unless it has been re-measured, and delete the module
+([dependency-upgrades.md](./dependency-upgrades.md), _the target window_).
+
+### measured
+
+The iPad (A16) simulator, iOS 26.5, a Debug build, 2026-12-08. Insets are
+`top/left/bottom/right` in points, relative to the window.
+
+| state                                  | window       | plain safe area | `.horizontal`          | `.vertical`         |
+| -------------------------------------- | ------------ | --------------- | ---------------------- | ------------------- |
+| Full Screen Apps, upright or landscape | screen-sized | 32 / 0 / 25 / 0 | 32 / 7.5 / 25 / 7.5    | 32 / 0 / 25 / 0     |
+| Windowed Apps, screen-sized            | screen-sized | 32 / 0 / 20 / 0 | 32 / 7.5 / 20 / 7.5    | 32 / 0 / 20 / 0     |
+| Windowed Apps, upright                 | 375 × 486    | 10 / 0 / 10 / 0 | 10 / **66** / 10 / 9.5 | **53** / 0 / 10 / 0 |
+| Windowed Apps, on its side             | 585 × 820    | 32 / 0 / 20 / 0 | 32 / **66** / 20 / 9.5 | **75** / 0 / 20 / 0 |
+| Windowed Apps, on its side, wide       | 825.5 × 820  | 32 / 0 / 20 / 0 | 32 / **66** / 20 / 9.5 | **75** / 0 / 20 / 0 |
+| Stage Manager                          | 375 × 486    | 10 / 0 / 10 / 0 | 10 / **66** / 10 / 9.5 | **53** / 0 / 10 / 0 |
+| Full Screen Apps after Windowed Apps   | screen-sized | 32 / 0 / 25 / 0 | 32 / **66** / 25 / 7.5 | **53** / 0 / 25 / 0 |
+| the same, after a device restart       | screen-sized | 32 / 0 / 25 / 0 | 32 / 7.5 / 25 / 7.5    | 32 / 0 / 25 / 0     |
+
+- **The layout region answers in this app**, with no scene delegate and a React
+  Native root view. Forum posts from 2025 said no API gave the controls' frame;
+  this one does.
+- **The controls are drawn at x 21–62, y 21–43** in the window (SpringBoard's
+  `window-controls:com.bracemark.app` node), so 66 leaves 4pt.
+- ⚠ **Their touch area reaches further than 66.** Pressing along the drawer
+  button's centre line (window y 38), every press at x 66–70 expanded the controls,
+  and every press from x 72 opened the drawer. The button's box starts at 66, so
+  the system takes its first 5pt. Its glyph (x 74–94) is wholly the app's.
+  Apple's own bars start at the region's edge as well, so the 4pt was left as it
+  is. If presses on the button's edge turn out to matter on a device, add the
+  gap in `contentOffset`, not in the module.
+- **Full screen, nothing moved**: the corner bars' rows in a full-screen
+  screenshot after the change matched one from before it, 0 pixels differing,
+  in the state that reports the stale 66 as well.
 
 ### open questions
 
-1. **Does the layout region report the controls in this app?** Developers on
-   Apple's forums said in 2025 that they found no public API for the controls'
-   frame. The layout-region API exists in the SDK now, but whether it answers for
-   these controls, in an app with no scene delegate and on a React Native root
-   view, has to be measured first. Log its insets beside the plain safe area,
-   in a window and full screen.
-2. **Which view asks, and when?** The insets have to update on resize, rotation,
-   and a change of multitasking mode. What fires on each is unknown.
-3. **Horizontal or vertical adaptation?** Moving content sideways keeps the bar's
-   height, and a narrow window then has less room for the title. Pushing it down
-   costs height in a short window.
-4. **Which surfaces need it?** Work through the unchecked list above.
-5. **When do the controls appear?** The answer decides whether the fallback can
-   rest on window size at all.
-6. **What does Android do?** Freeform windows on a tablet were not looked at for
-   this.
+1. **A real iPad.** Everything above is the simulator. Run `WINDOW-CONTROLS-IOS-001`
+   on one, and read its Multitasking mode out of the box.
+2. **Stage Manager's maximised window**, and an external display. Does a
+   screen-sized window there show the controls? If it does, the window-size guard
+   hides them from the fix.
+3. **What fires on a mode change?** Resize and rotation reach the view (the
+   reports above came that way). A switch between modes, with the app in the
+   background, was only read after the app came back.
+4. **Android.** Freeform windows on a tablet were not looked at for this.
 
 ### scene lifecycle
 
@@ -110,27 +161,30 @@ Not this bug, but it sits next to it and has a deadline. The app has no
 `UIApplicationSceneManifest`, and its `AppDelegate` starts React Native on a
 `UIWindow` directly. Apple's migration guide says apps built with the iOS 27 SDK
 must adopt the scene-based lifecycle or they fail to launch. The workspace builds
-with the iOS 26.5 SDK, so nothing is broken today. It has to be done before the
-SDK moves, and how far Expo already covers it was not checked. `ios/` is generated,
-so any change goes through a config plugin ([expo-build.md](./expo-build.md)).
+with the iOS 26.5 SDK, so nothing is broken today. RN 0.88 (Expo SDK 58) is
+expected to carry the fix, unverified; the plan and the April clock are in
+[dependency-upgrades.md](./dependency-upgrades.md), _Xcode 27 and macOS 27_.
+`ios/` is generated, so any change before then goes through a config plugin
+([expo-build.md](./expo-build.md)).
 
-It is also what would make `preferredWindowingControlStyle` available.
+It is also what would make `preferredWindowingControlStyle` available. That
+style only changes how the controls are drawn (`.minimal` makes them smaller,
+`.unified` draws them inside the scene's content), so the content would still
+have to move. It is not needed for the fix.
 
 ### test coverage
 
-**Nothing covers this today.** The wide iOS runs refuse any iPad not in Full
-Screen Apps (`iosFullScreenApps`, `runner/device.ts`), because a window breaks
-`WINDOW-ROTATE-IOS-001`. That is right for those runs, and it means the windowed
-layout never runs in e2e.
-
-What the fix should add:
-
-- **A manual check before a release**, in the iPad list in
-  [safe-area.md](./safe-area.md): Windowed Apps, at a small and a medium window,
-  both ways round, pressing each top-left control. That list and the _wide windows_
-  section still name only Split View, Slide Over and Stage Manager.
-- **A unit test** for whatever computes the inset.
-- **An e2e case, if it can be made reliable.** See below.
+- **A unit spec**, `src/lib/window-corner.spec.ts`: the padding for no report,
+  full screen, a window, the stale full-screen report, and a plain left inset.
+- **A manual check before a release**, `WINDOW-CONTROLS-IOS-001` in
+  `e2e/mobile/RELEASE.md`, _iPad windows_: a narrow and a wide window, Stage
+  Manager, and back to full screen with a restart.
+- **No e2e case.** The wide iOS runs refuse any iPad not in Full Screen Apps
+  (`iosFullScreenApps`, `runner/device.ts`), because a window breaks
+  `WINDOW-ROTATE-IOS-001`, and that refusal is right for them. A windowed case
+  would need its own mode switch and a resize by a drag on the grip, both of
+  which worked by hand (_driving a window_, below). Maestro's boxes for the app's
+  own nodes are wrong in a window, though, so it would have to assert on pixels.
 
 ### driving a window
 
@@ -143,23 +197,37 @@ Notes for whoever repeats these measurements:
 - Read the mode back from `com.apple.springboard`'s `SBMedusaMultitaskingEnabled`
   and `SBChamoisWindowingEnabled`, with `xcrun simctl spawn <udid> defaults read`
   ([app-drivers.md](./app-drivers.md)).
-- ⚠ **Maestro's boxes for the app's own nodes are wrong in a landscape window.** It
-  reported `[435,548][820,1180]` for the 632 × 384 window, an offset box clipped to
-  the upright screen. Do not measure app nodes there, and do not `tapOn` an `id`.
-- Maestro sometimes returns SpringBoard's tree instead, and that one is right, in
-  upright coordinates: `card:com.bracemark.app:sceneID:com.bracemark.app-default`
-  is the window, `window-controls:com.bracemark.app` the controls and
-  `resize-grabber` the grip. Which tree comes back was not controlled.
-- `tapOn: point:` takes landscape screen coordinates in that state, and hit the
-  expected places. Screenshots from `simctl io` stay upright whichever way the
-  device is turned.
-- Leave the simulator in Full Screen Apps and upright afterwards, or the next wide
-  run is refused.
+- **Resize by dragging the grip**: a Maestro `swipe` from the window's
+  bottom-right corner, with a `duration` of 2500ms. From `812,1172` to `520,760`
+  upright, on a screen-sized window, gave 375 × 486.
+- **Find the window in SpringBoard's tree**, in screen points:
+  `card:com.bracemark.app:sceneID:com.bracemark.app-default` is the window,
+  `window-controls:com.bracemark.app` the controls and `resize-grabber` the grip.
+  Add the card's origin to a window coordinate to get a `tapOn: point:`.
+  `maestro hierarchy` sometimes returns that tree and sometimes the app's.
+  Which one comes back was not controlled.
+- ⚠ **Maestro's boxes for the app's own nodes are wrong in a window.** It
+  reported `[435,548][820,1180]` for a 632 × 384 window on a landscape screen,
+  an offset box clipped to the upright screen. Do not measure app nodes there, and
+  do not `tapOn` an `id`. Judge a press by a pixel instead: the drawer's grey
+  scrim (127) in the list's empty area, or the expanded controls' green button.
+- `tapOn: point:` takes the screen's coordinates in its current orientation.
+  Screenshots from `simctl io` stay upright whichever way the device is turned.
+- **Leave the simulator in Full Screen Apps and upright afterwards**, or the
+  next wide run is refused, and **restart it** to clear the stale corner (_the
+  fix_, above).
+- `expo run:ios` builds and installs, then fails at the end on an `osascript` to
+  System Events when this terminal has no Automation grant. The app is installed
+  by then: start Metro and open it with `ios:open`.
 
 ### sources
 
 - [TN3192: migrating from the deprecated `UIRequiresFullScreen` key](https://developer.apple.com/tutorials/data/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key.md)
 - [`UIRequiresFullScreen` deprecation](https://developer.apple.com/forums/thread/793406), Apple forums
-- [avoiding the iPadOS 26 window controls](https://developer.apple.com/forums/thread/789303), Apple forums: the report that no API exposes their frame
+- [avoiding the iPadOS 26 window controls](https://developer.apple.com/forums/thread/789303), Apple forums
+- [the frame or insets of the window controls](https://developer.apple.com/forums/thread/790994), Apple forums: reading the corner-adapted guide in `layoutSubviews`, and the beta report that it did not reset after a window went full screen
+- [window control placement notification](https://developer.apple.com/forums/thread/789178), Apple forums: an Apple engineer points to WWDC25's "Make your UIKit app more flexible"
+- [adopting the new window controls in iPadOS 26](https://juniperphoton.substack.com/p/adopting-the-new-window-controls): the layout regions and the windowing control styles
 - [transitioning to the UIKit scene-based life cycle](https://developer.apple.com/documentation/uikit/transitioning-to-the-uikit-scene-based-life-cycle.md)
-- `UIViewLayoutRegion.h`, `UISceneWindowingControlStyle.h`, in the iOS 26.5 SDK
+- `UIViewLayoutRegion.h`, `UIView.h` (_LayoutRegions_), `UISceneWindowingControlStyle.h`, in the iOS 26.5 SDK
+- react-native-safe-area-context 5.11.1, `ios/RNCSafeAreaUtils.m` (`RNCSafeAreaInsetsWithCornerAdaptation`); each Expo SDK's pin from its `bundledNativeModules.json`

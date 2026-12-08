@@ -657,7 +657,9 @@ Apps, `1`/`0` Windowed Apps and `0`/`1` Stage Manager, each read back after
 choosing it in Settings. A simulator that has never been switched has neither
 default, and it is in Windowed Apps. These are read, never written: whether a
 `defaults write` moves the mode was not tried, and the AutoFill default above is
-the warning.
+the warning. To drive the app IN a window, resize it, and read where the
+system's window controls sit, see [ipad-window.md](./ipad-window.md), _driving a
+window_.
 
 #### ⚠ the software keyboard
 

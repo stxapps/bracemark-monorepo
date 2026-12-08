@@ -37,6 +37,7 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
+import { useCornerPadding } from '../../lib/window-corner';
 
 export type ReaderTopbarAction = {
   label: string;
@@ -69,9 +70,16 @@ export function ReaderTopbar({
 }) {
   const shown = locked ? [] : actions;
   const label = !locked && host ? host : fallback;
+  // A full-screen modal, so its left edge is the window's: in an iPad window
+  // the title starts where the controls end. `+4` is the title's `pl-1`
+  // (docs/ipad-window.md).
+  const cornerPadding = useCornerPadding(12, 4);
 
   return (
-    <View className="h-14 shrink-0 flex-row items-center gap-2 border-b border-border px-3">
+    <View
+      className="h-14 shrink-0 flex-row items-center gap-2 border-b border-border pr-3"
+      style={{ paddingLeft: cornerPadding }}
+    >
       <Text
         testID={`${testIDPrefix}-title`}
         className="min-w-0 flex-1 pl-1 text-sm font-medium text-muted-foreground"
