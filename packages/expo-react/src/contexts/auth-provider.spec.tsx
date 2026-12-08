@@ -280,7 +280,7 @@ describe('the rule, as a table', () => {
     await signedIn();
     let endSignOut = () => undefined as void;
     act(() => {
-      endSignOut = auth.beginSignOut('gen-1');
+      endSignOut = auth.beginSignOut({ generation: 'gen-1' });
     });
 
     await verdict('revoked');
@@ -296,8 +296,39 @@ describe('the rule, as a table', () => {
     await signedIn();
     act(() => {
       // Another generation's window, and this one's, opened and closed.
-      auth.beginSignOut('gen-0');
-      auth.beginSignOut('gen-1')();
+      auth.beginSignOut({ generation: 'gen-0' });
+      auth.beginSignOut({ generation: 'gen-1' })();
+    });
+
+    await verdict('revoked');
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(textOf('reason')).toBe('revoked');
+  });
+
+  // Deleting an account revokes EVERY session of it, so its window names the
+  // account, not a generation: a resume while the password was being checked
+  // holds one the deletion never captured, and its sync still hears the answer.
+  it('wipes on `session_revoked` for any generation of the account being deleted as signed-out', async () => {
+    await signedIn({ generation: 'gen-2' });
+    let endDelete = () => undefined as void;
+    act(() => {
+      endDelete = auth.beginSignOut({ username: 'alice' });
+    });
+
+    await verdict('revoked', 'gen-2');
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(mockClearData).toHaveBeenCalledTimes(1);
+    expect(stub.__persisted()).toBeNull();
+    expect(textOf('reason')).toBe('signed-out');
+    endDelete();
+  });
+
+  it('reads `session_revoked` as a remote wipe while only another account is being deleted', async () => {
+    await signedIn();
+    act(() => {
+      auth.beginSignOut({ username: 'bob' });
     });
 
     await verdict('revoked');

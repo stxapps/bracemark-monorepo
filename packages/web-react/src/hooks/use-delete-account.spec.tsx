@@ -1,9 +1,12 @@
 /** @jest-environment jsdom */
-// Delete-account's local end runs in `onSuccess`, and TanStack runs the LATEST
-// render's `onSuccess` — not the one current when the request left. So the account
-// to end is carried out of the request itself: read from this render's `username`
-// instead, a device that adopted another account meanwhile would wipe THAT one
-// (docs/sessions.md). A refused deletion ends nothing.
+// Delete-account's local end names the account the request deleted — the
+// `username` this call began with — not whatever the auth context holds when it
+// returns: a device that adopted another account meanwhile would wipe THAT one
+// (docs/sessions.md). A refused deletion ends nothing. And from the POST until
+// that end, the provider's window is open on the same account, so a sync request
+// that hears the deletion's own revocation ends the session as this deletion, not
+// as "signed out from another device" (docs/sessions.md, _a sign-out's own
+// revocation_).
 
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -16,10 +19,20 @@ import { SubscriptionActiveError, useDeleteAccount } from './use-delete-account'
 let mockUsername = 'alice';
 let releaseDelete: (() => void) | undefined;
 let mockDeleteFailure: Error | undefined;
-const mockEndSession = jest.fn((..._args: unknown[]) => Promise.resolve());
+// The provider's window and the calls around it, logged in order.
+let mockLog: string[] = [];
+const mockEndSession = jest.fn((target: unknown) => {
+  mockLog.push(`end ${JSON.stringify(target)}`);
+  return Promise.resolve();
+});
+const mockBeginSignOut = jest.fn((target: unknown) => {
+  mockLog.push(`open ${JSON.stringify(target)}`);
+  return () => void mockLog.push(`close ${JSON.stringify(target)}`);
+});
 const mockCall = jest.fn((endpoint: unknown) => {
   if (endpoint === readPasswordDoorEndpoint) return Promise.resolve({ wrappedDek: '00', iv: '00' });
   if (endpoint === deleteAccountEndpoint) {
+    mockLog.push('delete');
     if (mockDeleteFailure) return Promise.reject(mockDeleteFailure);
     return new Promise<void>((resolve) => {
       releaseDelete = resolve;
@@ -35,7 +48,11 @@ jest.mock('@stxapps/web-crypto', () => ({
 }));
 jest.mock('./use-sign-in', () => ({ InvalidCredentialsError: class extends Error {} }));
 jest.mock('../contexts/auth-provider', () => ({
-  useAuth: () => ({ username: mockUsername, endSession: mockEndSession }),
+  useAuth: () => ({
+    username: mockUsername,
+    endSession: mockEndSession,
+    beginSignOut: mockBeginSignOut,
+  }),
 }));
 
 function renderDeleteAccount() {
@@ -51,7 +68,9 @@ beforeEach(() => {
   mockUsername = 'alice';
   releaseDelete = undefined;
   mockDeleteFailure = undefined;
+  mockLog = [];
   mockEndSession.mockClear();
+  mockBeginSignOut.mockClear();
 });
 
 it('ends the deleted account, even after this context moved to another one', async () => {
@@ -76,6 +95,13 @@ it('ends the deleted account, even after this context moved to another one', asy
 
   expect(mockEndSession).toHaveBeenCalledTimes(1);
   expect(mockEndSession).toHaveBeenCalledWith({ username: 'alice' });
+  // The window spans the POST and the local end, on the same account.
+  expect(mockLog).toEqual([
+    'open {"username":"alice"}',
+    'delete',
+    'end {"username":"alice"}',
+    'close {"username":"alice"}',
+  ]);
 });
 
 it('ends nothing when the server refuses the deletion', async () => {
@@ -90,4 +116,6 @@ it('ends nothing when the server refuses the deletion', async () => {
   await waitFor(() => expect(result.current.isError).toBe(true));
 
   expect(mockEndSession).not.toHaveBeenCalled();
+  // A refusal still closes the window it opened.
+  expect(mockLog).toEqual(['open {"username":"alice"}', 'delete', 'close {"username":"alice"}']);
 });

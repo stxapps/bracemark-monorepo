@@ -31,7 +31,7 @@ export class SubscriptionActiveError extends Error {}
 
 export function useDeleteAccount() {
   const api = useApiClient();
-  const { username, endSession } = useAuth();
+  const { username, endSession, beginSignOut } = useAuth();
 
   return useMutation({
     mutationFn: async ({ password }: { password: string }) => {
@@ -79,30 +79,38 @@ export function useDeleteAccount() {
       } satisfies DeleteAccountPayload);
       const signature = await account.sign(payload);
 
+      // From here until endSession has run, a `session_revoked` for ANY generation
+      // of this account is the answer to the POST below, not a remote wipe: the
+      // deletion revokes every session of the account before it answers, and a
+      // sync request already in flight lands in that gap with exactly that verdict
+      // (docs/sessions.md, _a sign-out's own revocation_). Keyed by the username,
+      // like the endSession below, not by a generation: a resume while the
+      // password was being checked mints one the request then carries.
+      const endDelete = beginSignOut({ username });
       try {
-        await api.call(deleteAccountEndpoint, { payload, signature });
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 409) throw new SubscriptionActiveError();
-        // 401 = the key didn't match the stored credential (or a stale proof).
-        // With a correct password this is unreachable; treat it as a credential
-        // miss rather than a generic failure.
-        if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
-        throw err;
+        try {
+          await api.call(deleteAccountEndpoint, { payload, signature });
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) throw new SubscriptionActiveError();
+          // 401 = the key didn't match the stored credential (or a stale proof).
+          // With a correct password this is unreachable; treat it as a credential
+          // miss rather than a generic failure.
+          if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
+          throw err;
+        }
+
+        // The server tore everything down (including every session); drop the
+        // local session + all local data. The default 'signed-out' reason sends
+        // the user to the marketing site's landing page, not to /sign-in?next=.
+        // Every generation of the deleted account goes (a resume that raced the
+        // request was revoked with the rest), but only that account: another one
+        // adopted meanwhile keeps its library. Named by this call's `username`,
+        // captured when it began — not whatever the auth context holds by now.
+        await endSession({ username });
+      } finally {
+        endDelete();
       }
-      // The account now gone — onSuccess ends ITS session, not whatever this
-      // render's callbacks see by the time the request returns.
       return username;
-    },
-    // The server tore everything down (including every session); drop the local
-    // session + all local data. Hook-level (not the component's continuation) so
-    // a success that lands after navigation isn't lost — same reasoning as
-    // use-sign-in. The default 'signed-out' reason sends the user out to the
-    // marketing site's landing page, not to /sign-in?next=.
-    // Every generation of the deleted account goes (a resume that raced the
-    // request was revoked with the rest), but only that account: another one
-    // adopted meanwhile keeps its library.
-    onSuccess: async (deleted) => {
-      await endSession({ username: deleted });
     },
   });
 }

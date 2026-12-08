@@ -541,16 +541,53 @@ its first attempt in a full run, the sync's 401 half a second after the POST
 left); locally the window is too short to hit.
 
 As built, both stacks: `useSignOut` opens a window on the provider
-(`beginSignOut(generation)`) before the POST and closes it after `endSession`,
-in a `finally`. A `session_revoked` for a generation with an open window tears
-down as `'signed-out'`. Everything else about the verdict is unchanged — it is
-still decided under the lifecycle lock against the persisted record, and a
-generation without a window still wipes as `'revoked'`.
+(`beginSignOut({ generation })`) before the POST and closes it after
+`endSession`, in a `finally`. A `session_revoked` for a record an open window
+targets tears down as `'signed-out'`. Everything else about the verdict is
+unchanged — it is still decided under the lifecycle lock against the persisted
+record, and a record no window targets still wipes as `'revoked'`.
 
-The window is per context. A web tab, or the browser extension's popup, that
-hears the verdict while **another** context is signing out still reads it as
+**Delete-account has the same gap, and its window names the account.** The
+server's `deleteAccount` revokes every session of the account as its last step
+(`revokeAllSessions`), and only then answers; `useDeleteAccount` then calls
+`endSession({ username })`. A sync request in flight across that gap hears
+`session_revoked`, and without a window the user who had just deleted their
+account landed on /sign-in under "signed out from another device", with the
+late `endSession` finding no record. So `useDeleteAccount` opens
+`beginSignOut({ username })` just before its POST and closes it after its
+`endSession`, in a `finally` that a refused deletion (the 409, the 401) runs too.
+
+The window takes the same `EndTarget` as `endSession`, and each caller opens it
+with the target it will end — which is the one the server revokes:
+
+| action         | the server revokes                             | `endSession` and the window |
+| -------------- | ---------------------------------------------- | --------------------------- |
+| sign-out       | one row, the caller's (`revokeSession`)        | `{ generation }`            |
+| delete-account | every row of the account (`revokeAllSessions`) | `{ username }`              |
+
+A generation would be the wrong key for delete-account. The password check runs
+for seconds before the POST, and the api client reads the module session on
+every request, so a resume in that time sends the POST with a token whose
+generation no one captured; that generation's sync then hears the deletion's
+revocation with no window open. Every session of the account is revoked anyway,
+and the account is gone, so any `session_revoked` for it while the window is
+open is this deletion's. Another account adopted meanwhile has another
+username, and its verdicts are unaffected.
+
+Two cases still read `'revoked'`, and both leave the same wipe. **The window is
+per context**: a web tab, or the browser extension's popup, that hears the
+verdict while **another** context is signing out or deleting still reads it as
 `'revoked'`, and announces it so. That is the rarer case — the other context
-has to be mid-cycle in the same half second — and it leaves the same wipe.
+has to be mid-cycle in the same half second. And a delete-account POST that
+times out on the client after the server finished closes its window with no
+`endSession`; a later verdict then wipes as `'revoked'`.
+
+The other session-ending endpoints have no such gap, because neither touches
+the caller's own session: "sign out other devices" (`revokeOtherSessions`)
+keeps the row whose token it sent, and a password change
+(`expireOtherSessions`) expires the others and never revokes. Web tabs share one
+record and one token, and so does the iOS **share extension** through the
+shared-Keychain mirror, so neither is an "other" session to the server.
 
 ### one record per run
 

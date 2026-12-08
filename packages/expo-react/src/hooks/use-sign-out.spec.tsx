@@ -16,7 +16,7 @@ const mockCall = jest.fn();
 const mockEndSession = jest.fn((..._args: unknown[]) => Promise.resolve());
 // The provider's sign-out window, logged as it opens and closes.
 let mockWindow: string[] = [];
-const mockBeginSignOut = jest.fn((generation: string | null) => {
+const mockBeginSignOut = jest.fn(({ generation }: { generation: string | null }) => {
   mockWindow.push(`open ${generation}`);
   return () => void mockWindow.push(`close ${generation}`);
 });

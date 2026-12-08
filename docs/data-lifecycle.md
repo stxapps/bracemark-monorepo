@@ -1758,8 +1758,11 @@ what it always was — a server-side inconsistency to log and answer opaquely.
 **The deleting client** (`web-react` `hooks/use-delete-account.ts` +
 bracemark-web's Account section): door fetch → `unlockAccount` (the wrong-password
 check is the GCM tag, exactly as at sign-in) → sign → POST →
-`endSession({ username })`,
-which runs the full `clearData` wipe and drops the local session (in the
+`endSession({ username })`, with the provider's window open on that username
+from the POST until the end, so a sync request that hears the deletion's own
+revocation ends the session as this deletion, not as a remote wipe
+([sessions.md](./sessions.md), _a sign-out's own revocation_). `endSession`
+runs the full `clearData` wipe and drops the local session (in the
 three-step order [above](#the-sign-out-teardown--close-the-gate-then-wipe) — the
 gate closes before the wipe, so nothing is mounted to watch the data vanish);
 AuthGuard
