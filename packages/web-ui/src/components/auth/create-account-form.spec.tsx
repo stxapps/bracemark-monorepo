@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import { CREATE_ACCOUNT_COPY, useUsernameAvailable } from '@stxapps/react';
+import {
+  AccountCreatedSignedOutError,
+  CREATE_ACCOUNT_COPY,
+  useUsernameAvailable,
+} from '@stxapps/react';
 import { SignupLimitedError, useCreateAccount, UsernameTakenError } from '@stxapps/web-react';
 
 import { installJsdomStubs } from '../../testing/jsdom-stubs';
@@ -174,6 +178,21 @@ describe('CreateAccountForm — failures', () => {
     await submit();
 
     expect(screen.getByRole('alert').textContent).toBe(CREATE_ACCOUNT_COPY.signupLimited);
+  });
+
+  // The account exists but no session came with it (lib/settle-create-account.ts in
+  // @stxapps/react). "Try again" would answer "taken" for the user's own name, and the
+  // generated words may be saved nowhere yet, so they must still be in the field.
+  it('says the account was made and keeps the password when no session came with it', async () => {
+    createAccount.mockRejectedValue(new AccountCreatedSignedOutError());
+    render(<CreateAccountForm />);
+    typeUsername();
+    const words = passwordField().value;
+
+    await submit();
+
+    expect(screen.getByRole('alert').textContent).toBe(CREATE_ACCOUNT_COPY.signInFailed);
+    expect(passwordField().value).toBe(words);
   });
 });
 

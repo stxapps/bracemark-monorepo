@@ -799,7 +799,12 @@ Errors: a username taken at the last moment is said under the username
 its own: past the server's **daily per-network cap** (below), where it is
 enforced, the api answers 429 `signup_limited`, the hooks throw `SignupLimitedError`, and the form says to try
 again tomorrow (`CREATE_ACCOUNT_COPY.signupLimited`) rather than "try again", which
-would only fail again. The button is disabled
+would only fail again. A 5xx or a lost answer is settled by the password door before
+anything is said, because the account may already be there
+([api-contracts.md](./api-contracts.md), _create-account settles a 500 too_). When the
+account turns out to be ours but no session can be had, the hooks throw
+`AccountCreatedSignedOutError`, and the form says so and to save the password still in
+the field (`CREATE_ACCOUNT_COPY.signInFailed`). The button is disabled
 until both message lines pass and while the account is being created (its label
 says "Creating account…"), and `submit` also returns while pending, because a
 keyboard's Return is not disabled with the button and a second create comes back as

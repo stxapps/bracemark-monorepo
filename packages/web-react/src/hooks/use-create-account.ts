@@ -2,7 +2,14 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { beginWelcome, useApiClient, usernameAvailableQueryOptions } from '@stxapps/react';
+import {
+  AccountCreatedSignedOutError,
+  beginWelcome,
+  createAccountMayHaveLanded,
+  settleCreateAccount,
+  useApiClient,
+  usernameAvailableQueryOptions,
+} from '@stxapps/react';
 import {
   ApiError,
   apiErrorCode,
@@ -84,14 +91,15 @@ export function useCreateAccount() {
       // is the EXACT JSON string the server verifies against, so we stringify once
       // and both sign and send that string (see createAccountRequestSchema). The
       // recovery door is included only when the ceremony minted a code.
+      const passwordDoor = {
+        wrappedDek: bytesToHex(account.passwordDoor.wrappedDek),
+        iv: bytesToHex(account.passwordDoor.iv),
+      };
       const payload = JSON.stringify({
         action: 'create-account',
         username,
         publicKey: account.publicKey,
-        passwordDoor: {
-          wrappedDek: bytesToHex(account.passwordDoor.wrappedDek),
-          iv: bytesToHex(account.passwordDoor.iv),
-        },
+        passwordDoor,
         ...(account.recoveryDoor
           ? {
               recoveryDoor: {
@@ -116,7 +124,24 @@ export function useCreateAccount() {
         if (apiErrorCode(err) === CREATE_ACCOUNT_ERROR.signupLimited) {
           throw new SignupLimitedError();
         }
-        throw err;
+        if (!createAccountMayHaveLanded(err)) throw err;
+        // The account may be there already: the server writes it before the
+        // session, and a 5xx or a lost answer says nothing about which landed. Ask
+        // the password door rather than tell the user to try again, which would
+        // answer "taken" for their own name (lib/settle-create-account.ts in
+        // @stxapps/react).
+        const settled = await settleCreateAccount(api, {
+          username,
+          passwordDoor,
+          publicKey: account.publicKey,
+          sign: account.sign,
+        });
+        if (settled.outcome === 'taken') throw new UsernameTakenError();
+        if (settled.outcome === 'created-signed-out') {
+          throw new AccountCreatedSignedOutError({ cause: err });
+        }
+        if (settled.outcome !== 'signed-in') throw err;
+        session = settled.session;
       }
 
       // The encryptionKey is the non-extractable AES key for the user's data; it

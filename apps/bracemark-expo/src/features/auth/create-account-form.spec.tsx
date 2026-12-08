@@ -2,7 +2,11 @@ import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { SignupLimitedError, useCreateAccount, UsernameTakenError } from '@stxapps/expo-react';
-import { CREATE_ACCOUNT_COPY, useUsernameAvailable } from '@stxapps/react';
+import {
+  AccountCreatedSignedOutError,
+  CREATE_ACCOUNT_COPY,
+  useUsernameAvailable,
+} from '@stxapps/react';
 
 import { CreateAccountForm } from './create-account-form';
 
@@ -143,6 +147,18 @@ describe('CreateAccountForm (native) — failures', () => {
     typeUsername();
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent(CREATE_ACCOUNT_COPY.signupLimited);
+  });
+
+  // As on web: the account exists without a session, so not "try again", and the
+  // generated words stay in the field to be saved.
+  it('says the account was made and keeps the password when no session came with it', async () => {
+    createAccount.mockRejectedValue(new AccountCreatedSignedOutError());
+    render(<CreateAccountForm />);
+    typeUsername();
+    const words = passwordField().props.value;
+    await press();
+    expect(screen.getByRole('alert')).toHaveTextContent(CREATE_ACCOUNT_COPY.signInFailed);
+    expect(passwordField().props.value).toBe(words);
   });
 });
 

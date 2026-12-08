@@ -472,6 +472,26 @@ call rejects with `ApiTimeoutError` and the fetch is aborted.
   and a reply from the server, a 500 included, is an answer, so both keep their
   ordinary error (`use-change-password.ts` on both platforms; its spec holds that
   boundary).
+- **Create-account settles a 500 too, by its door.** The server claims the name
+  and writes the account BEFORE it issues the session, so a 500 is no proof that
+  nothing was kept. The specimen was a session insert D1 dropped after the
+  account rows landed ([server-storage.md](./server-storage.md), _a write D1
+  dropped_). "Please try again" was then wrong, because the retry answered
+  `username_taken` for the user's own name. So on a 5xx, our deadline or a dropped
+  connection (not a 409 or 429, which refuse before anything is written),
+  `useCreateAccount` on both platforms reads the password door
+  (`@stxapps/react` `lib/settle-create-account.ts`). A 404 means nothing was
+  kept, and the ordinary error stands. A door byte-equal to the one this request
+  sent is ours: its DEK and nonce were drawn fresh for it, so the comparison is
+  the proof, with no Argon2 run. The hook then signs in with the keys it holds
+  and goes on as a new account (the welcome, the empty first sync). A different
+  door means a lost answer hid someone else's claim, which is the 409 it would
+  have been. A door read that fails too keeps the ordinary error. One case is
+  left: the account is ours but the sign-in fails as well. It gets its own line,
+  `CREATE_ACCOUNT_COPY.signInFailed`, which says the account exists and to
+  save the password still in the field, since generated words may be saved
+  nowhere yet. A door read that comes back before a slow write lands reads as
+  "nothing kept"; a password change settled by its door has the same race.
 
 The sync engine is the caller that needed this most. Its single-flight cycle is
 shared by every later sync, so one hung call used to take all of sync down

@@ -30,6 +30,13 @@ export const CREATE_ACCOUNT_COPY = {
   submitFailed: 'Could not create account. Please try again.',
   signupLimited:
     'Too many accounts have been created from this network today. Please try again tomorrow.',
+  // The account was made but no session came with it, even after the hook asked the
+  // door (AccountCreatedSignedOutError, lib/settle-create-account.ts). "Try again"
+  // would answer "taken" for the user's own name. And the password may be the
+  // generated one, saved nowhere yet: the form still holds it, so the line says to
+  // save it before leaving for sign-in.
+  signInFailed:
+    'Your account was created, but we couldn’t sign you in. Save the password above, then sign in with it.',
 } as const;
 
 // The welcome: three steps after the account exists, each skippable. The order is

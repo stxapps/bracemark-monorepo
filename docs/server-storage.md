@@ -174,9 +174,10 @@ build the write afresh each time, and an earlier attempt that landed must be
 harmless. An `INSERT` with a caller-supplied key, a counter increment
 (`signup_counts`) and the username claim are not — a landed claim re-run
 answers `username_taken` to its own owner. If every try fails, create-account
-still leaves the account written and the session missing; settling that the
-way a lost door rotation is settled ([api-contracts.md](./api-contracts.md),
-_a timeout does not mean nothing happened_) is open.
+still leaves the account written and the session missing. The client settles
+that, and the lost answer that looks the same from its side, by asking the
+password door ([api-contracts.md](./api-contracts.md), _a timeout does not mean
+nothing happened_).
 
 ### backups & replication
 

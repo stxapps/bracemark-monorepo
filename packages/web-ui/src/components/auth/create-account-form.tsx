@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 
-import { CREATE_ACCOUNT_COPY, usernameMessage, useUsernameAvailable } from '@stxapps/react';
+import {
+  AccountCreatedSignedOutError,
+  CREATE_ACCOUNT_COPY,
+  usernameMessage,
+  useUsernameAvailable,
+} from '@stxapps/react';
 import { canonicalizeUsername } from '@stxapps/shared';
 import { SignupLimitedError, useCreateAccount, UsernameTakenError } from '@stxapps/web-react';
 import {
@@ -78,7 +83,9 @@ export function CreateAccountForm() {
     } catch (err) {
       if (err instanceof UsernameTakenError) setUsernameTaken(true);
       else if (err instanceof SignupLimitedError) setSubmitError(CREATE_ACCOUNT_COPY.signupLimited);
-      else setSubmitError(CREATE_ACCOUNT_COPY.submitFailed);
+      else if (err instanceof AccountCreatedSignedOutError) {
+        setSubmitError(CREATE_ACCOUNT_COPY.signInFailed);
+      } else setSubmitError(CREATE_ACCOUNT_COPY.submitFailed);
     }
   };
 
