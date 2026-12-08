@@ -24,7 +24,9 @@ CURRENT_PROJECT_VERSION = 2
 // Sequoia and Tahoe, as of 2026-11), so every Mac that can install this has a
 // supported Safari. It is a choice, not a measured floor: only macOS 26 has
 // run. Lowering it later is free; raising it strands whoever installed under
-// the old one.
+// the old one. bracemark-site quotes it by hand, in content/faq.tsx (`platforms`)
+// and content/docs/get-the-apps.mdx, which cannot import it: change it there in
+// the same change.
 MACOSX_DEPLOYMENT_TARGET = 15.0
 
 SDKROOT = macosx

@@ -5,6 +5,7 @@ import {
   APP_STORE_URL,
   BRAND,
   CHROME_WEB_STORE_URL,
+  EDGE_ADDONS_URL,
   entitlementsOf,
   FIREFOX_ADDONS_URL,
   PLAN_LABELS,
@@ -70,8 +71,12 @@ function AppLink({ path, children }: { path: string; children: React.ReactNode }
 
 const STORE_URLS = {
   chrome: CHROME_WEB_STORE_URL,
+  edge: EDGE_ADDONS_URL,
   firefox: FIREFOX_ADDONS_URL,
   ios: APP_STORE_URL,
+  // The same App Store record as `ios`: on a Mac it opens the Mac listing, which
+  // carries the browser extension's Safari build (apps/bracemark-macos).
+  mac: APP_STORE_URL,
   android: PLAY_STORE_URL,
 } as const;
 

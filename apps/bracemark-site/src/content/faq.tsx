@@ -213,12 +213,13 @@ export const FAQ_GROUPS: FaqGroup[] = [
         ),
       },
       {
-        // ⚠ THE TWO OS FLOORS ARE TYPED, NOT READ. They are `deploymentTarget`
-        // and `minSdkVersion` in apps/bracemark-expo/app.config.ts, which this
-        // site cannot import (an app never imports an app), so an Expo SDK bump
-        // that raises either one leaves this answer quoting the old floor with
-        // nothing failing. Bump them here, and in content/docs/get-the-apps.mdx,
-        // in the same change.
+        // ⚠ THE THREE OS FLOORS ARE TYPED, NOT READ. iOS and Android are
+        // `deploymentTarget` and `minSdkVersion` in apps/bracemark-expo/app.config.ts;
+        // macOS is `MACOSX_DEPLOYMENT_TARGET` in apps/bracemark-macos/Config/Base.xcconfig.
+        // This site cannot import either (an app never imports an app), so an Expo
+        // SDK bump or an Xcode project change that raises one leaves this answer
+        // quoting the old floor with nothing failing. Bump them here, and in
+        // content/docs/get-the-apps.mdx, in the same change.
         //
         // The native apps run on phones AND tablets: `ios.supportsTablet: true`
         // since iOS 1.4.1 (live 2026-11-26), and Android tablets included in the
@@ -232,10 +233,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
         q: 'Where does it run?',
         a: (
           <>
-            A web app in any modern browser — Chrome, Firefox, Safari, Edge — on desktops, tablets,
+            A web app in any modern browser — Chrome, Edge, Firefox, Safari — on desktops, tablets,
             and phones; native apps for iPhone and iPad (iOS or iPadOS 26 or later) and for Android
-            phones and tablets (Android 13 or later); and a browser extension for Chrome and
-            Firefox. On a Chromebook, use the web app. One account, the same library everywhere.
+            phones and tablets (Android 13 or later); and a browser extension for Chrome, Edge,
+            Firefox, and Safari on Mac (macOS 15 or later). On a Chromebook, use the web app. One
+            account, the same library everywhere.
           </>
         ),
       },

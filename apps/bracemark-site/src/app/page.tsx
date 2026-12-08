@@ -5,6 +5,7 @@ import {
   APP_STORE_URL,
   BRAND,
   CHROME_WEB_STORE_URL,
+  EDGE_ADDONS_URL,
   entitlementsOf,
   FIREFOX_ADDONS_URL,
   PLAN_LABELS,
@@ -14,6 +15,7 @@ import {
 } from '@stxapps/shared';
 import { AppStoreIcon } from '@stxapps/web-ui/components/icons/app-store-icon';
 import { ChromeWebStoreIcon } from '@stxapps/web-ui/components/icons/chrome-web-store-icon';
+import { EdgeAddonsIcon } from '@stxapps/web-ui/components/icons/edge-addons-icon';
 import { FirefoxAddonsIcon } from '@stxapps/web-ui/components/icons/firefox-addons-icon';
 import { PlayStoreIcon } from '@stxapps/web-ui/components/icons/play-store-icon';
 import { Button } from '@stxapps/web-ui/components/ui/button';
@@ -732,10 +734,22 @@ const DURABILITY: [string, React.ReactNode][] = [
   ],
 ];
 
+// FIVE, and the Mac is in the App Store's. The Safari build ships in the macOS
+// platform of the same App Store record (docs/browser-extension.md, _Safari — the
+// Mac app_), so a Mac badge would be a second link to APP_STORE_URL, and the
+// Apple mark already stands for the Mac. Its name says so instead. A sixth mark
+// would also not fit: the row never wraps, and at a 320px viewport "Also on" plus
+// six marks runs past the 288px the padding leaves.
 const STORES = [
   { href: PLAY_STORE_URL, label: 'Google Play', Icon: PlayStoreIcon, width: 'w-6' },
-  { href: APP_STORE_URL, label: 'App Store', Icon: AppStoreIcon, width: 'w-6' },
+  {
+    href: APP_STORE_URL,
+    label: 'App Store: iPhone, iPad, and Safari on Mac',
+    Icon: AppStoreIcon,
+    width: 'w-6',
+  },
   { href: CHROME_WEB_STORE_URL, label: 'Chrome Web Store', Icon: ChromeWebStoreIcon, width: 'w-6' },
+  { href: EDGE_ADDONS_URL, label: 'Edge Add-ons', Icon: EdgeAddonsIcon, width: 'w-6' },
   { href: FIREFOX_ADDONS_URL, label: 'Firefox Add-ons', Icon: FirefoxAddonsIcon, width: 'w-7' },
 ];
 
@@ -916,32 +930,35 @@ export default function Page() {
                 <ul className={cn('flex items-end gap-4')}>
                   {STORES.map(({ href, label, Icon, width }) => (
                     <li key={label}>
-                      {/* Desaturated at rest, true colour on hover. Three brand
+                      {/* Desaturated at rest, true colour on hover. Four brand
                           marks in full colour are the loudest thing on an
                           otherwise achromatic page, and they are recognised by
                           silhouette anyway — the colour is there when a hand is
                           actually on them.
 
-                          THREE, not four, and `AppStoreIcon` is why the row
+                          FOUR, not five, and `AppStoreIcon` is why the row
                           needs `text-muted-foreground` as well as the filter. It
                           is the Apple mark drawn in `currentColor` + white — the
-                          only one of the four with no brand colour to
+                          only one of the five with no brand colour to
                           desaturate — so `grayscale` is a NO-OP on it and it
                           renders at whatever the page's ink is. Measured on the
                           rendered row (mean luminance of each mark's own ink,
                           0–255): Play 162, Chrome Web Store 181, Firefox 139,
                           and Apple 18. Eight times the depth of its neighbours,
                           over twice their ink coverage, and in dark mode the
-                          same fault inverted — the three brand marks desaturate
+                          same fault inverted — the brand marks desaturate
                           to a fixed grey that does NOT move with the theme
                           (135/157/179 there, unchanged), while an Apple mark on
                           `--foreground` swings to 242 and is the brightest thing
                           in the row. `text-muted-foreground` lands it at 116
                           light / 177 dark, inside the band at both ends, and
                           `hover:text-foreground` gives it the same resolve-on-
-                          hover the other three get from `grayscale-0`. Nothing
+                          hover the other four get from `grayscale-0`. Nothing
                           else in the row reads `currentColor`, so a colour on
                           the shared anchor reaches this mark and only this mark.
+                          Edge came later and was not measured; it is a
+                          brand-colour mark, so `grayscale` reaches it as it
+                          does the other three.
 
                           IT IS NOT A "COMING SOON" GREY, and it must not become
                           one. The resting state used to stack `opacity-80` on
@@ -972,7 +989,7 @@ export default function Page() {
                           `hover:` inside `@media (hover: hover)`, so a phone
                           never fires it, not even on tap. A `pointer-coarse:`
                           escape hatch exists and is declined — it would hand the
-                          three-in-colour-plus-black-Apple row to exactly the
+                          colour-plus-black-Apple row to exactly the
                           visitors who cannot see it resolve on hover.
                           `focus-visible` gets the reveal as well as the ring, so
                           a keyboard reaches the same state a pointer does.

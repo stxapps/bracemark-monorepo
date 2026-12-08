@@ -33,6 +33,11 @@
 //     country segment, so each visitor lands on their own storefront.
 //   - Firefox: the slug set on the AMO listing, `bracemark` — AMO resolves by slug.
 //   - Play: the package name, `package` in apps/bracemark-expo/app.config.ts.
+//   - Edge: the CRX id Edge Add-ons assigned at first upload (Partner Center →
+//     the product). The `/bracemark-private-bookma/` slug is decorative, as on
+//     Chrome. Live since 2026-12-01.
+//   - Safari on Mac: no URL of its own. apps/bracemark-macos is the macOS platform
+//     of the App Store record, so APP_STORE_URL opens the Mac listing on a Mac.
 
 // Data only, no picker. Choosing WHICH browser-extension listing to offer a visitor
 // is a UA sniff, and this package is `platform:agnostic` — it compiles without the
@@ -42,5 +47,7 @@
 export const CHROME_WEB_STORE_URL =
   'https://chromewebstore.google.com/detail/bracemark/geddbkhciieeichmhpflpkaamjglgbjo';
 export const FIREFOX_ADDONS_URL = 'https://addons.mozilla.org/en-US/firefox/addon/bracemark/';
+export const EDGE_ADDONS_URL =
+  'https://microsoftedge.microsoft.com/addons/detail/bracemark-private-bookma/dliccgpfjdemnnijefffljcpjfakifdm';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.bracemark.app';
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6814343506';

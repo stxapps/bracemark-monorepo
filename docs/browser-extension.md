@@ -580,7 +580,7 @@ Safari is different: it takes the extension only inside an app, the next section
 
 Safari takes a browser extension only inside an app, so the Safari build ships
 inside `apps/bracemark-macos` ([architecture.md](./architecture.md), _apps_).
-Not yet in any store. Everything below was run on Safari 27.2, macOS 26.7.2,
+On the Mac App Store since 2026-12-03 (`macos/1.0.0-2`). Everything below was run on Safari 27.2, macOS 26.7.2,
 Xcode 26.6, against staging, with a seed account; how to drive it is in
 [app-drivers.md](./app-drivers.md), _driving the browser extension in Safari_.
 

@@ -1,4 +1,9 @@
-import { APP_STORE_URL, CHROME_WEB_STORE_URL, FIREFOX_ADDONS_URL } from '@stxapps/shared';
+import {
+  APP_STORE_URL,
+  CHROME_WEB_STORE_URL,
+  EDGE_ADDONS_URL,
+  FIREFOX_ADDONS_URL,
+} from '@stxapps/shared';
 
 import { extensionStoreUrl } from './extension-stores';
 
@@ -10,6 +15,8 @@ const UA = {
   chrome:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+  edgeMac:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
   firefox: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0',
   safariMac:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15',
@@ -32,7 +39,8 @@ afterEach(() => jest.restoreAllMocks());
 describe('extensionStoreUrl', () => {
   it.each([
     ['Chrome', UA.chrome, CHROME_WEB_STORE_URL],
-    ['Edge, from the Chrome Web Store', UA.edge, CHROME_WEB_STORE_URL],
+    ['Edge, from Edge Add-ons', UA.edge, EDGE_ADDONS_URL],
+    ['Edge on a Mac, from Edge Add-ons', UA.edgeMac, EDGE_ADDONS_URL],
     ['Firefox', UA.firefox, FIREFOX_ADDONS_URL],
     ['Safari on a Mac, from the App Store', UA.safariMac, APP_STORE_URL],
   ])('%s', (_name, ua, url) => {

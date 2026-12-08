@@ -1,4 +1,9 @@
-import { APP_STORE_URL, CHROME_WEB_STORE_URL, FIREFOX_ADDONS_URL } from '@stxapps/shared';
+import {
+  APP_STORE_URL,
+  CHROME_WEB_STORE_URL,
+  EDGE_ADDONS_URL,
+  FIREFOX_ADDONS_URL,
+} from '@stxapps/shared';
 
 // The browser-extension listing to offer THIS browser, or null where no browser
 // extension can be installed. A UA sniff is the honest tool here: what's being
@@ -11,15 +16,17 @@ import { APP_STORE_URL, CHROME_WEB_STORE_URL, FIREFOX_ADDONS_URL } from '@stxapp
 //     default and says "Macintosh" — only its touch points give it away, which is why
 //     this reads `maxTouchPoints` and not the UA alone.
 //   - **Firefox: AMO.**
+//   - **Edge: Edge Add-ons.** Edge could install from the Chrome Web Store too, but
+//     only after an "Allow extensions from other stores" prompt, and its own store
+//     carries the same package (docs/browser-extension.md). Edge's UA says "Edg/"
+//     beside "Chrome", so this is tested before the Chromium fallback.
 //   - **Safari on a Mac: the App Store.** Safari takes a browser extension only inside
 //     an app, and the Mac app (bracemark-macos) shares the iOS app's record, so
 //     `APP_STORE_URL` is its listing too (docs/browser-extension.md, _Safari — the
 //     Mac app_). Tested by the `Version/…Safari/` pair that only Safari's UA has, with
 //     the Chromium names excluded because their UAs say "Safari" as well.
 //   - **Everything else: the Chrome Web Store** — Chrome, and the rest of the Chromium
-//     family. Edge installs from it after one "Allow extensions from other stores"
-//     click; `@stxapps/shared` has no Edge Add-ons address yet, and when it does,
-//     Edge gets its own branch here.
+//     family (Brave, Vivaldi, Opera).
 //
 // The URLs themselves are in `@stxapps/shared` (`stores/listings.ts`) because
 // bracemark-site's landing page shows the same listings; only this picker is here,
@@ -39,6 +46,7 @@ export function extensionStoreUrl(): string | null {
   if (mobile) return null;
 
   if (/firefox/i.test(ua)) return FIREFOX_ADDONS_URL;
+  if (/\bEdg\//.test(ua)) return EDGE_ADDONS_URL;
   if (/Version\/[\d.]+.*Safari\//.test(ua) && !/Chrome|Chromium|Edg|OPR/.test(ua)) {
     return APP_STORE_URL;
   }

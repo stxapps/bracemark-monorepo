@@ -341,7 +341,7 @@ describe('the strings Apple reads', () => {
   it.each(appleFields)('%s names no other mobile platform (guideline 2.3.10)', (_path, value) => {
     // "on iPhone, iPad and Android" is the natural line for someone to add to a
     // features list, and it gets the build rejected. Browser names are fine and
-    // deliberately not matched — the description says "Chrome and Firefox".
+    // deliberately not matched — the description names Chrome, Edge, Firefox and Safari.
     expect(value).not.toMatch(/\b(android|google play|play store|windows|iphone)\b/i);
   });
 });

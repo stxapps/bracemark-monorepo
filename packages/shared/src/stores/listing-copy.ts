@@ -246,8 +246,8 @@ export const PLAY = {
 //
 // DO NOT name other mobile platforms here. "on iPhone, iPad and Android" is the
 // natural line to add and Apple rejects it (guideline 2.3.10, metadata referencing
-// other mobile platforms). Browsers are fine — "Chrome and Firefox" below is not a
-// platform reference.
+// other mobile platforms). Browsers are fine — "Chrome, Edge, Firefox, and Safari on
+// Mac" below is not a mobile platform reference.
 //
 // "Browser extension", never bare "extension" (docs/architecture.md — _naming_):
 // bracemark-expo ships an iOS share extension, which is a different thing. The
@@ -271,7 +271,7 @@ That is not a privacy policy. It is the architecture. We cannot look, so we cann
 
 SAVING A LINK
 • Share into Bracemark from any app — a browser, a podcast player, a social app
-• Save the tab you’re reading with the browser extension on Chrome and Firefox
+• Save the tab you’re reading with the browser extension on Chrome, Edge, Firefox, and Safari on Mac
 • Paste a URL into the web app
 • Import a browser bookmarks export, a CSV, or a plain list of URLs
 
@@ -279,7 +279,7 @@ FINDING IT AGAIN
 • Lists and tags, so a link is where you would look for it
 • Pins for the handful you are working from right now
 • Search across titles, addresses, and hosts, instantly, on your device
-• Card or list layouts, set per device
+• Card or list layouts, and which details each link shows — the same on every device, or set per device
 • Previews with titles and images, from the browser extension, the mobile app, or server previews, an opt-in
 • The whole library lives on the device, so it opens and searches offline
 • With ${PLAN_LABELS.plus}, keep a read-mode copy of a page — its text, and its images if you choose — to read after the page changes or disappears
