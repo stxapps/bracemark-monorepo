@@ -1,8 +1,9 @@
 ## dependency upgrades
 
 Version bumps that are a **plan** rather than a rule — what currently caps the
-Expo SDK, when that cap is expected to lift, why Xcode and macOS wait for it, and how to run `nx migrate` without
-letting it drag the SDK along with it. For which manifest is allowed to state a
+Expo SDK, when that cap is expected to lift, why Xcode and macOS wait for it,
+what order the rest of the toolchain and the test devices move in, and how to run
+`nx migrate` without letting it drag the SDK along with it. For which manifest is allowed to state a
 version at all, see [architecture.md](./architecture.md) — _dependency
 versions_; for what each expo dependency is and how it's wired,
 [expo-dependencies.md](./expo-dependencies.md); for the build itself,
@@ -28,6 +29,15 @@ and 3 below, not a package waiting on a release.
 **Expo and React Native are not the wait.** RN **0.88.1** is npm `latest` (0.89
 is at RC), and **SDK 58** (GA 2026-09-29) ships it — `react-native: 0.88.1` in
 its `bundledNativeModules.json`. SDK 57 (GA 2026-06-30) is RN 0.86.
+Re-checked 2026-12-08: expo `latest` is **58.1.1** (58.1.0 on 2026-11-26), still
+`react-native: 0.88.1` and `react: 19.3.0` in its `bundledNativeModules.json`;
+RN `latest` is 0.88.2, 0.89 still at RC.
+
+**SDK 58 does not need Xcode 27.** Expo's version table puts SDK 58 at **Xcode
+26.4+ and iOS 16.4+** (Android: compileSdk 36, **targetSdk 37**), so the SDK bump
+can be built and proved on the Xcode 26.6 that ships today, and the move to Xcode
+27 is a separate step after it (_Xcode 27 and macOS 27_, below). EAS's `sdk-58`
+image is Xcode 27.1, which is a default, not a floor.
 
 **Nx is a soft gate, not a hard one.** The `@nx/expo` history:
 
@@ -41,6 +51,12 @@ its `bundledNativeModules.json`. SDK 57 (GA 2026-06-30) is RN 0.86.
 - `@nx/expo@24.0.4` (2026-10-21, the newest) — its newest lane is **still SDK
   56** (`expoVersion = "~56.0.0"`); nothing for 57 or 58 (nrwl/nx#36443). Its
   peers are open-ended, though: `expo >=53.0.0`, `@expo/metro >=55.0.0`.
+- `@nx/expo@24.1.1` (2026-12-03) and `24.2.0-beta.3` (2026-12-07), checked
+  2026-12-08 — **still SDK 56** as the newest lane, same open peers. Nx 24 also
+  removed the `@nx/expo:install` and `@nx/expo:build` (EAS) executors that the
+  `@nx/expo/plugin`-inferred `install` and `eas-build` targets use on 23 —
+  neither is part of the local build ([expo-build.md](./expo-build.md)), but
+  expect those two targets to change or go after `nx migrate`.
 
 A lane is what Nx's generators and `nx migrate` write, not what its runtime
 accepts. What this workspace actually takes from `@nx/expo` is four small
@@ -270,20 +286,49 @@ update would replace `Xcode.app`) and switch with `DEVELOPER_DIR` or
 `xcode-select`. **Whether Xcode 26.6 runs on macOS 27 is unconfirmed** — one
 field report says yes, a third-party table says unsupported, Apple says nothing
 — and a macOS downgrade is an erase-and-reinstall, so the OS upgrade waits for
-the Xcode move.
+the Xcode move. Re-checked 2026-12-08: **Xcode 27.2** (27B52, 2026-10-29) is the
+current release and still needs only macOS 26.6; the secondary tables now agree
+that Xcode 26.x stops at macOS 26, and Apple still says nothing. Xcode 27
+debugs iOS 17 and later only.
 
-**The clock that could force this early** is Apple's iOS 27 SDK upload
-requirement, typically around April. If it arrives before the vendored share
-extension reaches SDK 58, SDK 54 has to build with Xcode 27 — the UIScene
-patch at least (the unofficial `react-native-xcode27` shows the shape). Find out
-how much that is with a side-by-side Xcode 27 build before then, not at the
-deadline.
+**The clock is now set: April 2027.** Apple's developer news of 2026-09-09 says
+that from April 2027, iOS and iPadOS uploads to App Store Connect must be built
+with the **iOS 27 SDK** (Xcode 27); the day was not given as of 2026-12-08, so
+plan as if it is April 1. Secondary sources add a minimum deployment target of
+iOS 15 at the same time, which `app.config.ts`'s `26.0` already clears, and that
+apps already on the store are not pulled. The same notice names tvOS, visionOS
+and watchOS; **whether it covers macOS is not yet confirmed here** — if it does,
+`bracemark-macos` (the Safari extension) needs an Xcode 27 build before then too.
+
+So the iOS release has to be built with Xcode 27 by the end of March. If the
+vendored share extension has not reached SDK 58 by then, SDK 54 has to build
+with Xcode 27 — the UIScene patch at least (the unofficial `react-native-xcode27`
+shows the shape). **Make that side-by-side Xcode 27 build of SDK 54 in December
+2026**: it is the fallback, and its size is worth knowing before the SDK bump is
+under way rather than at the deadline.
+
+**The test devices follow the Xcode, too.** On iOS 27 the developer disk image
+is mounted as a cryptex through CoreDevice, and the evidence (no Apple source)
+is that Xcode 26.x cannot deploy to or debug an iOS 27 device. So the iPhone 12
+stays on iOS 26.5 until (1) the hardware gates still open in _the app-side
+blocker_ (above) have run on it — the memory gate's runs C and D were taken on
+26.5, and the rest of the gate should be comparable with them — and (2) Xcode 27
+is installed beside 26.6. Then upgrade it, and re-run
+`SHARE-IOS-MEMORY-RELEASE-001` on iOS 27: users are on it, and the share
+extension's memory cap is the OS's to change. An iOS update is effectively
+one-way, which is why the order matters.
 
 #### the Play Store deadline is not a reason to move
 
 API 36 is required by **2026-08-31**, with a deferral available to 2026-11-01 —
 and **SDK 54 already targets 36** (the RN 0.81 default), so nothing is owed. The
 next pressure is ~API 37 around Aug 2027.
+
+Android 17 devices (One UI 9 on Samsung) are no reason to move either, checked
+2026-12-08: most of Android 17's behaviour changes apply only to apps that
+**target** API 37 — at 36 the RemoteViews memory limit, for one, only logs a
+warning. A test phone can take the OS update whenever it likes. The SDK 58 bump
+is what brings target 37 in (_the target window_, below).
 
 #### the target window
 
@@ -294,15 +339,27 @@ newest lane is 56, so it would drag the SDK to the wrong place (_running
 `nx migrate`_, below). Re-verify at that point:
 
 - the hand-written `BraceCrypto` pod against `expo-modules-core` — which
-  renumbers to 58.x under unified versioning (`~58.0.30` in SDK 58), and note
+  renumbers to 58.x under unified versioning (`~58.0.30` in SDK 58.0,
+  `~58.2.1` in 58.1.1 as of 2026-12-08), and note
   that 55+ uses a tilde where SDK 54 used an exact pin
   ([architecture.md](./architecture.md), _dependency versions_, for why a
   second opinion on that package nests a duplicate);
 - `react-native-quick-crypto` + `nitro-modules`;
-- `expo-iap`, pinned `^4.7.0` here — it is at 6.4.3 as of 2026-11-06;
+- `expo-iap`, pinned `^4.7.0` here — it is at 6.4.3 as of 2026-11-06, 6.7.2 as
+  of 2026-12-08;
 - `withNxMetro` on SDK 58 (_what caps the Expo SDK_, above);
 - a Release build from **Xcode 27** launching on iOS 27 — RN 0.88 is expected to
-  carry the UIScene fix, but that is unverified here.
+  carry the UIScene fix, but that is unverified here. SDK 58's prebuild
+  generates a `SceneDelegate.swift` and a `UIApplicationSceneManifest`, and the
+  window is made there rather than in `didFinishLaunchingWithOptions` — so the
+  template diff that phase 2 has the share extension's boot code track
+  includes a new file this time;
+- **Android 17's target-37 rules**, which arrive with SDK 58's targetSdk 37: on
+  screens ≥ 600 dp the opt-out from orientation and resizability restrictions
+  is gone (check against the tablet support in [expo-build.md](./expo-build.md)),
+  and the new `ACCESS_LOCAL_NETWORK` runtime permission may touch a dev build
+  reaching Metro or the local api over the LAN
+  ([device-testing.md](./device-testing.md)). Unverified here.
 
 **The bump also fixes a bug, so prove it rather than assume it** (researched
 2026-09-24). On Android, changing the OS text size while the app is running
@@ -354,6 +411,43 @@ override becomes dead weight. The full rationale — and why removing it later
 doesn't repair a tree that was already re-solved without it — is
 [architecture.md](./architecture.md), _dependency versions_.
 
+#### the order, as of 2026-12-08
+
+Everything waits on the April 2027 upload rule (_Xcode 27 and macOS 27_, above),
+and the SDK bump is the only long item on its path; the rest is either free now
+or should come after it.
+
+- **Now, independent of the SDK.** `brew upgrade` (then one Debug build per
+  platform — `watchman`, `zulu@17` and `ruby-build` are in the outdated set);
+  the newest Node 24.x patch (24 is LTS, and `engines` asks `>=24`); and an
+  in-range `npm update` on the Workers side — `wrangler` was 4.105 against a
+  `latest` of 4.171, all inside `^4.98.0`.
+- **Soon, its own change: Next 16.1 → 16.5.** Both Next apps pin `~16.1.6`
+  ([architecture.md](./architecture.md), _the web side is different_), and 16.1
+  has had no patch since 16.1.7 (2026-03-16). That is not a security hole here —
+  both are `output: 'export'`, so Next's server-side advisories have nothing to
+  reach — but it changes the build output, so it goes alone and through
+  [reproducible-builds.md](./reproducible-builds.md).
+- **Deferred majors**, each its own change when there is a reason: `hono` 5,
+  `@cloudflare/workers-types` 5, `@cloudflare/vitest-pool-workers` 0.23 (outside
+  `^0.16`), `vitest` 5, `eslint` 10, TypeScript 7. Workers'
+  `compatibility_date` (`2026-06-01`) moves on its own, not as a side effect.
+- **December 2026: the SDK 54 work and the fallback.** Close the share
+  extension's phase 1 hardware gates and do phase 2 (_the app-side blocker_,
+  above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6 and
+  make the side-by-side SDK 54 build.
+- **January–February 2027: SDK 58** (phase 3), proved on Xcode 26.6 if that is
+  quicker — SDK 58 accepts it — then built with Xcode 27.
+- **By the end of March 2027: an iOS release built with Xcode 27** — and a
+  `bracemark-macos` one, if the rule turns out to cover macOS.
+- **After that: macOS 27**, once nothing that ships still needs Xcode 26.6.
+- **Nx 24 after the SDK bump**, by _running `nx migrate`_ below. It carries
+  nothing the bump needs, and no Nx release has an SDK 58 lane to make it
+  easier.
+- **Test devices**: the iPhone 12 to iOS 27 once Xcode 27 is installed and the
+  26.5 gates are in (_Xcode 27 and macOS 27_); an Android 17 / One UI 9 phone
+  whenever (_the Play Store deadline_, above).
+
 #### running `nx migrate` — apply the `@nx/*` bumps, nothing else
 
 Observed on the real Nx 22.7.8 → 23.1.1 run, 2026-07-31.
@@ -366,6 +460,10 @@ default lane is SDK 56, its `packageJsonUpdates` rewrote `package.json` to expo
 6.0.3**. It also flattened deliberate `~`/`^` ranges to exact pins on unrelated
 packages (`metro-config`, `react-native-web`,
 `@testing-library/react-native`, …).
+
+Expect the same and worse on the move to Nx 24: as of 2026-12-08 no `@nx/expo`
+has a lane past SDK 56 (so on SDK 58 it would drag the SDK _down_), and
+TypeScript's `latest` is now **7.0.2**.
 
 So: after `nx migrate`, `git checkout package.json` and re-apply **only** the
 `@nx/*` + `nx` version bumps, then `npm install`. On that run the three
