@@ -108,6 +108,9 @@ function LinkEditForm({
   const [note, setNote] = useState(link.note ?? '');
   const [image, setImage] = useState<ImageDraft>({ kind: 'keep' });
   const [saving, setSaving] = useState(false);
+  // Set when the last Save threw. Cleared by the next press, so a retry that
+  // lands closes the dialog with nothing left over.
+  const [saveFailed, setSaveFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Where focus lands on open. Radix would otherwise focus the first focusable
@@ -182,6 +185,7 @@ function LinkEditForm({
     e.preventDefault();
     if (saving) return;
     setSaving(true);
+    setSaveFailed(false);
     try {
       // Minimal patch: only what actually changed, so an untouched Save is a
       // no-op (no write, no updatedAt bump reordering the date-modified sort).
@@ -211,6 +215,14 @@ function LinkEditForm({
 
       if (Object.keys(patch).length > 0) await update(link, patch);
       onClose();
+    } catch {
+      // A write that threw — the local database closed under a newer build
+      // (docs/offline-mode.md, _version skew_, where the banner says why), or
+      // storage refusing it. The dialog stays open with the draft intact, and
+      // says so: before this, the rejection escaped the handler unhandled and
+      // the button simply went back to Save (docs/e2e.md, _uncaught exceptions
+      // and console errors_). Twin: bracemark-expo `link-edit-panel.tsx`.
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -456,7 +468,16 @@ function LinkEditForm({
               match Save, and made this the one link editor whose footer
               differed from its add twin's (docs/editors.md, _the editing
               surfaces_). */}
-          <DialogFooter className="flex-row justify-end">
+          <DialogFooter className="flex-row items-center justify-end">
+            {/* In the pinned footer, beside the button that failed — the body
+                scrolls, and a message at its end could mount out of sight.
+                `role="alert"` so a press that fails is announced
+                (docs/accessibility.md, _the one rule_). */}
+            {saveFailed && (
+              <p role="alert" className="mr-auto min-w-0 text-xs text-pretty text-destructive">
+                Could not save your changes. Please try again.
+              </p>
+            )}
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               Cancel
             </Button>

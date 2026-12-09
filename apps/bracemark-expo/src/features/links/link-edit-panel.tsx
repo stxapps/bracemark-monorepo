@@ -53,6 +53,7 @@ import {
 } from '@stxapps/expo-react';
 import { hostFromText, LINK_NOTE_MAX, LINK_TITLE_MAX, TRASH_ID } from '@stxapps/shared';
 
+import { ErrorText } from '../../components/error-text';
 import { LabeledField } from '../../components/links/labeled-field';
 import { ListSelect } from '../../components/links/list-select';
 import { TagsField } from '../../components/links/tags-field';
@@ -103,6 +104,8 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
   const [note, setNote] = useState(link.note ?? '');
   const [image, setImage] = useState<ImageDraft>({ kind: 'keep' });
   const [saving, setSaving] = useState(false);
+  // Set when the last Save threw; cleared by the next press.
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // The stored image the preview shows when no fresh pick is pending: the
   // override-wins resolution, except 'clear' previews the post-clear fallback
@@ -147,6 +150,7 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
   const onSubmit = async () => {
     if (saving) return;
     setSaving(true);
+    setSaveFailed(false);
     try {
       // Minimal patch: only what actually changed, so an untouched Save is a
       // no-op (no write, no updatedAt bump reordering the date-modified sort).
@@ -176,6 +180,11 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
 
       if (Object.keys(patch).length > 0) await update(link, patch);
       onDone();
+    } catch {
+      // A write that threw: the sheet stays open with the draft intact, and
+      // says so, rather than the rejection escaping and Save simply coming back.
+      // Twin: bracemark-web `link-edit-dialog.tsx`, which found it.
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -197,6 +206,7 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
     onPickImage,
     isDirty,
     saving,
+    saveFailed,
     onSubmit,
   };
 }
@@ -369,6 +379,13 @@ function LinkEditFields({
 function LinkEditActions({ draft, onCancel }: { draft: LinkEditDraft; onCancel: () => void }) {
   return (
     <>
+      {/* In the footer row, beside the Save that failed, as on web. ErrorText
+          carries the alert role (docs/accessibility.md, _the one rule_). */}
+      {draft.saveFailed && (
+        <ErrorText className="mr-auto shrink self-center text-xs">
+          Could not save your changes. Please try again.
+        </ErrorText>
+      )}
       <Button variant="ghost" size="sm" testID="edit-link-cancel" onPress={onCancel}>
         <Text>Cancel</Text>
       </Button>
