@@ -177,6 +177,17 @@ starts at `detached` false, so on the iPad (A16) simulator the pickers, and the
 compose screen after them, rendered as bottom sheets pinned to the floor of the
 form sheet; an iPhone is never detached, so the phone could not show it.
 
+**A screen change starts from the last screen's shape.** Reporting on every
+`track` fixed the shape a screen settles on, not its first frame: the measure
+still lands a render after the screen mounts, so from `false` every screen
+change on an iPad drew one frame of the bottom-sheet shape — the panel filling
+the host's 580pt form sheet, pinned to its floor — before snapping back to the
+card. On the iPad (5th generation, iPadOS 16.7) it read as the card going big
+for a moment on the way back from a picker (2026-12-09). The hook now seeds
+`detached` from the last value the module reported, and `share-kit.tsx` seeds
+the frame's width the same way; both live at module scope, which is one share,
+since every sheet gets a fresh runtime.
+
 **The panel used to trail the keyboard, and it was two things.** On the iPhone
 12 the keys came up and only then did the panel start, and it crept. First, the
 lift reaches JS a main-queue turn, a bridge crossing and a React commit after
@@ -348,6 +359,18 @@ form-sheet wall [soft-keyboard.md](./soft-keyboard.md) records for the app's own
 editors (_On an iPad the lift overshoots, and JS cannot correct it_); the app
 escaped it by leaving the form sheet, and the extension cannot, because the
 host chooses its presentation.
+
+**And not every iPad gets the form sheet.** On the iPad (5th generation,
+iPadOS 16.7, 768×1024pt), 2026-12-09: in landscape the host floats it as above,
+but held upright it gives the extension a full-width frame flush with the
+screen's bottom, as on a phone, so `detached` was false and the panel was a
+768pt bottom sheet. So on an iPad whose frame is not detached, `share-kit.tsx`
+draws Android's card itself from `WIDE_MIN_WIDTH`, centred and `max-w-lg`. It
+reads the width from the frame's own `onLayout` rather than the window's,
+because `Dimensions` stays on the orientation the extension launched in (below).
+iPad only: a phone on its side keeps the sheet its device runs were taken on.
+**Not yet driven** on that iPad held upright, with the keyboard up or rotated
+while the sheet is open.
 
 **JS cannot see either.** Fabric's `measureInWindow` reports the card's resting
 origin (300, 90) — right at rest — and goes on reporting it after the host has

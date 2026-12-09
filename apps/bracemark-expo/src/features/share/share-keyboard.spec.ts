@@ -129,6 +129,19 @@ describe('iOS', () => {
     expect(result.current.detached).toBe(true);
   });
 
+  // Every screen of the sheet mounts its own hook, and the native measure lands
+  // a render after it. Starting each one from `false` drew a frame of the
+  // bottom-sheet shape on every screen change on an iPad.
+  it("starts a newly mounted screen in the last screen's shape", () => {
+    const first = renderHook(() => useShareKeyboard(0));
+    emitGeometry(0, true);
+    first.unmount();
+
+    const { result } = renderHook(() => useShareKeyboard(0));
+
+    expect(result.current.detached).toBe(true);
+  });
+
   it("rides the keyboard's own duration, and only when there is one", () => {
     const configureNext = jest.spyOn(LayoutAnimation, 'configureNext').mockImplementation();
     renderHook(() => useShareKeyboard(0));

@@ -101,6 +101,11 @@ type ShareKeyboardModule = {
 // lean_).
 const shareKeyboard = requireOptionalNativeModule<ShareKeyboardModule>('BracemarkShareKeyboard');
 
+// The host's last word on `detached`, kept across the sheet's screens (the hook
+// below). Module scope is the sheet's lifetime: the extension's JS runtime is
+// fresh for every share, so one share never inherits another's shape.
+let lastDetached = false;
+
 /**
  * The box the sheet's lift is measured against — share-kit.tsx's outermost
  * frame, filling the extension's root. A plain View on every host; on iOS it
@@ -160,7 +165,13 @@ export function useShareKeyboard(bottomInset: number): { lift: number; detached:
   // render (so a changed inset is never stale in a listener) and a hidden
   // keyboard must not get one.
   const [reported, setReported] = useState<number | null>(null);
-  const [detached, setDetached] = useState(false);
+  // Seeded from the last screen's answer, not `false`: every screen of the
+  // sheet mounts its own frame and so its own hook, and the native measure
+  // lands a render later. From `false`, each screen change on an iPad drew one
+  // frame of the bottom-sheet shape — the panel filling the host's form sheet,
+  // pinned to its floor — before snapping back to the card (docs/share-sheet.md,
+  // _a screen change starts from the last screen's shape_).
+  const [detached, setDetached] = useState(lastDetached);
 
   useEffect(() => {
     // Gated on the platform as well as the lookup, so the branch is the host's
@@ -195,6 +206,7 @@ export function useShareKeyboard(bottomInset: number): { lift: number; detached:
           });
         }
         setReported(geometry.overlap > 0 ? geometry.overlap : null);
+        lastDetached = geometry.detached;
         setDetached(geometry.detached);
       });
 

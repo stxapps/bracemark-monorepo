@@ -23,8 +23,8 @@
 //   - NO PORTALS, NO REANIMATED. Nothing here is a Dialog or a DropdownMenu;
 //     the pickers are screens within the sheet rather than overlays over it.
 
-import { type ReactNode, useEffect } from 'react';
-import { Keyboard, Platform, Pressable, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Keyboard, type LayoutChangeEvent, Platform, Pressable, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LucideIcon } from 'lucide-react-native';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
@@ -36,7 +36,7 @@ import { Button } from '../../components/ui/button';
 import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
 import { cn } from '../../lib/utils';
-import { useWideWindow } from '../../lib/window-class';
+import { useWideWindow, WIDE_MIN_WIDTH } from '../../lib/window-class';
 import { closeShareSheet } from './share-host';
 import { ShareKeyboardFrame, useShareKeyboard } from './share-keyboard';
 import { markShareMemory } from './share-memory';
@@ -106,7 +106,10 @@ const INITIAL_METRICS = {
 //     iPadOS idiom for a form sheet, and what the app's own add panel does from
 //     768 (docs/soft-keyboard.md, _the add panel's two shapes_). It also caps
 //     at `max-w-lg` rather than filling the host's 580pt card, so it is the
-//     same width as that add panel and as Android's card below.
+//     same width as that add panel and as Android's card below. Not every
+//     iPad gets the form sheet: iPadOS 16 on a 768pt iPad held upright gives a
+//     full-width frame flush with the bottom, and there the panel draws
+//     Android's card itself, from the frame's own width.
 //   - Android — the activity is translucent and full-screen, so the panel was
 //     already ours: same rounded top and background, plus its own scrim. And
 //     so is its shape, which no host picks here: from 768 (lib/window-class.ts)
@@ -211,6 +214,13 @@ export function ShareSheet({
 }
 
 const isAndroid = Platform.OS === 'android';
+const isPad = Platform.OS === 'ios' && Platform.isPad;
+
+// The frame's last laid-out width, kept across the sheet's screens for the same
+// reason share-keyboard.ts keeps `detached`: each screen mounts its own frame,
+// and one that started from 0 would draw a frame of the wrong shape. Module
+// scope is one share — the extension's runtime is fresh for each.
+let lastFrameWidth = 0;
 
 function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwipe: boolean }) {
   // Read in JS and applied as padding rather than handed to a `<SafeAreaView>`:
@@ -230,18 +240,31 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   // subtraction just below — and whether the host floats the sheet as a card,
   // which picks the panel's shape (the header).
   const { lift, detached: hostDetached } = useShareKeyboard(insets.bottom);
-  // Android's own card on a wide window (the header). Only Android: the iPad's
-  // card is the host's, and the extension's window size is not to be trusted
-  // (docs/share-sheet.md, _On an iPad the sheet floats_). Both detached shapes
+  // Android's own card on a wide window (the header). On an iPad the card is
+  // usually the host's — but not always, below. Both detached shapes
   // share one width, though — `max-w-lg` on the panel below — because the host's
   // form sheet is 580 wide in either orientation, and filling it made the iPad
   // the one tablet whose card was wider than the app's own add panel.
   const wide = useWideWindow();
-  const card = isAndroid && wide;
+  // And the iPad's, where the host DOESN'T float it. iPadOS 16 on a 768pt-wide
+  // iPad held upright gives the extension a frame flush with the screen's
+  // bottom, full width, so `hostDetached` is false and the panel was a phone's
+  // bottom sheet 768 wide (docs/share-sheet.md, _On an iPad the sheet floats_).
+  // Then the panel draws Android's card, from the same 768. The width is the
+  // FRAME'S, from its own layout, rather than the window's — the extension's
+  // `Dimensions` stays on the orientation it launched in. iPad only, so a phone
+  // on its side keeps the sheet its device runs were taken on.
+  const [frameWidth, setFrameWidth] = useState(lastFrameWidth);
+  const onFrameLayout = useCallback((event: LayoutChangeEvent) => {
+    lastFrameWidth = event.nativeEvent.layout.width;
+    setFrameWidth(lastFrameWidth);
+  }, []);
+  const card = isAndroid ? wide : isPad && !hostDetached && frameWidth >= WIDE_MIN_WIDTH;
   const detached = hostDetached || card;
-  // The bottom inset belongs OUTSIDE a card Android centres, under the gap: it is
-  // the navigation bar's, and inside the card it would only pad Save off the
-  // card's own bottom edge. A sheet keeps it inside, flush with the screen.
+  // The bottom inset belongs OUTSIDE a card we centre ourselves, under the gap:
+  // it is the navigation bar's or the home indicator's, and inside the card it
+  // would only pad Save off the card's own bottom edge. A sheet keeps it inside,
+  // flush with the screen.
   const insetBelow = Math.max(insets.bottom - lift, 0);
   const panel = (
     <View
@@ -369,7 +392,7 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   // reports how much of the FRAME the keyboard covers, which is a question about
   // the whole frame, and the padding inside is the answer.
   return (
-    <ShareKeyboardFrame style={{ flex: 1 }}>
+    <ShareKeyboardFrame style={{ flex: 1 }} onLayout={onFrameLayout}>
       <View
         style={{ paddingBottom: lift }}
         className={cn('flex-1', detached ? 'justify-center' : 'justify-end')}
