@@ -7,3 +7,9 @@ Open Settings → Misc to set or remove the app lock. Open Settings → Lists an
 The iPhone and Android apps can use Face ID, Touch ID, or the device’s biometric unlock where available. The web app uses the lock password. A list’s contents stay out of browse, search, and export while it is locked; unlock it before making a complete [export](/docs/export).
 
 There is no recovery code for a forgotten lock password. Signing out clears local locks; sign back in with your account password or recovery code. Sign-out also clears this device’s local data, so [let changes sync](/docs/sync-and-devices) first. A lock password is separate from your account password and doesn’t replace it.
+
+## Use a different password
+
+Don’t use your account password as a lock password. A lock is built to open in a fraction of a second, so its password is checked with a much quicker method than sign-in uses. That speed also makes it quicker to guess for someone who copies this device’s data. A guessed lock password only opens the lock. If it’s also your account password, it opens your account.
+
+We could check lock passwords the slow way sign-in does, but every unlock would then take a second or more, and the web app has no Face ID to skip the wait. A lock is there to stop someone looking at your screen. It doesn’t encrypt the links on your device. A different password is the simpler fix.

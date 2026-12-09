@@ -1287,8 +1287,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
             lists from view. It sits on top of the encryption rather than replacing it — encryption
             protects your library from us and from anyone who gets the files; the lock protects it
             from whoever is standing behind you. See{' '}
-            <PageLink href="/docs/app-lock-and-list-locks">App and list locks</PageLink> for setup
-            and recovery.
+            <PageLink href="/docs/app-lock-and-list-locks">App and list locks</PageLink> for setup,
+            recovery, and choosing a lock password.
           </>
         ),
       },

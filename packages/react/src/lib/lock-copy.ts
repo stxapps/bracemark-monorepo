@@ -51,10 +51,13 @@ export const LOCK_COPY = {
   // (`mode="create"`: Set app lock, Lock list) — a verify has nothing to choose.
   // The verifier is PBKDF2, far cheaper to guess than the sign-in's Argon2id, so a
   // reused account password is the one way a lock gives away more than the device
-  // already holds (docs/locks.md, _the verifier_). The second sentence is the
-  // mechanism, stated rather than implied: a bare "don't" reads as boilerplate.
+  // already holds (docs/locks.md, _the verifier_). The second sentence gives the
+  // reason, because a bare "don't" reads as boilerplate. It names the CONSEQUENCE,
+  // not the mechanism: "far quicker to guess from this device's storage" was
+  // accurate and hard to follow. Not "encrypted" (it is a one-way hash), and not
+  // "stored locally" or "faster", which read as reassurance.
   createHint:
-    'Don’t use your sign-in password. A lock password is far quicker to guess from this device’s storage.',
+    'Don’t use your sign-in password. Lock passwords are easier to crack, so a reused one puts your account at risk.',
 
   // The escape hatch, in three parts because a control sits INSIDE the sentence:
   // locks are device-local, so signing out (which wipes every lock) and signing

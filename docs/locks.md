@@ -93,12 +93,19 @@ edited account password, reuse, and someone already holding the storage, so
 it doesn't justify the sign-in's ~1–3 s on every unlock, least of all on the
 web, where no biometric skips the wait. The first step is built: the password
 dialog in `mode="create"` (Set app lock, Lock list) prints `LOCK_COPY.createHint`
-under the field — "Don’t use your sign-in password. A lock password is far
-quicker to guess from this device’s storage." It sits after the error, muted,
-and only when a password is being chosen; unlock and remove don't show it. On web
-the field is `aria-describedby` the hint, since the field takes focus on open and
-a screen reader would otherwise skip it; React Native drops that prop, so native
-reads the hint in order. The match check below stays the next step if reuse ever
+under the field — "Don’t use your sign-in password. Lock passwords are easier
+to crack, so a reused one puts your account at risk." It names the consequence
+rather than the mechanism: the first wording, about the password being "far
+quicker to guess from this device’s storage", was accurate and hard to follow.
+The why — why a lock password is easier to crack, and why we don't check it the
+slow way instead — is one line too long for a dialog and lives on the marketing
+site's help page (`bracemark-site` `content/docs/app-lock-and-list-locks.mdx`,
+_Use a different password_); the dialog doesn't link to it. Change one and the
+other may need to follow.
+It sits after the error, muted, and only when a password is being chosen; unlock
+and remove don't show it. On web the field is `aria-describedby` the hint, since
+the field takes focus on open and a screen reader would otherwise skip it; React
+Native drops that prop, so native reads the hint in order. The match check below stays the next step if reuse ever
 needs more than a warning.
 
 Not built: **refusing a lock password that matches the account password.** The
