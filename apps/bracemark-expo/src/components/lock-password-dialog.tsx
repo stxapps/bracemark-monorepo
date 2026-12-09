@@ -12,6 +12,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { LOCK_COPY } from '@stxapps/react';
 import { lockPasswordSchema } from '@stxapps/shared';
 
 import { PasswordInput } from '../features/auth/password-input';
@@ -125,6 +126,14 @@ export function LockPasswordDialog({
               onSubmitEditing={() => void submit()}
             />
             {error && <ErrorText testID="lock-dialog-error">{error}</ErrorText>}
+            {/* After the error and muted, as web's (whose note says why). No
+                `aria-describedby` here: RN drops it silently (docs/accessibility.md),
+                so the hint is read in order after the field. */}
+            {mode === 'create' && (
+              <Text testID="lock-dialog-hint" className="text-sm text-muted-foreground">
+                {LOCK_COPY.createHint}
+              </Text>
+            )}
           </View>
 
           {checkboxLabel && (

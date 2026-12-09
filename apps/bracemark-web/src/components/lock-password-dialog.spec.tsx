@@ -2,6 +2,8 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
+import { LOCK_COPY } from '@stxapps/react';
+
 import { LockPasswordDialog } from './lock-password-dialog';
 
 // The twin of bracemark-expo's lock-password-dialog.spec.tsx, case for case. This
@@ -78,6 +80,20 @@ test('creating a lock freezes the password and hide option until the write settl
   await act(async () => refuse(new Error('Write failed')));
   expect(field().readOnly).toBe(false);
   expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+// The reuse warning (docs/locks.md, _the verifier_): a new lock password gets it,
+// read out with the field that takes focus on open; a password being checked has
+// nothing to choose, so it does not.
+test('setting a lock password warns against the sign-in password; checking one does not', () => {
+  const { unmount } = render(tree(jest.fn(), { mode: 'create' }));
+  const hint = screen.getByText(LOCK_COPY.createHint);
+  expect(field().getAttribute('aria-describedby')).toBe(hint.id);
+  unmount();
+
+  render(tree(jest.fn()));
+  expect(screen.queryByText(LOCK_COPY.createHint)).toBeNull();
+  expect(field().hasAttribute('aria-describedby')).toBe(false);
 });
 
 test('a failed verification does not label a password edited during the attempt as wrong', async () => {

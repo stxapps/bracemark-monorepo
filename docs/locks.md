@@ -91,10 +91,15 @@ password's strength protects nothing behind the lock (_what it is_, above); it
 matters only when it is also the account password. That case needs a weak,
 edited account password, reuse, and someone already holding the storage, so
 it doesn't justify the sign-in's ~1–3 s on every unlock, least of all on the
-web, where no biometric skips the wait. The planned first step is a line in the
-lock editor's password field telling the user not to use their sign-in
-password. Not built yet. The match check below stays the next step if reuse
-ever needs more than a warning.
+web, where no biometric skips the wait. The first step is built: the password
+dialog in `mode="create"` (Set app lock, Lock list) prints `LOCK_COPY.createHint`
+under the field — "Don’t use your sign-in password. A lock password is far
+quicker to guess from this device’s storage." It sits after the error, muted,
+and only when a password is being chosen; unlock and remove don't show it. On web
+the field is `aria-describedby` the hint, since the field takes focus on open and
+a screen reader would otherwise skip it; React Native drops that prop, so native
+reads the hint in order. The match check below stays the next step if reuse ever
+needs more than a warning.
 
 Not built: **refusing a lock password that matches the account password.** The
 client doesn't keep the account password after sign-in ([account.md](./account.md)),
@@ -687,8 +692,9 @@ would wrongly drop every list lock).
   `app-lock-gate.tsx`, `lock-password-dialog.tsx`, `lock-pane.tsx`, and (web)
   `list-lock-pane.tsx`.
 - **Copy:** `@stxapps/react` `lib/lock-copy.ts` — every word the pane and its two
-  gates print, in one place because the two `LockPane` implementations are hand
-  ports of each other with no shared ancestor. Edit the words there, not at the
+  gates print, plus the password dialog's reuse warning, in one place because the
+  two `LockPane` (and `LockPasswordDialog`) implementations are hand ports of
+  each other with no shared ancestor. Edit the words there, not at the
   call site; the biometric button stays inline, being native-only.
 - **Biometric (expo-only):** `expo-react` `lib/biometric.ts` +
   `expo-local-authentication` (config plugin in `app.config.ts`); the `biometric`

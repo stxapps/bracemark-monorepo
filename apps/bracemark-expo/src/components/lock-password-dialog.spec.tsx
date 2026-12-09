@@ -2,6 +2,8 @@ import * as React from 'react';
 import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { LOCK_COPY } from '@stxapps/react';
+
 import { LockPasswordDialog } from './lock-password-dialog';
 
 // THE FIELD IS NEVER TAKEN AWAY MID-SUBMIT — lock-pane.spec.tsx's last case, on
@@ -72,6 +74,19 @@ test('creating a lock freezes the password and hide option until the write settl
   await act(async () => refuse(new Error('Write failed')));
   expect(field().props.editable).not.toBe(false);
   expect(screen.getByTestId('lock-dialog-error')).toBeTruthy();
+});
+
+// The reuse warning (docs/locks.md, _the verifier_): shown only when a new lock
+// password is being set; a password being checked has nothing to choose.
+test('setting a lock password warns against the sign-in password; checking one does not', async () => {
+  const { unmount } = render(tree(jest.fn(), { mode: 'create' }));
+  await act(() => Promise.resolve());
+  expect(screen.getByTestId('lock-dialog-hint')).toHaveTextContent(LOCK_COPY.createHint);
+  unmount();
+
+  render(tree(jest.fn()));
+  await act(() => Promise.resolve());
+  expect(screen.queryByTestId('lock-dialog-hint')).toBeNull();
 });
 
 test('a failed verification does not label a password edited during the attempt as wrong', async () => {

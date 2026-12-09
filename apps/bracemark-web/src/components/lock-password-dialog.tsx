@@ -10,8 +10,9 @@
 // message shows inline and the field stays for a retry (callers map a failed
 // verify to "Password is not correct…").
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
+import { LOCK_COPY } from '@stxapps/react';
 import { lockPasswordSchema } from '@stxapps/shared';
 import { PasswordInput } from '@stxapps/web-ui/components/auth/password-input';
 import { Button } from '@stxapps/web-ui/components/ui/button';
@@ -59,6 +60,7 @@ export function LockPasswordDialog({
   // the field and the hide option hold still until the write settles. A password
   // being verified stays editable — a refused one is retyped in place.
   const frozen = mode === 'create' && busy;
+  const hintId = useId();
 
   const submit = async (e: React.SubmitEvent) => {
     e.preventDefault();
@@ -112,6 +114,9 @@ export function LockPasswordDialog({
                 // prompt: setting a lock and leaving Settings had Chrome offer to
                 // replace the saved sign-in password with the lock's.
                 autoComplete="one-time-code"
+                // The field takes focus on open, which skips past the hint below:
+                // describing the field by it is what reads it out on arrival.
+                aria-describedby={mode === 'create' ? hintId : undefined}
                 value={password}
                 // `readOnly`, not `disabled`, and ONLY while frozen: focus stays
                 // in the field either way, where the expo twin's `editable` drops
@@ -127,6 +132,14 @@ export function LockPasswordDialog({
               {error && (
                 <p role="alert" className="text-sm text-destructive">
                   {error}
+                </p>
+              )}
+              {/* After the error, as in NewPasswordField: the message nearest the
+                  input is the one about what was just typed. Muted, not a warning
+                  tone — it is advice on every open, and colour is the error's. */}
+              {mode === 'create' && (
+                <p id={hintId} className="text-sm text-muted-foreground">
+                  {LOCK_COPY.createHint}
                 </p>
               )}
             </div>

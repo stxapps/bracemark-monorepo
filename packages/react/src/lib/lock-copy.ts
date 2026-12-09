@@ -14,6 +14,11 @@
 // per-platform — web spells the error `<p role="alert">` and native spells it
 // `<ErrorText>` (docs/accessibility.md).
 //
+// One line belongs to the EDIT dialog rather than the pane — `createHint`, below —
+// for the same reason: `components/lock-password-dialog.tsx` is also a hand-ported
+// pair, and its titles and descriptions vary per caller, but this line is the
+// dialog's own and prints identically in both.
+//
 // Strings that exist on only ONE platform are deliberately NOT here. The biometric
 // button is native-only, so it stays at its single call site rather than moving
 // somewhere that implies a twin.
@@ -41,6 +46,15 @@ export const LOCK_COPY = {
     wrong: 'Password isn’t correct. Please try again.',
     failed: 'Could not unlock. Please try again.',
   },
+
+  // Under the field of the edit dialog, only when a NEW lock password is being set
+  // (`mode="create"`: Set app lock, Lock list) — a verify has nothing to choose.
+  // The verifier is PBKDF2, far cheaper to guess than the sign-in's Argon2id, so a
+  // reused account password is the one way a lock gives away more than the device
+  // already holds (docs/locks.md, _the verifier_). The second sentence is the
+  // mechanism, stated rather than implied: a bare "don't" reads as boilerplate.
+  createHint:
+    'Don’t use your sign-in password. A lock password is far quicker to guess from this device’s storage.',
 
   // The escape hatch, in three parts because a control sits INSIDE the sentence:
   // locks are device-local, so signing out (which wipes every lock) and signing
