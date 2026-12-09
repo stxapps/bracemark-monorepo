@@ -340,6 +340,27 @@ configured" while the phone was paired over Wi-Fi only.)
   is therefore phase 3 work, and the Xcode 27 fallback's too (_Xcode 27 and
   macOS 27_, below). Not yet tried.
 
+  What decides it is the SDK the app is built with and the iOS it runs on
+  (the deployment target is iOS 26, so nothing older):
+
+  | built with            | runs on | the key                                        | the sheet                                                    |
+  | --------------------- | ------- | ---------------------------------------------- | ------------------------------------------------------------ |
+  | Xcode 26 (iOS 26 SDK) | iOS 26  | honoured                                       | clear, as shipped                                            |
+  | Xcode 26              | iOS 27  | honoured                                       | **clear — checked 2026-12-09** on the iOS 27.2 simulator     |
+  | Xcode 27 (iOS 27 SDK) | iOS 27  | ignored (Apple's docs)                         | the opaque card, until the controller clears it              |
+  | Xcode 27              | iOS 26  | unclear — iOS 26's own UIKit may still read it | to test; one unconfirmed forum report of a crash with it set |
+  | Xcode 27              | iOS 28+ | assume ignored                                 | as iOS 27                                                    |
+
+  The second row is today's users on iOS 27: the shipped build, built by
+  Xcode 26.6 against the 26.5 SDK, drew the signed-out sheet over Safari's
+  dimmed page with no card and no crash. So nothing is owed before the Xcode 27
+  move. The fix belongs to that move, after SDK 58: clear the presentation's
+  background in the controller, so that the sheet does not depend on the key,
+  then drop the key. Prove it on the iOS 27.2 and iOS 26.5 simulators with an
+  Xcode 27 build, the last two rows. (Safari 27 moved Share into the menu
+  behind the address bar's ≡ button; `subflows/open-system-share.yaml`'s
+  `More` → `Share` will not find it on an iOS 27 simulator.)
+
 `SHARE-IOS-001` and `002` passed on the simulator after the rename, and `001`
 after the Metro change. **Phase 2 is done** but for that last item, which moves
 to phase 3.
