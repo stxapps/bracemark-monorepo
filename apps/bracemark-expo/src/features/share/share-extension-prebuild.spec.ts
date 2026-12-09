@@ -458,6 +458,20 @@ describe('the Info.plist and entitlements', () => {
     ).rejects.toThrow(/activation rule "image" is not supported/);
   });
 
+  // Two keys phase 2 looked at (files.js, its header). Neither fails anywhere if
+  // it changes: without the compatibility key the host paints iOS 26's opaque
+  // sheet card behind the clear root, and a localhost-only ATS exception just
+  // refuses a phone's Debug sheet its Metro and api by the Mac's LAN address.
+  test('keeps the compatibility design for now, and allows local networking as the app does', async () => {
+    const { ios } = await prebuild();
+    const info = extensionPlist(ios);
+    expect(info.UIDesignRequiresCompatibility).toBe(true);
+    expect(info.NSAppTransportSecurity).toEqual({
+      NSAllowsArbitraryLoads: false,
+      NSAllowsLocalNetworking: true,
+    });
+  });
+
   // A font file in the bundle that UIAppFonts does not name is not registered:
   // the sheet falls back to the system face, silently.
   test('registers the fonts expo-font embeds, by file name', async () => {

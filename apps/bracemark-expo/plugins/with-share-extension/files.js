@@ -35,12 +35,25 @@ function activationRule(rules, { preprocessing }) {
  * The extension's Info.plist.
  *
  * Phase 1 of the vendoring (docs/dependency-upgrades.md, _the app-side
- * blocker_) keeps every key expo-share-extension 5.0.6 wrote, odd ones
- * included — `UIDesignRequiresCompatibility`, `UIRequiredDeviceCapabilities:
- * armv7`, an empty scene manifest, the localhost ATS exception — so the sheet
- * runs exactly as before. Three keys are gone because nothing reads them any
- * more: `ShareExtensionBackgroundColor` (the controller's root is clear in
- * code), `HostAppScheme` (no `openHostApp`) and `WithFirebase`.
+ * blocker_) kept every key expo-share-extension 5.0.6 wrote but three nothing
+ * reads — `ShareExtensionBackgroundColor` (the controller's root is clear in
+ * code), `HostAppScheme` (no `openHostApp`) and `WithFirebase` — so the sheet
+ * ran exactly as before. Phase 2 (2026-12-09) changed ATS to the app's: no
+ * arbitrary loads, local networking allowed. Upstream's was a plain-HTTP
+ * exception for `localhost` alone, which refused a phone's Debug sheet reaching
+ * Metro or the local api by the Mac's LAN address.
+ *
+ * ⚠ `UIDesignRequiresCompatibility` STAYS, for now, and it is load-bearing.
+ * Taken out the same day, the host's presentation drew iOS 26's own sheet
+ * background — an opaque off-white card from just under the status bar down —
+ * behind share-kit.tsx's panel, where the clear root is meant to show the host
+ * app under the system's dimming (docs/share-sheet.md, _the root must not
+ * paint_). Apple ignores the key in anything built with the iOS 27 SDK, so that
+ * card arrives by itself at the Xcode 27 move unless the controller clears the
+ * presentation's background first (docs/dependency-upgrades.md, phase 3).
+ *
+ * Still upstream's, and odd: `UIRequiredDeviceCapabilities: armv7` and an empty
+ * scene manifest.
  *
  * `CFBundleDisplayName` is the label under the icon in the iOS share sheet,
  * and it is the app's own name here at birth. (Upstream hardcoded
@@ -61,9 +74,7 @@ function infoPlist(config, { activationRules, preprocessingFile, fonts, appGroup
     CFBundleVersion: '$(CURRENT_PROJECT_VERSION)',
     LSRequiresIPhoneOS: true,
     UIDesignRequiresCompatibility: true,
-    NSAppTransportSecurity: {
-      NSExceptionDomains: { localhost: { NSExceptionAllowsInsecureHTTPLoads: true } },
-    },
+    NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true },
     UIRequiredDeviceCapabilities: ['armv7'],
     UIStatusBarStyle: 'UIStatusBarStyleDefault',
     UISupportedInterfaceOrientations: [

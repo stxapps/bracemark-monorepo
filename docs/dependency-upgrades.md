@@ -251,6 +251,99 @@ exists; with both, the same runs read 57–63 MB of headroom and no warning
 ([share-sheet.md](./share-sheet.md), _300 lists and 300 tags, and a copy at the
 cap_).
 
+**2026-12-09, the iPhone 12 on iOS 26.5 — the share sheet's label passes.**
+Sharing a Wikipedia article from Safari, the share row shows the B icon labelled
+**"Bracemark"**, not the target's name, and tapping it opens the signed-out
+sheet. The real Archive and `ios:check-archive` came with the `ios/1.5.0-1`
+release (2026-12-08), which carries the vendoring; `ios:bundle` archives and then
+runs the check.
+
+**The iPad pass, same day, iPad (5th generation), iPadOS 16.7 — two findings,
+neither the vendoring's.** Landscape is the floating card. Held upright the
+panel was a full-width bottom sheet, because that host does not float the
+extension there. And each return from a picker flashed the card big for a
+moment, because every screen started from `detached` false. Both are fixed in
+`share-kit.tsx` / `share-keyboard.ts` ([share-sheet.md](./share-sheet.md), _on
+an iPad the sheet floats_). Re-run the same day on a Release staging build
+carrying both (built with a temporary iOS 16.0 deployment target, since 26.0
+will not install there), both ways round: both fixed. **Phase 1 is closed,
+2026-12-09.**
+
+**Phase 2, the boot — in, and green on the simulator, 2026-12-09.** The
+controller boots with `ExpoReactNativeFactory` and an
+`ExpoReactNativeFactoryDelegate`, as the app's AppDelegate does. Read on SDK
+54 first, the change should do nothing there: `globalThis.expo` is installed by
+`ExpoBridgeModule`, a TurboModule either factory loads; the extension's
+`ExpoModulesProvider` registers no React delegate handlers; and neither of its
+two subscribers (expo-file-system's background session, expo-router's
+`ExpoHead`) customizes a root view. Two things had to change with it, both now
+explained in `ShareViewController.swift`:
+
+- **no `import React_RCTAppDelegate`.** With it, the build fails on
+  `'ExpoReactNativeFactory' is unavailable: cannot find Swift declaration for
+this class`. `Expo` brings the factory types in, as in the app.
+- **the root comes from `ExpoReactRootViewFactory.superView`, not `view`.**
+  Expo's `view` goes through `ExpoReactDelegate`, which with no handlers calls
+  `recreateRootView`, and that asserts the React host has not been created.
+  Here it has, on purpose (the runtime starts in `viewDidLoad`, before the share
+  is read). So a Debug build crashed on every share, and the sheet never opened.
+  Release would have compiled the assert out. Past the assert,
+  `recreateRootView` calls the same `superView`.
+
+`SHARE-IOS-001`–`003`, every leg, on the iPhone 17 Pro simulator (iOS 26.5,
+Debug): passed.
+
+**And on the iPhone 12, iOS 26.5, Release staging, the same day — parity.** Two
+shares from Safari in one process (pid 3082), each a list and a tags visit and
+then Save: `example.com` (`copy 2 K`) in a fresh process, then _World War II_
+(`copy 19 K`) in the reused one. Against the old boot's runs above:
+
+| reading                                   | old boot            | new boot                     |
+| ----------------------------------------- | ------------------- | ---------------------------- |
+| `controller`, fresh process               | 5.7 MB, `age` 0.5 s | 5.8 MB, `age` 0.4 s          |
+| `root` after `controller`                 | 0.1 s               | 0.1 s                        |
+| first frame (`loading#1`), process age    | 0.6 s               | 0.5 s                        |
+| `compose#1`, fresh process                | 21.5–21.7 MB        | 20.1 MB                      |
+| `loading#1` heap, second sheet in process | the first sheet's   | 5.2/12.0 MB, as on the first |
+
+So the runtime is still torn down between sheets under Expo's factory. The
+second sheet opened 27.0 MB up, the process's known high-water mark. No
+`memory-warning`, no jetsam line, lowest headroom 75.3 MB. (Pulling the log
+needs a WIRED connection: `log collect --device` failed with "Device not
+configured" while the phone was paired over Wi-Fi only.)
+
+**The rest of phase 2, the same day.**
+
+- **One registry name.** iOS mounts `bracemarkShare`, as Android's
+  `ShareActivity` does (`index.share.js`, `ShareViewController.swift`); the
+  wiring spec pins the controller, both entries and the name together. Metro's
+  `shareExtension=true` query stays: it picks a bundle, not a root. ⚠ A Metro
+  already running when an entry changes can go on serving the old module to
+  the extension's request alone (its options make a graph of their own):
+  `SHARE-IOS-001` failed twice on `"bracemarkShare" has not been registered`
+  until Metro was restarted with `--clear`.
+- **The `share.js` source extension is gone.** Built with and without it, the
+  share bundle came out byte for byte the same (1,540 modules), and the app's
+  production bundle module for module the same (4,641), differing only in
+  Metro's module ids.
+- **ATS is the app's**: no arbitrary loads, local networking allowed, where
+  upstream allowed plain HTTP to `localhost` alone. The Debug sheet loaded from
+  Metro under it.
+- **`UIDesignRequiresCompatibility` stays, and it is load-bearing.** Taken out
+  (decided, built, then put back the same day), the host drew iOS 26's own
+  opaque sheet card, from just under the status bar down, behind the panel
+  that is meant to float over the dimmed host app, the slab
+  [share-sheet.md](./share-sheet.md) calls a broken sheet (_the root must not
+  paint_). The keyboard turned Liquid Glass with it. **Apple ignores the key in
+  anything built with the iOS 27 SDK**, so that card comes back on its own at
+  the Xcode 27 move. Clearing the presentation's background in the controller
+  is therefore phase 3 work, and the Xcode 27 fallback's too (_Xcode 27 and
+  macOS 27_, below). Not yet tried.
+
+`SHARE-IOS-001` and `002` passed on the simulator after the rename, and `001`
+after the Metro change. **Phase 2 is done** but for that last item, which moves
+to phase 3.
+
 Weighed and set aside:
 
 - **`@bacons/apple-targets`** (MIT, by an Expo team member, 5.0.0 in July 2026)
@@ -356,6 +449,47 @@ shows the shape). **Make that side-by-side Xcode 27 build of SDK 54 in December
 2026**: it is the fallback, and its size is worth knowing before the SDK bump is
 under way rather than at the deadline.
 
+**Made 2026-12-09 — the fallback is small, and it is three things.** A fresh
+`prebuild --clean`, then `xcodebuild` with `DEVELOPER_DIR` pointing at Xcode
+27.2 and a separate `-derivedDataPath` (so 26.6's build products are left alone),
+for the iPhone 18 Pro simulator on iOS 27.2. Each patch below was a trial edit in
+the generated `ios/`, which was regenerated afterwards; **none is in a config
+plugin yet**.
+
+1. **The build fails on the iOS 15 floor**, and only there: two resource-bundle
+   pod targets declare less (`RNSVG-RNSVGFilters` 12.4, `SDWebImage-SDWebImage`
+   9.0), and Xcode 27 makes that an error. Raising every pod target below 15.0
+   to 15.0 in `post_install` got a clean Debug build and a clean Release build.
+   Nothing else in the tree failed to compile under the iOS 27 SDK.
+2. **The app is killed at launch** without a scene manifest:
+   `Application failed to launch: UIScene life cycle is required for apps
+built with this SDK.` No window and no crash report; the process is just
+   gone. A `SceneDelegate` fixed it. It makes the window in
+   `scene(_:willConnectTo:options:)` and calls the factory's `startReactNative`
+   there (the AppDelegate still builds the factory and keeps its launch options).
+   It also forwards `openURLContexts` / `continue userActivity` and the cold-start
+   ones in `connectionOptions` to the AppDelegate's existing handlers. The
+   manifest is a `UIApplicationSceneManifest` naming
+   `$(PRODUCT_MODULE_NAME).SceneDelegate`. About 40 lines.
+3. **Debug then crashes in `expo-dev-launcher`**:
+   `ExpoDevLauncherAppDelegateSubscriber.swift:8: Fatal error: Cannot find the
+keyWindow` — SDK 54's dev launcher expects the window to exist by the end of
+   `didFinishLaunching`, which under scenes it does not. Release does not carry
+   the dev client, so this does not block shipping. It does mean that
+   **day-to-day Debug work stays on Xcode 26.6** while the fallback is in use,
+   unless the dev launcher is patched too (not tried).
+
+With 1 and 2, the **Release** build launched on iOS 27.2 and rendered the
+welcome screen: no crash, no JS error. **Not checked**: a deep link through the
+scene delegate (iOS's "Open in Bracemark?" confirmation needs a tap), the iOS share
+extension (its target built, but its sheet was not opened; and the iOS 27 SDK
+drops the `UIDesignRequiresCompatibility` key that keeps the host from painting
+an opaque card behind its panel, so expect that card, _the app-side blocker_,
+phase 2), the iPad simulator, an Archive and
+`ios:check-archive`, and a device. The rest of the fallback is to move 1 and 2
+into config plugins (the Podfile hook belongs beside `podfile.js`'s; the
+AppDelegate and Info.plist edits go in their own plugin), then run those checks.
+
 **The test devices follow the Xcode, too.** On iOS 27 the developer disk image
 is mounted as a cryptex through CoreDevice, and the evidence (no Apple source)
 is that Xcode 26.x cannot deploy to or debug an iOS 27 device. So the iPhone 12
@@ -400,6 +534,10 @@ newest lane is 56, so it would drag the SDK to the wrong place (_running
 - `expo-iap`, pinned `^4.7.0` here — it is at 6.4.3 as of 2026-11-06, 6.7.2 as
   of 2026-12-08;
 - `withNxMetro` on SDK 58 (_what caps the Expo SDK_, above);
+- **the iOS share extension's background under the iOS 27 SDK**: Apple ignores
+  `UIDesignRequiresCompatibility` there, and without it the host paints an
+  opaque sheet card behind the share panel (_the app-side blocker_, phase 2).
+  The controller has to clear it before this build ships;
 - a Release build from **Xcode 27** launching on iOS 27 — RN 0.88 is expected to
   carry the UIScene fix, but that is unverified here. SDK 58's prebuild
   generates a `SceneDelegate.swift` and a `UIApplicationSceneManifest`, and the
@@ -513,9 +651,11 @@ or should come after it.
   `eslint` 10, TypeScript 7. Workers'
   `compatibility_date` (`2026-06-01`) moves on its own, not as a side effect.
 - **December 2026: the SDK 54 work and the fallback.** Close the share
-  extension's phase 1 hardware gates and do phase 2 (_the app-side blocker_,
-  above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6
-  (**done 2026-12-08**) and make the side-by-side SDK 54 build (still to do).
+  extension's phase 1 hardware gates (**done 2026-12-09**) and do phase 2 (_the
+  app-side blocker_, above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6
+  (**done 2026-12-08**) and make the side-by-side SDK 54 build (**done
+  2026-12-09**: it ships with a pod deployment-target floor and a scene
+  delegate, both not yet in config plugins; _Xcode 27 and macOS 27_, above).
 - **January–February 2027: SDK 58** (phase 3), proved on Xcode 26.6 if that is
   quicker — SDK 58 accepts it — then built with Xcode 27.
 - **By the end of March 2027: an iOS release built with Xcode 27** — and a

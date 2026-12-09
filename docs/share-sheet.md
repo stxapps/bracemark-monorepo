@@ -18,7 +18,7 @@ One RN share screen, written once, hosted by two very different native shells:
   [`expo-share-extension`](https://github.com/MaxAst/expo-share-extension) 5.0.6
   on 2026-11-09 ([dependency-upgrades.md](./dependency-upgrades.md), _the
   app-side blocker_). It boots a **separate RN instance in a separate process**
-  with its own JS entry (`index.share.js`, registered as `shareExtension`),
+  with its own JS entry (`index.share.js`, registered as `bracemarkShare`),
   floating over Safari.
 - **Android** — a translucent native `ShareActivity` in the **same app
   process** (local Expo module `modules/bracemark-share`, injected by manifest
@@ -57,9 +57,9 @@ from it:
 | session check            | `getSession()`                                       | the snapshot's `owner` gates the form and is stamped on the draft; the shared-Keychain session mirror arms the upload's api |
 
 **The two shells meet at one `AppRegistry` string.** Each native host mounts
-its RN root by a registered name — `bracemarkShare` (Android, `index.js`) and
-`shareExtension` (iOS, `index.share.js`, the name `ShareViewController`
-mounts — expo-share-extension's convention, kept) — and both names resolve to the same `ShareRoot`
+its RN root by the same registered name, `bracemarkShare` — Android from
+`index.js`, iOS from `index.share.js` (expo-share-extension's `shareExtension`
+until 2026-12-09) — and both resolve to the same `ShareRoot`
 (`src/features/share/share-root.tsx`), which normalizes the host's initial props
 (`payloadFromInitialProps`) and renders the shared `ShareScreen`. The native
 side never references a component directly; it names a string the JS registers.
@@ -445,6 +445,18 @@ alpha-0 `backgroundColor` option in `app.config.ts` until the vendoring), and
 always had, in the fill and edge every floating surface wears
 ([theme.md](./theme.md), _elevation_). What shows above it is the host app under
 the system's own dimming.
+
+⚠ **And the HOST must not paint either, which on iOS 26 takes
+`UIDesignRequiresCompatibility`.** The extension's Info.plist keeps upstream's
+`true`. Removed on 2026-12-09, the host's presentation drew iOS 26's own sheet
+background: an opaque off-white card from just under the status bar down,
+behind the panel. That is this paragraph's slab again, painted by the system
+this time, and a clear root does nothing about it. Apple ignores the key in
+anything built with the iOS 27 SDK, so the card returns at the Xcode 27 move
+unless the controller clears the presentation's background first
+([dependency-upgrades.md](./dependency-upgrades.md), _the app-side blocker_,
+phase 2). Nothing catches its return but a look at the sheet:
+`share-extension-prebuild.spec.ts` only pins that the key is set.
 
 That transparency has a consequence worth stating, and a full-screen root
 sharpens it: **a clear RN root view still takes touches.** The unfilled region
@@ -1749,7 +1761,7 @@ can neither see the share sheet nor anything in this process. →
 | piece                                                                                                                                       | where                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | share screen UI + prop normalizing + close() seam                                                                                           | `apps/bracemark-expo/src/features/share/` — `share-root` (prop normalizing), `share-screen` (the four screens + the draft), `share-kit` (frame/header/row/notice), `share-specimen` (the page + the fold), `share-list-picker`, `share-tags-picker`, `share-host` (close), `share-theme` (apply the mirrored theme)                                                         |
-| entries: `index.js` (main, registers `bracemarkShare`), `index.share.js` (iOS extension, registers `shareExtension`)                        | `apps/bracemark-expo/` (package.json `main` is now `index.js`, which imports `expo-router/entry` — the share extension's bundle request is the app's `index.bundle` renamed, so the entry must be a literal `index.js`)                                                                                                                                                     |
+| entries: `index.js` (main, registers `bracemarkShare`), `index.share.js` (iOS extension, registers `bracemarkShare`)                        | `apps/bracemark-expo/` (package.json `main` is now `index.js`, which imports `expo-router/entry` — the share extension's bundle request is the app's `index.bundle` renamed, so the entry must be a literal `index.js`)                                                                                                                                                     |
 | snapshot + outbox + saveSharedDraft (with both post-Add kicks) + drain/refresh + the Android handoff                                        | `@stxapps/expo-react` `data/share-store.ts`                                                                                                                                                                                                                                                                                                                                 |
 | theme mirror (app writes, sheet reads) + the sheet's apply step                                                                             | `@stxapps/expo-react` `data/share-theme-store.ts` + `features/share/share-theme.ts`, written from `contexts/theme-provider.tsx` ([theme.md](./theme.md))                                                                                                                                                                                                                    |
 | best-effort upload (entities from the draft, sign → PUT → commit)                                                                           | `@stxapps/expo-react` `data/share-upload.ts`                                                                                                                                                                                                                                                                                                                                |

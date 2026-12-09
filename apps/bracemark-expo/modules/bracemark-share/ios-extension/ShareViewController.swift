@@ -1,7 +1,13 @@
 import UIKit
 import UniformTypeIdentifiers
+// ⚠ NOT `import React_RCTAppDelegate`, which upstream had: `Expo` brings the
+// factory types in, as in the app's AppDelegate.swift, and importing that clang
+// module directly as well fails the build on Expo's factory —
+// "'ExpoReactNativeFactory' is unavailable: cannot find Swift declaration for
+// this class" — because Swift then meets the class through Expo-Swift.h's
+// Objective-C interface instead of Expo's Swift module.
+import Expo
 import React
-import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import BracemarkShare
 
@@ -10,8 +16,10 @@ import BracemarkShare
 //
 // It is the extension's NSExtensionPrincipalClass. It boots a React Native
 // instance in the extension's own process, reads what the host shared WHILE
-// that boots, and mounts the root registered as `shareExtension`
-// (index.share.js) with the share as its initial props.
+// that boots, and mounts the root registered as `bracemarkShare`
+// (index.share.js) with the share as its initial props — the name Android's
+// ShareActivity mounts too. (Upstream's was `shareExtension`; the Metro query
+// below keeps that word, but it picks a bundle, not a root.)
 //
 // ⚠ THIS FILE IS COMPILED INTO THE EXTENSION TARGET ONLY. It sits outside the
 // BracemarkShare pod's glob on purpose, and plugins/with-share-extension adds it
@@ -28,12 +36,22 @@ import BracemarkShare
 // and `close()` arrive through `ShareExtensionHost` (the BracemarkShare pod)
 // rather than notifications.
 //
-// It still boots with React Native's own `RCTReactNativeFactory`, as upstream
-// did, where the app's AppDelegate uses `ExpoReactNativeFactory`. That is
-// deliberate for now — the vendoring's first phase changes no behaviour — and is
-// the next thing to move (docs/dependency-upgrades.md, _the app-side blocker_).
+// ⚠ IT BOOTS THE WAY THE APP DOES: `ExpoReactNativeFactory` and an
+// `ExpoReactNativeFactoryDelegate`, as in the SDK template's AppDelegate.swift
+// (ios/Bracemark/AppDelegate.swift after a prebuild). Upstream used React
+// Native's bare `RCTReactNativeFactory`. On SDK 54 the two boot identically here
+// — `globalThis.expo` is installed by ExpoBridgeModule, a TurboModule either
+// factory loads, and this target's ExpoModulesProvider registers no React
+// delegate handlers and no subscriber that customizes a root view. But that
+// sameness is SDK 54's and not a promise: the boot crash upstream reported on
+// SDK 57 (`globalThis.expo` never installed, expo-share-extension#121) is what
+// a bare factory looks like once Expo installs itself through its own. So this
+// boot code TRACKS THE TEMPLATE: diff it against the generated AppDelegate.swift
+// at every SDK bump and carry over what applies to an extension (no window, no
+// `bindReactNativeFactory`, no app-delegate callbacks).
+// docs/dependency-upgrades.md, _the app-side blocker_, phase 2.
 
-class ShareReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
+class ShareReactNativeDelegate: ExpoReactNativeFactoryDelegate {
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     self.bundleURL()
   }
@@ -155,7 +173,7 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
   private func startReactNative() {
     let delegate = ShareReactNativeDelegate()
     delegate.dependencyProvider = RCTAppDependencyProvider()
-    let factory = RCTReactNativeFactory(delegate: delegate)
+    let factory = ExpoReactNativeFactory(delegate: delegate)
     reactNativeFactoryDelegate = delegate
     reactNativeFactory = factory
     factory.rootViewFactory.initializeReactHost(launchOptions: nil)
@@ -177,10 +195,28 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
       initialProps["pixelRatio"] = UIScreen.main.scale
       initialProps["fontScale"] = UIFont.preferredFont(forTextStyle: .body).pointSize / 17.0
 
-      let rootView = factory.rootViewFactory.view(
-        withModuleName: "shareExtension",
-        initialProperties: initialProps
-      )
+      // ⚠ `superView`, NOT `view(withModuleName:)`. Expo's root view factory
+      // routes `view` through its ExpoReactDelegate, which with no handlers —
+      // and this target registers none — calls the factory's
+      // `recreateRootView`, and that ASSERTS the host has not been created yet.
+      // Here it has, on purpose (`startReactNative`, above), so a Debug build
+      // crashed there and the sheet never opened (SHARE-IOS-001's second leg on
+      // the iPhone 17 Pro simulator, 2026-12-09); Release compiles the assert
+      // out. Past the assert, `recreateRootView` only calls this same
+      // `superView`, React Native's own root on the running host.
+      let rootView: UIView
+      if let expoFactory = factory.rootViewFactory as? ExpoReactRootViewFactory {
+        rootView = expoFactory.superView(
+          withModuleName: "bracemarkShare",
+          initialProperties: initialProps,
+          launchOptions: nil
+        )
+      } else {
+        rootView = factory.rootViewFactory.view(
+          withModuleName: "bracemarkShare",
+          initialProperties: initialProps
+        )
+      }
       self.configureRootView(rootView)
       self.view.addSubview(rootView)
       self.rootView = rootView

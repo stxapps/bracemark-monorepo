@@ -99,16 +99,34 @@ test('React Native starts from viewDidLoad, before the share is read', () => {
   expect(didLoad.indexOf('loadReactNativeContent()')).toBeGreaterThan(start);
 
   const boot = body(source, /private func startReactNative\(\)/);
-  expect(boot).toContain('RCTReactNativeFactory(delegate: delegate)');
+  expect(boot).toContain('ExpoReactNativeFactory(delegate: delegate)');
   expect(boot).toContain('rootViewFactory.initializeReactHost(launchOptions: nil)');
 
   // The completion mounts on the factory that is already there, and on nothing
   // if the sheet was dismissed while the providers were loading.
   const mount = body(source, /private func loadReactNativeContent\(\)/);
-  expect(mount).not.toContain('RCTReactNativeFactory(');
+  expect(mount).not.toContain('ReactNativeFactory(');
   expect(mount).toMatch(
     /guard let self = self, !self\.isCleanedUp, let factory = self\.reactNativeFactory/,
   );
+});
+
+// The boot tracks the SDK template's AppDelegate.swift: Expo's factory and
+// delegate, not React Native's bare pair — a bare factory is what upstream's
+// boot crash on SDK 57 looks like (docs/dependency-upgrades.md, phase 2). Two
+// things fail without a word from this file if they come back: importing
+// React_RCTAppDelegate alongside Expo breaks the build on the factory, and
+// Expo's `view(withModuleName:)` asserts in Debug that the host does not exist
+// yet — which it does, by the test above — so the root comes from `superView`.
+test('the controller boots the way the app does, and mounts past ExpoReactDelegate', () => {
+  const source = controller();
+  expect(source).toMatch(/^import Expo$/m);
+  expect(source).not.toMatch(/^import React_RCTAppDelegate$/m);
+  expect(source).toMatch(/class ShareReactNativeDelegate: ExpoReactNativeFactoryDelegate/);
+
+  const mount = body(source, /private func loadReactNativeContent\(\)/);
+  expect(mount).toContain('as? ExpoReactRootViewFactory');
+  expect(mount).toContain('expoFactory.superView(');
 });
 
 test('the swipe hold reaches isModalInPresentation, and close() completes the request', () => {
@@ -157,7 +175,7 @@ test('the root view fills its superview, clear, rather than the screen', () => {
   expect(configure).not.toContain('UIScreen.main.bounds');
 });
 
-test('the Info.plist names this controller, and the controller mounts what index.share.js registers', () => {
+test('the Info.plist names this controller, and both hosts mount one registered name', () => {
   // As the plugin writes it.
   const files = fs.readFileSync(
     path.join(APP_ROOT, 'plugins', 'with-share-extension', 'files.js'),
@@ -168,9 +186,14 @@ test('the Info.plist names this controller, and the controller mounts what index
   )?.[1];
   expect(controller()).toContain(`class ${principal}: UIViewController`);
 
-  const mounted = /withModuleName: "(\w+)"/.exec(controller())?.[1];
+  // Every root the controller mounts is one name — and it is the name Android's
+  // ShareActivity mounts from index.js, so the two hosts meet at one string.
+  const mounts = new Set([...controller().matchAll(/withModuleName: "(\w+)"/g)].map((m) => m[1]));
+  expect([...mounts]).toEqual(['bracemarkShare']);
   const entry = fs.readFileSync(path.join(APP_ROOT, 'index.share.js'), 'utf8');
-  expect(entry).toContain(`AppRegistry.registerComponent('${mounted}'`);
+  expect(entry).toContain(`AppRegistry.registerComponent('bracemarkShare'`);
+  const main = fs.readFileSync(path.join(APP_ROOT, 'index.js'), 'utf8');
+  expect(main).toContain(`AppRegistry.registerComponent('bracemarkShare'`);
 });
 
 // The plugin hard-codes where the controller lives (it references the file in

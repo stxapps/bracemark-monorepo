@@ -1,6 +1,6 @@
 // The registered share ROOT — what both native hosts mount (docs/share-sheet.md):
-// iOS's extension registers it as 'shareExtension' (index.share.js), Android's
-// ShareActivity as 'bracemarkShare' (index.js). It only normalizes the host's
+// both register it as 'bracemarkShare' — iOS's extension in index.share.js,
+// Android's ShareActivity in index.js. It only normalizes the host's
 // initial props into the one payload shape and renders the screen; keeping it
 // this thin is what lets the two hosts share every pixel below it.
 

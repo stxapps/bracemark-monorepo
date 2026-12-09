@@ -1,7 +1,8 @@
 // The iOS share-extension entry — a SEPARATE Metro bundle from index.js
 // (metro.config.js serves it for the extension's requests; the name
-// 'shareExtension' is what ShareViewController mounts, in
-// modules/bracemark-share/ios-extension). Registers only the share root: the extension process
+// 'bracemarkShare' is what ShareViewController mounts, in
+// modules/bracemark-share/ios-extension — the same name Android's ShareActivity
+// mounts from index.js, so both hosts meet at one string). Registers only the share root: the extension process
 // never loads the router or the app tree, which keeps its boot and memory
 // inside the extension budget (docs/share-sheet.md). Polyfills first, same
 // rule as index.js.
@@ -26,4 +27,4 @@ import { markShareExtensionProcess } from './src/lib/font-scale';
 // matters — the chokepoints read the flag per render, not at module init.
 markShareExtensionProcess();
 
-AppRegistry.registerComponent('shareExtension', () => ShareRoot);
+AppRegistry.registerComponent('bracemarkShare', () => ShareRoot);
