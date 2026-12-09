@@ -637,7 +637,10 @@ reloads and rebuilds; `activeTab` reads; save, and sync both ways.
   the host at Ask, while the same call from the popup page opened as a tab
   (`popup.html?api-access`), inside a click, raised Safari's dialog (Deny /
   Always Allow / Allow for One Day) and resolved with the answer. So the popup's
-  Continue opens that tab. "Allow for One Day" lapses, and the screen returns.
+  Continue opens that tab. In the tab, the same screens sit in a centred,
+  top-anchored card (`ApiAccessTabFrame`), not in the top-left corner where a
+  360px popup column lands in a full window. "Allow for One Day" lapses, and the
+  screen returns.
   Chrome and Firefox never render it (`IS_SAFARI`, `utils/target.ts`).
 - ⚠ **The toolbar icon must not be grayscale.** Safari tints an all-grey icon
   as a template, so the white tile of `public/icon/*` turned blue on every page

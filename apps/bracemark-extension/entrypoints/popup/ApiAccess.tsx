@@ -31,6 +31,23 @@ export function isApiAccessTab(): boolean {
   return new URLSearchParams(window.location.search).has(API_ACCESS_PARAM);
 }
 
+// The frame around the popup page when it is opened as that tab. The page is drawn
+// for the popup: a 360px column (PopupShell) that the toolbar popup sizes itself
+// to. In a window-wide tab nothing sizes to it, so it sat in the top-left corner,
+// with the header's hairline stopping in mid-air at 360px. The same screens render
+// here unchanged; only the frame differs. It centres the column as a card,
+// anchored to the top rather than centred vertically, so it doesn't jump when the
+// screen changes height (the denied note, the done screen). It also has an edge
+// rather than a shadow, because a shadow does nothing in dark
+// (docs/theme.md, _elevation_).
+export function ApiAccessTabFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={cn('flex min-h-dvh justify-center px-4 py-16')}>
+      <div className={cn('h-fit overflow-hidden rounded-2xl ring-1 ring-border')}>{children}</div>
+    </div>
+  );
+}
+
 // `undefined` while the check runs. Off Safari it is `true` at once, with no call,
 // so Chrome and Firefox never render this screen and never wait on it.
 export function useApiAccess(): [boolean | undefined, () => void] {
