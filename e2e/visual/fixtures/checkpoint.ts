@@ -13,6 +13,7 @@ import {
   type WebLayout,
 } from '../../runner/visual-catalog';
 import { capturesDir } from '../../runner/visual-compare';
+import { auditCheckpoint } from './a11y';
 
 // Photograph one named checkpoint (e2e/visual.json) in every appearance it
 // lists, at this project's layout, into the run's captures — docs/e2e.md,
@@ -100,7 +101,8 @@ export async function checkpoint(
   const layout = layoutOf();
   const runId = process.env.E2E_RUN_ID;
   if (!runId) throw new Error('E2E_RUN_ID is unset; run through runner/visual.ts');
-  const dir = capturesDir(process.env.E2E_RUN_DIR ?? runArtifactDir(runId));
+  const runDir = process.env.E2E_RUN_DIR ?? runArtifactDir(runId);
+  const dir = capturesDir(runDir);
   await mkdir(dir, { recursive: true });
 
   await test.step(`checkpoint ${id} (${layout})`, async () => {
@@ -108,7 +110,11 @@ export async function checkpoint(
     for (const appearance of entry.appearances) {
       await applyAppearance(page, appearance);
       const shot = await settledScreenshot(page, masksFor(page, entry.masks, context));
-      await writeFile(join(dir, `${captureKey(id, { layout, appearance })}.png`), shot);
+      const key = captureKey(id, { layout, appearance });
+      await writeFile(join(dir, `${key}.png`), shot);
+      // The same settled state, read by axe (./a11y.ts). After the photograph,
+      // so nothing it injects can reach a capture.
+      await auditCheckpoint(page, key, runDir);
     }
     await applyAppearance(page, 'light');
   });

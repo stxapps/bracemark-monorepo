@@ -291,6 +291,11 @@ packages and `bracemark-expo` take `flat/react` — so `jsx-a11y` (and
 existed. Switching them on cost nothing, which is its own finding: the web
 surfaces were already clean against every rule the packages had been held to.
 
+Lint reads the JSX. What rendered is read by axe-core, at every web visual
+checkpoint in both themes: contrast, the name a control actually got, the role
+a state actually drew. It is report-only for now ([e2e.md](./e2e.md),
+_accessibility at the checkpoints_), and the native screens are not covered.
+
 ### naming things that have no visible label
 
 A control with no accessible name is announced as its type and nothing else

@@ -15,6 +15,7 @@ import { parseWebCli } from './cli';
 import { E2E_ENVIRONMENT, E2E_ORIGINS, IS_STAGING } from './environment';
 import { assertExtensionBundle } from './extension-bundle';
 import { createRunId, writeJson } from './lib';
+import { summarizePageErrors } from './page-errors';
 import { capture, inherit } from './process';
 import { readCaseRegistry, selectCases, validateCaseRegistry } from './registry';
 import { assertStackOwnedByRepo } from './stack';
@@ -187,6 +188,7 @@ async function main(): Promise<void> {
   } finally {
     manifest.finishedAt = new Date().toISOString();
     await writeJson(manifestPath, manifest);
+    await summarizePageErrors(runDir);
     console.log(`extension E2E artifacts: ${runDir}`);
   }
 }

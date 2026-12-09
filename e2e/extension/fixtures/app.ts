@@ -6,6 +6,11 @@ import { profileDir } from '../../paths';
 import { takeCspViolations } from '../../web/fixtures/csp';
 import { launchApp, type LaunchedApp } from '../../web/fixtures/launch';
 import {
+  describeExceptions,
+  recordPageErrors,
+  takePageErrors,
+} from '../../web/fixtures/page-errors';
+import {
   extensionId,
   launchExtensionProfile,
   openExtensionPopup,
@@ -26,6 +31,7 @@ interface ExtensionFixtures {
   webApp: LaunchedApp;
   extensionApp: ExtensionApp;
   cspGuard: void;
+  pageErrorGuard: void;
 }
 
 function safeTestId(testId: string): string {
@@ -44,6 +50,23 @@ export const test = base.extend<ExtensionFixtures>({
     async ({}, use) => {
       await use();
       expect(takeCspViolations(), 'the journey violated the deployed CSP').toEqual([]);
+    },
+    { auto: true },
+  ],
+
+  // The same for an uncaught exception in those web profiles, with their
+  // console errors recorded (web/fixtures/page-errors.ts). The browser
+  // extension's own pages are not watched: they are not launched by `launchApp`.
+  pageErrorGuard: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use, testInfo) => {
+      await use();
+      const errors = takePageErrors();
+      await recordPageErrors(errors, testInfo);
+      expect(
+        errors.exceptions.length,
+        `the journey raised an uncaught exception:\n\n${describeExceptions(errors.exceptions)}`,
+      ).toBe(0);
     },
     { auto: true },
   ],

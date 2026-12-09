@@ -42,7 +42,8 @@
     "measure:sync:staging": "E2E_ENVIRONMENT=staging tsx measure/sync.ts",
     "measure:kept-copies": "tsx measure/kept-copies.ts",
     "measure:server-read-mode": "tsx measure/server-read-mode.ts",
-    "measure:capped-page": "tsx measure/capped-copy-page.ts"
+    "measure:capped-page": "tsx measure/capped-copy-page.ts",
+    "measure:site": "tsx measure/site.ts"
   },
   "nx": {
     "tags": [
@@ -157,12 +158,18 @@
       },
       "measure:server-read-mode": {
         "cache": false
+      },
+      "measure:site": {
+        "cache": false
       }
     }
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.62.1",
     "@stxapps/shared": "*",
-    "fflate": "^0.8.2"
+    "chrome-launcher": "^1.2.3",
+    "fflate": "^0.8.2",
+    "lighthouse": "^13.7.0"
   }
 }

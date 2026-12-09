@@ -102,7 +102,13 @@ test.describe('version skew', () => {
 
       await expect(banner(page)).toBeVisible({ timeout: 10_000 });
       await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-      // A session schema change must stop writes as well as sync scheduling.
+      // A session schema change must stop writes as well as sync scheduling —
+      // and the editor says the Save failed, rather than the button just coming
+      // back (the rejection used to escape unhandled: docs/e2e.md, _uncaught
+      // exceptions and console errors_).
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'Could not save your changes. Please try again.',
+      );
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(draft);
       await expect(linkRow(page, kept)).not.toContainText(draft);

@@ -51,7 +51,11 @@ test.describe('visual checkpoints', () => {
       // --- signed out: a browser with no session -------------------------------
       const browser = await chromium.launch({ executablePath: CHROME_PATH });
       try {
-        const guest = await browser.newPage({ baseURL: WEB_URL, deviceScaleFactor: 2 });
+        // An explicit context, not `browser.newPage()`: the checkpoint's axe pass
+        // (fixtures/a11y.ts) opens a helper page in the page's context, and
+        // @axe-core/playwright refuses the implicit one `newPage` creates.
+        const guestContext = await browser.newContext({ baseURL: WEB_URL, deviceScaleFactor: 2 });
+        const guest = await guestContext.newPage();
         await useLayout(guest);
         await guest.goto('/sign-in');
         await expect(guest.getByRole('button', { name: /sign in/i })).toBeVisible();

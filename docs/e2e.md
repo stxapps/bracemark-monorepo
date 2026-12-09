@@ -739,6 +739,54 @@ check, and the four ways Maestro itself misleads you on this (portals and
 keyboard-covered panels dropping out of the tree, the autocorrect strip
 intercepting taps, and `appId` deciding what is addressable).
 
+#### uncaught exceptions and console errors
+
+A case asserts on what a person sees, so an exception the app throws on the way
+there still passes it: the screen came out right, and the error went to a
+console nobody reads. Every context `launchApp` opens is therefore watched the
+way the CSP is (`web/fixtures/page-errors.ts`, next to `csp.ts`). That covers
+the worker's, an isolated app's, and a reader a case launches by hand. Only our
+origins are watched; Paddle's checkout is Paddle's.
+
+- **An uncaught exception fails the test.** This means a thrown error or an
+  unhandled promise rejection in one of our documents (Playwright's
+  `weberror`). The `pageErrorGuard` auto fixture checks the record at teardown,
+  in the web fixture and in the browser extension's fixture (its web half). The
+  failure message gives each exception's message, page and first frames. A
+  case that provokes one on purpose has no opt-out yet. Add one when such a
+  case exists, not before.
+- **A console error is reported, never failed.** Chrome writes "Failed to load
+  resource" for every request that does not succeed. The suite provokes those by
+  design: a session case's 401s, an api a case stopped, the local rate limit's
+  429 (_⚠ one IP, one bucket_, below). So a gate would be an allowlist of the
+  suite's own fixtures. Each test's errors are attached to its report entry and
+  appended to `page-errors.jsonl`. At the end, the runner (`runner/page-errors.ts`,
+  for the web, browser-extension and visual targets) prints three groups and
+  writes them to `page-errors.json`: exceptions; `console.error` lines the
+  app's own code wrote, which are the leads; and failed loads by status and
+  origin, which are mostly the cases doing their job.
+
+Every URL is kept as origin plus path: a failed load of a presigned R2 GET
+would otherwise put its signature in a result file (`measure/network.ts`, _a
+signed URL is a credential_). Reports from the worker-shared context are
+charged to the test running when they arrive, as CSP violations are. Not seen:
+an error inside a worker's own scope (the service worker, Argon2's worker),
+which raises nothing on a page; and the browser extension's own pages, which
+`launchApp` does not open. The PWA target launches its own profiles and is not
+watched either. Its cases take the origin away on purpose, and they would need
+their own reading of what counts.
+
+**What the first run found** (2026-12-09, 82 web tests): one exception, in
+`VERSION-SKEW-WEB-002`. After a newer build upgrades `bracemark-session`, Save
+in the old tab's Edit link dialog rejects with `DatabaseClosedError`. The
+dialog's `onSubmit` had no `catch`, so the rejection was unhandled and the person
+saw the button go back to Save with no message. The case had passed on the
+dialog staying open. Fixed in the same change: the web dialog and its expo twin
+(`link-edit-panel.tsx`) catch the failure and show "Could not save your changes.
+Please try again." in the footer, and the case now asserts that alert. The 107
+failed loads were all the suite's own doing (401s, a stopped api, the rate
+limit), and the app wrote no `console.error` of its own.
+
 ### driving the native apps
 
 Maestro, for the reasons in [app-drivers.md](./app-drivers.md) (_the driver: Maestro, not
@@ -2551,6 +2599,38 @@ pages and serves a different purpose.
 The device legs make one app change to be drivable: `links-empty`, the settled
 empty state's testID (_the testID contract_, above), so the flow waits for the
 empty screen rather than for body copy or the loading bones.
+
+#### accessibility at the checkpoints
+
+Each web checkpoint is also read by **axe-core** (`@axe-core/playwright`,
+`visual/fixtures/a11y.ts`), once per appearance, right after its photograph and
+on the same settled state. It runs WCAG 2.0–2.2 A and AA rules only, not axe's
+`best-practice` set, so what it lists is a failure against the standard. It does
+not list advice. It is the runtime half of [accessibility.md](./accessibility.md)'s
+lint: `jsx-a11y` reads the JSX, while axe reads what rendered. That covers the
+dark theme's contrast, the name a control actually got, and the role on the
+element a state actually drew. Lint can see none of those.
+
+**Report-only, as the screenshots are.** Each capture writes
+`a11y/<capture>.json` in the run directory. At the end, `runner/a11y.ts` groups
+every capture's violations by rule, worst impact first. It prints them and
+writes `a11y.json` beside `run.json`. Nothing fails a run. A rule tripping on a
+screen nobody touched would turn a review run red for a reason other than the
+change under review. Gating a rule is a later decision, argued from a run that
+is clean of it, as a checkpoint's promotion is.
+
+What it cannot cover: the device legs, where there is no DOM (the hierarchy
+checks in accessibility.md stay the native tool); anything off the checkpoint
+list; and whatever a screen reader does with the page beyond its static
+markup — live-region timing, focus order across a transition. Those stay manual.
+
+**What the first run found** (2026-12-09, 84 captures): two rules. **target-size**
+(WCAG 2.2, 2.5.8) fails on the ✕ inside the tags field's chips
+(`web-ui` `tags-field.tsx`, `Remove <tag>`): a 12×12 button with 12px of safe
+space, in the edit and search checkpoints. accessibility.md's _tap targets_
+lists the web tag chips as under 44 but passing WCAG; their remove button is
+not. **color-contrast** fails on bulk mode's destructive text over
+`bg-destructive/10`, light theme: 3.9:1 against 4.5:1.
 
 ### deployed staging and mobile Release builds
 
@@ -5473,6 +5553,71 @@ headroom against each cap, times) and writes `results.json` and `summary.txt` to
 `.artifacts/measure/<run>/`. Its results are kept in
 [link-extraction-server.md](./link-extraction-server.md), _cost on the Worker_.
 Re-run it when a read-mode cap, weight or guard changes, or the page list does.
+
+### auditing the marketing site
+
+`e2e/measure/site.ts` (`npm run measure:site`) runs **Lighthouse** over the
+marketing site (bracemark-site). It covers performance, Core Web Vitals,
+accessibility, best practices and SEO, per page, at mobile and desktop. Those
+pages are the public front door and are template-driven, so one fix in a shared
+layout clears a row for every page. Nothing else here measures them.
+
+```sh
+npm run measure:site                          # build the production export, audit it
+npm run measure:site -- --all                 # every page in the sitemap
+npm run measure:site -- --paths /,/pricing --form mobile
+npm run measure:site -- --skip-build          # audit the export already in out/
+npm run measure:site -- --origin https://bracemark.com
+```
+
+**What it audits.** By default it runs `nx build @stxapps/bracemark-site` (the
+production env, so robots.txt allows indexing and the SEO category means
+something). It stages the export in the run directory and serves it on :3001
+with the PWA target's static origin, so the marketing site's dev server must be
+stopped first. The pages come from the export's own `sitemap.xml`, the hand-kept
+list that `sitemap.spec.ts` holds complete. One `/docs/*` page and one `/blog/*`
+page stand in for each family, since they share a template; `--all` takes every
+page.
+
+⚠ **Local is not the CDN.** The static origin sends no security headers, no
+compression and no HTTP/2, the same as `nx start` ([hosting.md](./hosting.md),
+_previewing a production build locally_). So the transfer-size and header audits
+read worse here than on bracemark.com. `--origin` audits a deployed host
+instead. Staging's marketing site answers `Disallow: /` on purpose, so its SEO
+category always fails "page is blocked from indexing". That is the design, not a
+finding.
+
+**Not a test.** It fails nothing on a score. Lab numbers from one laptop run
+move by several points from run to run, so a change is argued from the reports,
+not a threshold. It exits non-zero only when Lighthouse could not audit a page.
+It prints a score table (performance, accessibility, best practices, SEO, LCP,
+CLS, TBT) and then the failing audits (score under 90), grouped across pages,
+most widespread first. It writes one HTML report per page and form factor, plus
+`results.json`, to `.artifacts/measure/<run>/`. Chrome is the system one, on a
+fresh chrome-launcher profile, and Lighthouse resets storage before each page.
+
+There is no field data. CrUX publishes an origin only past a traffic threshold,
+and bracemark.com is not known to meet it. The lab run is the only reading until
+it does.
+
+**What the first run found** (2026-12-09, 15 pages × 2): accessibility and SEO
+were 100 everywhere. Best practices lost points on four runs to **React error
+#418, a hydration mismatch**. It is intermittent on the `PageShell` pages
+(`/support`, `/privacy`, `/terms`, `/about`, `/security`): a plain headless load
+of the same export hit it on 0–3 of 4 loads per page, and never on `/`. Those
+are also the mobile runs whose LCP read around 8s against about 2s elsewhere,
+which fits a root that fell back to client rendering. A bisect on the dev server
+(2026-12-09, Next 16.1.7) narrowed it without finding it. It fires on a
+**reload**, never on a client-side navigation: 3 to 8 of 12 reloads on
+`/support`, 6 of 12 on `/pricing` (no `PageShell`), none on `/`. At that
+moment the DOM is already correct (`header, main, footer` inside the layout
+div, nothing removed or moved), yet React reports wanting `<main>` while it is
+standing on `<article>`, one level too deep. Removing the layout's own
+`<head>` block, then `SiteHeader`, did not stop it. So the trigger is not in
+the site's markup. Re-measure after a Next upgrade before digging further. Every page run listed
+render-blocking CSS (about 0.9s of mobile FCP), 613 KiB of unused JavaScript and
+legacy-JavaScript polyfills. Document latency is the local server's missing
+compression, not a finding.
 
 ### state today
 

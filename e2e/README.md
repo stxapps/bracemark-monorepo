@@ -85,7 +85,10 @@ are checked against the specs and flows by `npm run check:registry -w
 @stxapps/e2e`.
 
 Every invocation writes to a unique `.artifacts/runs/<run-id>/`. Web keeps its
-HTML report, failure screenshots, and traces there. Native keeps a redacted run
+HTML report, failure screenshots, and traces there, and ends with a summary of
+the uncaught exceptions (each one fails its test) and console errors (reported
+only) its pages raised, in `page-errors.json` (`docs/e2e.md`, _uncaught
+exceptions and console errors_). Native keeps a redacted run
 manifest, per-case JUnit, Maestro command/log/screenshot output, named stable
 checkpoints, and a hierarchy dump on failure. A pass that needed Playwright's
 retry exits non-zero. A native case re-run because Maestro's iOS driver died
@@ -242,6 +245,11 @@ light twin. `--accept` makes a complete run the baseline, under
 `.artifacts` clears them). The device legs restore the appearance, text size and
 status bar they found. Design: `docs/e2e.md`, _visual checkpoints_.
 
+Each web checkpoint is also read by axe (WCAG A/AA) in each appearance. That is
+report-only too: the run ends with the failing rules, worst first, and writes
+`a11y.json` in its run directory (`docs/e2e.md`, _accessibility at the
+checkpoints_).
+
 ## the published screenshots
 
 Also not a test, and its own folder rather than a corner of `seed/`: `e2e/shot/`
@@ -291,6 +299,19 @@ from its own Metro (so :8081 must be free):
 npm run measure:data:ios                            # the one booted simulator
 npm run measure:data:android -- --links 1000,10000
 npm run measure:data:ios -- --device <udid>         # one of several booted
+```
+
+## auditing the marketing site
+
+Also not a test: Lighthouse (performance, Core Web Vitals, accessibility, best
+practices, SEO) over the marketing site's production export, served on :3001,
+at mobile and desktop. Stop the marketing site's dev server first. It needs no
+dev stack. Design: `docs/e2e.md`, _auditing the marketing site_.
+
+```sh
+npm run measure:site                                 # one page per template
+npm run measure:site -- --all                        # every page in the sitemap
+npm run measure:site -- --origin https://bracemark.com
 ```
 
 ## measuring the password manager

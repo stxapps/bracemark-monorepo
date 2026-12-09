@@ -94,6 +94,7 @@
     "measure:kept-copies": "nx measure:kept-copies @stxapps/e2e",
     "measure:capped-page": "nx measure:capped-page @stxapps/e2e",
     "measure:server-read-mode": "nx measure:server-read-mode @stxapps/e2e",
+    "measure:site": "nx measure:site @stxapps/e2e",
     "build": "nx run-many -t build --output-style=stream",
     "deploy:web:staging": "bash tools/scripts/deploy-static.sh web staging",
     "deploy:web:production": "bash tools/scripts/deploy-static.sh web production",

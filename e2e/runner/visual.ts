@@ -3,11 +3,13 @@ import { join } from 'node:path';
 
 import { E2E_ROOT, runArtifactDir } from '../paths';
 import { API_URL, CHROME_PATH, EXTRACTOR_URL, WEB_URL } from '../web/fixtures/env';
+import { summarizeA11y } from './a11y';
 import { parseVisualCli, type VisualCliOptions } from './cli';
 import { readDeviceLook, restoreDeviceLook, setAppearance } from './device-look';
 import { requireLocalEnvironment } from './environment';
 import { createRunId, writeJson } from './lib';
 import { prepareNativeRun } from './native-run';
+import { summarizePageErrors } from './page-errors';
 import { capture, inherit } from './process';
 import { selectCases, selectCasesForPlatform, validateCaseRegistry } from './registry';
 import { assertStackOwnedByRepo } from './stack';
@@ -31,7 +33,11 @@ import { runVisualNativeCase } from './visual-native';
 // is gated. `--accept` makes a passing run's captures the baseline.
 
 async function runWeb(options: VisualCliOptions): Promise<void> {
-  const selected = selectCases('web', { ...options, baseline: true });
+  // No width filter: a web run takes both layouts as two projects
+  // (visual.playwright.config.ts), and `parseVisualCli` defaults `width` to the
+  // devices' `narrow`, which the registry does not list for the web visual
+  // cases — so passing it on selected nothing and the run refused to start.
+  const selected = selectCases('web', { ...options, width: undefined, baseline: true });
   await assertStackOwnedByRepo([
     { origin: WEB_URL, label: 'bracemark-web', required: true },
     { origin: API_URL, label: 'bracemark-api', required: true },
@@ -100,6 +106,8 @@ async function runWeb(options: VisualCliOptions): Promise<void> {
     manifest.status = captured && !failed ? 'passed' : 'failed';
     manifest.finishedAt = new Date().toISOString();
     await writeJson(manifestPath, manifest);
+    await summarizePageErrors(runDir);
+    await summarizeA11y(runDir);
     console.log(`visual E2E artifacts: ${runDir}`);
     if (captured && failed) process.exitCode = 1;
   }

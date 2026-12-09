@@ -9,6 +9,7 @@ import { browserExecutable, E2E_BROWSER, IS_FIREFOX } from './browser';
 import { parseWebCli } from './cli';
 import { E2E_ENVIRONMENT, E2E_ORIGINS, IS_STAGING } from './environment';
 import { createRunId, writeJson } from './lib';
+import { summarizePageErrors } from './page-errors';
 import { capture, inherit } from './process';
 import { readCaseRegistry, selectCases, validateCaseRegistry } from './registry';
 import { assertStackOwnedByRepo } from './stack';
@@ -165,6 +166,7 @@ async function main(): Promise<void> {
   } finally {
     manifest.finishedAt = new Date().toISOString();
     await writeJson(manifestPath, manifest);
+    if (!options.playwrightArgs.includes('--list')) await summarizePageErrors(runDir);
     console.log(`web E2E artifacts: ${runDir}`);
   }
 }

@@ -13,6 +13,7 @@ import {
 import { watchCspViolations } from './csp';
 import { WEB_URL } from './env';
 import { WEB_VIEWPORTS } from './layout';
+import { watchPageErrors } from './page-errors';
 
 // Launching a signed-in bracemark-web, as a plain function rather than a fixture —
 // because three callers need it and only one of them is a spec: the worker fixture
@@ -121,6 +122,9 @@ export async function launchApp(
   // Before the account ceremony: Argon2's wasm and its blob-started worker are
   // the first things a policy can refuse.
   await watchCspViolations(context, options.baseURL);
+  // And from the same moment, an exception or console error any page of ours
+  // raises (./page-errors.ts).
+  watchPageErrors(context, options.baseURL);
 
   await options.prepare?.(context);
 

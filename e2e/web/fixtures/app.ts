@@ -6,6 +6,7 @@ import { type Credentials } from './account';
 import { takeCspViolations } from './csp';
 import { launchApp, type LaunchedApp } from './launch';
 import { WEB_VIEWPORTS } from './layout';
+import { describeExceptions, recordPageErrors, takePageErrors } from './page-errors';
 
 // THE fixture for every web e2e. Read the constraint before changing it.
 //
@@ -34,6 +35,7 @@ interface AppFixtures {
   // fixture and accidentally mutating the worker-shared account.
   isolatedApp: LaunchedApp;
   cspGuard: void;
+  pageErrorGuard: void;
 }
 
 interface AppWorkerFixtures {
@@ -78,6 +80,23 @@ export const test = base.extend<AppFixtures, AppWorkerFixtures>({
     async ({}, use) => {
       await use();
       expect(takeCspViolations(), 'the journey violated the deployed CSP').toEqual([]);
+    },
+    { auto: true },
+  ],
+
+  // Fails a test whose journey raised an uncaught exception in one of our pages,
+  // and records the console errors it wrote without failing on them
+  // (./page-errors.ts). Torn down last for the reason `cspGuard` is.
+  pageErrorGuard: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use, testInfo) => {
+      await use();
+      const errors = takePageErrors();
+      await recordPageErrors(errors, testInfo);
+      expect(
+        errors.exceptions.length,
+        `the journey raised an uncaught exception:\n\n${describeExceptions(errors.exceptions)}`,
+      ).toBe(0);
     },
     { auto: true },
   ],
