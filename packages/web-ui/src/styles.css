@@ -52,7 +52,15 @@
   --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* 0.54, not shadcn's 0.577 (and the most chroma sRGB holds there) — the same AA
+     fix as --muted-foreground above. Red TEXT sits on its own tint
+     (`bg-destructive/10`, the destructive button and menu focus), and stock
+     measured 3.99:1 there, 3.89:1 on the bulk bar. This is the lowest change that
+     clears 4.5 on the worst of them (4.61:1). Hover deepens the tint, so the text
+     steps to `destructive-strong` with it (@theme inline below). See theme.md,
+     _contrast — destructive on its own tint_. Mirrored in
+     apps/bracemark-expo/global.css. */
+  --destructive: oklch(0.54 0.22 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -176,6 +184,12 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  /* Destructive text on a DEEPER tint (hover, press): 20% toward the foreground,
+     which is dark in light mode and light in dark mode, so one mix darkens the red
+     in one and lightens it in the other. OKLab, not OKLCH: --foreground is written
+     with hue 0, which an OKLCH mix would pull the red toward. Expo holds the
+     result as two static values (no color-mix there). */
+  --color-destructive-strong: color-mix(in oklab, var(--destructive), var(--foreground) 20%);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

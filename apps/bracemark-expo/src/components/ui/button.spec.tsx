@@ -106,3 +106,56 @@ test('a dropdown trigger reaches the Pressable inside Button', () => {
   expect(String(host?.props.className)).toContain('rounded-4xl');
   expect(String(host?.props.className)).toContain('h-9');
 });
+
+// The pressed label (PRESSED_TEXT in button.tsx). It is set from Pressable's own
+// press state, not a `group-active:` class, which compiles to nothing on a device —
+// so the class the label receives is the whole claim. `testOnly_pressed` holds the
+// press the way a finger does.
+function labelClassOf(ui: React.ReactElement, label: string): string {
+  const { getByText } = render(ui);
+  return String(getByText(label).props.className ?? '');
+}
+
+test('a held destructive button steps its label to the strong red', () => {
+  const rest = labelClassOf(
+    <Button variant="destructive">
+      <Text>Delete</Text>
+    </Button>,
+    'Delete',
+  );
+  expect(rest).toContain('text-destructive');
+  expect(rest).not.toContain('text-destructive-strong');
+
+  const held = labelClassOf(
+    <Button variant="destructive" testOnly_pressed>
+      <Text>Delete</Text>
+    </Button>,
+    'Delete',
+  );
+  expect(held).toContain('text-destructive-strong');
+  // Merged, not appended: two text colours would leave the winner to CSS order.
+  expect(held.split(/\s+/)).not.toContain('text-destructive');
+});
+
+test('a held button of another variant keeps its label colour', () => {
+  const held = labelClassOf(
+    <Button variant="outline" testOnly_pressed>
+      <Text>Cancel</Text>
+    </Button>,
+    'Cancel',
+  );
+  expect(held).not.toContain('destructive');
+});
+
+test('a render-prop child still receives the press state', () => {
+  const seen: boolean[] = [];
+  render(
+    <Button testOnly_pressed>
+      {({ pressed }) => {
+        seen.push(pressed);
+        return <Text>Go</Text>;
+      }}
+    </Button>,
+  );
+  expect(seen).toContain(true);
+});

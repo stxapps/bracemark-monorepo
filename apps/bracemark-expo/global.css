@@ -61,6 +61,15 @@
   --radius-xl: 0.875rem;
 }
 
+/* A colour key of our own, registered the way uniwind.css registers its stock
+   list (`unset` here, the values per theme in `@layer theme` below). Without this
+   line `text-destructive-strong` compiles to nothing and the label simply keeps
+   its colour on a device — no error anywhere (docs/theme.md, _extending_). Its
+   name also sits in tools/prettier/expo-tailwind.css, for sorting only. */
+@theme {
+  --color-destructive-strong: unset;
+}
+
 /* The `font-mono` family, one per platform, because RN's `fontFamily` is ONE
    family name and not a CSS fallback list. Left alone, Tailwind's default
    `--font-mono` stack (`ui-monospace, SFMono-Regular, Menlo, …`) reached the
@@ -106,7 +115,14 @@
       --color-muted-foreground: oklch(0.54 0 0);
       --color-accent: oklch(0.97 0 0);
       --color-accent-foreground: oklch(0.205 0 0);
-      --color-destructive: oklch(0.577 0.245 27.325);
+      /* 0.54, not shadcn's 0.577 — the AA fix argued at the same token in
+         packages/web-ui/src/styles.css (red text on its own tint). Value only. */
+      --color-destructive: oklch(0.54 0.22 27.325);
+      /* web's `color-mix(in oklab, var(--destructive), var(--foreground) 20%)`,
+         precomputed: there is no color-mix on this side. The label's colour on a
+         pressed destructive button, whose tint deepens. Recompute both themes'
+         values if either input changes. */
+      --color-destructive-strong: oklch(0.461 0.176 27.325);
       --color-border: oklch(0.922 0 0);
       --color-input: oklch(0.922 0 0);
       --color-ring: oklch(0.708 0 0);
@@ -145,6 +161,9 @@
       --color-accent: oklch(0.269 0 0);
       --color-accent-foreground: oklch(0.985 0 0);
       --color-destructive: oklch(0.704 0.191 22.216);
+      /* The same 20% mix toward this theme's foreground, at the most chroma sRGB
+         holds (web's mix lands just outside it and the browser maps it). */
+      --color-destructive-strong: oklch(0.76 0.143 22.216);
       /* 20% / 20% / 0.70, not shadcn's 10% / 15% / 0.556 — the dark-hairline,
          form-control and focus-ring parity fixes argued at the same three tokens
          in packages/web-ui/src/styles.css (OKLab lightness says the dark hairline

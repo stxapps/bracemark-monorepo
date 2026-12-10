@@ -58,6 +58,7 @@
   --color-accent: oklch(0 0 0);
   --color-accent-foreground: oklch(0 0 0);
   --color-destructive: oklch(0 0 0);
+  --color-destructive-strong: oklch(0 0 0);
   --color-border: oklch(0 0 0);
   --color-input: oklch(0 0 0);
   --color-ring: oklch(0 0 0);

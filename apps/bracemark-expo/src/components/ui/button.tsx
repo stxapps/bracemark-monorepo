@@ -22,7 +22,10 @@ import { TextClassContext } from './text';
 // variant carries a shadow — the registry puts `shadow-sm shadow-black/5` on
 // every filled control and web-ui deliberately has none (docs/theme.md, _the
 // two kits_). The press states are the ports of web's hover states, value for
-// value, since a press is what a touch surface has instead.
+// value, since a press is what a touch surface has instead. That includes the
+// label: a held `destructive` takes `text-destructive-strong` as web's hover
+// does, through Pressable's render-prop state (PRESSED_TEXT below), because the
+// registry's `group-active:` label classes compile to nothing on a device.
 //
 // THE SIZE SCALE IS WEB'S SET, one touch step taller. Web's `default/xs/sm/lg`
 // and `icon/icon-xs/icon-sm/icon-lg` all exist here, each at the height above
@@ -181,7 +184,10 @@ const buttonTextVariants = cva(
     variants: {
       variant: {
         default: 'text-primary-foreground',
-        destructive: 'text-destructive',
+        destructive: cn(
+          'text-destructive',
+          Platform.select({ web: 'group-hover:text-destructive-strong' }),
+        ),
         outline: cn(
           'group-active:text-foreground',
           Platform.select({ web: 'group-hover:text-foreground' }),
@@ -228,22 +234,43 @@ function Button({ className, variant, size, children, ...props }: ButtonProps) {
   const iconStart = labelled && isIcon(kids[0]);
   const iconEnd = labelled && isIcon(kids[kids.length - 1]);
 
+  const textClass = buttonTextVariants({ variant, size });
+
   return (
-    <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
-      <Pressable
-        className={cn(
-          props.disabled && 'opacity-50',
-          buttonVariants({ variant, size, iconStart, iconEnd }),
-          className,
-        )}
-        role="button"
-        {...props}
-      >
-        {children}
-      </Pressable>
-    </TextClassContext.Provider>
+    <Pressable
+      className={cn(
+        props.disabled && 'opacity-50',
+        buttonVariants({ variant, size, iconStart, iconEnd }),
+        className,
+      )}
+      role="button"
+      {...props}
+    >
+      {(state) => (
+        <TextClassContext.Provider
+          value={cn(textClass, state.pressed && PRESSED_TEXT[variant ?? 'default'])}
+        >
+          {typeof children === 'function' ? children(state) : children}
+        </TextClassContext.Provider>
+      )}
+    </Pressable>
   );
 }
+
+// The label's colour while the button is HELD, from Pressable's own press state.
+// It can't be a `group-active:` class: Uniwind keeps a nested selector only where
+// it has a runtime answer, and `group-*` has none, so `group-active:text-…`
+// reaches the device as `[{}]` — present, empty, no warning (the Uniwind probe in
+// docs/theme.md, _extending_). Only `destructive` needs one. Its tint deepens on
+// a press (/10 → /20 light, /20 → /30 dark), and the stock red on the deeper tint
+// measured 3.82:1 light and 3.83:1 dark. `destructive-strong` is 5.23 / 4.75
+// (docs/theme.md, _contrast — destructive on its own tint_). Web-ui does the same
+// on hover.
+const PRESSED_TEXT: Partial<
+  Record<NonNullable<VariantProps<typeof buttonVariants>['variant']>, string>
+> = {
+  destructive: 'text-destructive-strong',
+};
 
 export { Button, buttonTextVariants, buttonVariants };
 export type { ButtonProps };
