@@ -1,15 +1,56 @@
-App and list locks put a second gate over content on a signed-in device. They are <PlanName plan="plus" /> features. Your account encryption still protects what is synced; the lock controls what someone can see while the app is open.
+A lock keeps links out of sight when someone else uses or looks at your phone or computer. You can lock one list, or the whole app, with a password. On a phone, Face ID or a fingerprint can open it too. Locks are a <PlanName plan="plus" /> feature; see [pricing](/pricing).
+
+A lock sits on top of your account’s encryption and doesn’t replace it. On every plan, each link is encrypted on your device with a key your password unlocks, before it syncs. The lock decides what shows on a screen that’s already signed in.
+
+## What a lock hides
+
+A locked list shows a password screen in place of its links. The lock also covers every list nested inside it. While it’s locked, its links stay out of Show All, tag views, search, and export, so unlock it before you make a complete [export](/docs/export). You can also hide the list’s name from the sidebar while it’s locked.
+
+The app lock covers the app’s own screens. The app opens to a password screen, and none of your links show until you unlock it.
+
+Saving still works while a lock is closed. The list menus where you choose a list for a link show every list, hidden ones included: in the apps, in the browser extension, and in the share sheet on your phone. A lock guards what a list holds, not its name in those menus.
 
 ## Set a lock
 
-Open Settings → Misc to set or remove the app lock. Open Settings → Lists and use a list’s ⋯ menu to lock that list. A list lock can also hide its name from the sidebar. Use Lock app in the menu above your links, or Lock now beside a list, when you want to close it immediately.
+Open Settings → Misc to set or remove the app lock. Open Settings → Lists and use a list’s ⋯ menu to lock that list. Use Lock app in the menu above your links, or Lock now beside a list, when you want to close it right away.
 
-The iPhone and Android apps can use Face ID, Touch ID, or the device’s biometric unlock where available. The web app uses the lock password. A list’s contents stay out of browse, search, and export while it is locked; unlock it before making a complete [export](/docs/export).
+On the iPhone and Android apps, you can turn on Face ID, Touch ID, or the phone’s fingerprint or face unlock for each lock: in Settings → Misc for the app lock, and in a list’s ⋯ menu for a list. The password still works every time. Your phone’s own passcode doesn’t open a Bracemark lock. The web app uses the lock password.
 
-There is no recovery code for a forgotten lock password. Signing out clears local locks; sign back in with your account password or recovery code. Sign-out also clears this device’s local data, so [let changes sync](/docs/sync-and-devices) first. A lock password is separate from your account password and doesn’t replace it.
+## When it locks again
+
+In the iPhone and Android apps, every lock closes again when you reopen the app, or when you come back after more than a minute away from it. A quick switch to another app doesn’t lock it.
+
+In the web app, every lock closes again when you reload or close the tab. It doesn’t close on a timer, so a tab left open stays unlocked. Use Lock app or Lock now before you step away.
+
+## Set it on each device
+
+Your links sync to every device you sign in on, but locks don’t. A lock lives on the device where you set it, so a list you locked on your phone is open on your laptop until you lock it there too.
+
+Signing out clears this device’s locks. Sign-out also clears this device’s local data, so [let changes sync](/docs/sync-and-devices) first.
+
+## If you forget a lock password
+
+There is no recovery code for a forgotten lock password. Sign out, then sign back in with your account password or recovery code. That removes every lock on this device, and you can set them again.
+
+A lock password is separate from your account password and doesn’t replace it.
 
 ## Use a different password
 
 Don’t use your account password as a lock password. A lock is built to open in a fraction of a second, so its password is checked with a much quicker method than sign-in uses. That speed also makes it quicker to guess for someone who copies this device’s data. A guessed lock password only opens the lock. If it’s also your account password, it opens your account.
 
-We could check lock passwords the slow way sign-in does, but every unlock would then take a second or more, and the web app has no Face ID to skip the wait. A lock is there to stop someone looking at your screen. It doesn’t encrypt the links on your device. A different password is the simpler fix.
+We could check lock passwords the slow way sign-in does, but every unlock would then take a second or more, and the web app has no Face ID to skip the wait. A different password is the simpler fix.
+
+## What a lock doesn’t do
+
+A lock is there to stop someone looking at your screen. It doesn’t encrypt the links on your device. Someone who can copy the app’s files from an unlocked device can read the links without the lock password. Your device’s own passcode or login, and its disk encryption, are what guard those files.
+
+## A lock compared with a locked bookmark folder
+
+Some browser add-ons put a password on one bookmark folder. Both keep links out of sight. An add-on works inside one browser. Bracemark syncs your lists to the web app and the phone apps, and you lock them on each device.
+
+| If you need…                                              | Consider…                                     | Check before you choose                                                                          |
+| --------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A few hidden sites in one browser on one computer         | A browser add-on that locks a bookmark folder | Whether it encrypts the folder, and what happens to it if you reinstall or turn on browser sync |
+| The same lists on your phone and computer, locked on each | A list lock in Bracemark                      | Locks are set per device, and they need <PlanName plan="plus" />                                 |
+
+To bring the links you already have, see [import your links](/docs/import).

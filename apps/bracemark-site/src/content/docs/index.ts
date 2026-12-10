@@ -145,9 +145,9 @@ export const DOC_GROUPS: DocGroup[] = [
       },
       {
         slug: 'app-lock-and-list-locks',
-        title: 'App and list locks',
+        title: 'Lock a list or the whole app',
         description:
-          'Set and open screen locks, use biometric unlock on a phone, and know what a forgotten lock password means.',
+          'Hide links from someone using your screen: lock a list or the app with a password or Face ID, set it on each device, and see what a lock leaves open.',
       },
       {
         slug: 'sync-and-devices',
