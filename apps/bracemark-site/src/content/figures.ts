@@ -87,6 +87,24 @@ export const FIGURES = {
       'just now.',
     caption: 'The browser extension’s popup, with a list and two tags chosen before saving.',
   },
+  // `ext-saved` in e2e/shot/extension.ts (`npm run shot:ext -- ext-saved`), on
+  // `shot:account`'s Porto link, the one it keeps a read-mode copy of — so Read
+  // mode is the kept state the alt text reads back, and a run without that copy
+  // fails rather than photographing the offer. Same popup, same 360px at DPR 2,
+  // so no 3x file here either.
+  'extension-keep-a-copy': {
+    width: 360,
+    height: 365,
+    widths: [360, 720],
+    alt:
+      'The browser extension’s popup on a page that is already saved. Under Saved are the ' +
+      'page’s title and address and the list it is in. Under Keep a copy, the Read mode ' +
+      'button has a tick, beside a Screenshot button, and below them Include images is ' +
+      'ticked and dimmed. Open Bracemark follows, and the last line reads Synced just now.',
+    caption:
+      'The browser extension after a save. This page already has a read-mode copy; Screenshot ' +
+      'keeps the part of the page in view.',
+  },
   // `mobile-ios-save-from-any-app` from `npm run shot:mobile -- ios`, on a
   // 402pt-wide iPhone, cut down to the sheet:
   //

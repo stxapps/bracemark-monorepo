@@ -238,6 +238,10 @@ interface ExtScene {
 // whole flow and only writes the PNGs asked for — the flow IS the setup.
 export const EXT_SCENES: ExtScene[] = [
   { id: 'ext-save', what: 'the popup on a page — list and tags chosen, Save unpressed' },
+  // ⚠ ALSO A DOCS FIGURE — `extension-keep-a-copy` in the site's
+  // content/figures.ts, on /docs/read-mode-and-screenshots. Its entry declares
+  // 360x365 and its alt text reads this state back (Read mode kept, Include
+  // images ticked and dimmed), so a change to this screen is a re-take there too.
   {
     id: 'ext-saved',
     what: 'a page the library already holds — the corner cut, the list named, its read-mode copy kept',

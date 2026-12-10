@@ -1,0 +1,89 @@
+A saved link is an address. The page at that address can change, move, or go behind a sign-in, and then the link no longer leads to what you saved it for. Since 20 November, Bracemark can keep a copy of the page as well. The browser extension, the web app, and the Android app got it that day, and the iPhone and iPad app followed on 26 November. It’s part of <PlanName plan="plus" />.
+
+This post covers what a copy holds, what reads the page on each device, why a copy is never the page’s own HTML, and what we haven’t built. The steps for each device are in [read mode and screenshots](/docs/read-mode-and-screenshots).
+
+## Two kinds of copy
+
+A read-mode copy is the page’s article: its text, without the ads and menus, and its images if you choose. A screenshot is the part of the page that was in view when you saved it.
+
+Read mode came first because it’s the copy you go back to read, and it’s small. In November we measured both kinds on 62 public pages, captured with the browser extension’s own code and counted as stored. A read-mode copy’s text came to a median of 5.5 KB, compressed and encrypted. That’s smaller than the preview image every saved link already keeps, which was a median of 32 KB on the same pages.
+
+Not every page has an article. Of the 36 pages we chose as articles, read mode kept 31. A product page, a listing, or a dashboard usually gives none, and a screenshot is the copy for those. It keeps what you saw that day, signed in, such as a price or an order’s status. From a laptop with a high-density screen, a screenshot was a median of 135 KB.
+
+### Why only the part in view
+
+A screenshot of the whole page would mean scrolling the page you’re reading and stitching the pieces together. Chrome allows a browser extension about two captures a second, a header that stays on screen would repeat in every piece, and scrolling makes some pages load more as you go. The other way to capture a whole page needs a browser permission that shows a warning when you install the browser extension, and a banner across the tab while it works. So the screenshot keeps the part in view, and the setting that turns it on says so.
+
+## What reads the page
+
+To keep a copy, something has to read the page. Which one depends on where you are, and that decides whether the copy can come from a page behind your sign-in.
+
+| Where you keep it                            | What reads the page                   | A page behind your sign-in? |
+| -------------------------------------------- | ------------------------------------- | --------------------------- |
+| Browser extension, as you save or just after | Your browser, from the open tab       | Yes                         |
+| iPhone or iPad, sharing from Safari          | Safari, from the page as you see it   | Yes                         |
+| iPhone or Android app, from a link’s Read    | The app, with the page open inside it | Yes, once you sign in there |
+| Web app, with Keep a read-mode copy          | Our link-extraction service           | No                          |
+
+The first three read the page on your device, and none of them sends its address to our link-extraction service.
+
+The phone apps can’t use your browser’s sign-ins. The page opens inside the app, which keeps sign-ins of its own, so you sign in to a site there once. That screen is also how you keep a copy of a link shared from Android, or from an iPhone app other than Safari. Those shares bring the link and no copy.
+
+We tried making a copy from such a share in the app itself, by fetching the page and finding its article on the phone. It found the article on most pages, but it’s slow. On an M1 Mac, running the app’s own JavaScript engine, it took a median of 0.2 seconds a page and up to 4.5 seconds. A low-end Android phone is several times slower, and the app would be held up while it ran, just as you reopen it. So we haven’t shipped it.
+
+A web app can’t read another site’s pages, because the browser blocks it. So in the web app, a read-mode copy comes from our link-extraction service, under a setting called Server read mode. It’s off unless you turn it on, and it fetches a page only when you click Keep a read-mode copy, one link at a time. The service receives the link’s address, not your account, and briefly holds your IP address for its rate limit. It can’t sign in, and it keeps no copy from a site whose robots.txt file asks services like ours not to. Some sites turn it away entirely. The reader then names the ways that still work, instead of asking you to try again. [Who sees a link when Bracemark fetches its preview](/blog/link-preview-privacy) has more on what the service does with an address.
+
+### Why only the browser extension takes screenshots
+
+A screenshot is meant to show what you saw. Taken by our service, it would show what a server saw later: signed out, behind the page’s cookie banner, from a data-centre address that many sites block. It would fail on the pages a screenshot is for.
+
+On a phone, the screenshot would come from a second tap after the save, not from the moment you saved. A page you haven’t signed in to inside the app would show its sign-in form. And the part of a page in view on a phone is mostly its header. We haven’t built it.
+
+## A copy is never the page’s HTML
+
+A copy is shown inside the app that holds the key to your library. If we kept a page’s HTML and showed it there, anything the page slipped past a cleaning step could run as part of the app. Cleaning HTML well enough means anticipating every page ever written.
+
+So a read-mode copy is a list of plain blocks, such as headings, paragraphs, quotes, list items, code, tables, and figures. Each holds plain text with a few marks, like bold, italic, or a link. The reader turns them into text on screen, and nothing in a copy can run. The same blocks draw natively in the phone apps, without a web view.
+
+It also means opening a copy contacts no one. A copy holds no address that it loads. An image in it is the image’s bytes, kept with the copy, so reading it later sends the site no request.
+
+Blocks have a cost. The page’s layout is gone, along with anything that doesn’t fit a block. A table with merged cells reads as its text followed by empty cells, and an icon in the middle of a sentence is left out.
+
+## Images, if you want them
+
+Images are off unless you turn on Include images in read-mode copies. It sits under every button that keeps a read-mode copy, as well as in Settings, and it’s one setting for your whole account.
+
+They’re off because of storage. On the pages we measured, a link with its preview and a read-mode copy’s text averaged about 43 KB. With images on, that rose to about 216 KB. An article’s images are capped at 4 MB together, and each one is saved again as a JPEG no more than 1,024 pixels on its longest side.
+
+Some images aren’t kept. An SVG is markup, which a copy never holds, so it stays out. In our measurement that was 26 of 232 images, nearly all of them diagrams in technical documentation. On three pages, they were every image the article had.
+
+Turning the setting on doesn’t add images to copies you already have. Keeping a copy again does, and it takes the page as it is then.
+
+## Where a copy lives
+
+Each copy is encrypted on your device before it syncs, the same way as your links, so our servers store it as bytes we hold no key to open. With Server read mode, our service did read the page to make the copy, and it keeps neither the page nor its address. For that you’re relying on how we built and run it; our [post on previews](/blog/link-preview-privacy) covers what your browser can show you and what it can’t.
+
+A copy downloads to a device the first time you open it there. If you’ll want it without a connection, open it once while you’re online.
+
+Search doesn’t look inside a copy. Search runs on each device, over what that device holds, because a server that cannot read your links cannot search them for you either. A device holds a copy only after you’ve opened it there, so search inside copies would find some links and miss others.
+
+## When a link has no copy
+
+Most links have none: links you imported, links saved on <PlanName plan="free" />, and links saved while copies were turned off. For those, and for a page that has changed since, the reader’s ⋯ menu has Open in Wayback Machine. It opens the Internet Archive’s capture of that address nearest the day you saved the link.
+
+The app builds that address on your device and sends nothing until you choose it. It doesn’t check first whether a capture exists, because asking would hand the Internet Archive your saved addresses one at a time. It never asks the Wayback Machine to save a page either, since that would make the address public. And the Wayback Machine holds what a crawler saw of the public web, so it has nothing from behind a sign-in.
+
+## What it costs, and what isn’t built
+
+Keeping a copy is a <PlanName plan="plus" /> feature. If your plan ends, the copies you kept stay readable, and you can still export or delete them. Only keeping new ones stops. Copies count towards your account’s storage, and a Bracemark backup includes every one. HTML bookmarks, CSV, and plain text exports don’t include any.
+
+Deleting a copy deletes it from all your devices, and we can’t bring it back. Keeping one again takes the page as it is then, which may not match the copy you deleted.
+
+What we haven’t built:
+
+- Screenshots outside the browser extension, or of a whole page.
+- A copy kept as you share from Android, or from an iPhone app other than Safari. Tap Read in the link’s menu in the app to keep one.
+- SVG images in a read-mode copy.
+- Search inside copies.
+
+The wider costs of how Bracemark is built apply here too. Search runs on each device, there are no shared lists, and we cannot reset your password. [How encryption and search work](/docs/how-encryption-and-search-work) explains them.

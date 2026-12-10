@@ -113,6 +113,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'This week’s advisories are about public-key cryptography. Your links are encrypted with AES-256. Our sign-in signature is the part we’re changing.',
     publishedAt: '2026-12-05T00:00:00Z',
   },
+  {
+    slug: 'keeping-a-copy-of-a-page',
+    title: 'Keeping a copy of the page behind a link',
+    description:
+      'Bracemark can keep a page’s article or a screenshot of what you saw. We explain what reads the page on each device, why a copy isn’t HTML, and what it costs.',
+    publishedAt: '2026-12-09T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

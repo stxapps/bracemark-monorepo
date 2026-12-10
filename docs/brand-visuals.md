@@ -431,7 +431,7 @@ and the string that constant says now.
 changes; **a screenshot caption changes**; **the slogan changes** (the promo tile
 below and the film's last frame are set in it); **a `SIGNATURE` string changes**
 (any picture that draws the hero's panel — the film does); the mark changes; a `--color-*` token moves; the links list layout changes shape; the browser extension's popup changes
-shape; the share sheet does; the Advanced search panel gains, loses or renames a field; the
+shape (its save screen, or the Keep a copy row on its saved screen); the share sheet does; the Advanced search panel gains, loses or renames a field; the
 selection bar, the Sync row in Settings → Data, the import's over-limit question, the Edit link
 dialog or the welcome's recovery step (after create-account) is reworded or rearranged; the free plan's link cap moves (the import figure prints it); or a screenshot
 shows a screen that no longer exists. Nothing else will
