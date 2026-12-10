@@ -107,6 +107,11 @@ const AUTO_BUDGET = 40 * STEP;
 const RETRY_BASE_MS = 2_000;
 const RETRY_MAX_MS = 60_000;
 
+// How long the list must hold still before its viewable rows become the drain's page
+// (`reportDisplayedLinkPaths`). Above a fling's frame-to-frame gap and below the
+// notice of a reader who stopped on a row whose preview is missing.
+const DISPLAYED_SETTLE_MS = 250;
+
 interface LinkPreviewsContextValue {
   // Is un-gestured on-device extraction live at all (mode `all`, store ready)? When false,
   // the automatic drain and `generateAll` are no-ops — but `fetchPreviewsNow` still works, unless
@@ -197,15 +202,41 @@ export function LinkPreviewsProvider({ children }: { children: ReactNode }) {
   const [displayedLinkPaths, setDisplayedLinkPaths] = useState<string[]>([]);
   const displayedLinkPathsRef = useRef(displayedLinkPaths);
   displayedLinkPathsRef.current = displayedLinkPaths;
-  // Deduped on report so an unchanged page keeps a stable reference — load-bearing here,
-  // since FlashList fires onViewableItemsChanged freely and this array is a read dep.
+  // ⚠ A report is COMMITTED only once the list has held still for DISPLAYED_SETTLE_MS.
+  // FlashList fires onViewableItemsChanged on nearly every frame of a fling, and each
+  // committed report re-renders this provider — some 180 fibers deep, under the router's
+  // three navigators — changes the wake read's deps, runs that read on the JS thread, and
+  // commits again with its answer. Committed per report, it was 278 of the 694 commits
+  // eight swipes down Show All made on the iPhone simulator (2026-12-10, a commit hook
+  // over the dev build), each paying React's per-bailout walk to the root
+  // (`propagateParentContextChanges`, ~1 s of a 12 s first-session window). The drain
+  // works the rows the user STOPPED on, so nothing it does needs the frames in between.
+  // An empty report — the pane unmounting — commits at once: the drain must stop working
+  // a page nobody is looking at, not a beat later. Deduped either way, so an unchanged
+  // page keeps a stable reference (this array is a read dep).
+  const displayedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportDisplayedLinkPaths = useCallback((linkPaths: string[]) => {
-    setDisplayedLinkPaths((prev) =>
-      prev.length === linkPaths.length && prev.every((path, i) => path === linkPaths[i])
-        ? prev
-        : linkPaths,
-    );
+    if (displayedTimerRef.current !== null) clearTimeout(displayedTimerRef.current);
+    displayedTimerRef.current = null;
+    const commit = () =>
+      setDisplayedLinkPaths((prev) =>
+        prev.length === linkPaths.length && prev.every((path, i) => path === linkPaths[i])
+          ? prev
+          : linkPaths,
+      );
+    if (linkPaths.length === 0) commit();
+    else
+      displayedTimerRef.current = setTimeout(() => {
+        displayedTimerRef.current = null;
+        commit();
+      }, DISPLAYED_SETTLE_MS);
   }, []);
+  useEffect(
+    () => () => {
+      if (displayedTimerRef.current !== null) clearTimeout(displayedTimerRef.current);
+    },
+    [],
+  );
 
   // Resume point for the whole-library walk — a ref, so the drain advances it across steps
   // without re-scanning from the top (what keeps generate-all O(library), not O(library²)).

@@ -1278,7 +1278,13 @@ drain is the direct analogue of the web provider — expo-react's
 `contexts/link-previews-provider.tsx` over `lib/device-link-previews.ts`, with
 `AppState === 'active'` in place of the visibility gate, FlashList's viewable rows
 in place of the virtualizer window feeding `reportDisplayedLinkPaths`, and the same
-explicit "Generate all" / `pause()` pair. It covers save-time extraction,
+explicit "Generate all" / `pause()` pair. ⚠ **The viewable rows become the drain's
+page only once the list has held still for 250 ms** (an empty report, the pane
+leaving, commits at once). FlashList reports on nearly every frame of a fling, and
+each committed report re-rendered the provider deep under the router's navigators
+and re-ran the wake read on the JS thread: 278 of 694 commits over eight swipes on
+the iPhone simulator, measured 2026-12-10. The drain works the rows a reader stopped
+on, so it gives up nothing. It covers save-time extraction,
 cross-device back-fill of what the user is actually looking at, and the
 whole-library job. Two honest platform notes on it. First, the gestured save gets
 its own entry point, `fetchPreviewsNow(linkPaths)` — outside the queue, the budget and

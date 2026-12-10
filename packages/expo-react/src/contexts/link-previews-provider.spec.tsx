@@ -57,9 +57,15 @@ jest.mock('../hooks/use-settings', () => ({
 // whatever the mode; the drain case fills them.
 let mockProbe: unknown[] = [];
 let mockRawPending = 0;
+// Every displayed page the probe's read was keyed on, render by render — what a
+// committed report changes (deps: enabled, isGeneratingAll, displayedLinkPaths, username).
+const mockProbePages: unknown[] = [];
 jest.mock('../hooks/use-live-read', () => ({
-  useLiveRead: (_read: unknown, deps: unknown[]) =>
-    deps.length === 4 ? mockProbe : mockRawPending,
+  useLiveRead: (_read: unknown, deps: unknown[]) => {
+    if (deps.length !== 4) return mockRawPending;
+    mockProbePages.push(deps[2]);
+    return mockProbe;
+  },
 }));
 
 const mockReadPendingForPaths = jest.fn();
@@ -105,6 +111,7 @@ const link = (path: string) => ({ path, url: `https://example.com/${path}` });
 
 let fetchPreviewsNow: (linkPaths: string[]) => void = () => undefined;
 let generateAll: () => void = () => undefined;
+let reportDisplayedLinkPaths: (linkPaths: string[]) => void = () => undefined;
 
 // Renders the tally so a re-render is what the assertions read, and hands the
 // entry points out so a test can make the save or press Generate all.
@@ -116,6 +123,9 @@ function Probe() {
   useEffect(() => {
     generateAll = context.generateAll;
   }, [context.generateAll]);
+  useEffect(() => {
+    reportDisplayedLinkPaths = context.reportDisplayedLinkPaths;
+  }, [context.reportDisplayedLinkPaths]);
   return <Text>{`in flight: ${context.gesturedInFlightCount}`}</Text>;
 }
 
@@ -132,6 +142,8 @@ beforeEach(() => {
   mockMode = 'saves';
   fetchPreviewsNow = () => undefined;
   generateAll = () => undefined;
+  reportDisplayedLinkPaths = () => undefined;
+  mockProbePages.length = 0;
   mockProbe = [];
   mockRawPending = 0;
   mockUnreadable = new Set();
@@ -309,4 +321,45 @@ test('hands the unreadable record to the gesture, the auto drain and the library
   expect(handed.length).toBeGreaterThanOrEqual(3);
   for (const set of handed) expect(set).toEqual(new Set(['extractions/a.enc']));
   appState.currentState = currentState;
+});
+
+// THE DISPLAYED PAGE IS THE ONE THE LIST STOPPED ON. FlashList reports viewable rows on
+// nearly every frame of a fling, and a committed report re-renders this provider deep in
+// the tree and re-runs the wake read — 278 of the 694 commits eight swipes made, measured
+// on the iPhone simulator (the source's ⚠). Each case fails silently without the settle:
+// the drain still works the right rows, only the frames pay.
+describe('the displayed page', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  const pagesSeen = () => new Set(mockProbePages).size;
+
+  test('commits a fling of reports once, as the last page, after the list holds still', () => {
+    mount();
+    const before = pagesSeen();
+    act(() => {
+      for (let i = 0; i < 30; i += 1) reportDisplayedLinkPaths([`links/${i}.enc`, `links/${i + 1}.enc`]);
+    });
+    act(() => void jest.advanceTimersByTime(249));
+    expect(pagesSeen()).toBe(before);
+
+    act(() => void jest.advanceTimersByTime(1));
+    expect(pagesSeen()).toBe(before + 1);
+    expect(mockProbePages.at(-1)).toEqual(['links/29.enc', 'links/30.enc']);
+  });
+
+  // The positive control for the other direction: leaving the pane must stop the drain
+  // working its page now, not a settle later.
+  test('commits an empty page at once', () => {
+    mount();
+    act(() => reportDisplayedLinkPaths(['links/a.enc']));
+    act(() => void jest.advanceTimersByTime(250));
+    expect(mockProbePages.at(-1)).toEqual(['links/a.enc']);
+
+    act(() => reportDisplayedLinkPaths([]));
+    expect(mockProbePages.at(-1)).toEqual([]);
+  });
 });

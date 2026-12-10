@@ -5287,10 +5287,12 @@ Web is the production export at 4× CPU; iOS is the iPhone 17 Pro simulator on
 the production bundle. Each cell is dropped frames / longest task or stall /
 blocking.
 
-| leg                    | web, varied         | web, hosts               | iOS, varied        | iOS, hosts                                 |
-| ---------------------- | ------------------- | ------------------------ | ------------------ | ------------------------------------------ |
-| first-session (median) | 38 / none / 0, of 3 | 51 / none / 0, of 3      | 315 / 215 / 889 ms | 417–494 / 243–264 / 1,479–2,565 ms, 2 runs |
-| browse                 | 15 / none / 0       | 26–31 / none / 0, 2 runs | —                  | 112 / 236 / 351 ms                         |
+| leg                    | web, varied         | web, hosts               | iOS, varied        | iOS, hosts, before                         | iOS, hosts, after  |
+| ---------------------- | ------------------- | ------------------------ | ------------------ | ------------------------------------------ | ------------------ |
+| first-session (median) | 38 / none / 0, of 3 | 51 / none / 0, of 3      | 315 / 215 / 889 ms | 417–494 / 243–264 / 1,479–2,565 ms, 2 runs | 335 / 172 / 819 ms |
+| browse                 | 15 / none / 0       | 26–31 / none / 0, 2 runs | —                  | 112 / 236 / 351 ms                         | 98 / 115 / 290 ms  |
+
+_Before_ and _after_ on iOS are the three changes listed below.
 
 - **The first runs failed their own positive control, both ways round.** Web's
   favicon guess recorded the `image` tier's 429 as `none` for a week
@@ -5304,19 +5306,39 @@ blocking.
   through the 10 s `Retry-After`, so most of the window's favicon writes land in
   the 8 s rest after it, and single runs range 21–97 on the same code. Read
   web's hosts leg by its median, never one run.
-- **iOS: the difference is not mostly favicons.** A `--profile` window
-  (unminified, 12.2 s busy) put the favicon code at about 400 ms: the rows'
-  `useFaviconUri`, and expo-file-system's `File`/`Directory` constructors
-  joining paths through the URL polyfill (the directory is now built once,
-  `favicon-store.ts`). The rest is the commit (`completeRoot`, 3.0 s), React
-  re-walking the tree for a context that changes value (1.0 s,
-  `propagateParentContextChanges` under `bailoutOnAlreadyFinishedWork`), image
-  file lookups (`readFileUris`, 0.6 s) and the previews drain's reads
-  (`readLinksPendingTitleImageForLinkPaths`). That drain runs because `hosts`
-  sets `deviceExtractionMode: 'all'` and `varied` leaves it off. So the two
-  columns differ in two things, and a third library with the mode on and the
-  seed's hosts is what would separate them. Which provider's value changes is
-  the next question, not answered here.
+- **iOS: the difference was mostly not favicons, and most of it is gone.** A
+  `--profile` window (unminified, ~12 s busy) put the favicon code at about
+  400 ms. Three fixes, measured profile against profile:
+  - **expo-file-system's `Directory` was rebuilt on every lookup** — once per
+    favicon and once per preview image as rows mount — and its constructor joins
+    the path through the URL polyfill on the JS thread: 913 ms, down to 208 ms
+    with both store directories built once (`file-store.ts`,
+    `favicon-store.ts`).
+  - **The previews provider committed every viewable-rows report**, about 180
+    fibers deep, and re-ran its wake read each time: 278 of 694 commits over
+    eight swipes, a dev-build commit hook said. It now commits once the list has
+    held still for 250 ms ([link-extraction.md](./link-extraction.md), _expo:fg_);
+    the wake read went from 360 ms to 90 ms.
+  - The favicon path itself, 352 ms to 87 ms, mostly the directory above.
+- **⚠ What is left is the tree's depth, and no provider is changing value.**
+  `propagateParentContextChanges` (~1.0 s, unchanged by all of the above) is
+  React 19's lazy context propagation: every component that bails out walks its
+  `return` chain to the root, stopping only at a fiber that itself bailed in the
+  same render (`ReactFabric-prod.js`, the `262144` flag), which no ancestor of
+  a re-rendering list ever is. The downward half, which a provider's new value
+  would cost, read 34 ms. A `LinkRow` sits 397 fibers deep (131 of them context
+  providers), most of them the router's three nested navigators: the root stack,
+  `(app)`'s stack and the links drawer. FlashList re-renders its view holders on
+  nearly every scroll frame, and each one that bails pays that walk. So the cost
+  is renders × visible rows × depth, and of the three only the depth is ours to
+  change: flattening the navigators is the lever, and an architecture decision,
+  not a fix. A commit hook over the dev build (`__REACT_DEVTOOLS_GLOBAL_HOOK__`,
+  counting the components that re-rendered with their props unchanged) is how to
+  tell a new self-triggered render apart from FlashList's own.
+- **`hosts` and `varied` still differ in two things on iOS:** the many hosts, and
+  `deviceExtractionMode: 'all'`, which `hosts` needs to license the favicon guess
+  and `varied` leaves off. After the fixes they read alike, so separating them is
+  no longer worth a third library.
 
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109

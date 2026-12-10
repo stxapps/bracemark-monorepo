@@ -21,8 +21,18 @@ import { newScratchFile } from './cache-files';
 // would silently re-break "already downloaded" bookkeeping in `items`).
 const DATA_FILES_DIR = 'bracemark-files';
 
+// Built once. A Directory's constructor joins its path through the URL polyfill on
+// the JS thread, and every row's preview image resolves through here
+// (`readFileUris`, one lookup per image as rows mount): profiled on the iPhone
+// simulator's first scroll through 1,000 links (2026-12-10, `--profile`),
+// rebuilding it was 704 ms of a 12.4 s busy window, more than the commits' context
+// walk costs. A Directory holds a path, not a snapshot — `exists`, `create` and
+// `delete` ask the disk each time — so clearDataFiles removing the folder leaves
+// this one as good as a new one.
+let filesDir: Directory | undefined;
 function dataFilesDir(): Directory {
-  return new Directory(Paths.document, DATA_FILES_DIR);
+  filesDir ??= new Directory(Paths.document, DATA_FILES_DIR);
+  return filesDir;
 }
 
 // The on-disk location for an `items` path (`files/f_abc.enc`). Paths are flat
