@@ -72,7 +72,9 @@ describe('settleCreateAccount', () => {
       session: { token: 'tok' },
     });
     // The sign-in proves the same key pair, for the same canonical name.
-    const [, input] = call.mock.calls.find(([endpoint]) => endpoint === signInEndpoint)!;
+    const signInCall = call.mock.calls.find(([endpoint]) => endpoint === signInEndpoint);
+    if (!signInCall) throw new Error('no sign-in call');
+    const [, input] = signInCall;
     const { payload, signature } = input as { payload: string; signature: string };
     expect(JSON.parse(payload)).toMatchObject({
       action: 'sign-in',
