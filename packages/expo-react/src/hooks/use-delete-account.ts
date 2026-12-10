@@ -76,16 +76,21 @@ export function useDeleteAccount() {
       const signature = await account.sign(payload);
 
       // From here until endSession has run, a `session_revoked` for ANY generation
-      // of this account is the answer to the POST below, not a remote wipe: the
-      // deletion revokes every session of the account before it answers, and a
-      // sync request already in flight lands in that gap with exactly that verdict
-      // (docs/sessions.md, _a sign-out's own revocation_). Keyed by the username,
-      // like the endSession below, not by a generation: a resume while the
-      // password was being checked mints one the request then carries.
-      const endDelete = beginSignOut({ username });
+      // of this account MAY be the answer to the POST below: a successful deletion
+      // revokes every session of the account before it answers, and a sync request
+      // already in flight lands in that gap with exactly that verdict
+      // (docs/sessions.md, _a sign-out's own revocation_). It is ours only if the
+      // POST succeeds — the server refuses it with that same `session_revoked`
+      // when another device revoked this one first, and then the account is still
+      // there — so the provider holds the verdict's label until `answered` below
+      // (or `close`, which answers no). Keyed by the username, like the endSession
+      // below, not by a generation: a resume while the password was being checked
+      // mints one the request then carries.
+      const deletion = beginSignOut({ username });
       try {
         try {
           await api.call(deleteAccountEndpoint, { payload, signature });
+          deletion.answered(true);
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) throw new SubscriptionActiveError();
           // 401 = the key didn't match the stored credential (or a stale proof).
@@ -104,7 +109,7 @@ export function useDeleteAccount() {
         // captured when it began — not whatever the auth context holds by now.
         await endSession({ username });
       } finally {
-        endDelete();
+        deletion.close();
       }
       return username;
     },

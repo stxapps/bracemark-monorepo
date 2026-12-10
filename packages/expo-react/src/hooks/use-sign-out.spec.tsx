@@ -18,7 +18,10 @@ const mockEndSession = jest.fn((..._args: unknown[]) => Promise.resolve());
 let mockWindow: string[] = [];
 const mockBeginSignOut = jest.fn(({ generation }: { generation: string | null }) => {
   mockWindow.push(`open ${generation}`);
-  return () => void mockWindow.push(`close ${generation}`);
+  return {
+    answered: () => void mockWindow.push(`answered ${generation}`),
+    close: () => void mockWindow.push(`close ${generation}`),
+  };
 });
 
 jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) }));

@@ -88,14 +88,41 @@ interface AuthContextValue {
   // this context's view of it. Defaults to a deliberate 'signed-out' (→ '/').
   endSession: (target: EndTarget, reason?: EndReason) => Promise<void>;
   // A window opened before a request that revokes this device's own session, and
-  // closed (by calling the returned function) once its endSession has run: the
-  // same target, opened with the same EndTarget. useSignOut opens it for its
-  // generation (sign-out revokes one row); useDeleteAccount for its username
-  // (deletion revokes every row of the account, a resumed one included). While it
-  // is open, a `session_revoked` verdict for a record it targets is the server
-  // answering OUR request — a sync request that left before it and landed after
-  // the revocation — so it ends the session as 'signed-out', not as a remote wipe.
-  beginSignOut: (target: EndTarget) => () => void;
+  // closed once its endSession has run: the same target, opened with the same
+  // EndTarget. useSignOut opens it for its generation (sign-out revokes one row);
+  // useDeleteAccount for its username (deletion revokes every row of the account,
+  // a resumed one included). While it is open, a `session_revoked` verdict for a
+  // record it targets may be the server answering OUR request — a sync request that
+  // left before it and landed after the revocation — and then it ends the session
+  // as 'signed-out', not as a remote wipe. WHEN it is ours differs by kind:
+  //   - a sign-out ends this session whatever its POST answers (the POST is best
+  //     effort; endSession follows regardless), so its window is ours from the
+  //     moment it opens;
+  //   - a deletion ends it only if the server deleted the account. A deletion the
+  //     server REFUSES — it answers `session_revoked` itself when another device
+  //     revoked this one first, or 409 — leaves the account in place, and the same
+  //     verdict is then a remote wipe. So a deletion's window is ours only once
+  //     `answered(true)` says the POST succeeded, and a verdict that meets an
+  //     unanswered one WAITS for the answer before choosing the label (onVerdict).
+  //     `close()` answers false if nothing did, so no path leaves a verdict waiting.
+  beginSignOut: (target: EndTarget) => EndWindow;
+}
+
+// The handle beginSignOut returns. `answered` is the deletion's; a sign-out only
+// closes.
+export interface EndWindow {
+  answered: (ended: boolean) => void;
+  close: () => void;
+}
+
+// One open window. `ended` is whether this request ends the session: decided at
+// once for a sign-out, at the POST's answer for a deletion; `decided` resolves
+// when it is.
+interface OpenWindow {
+  target: EndTarget;
+  ended: boolean | undefined;
+  decided: Promise<void>;
+  decide: (ended: boolean) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -126,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The sign-outs and account deletions this process is running right now
   // (beginSignOut): one entry per window, so two overlapping windows on the same
   // target each close only their own.
-  const signingOutRef = useRef(new Set<EndTarget>());
+  const signingOutRef = useRef(new Set<OpenWindow>());
 
   // Show a persisted record in React state.
   const adopt = useCallback(
@@ -275,6 +302,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // collapses, and a slow answer for a replaced token changes nothing.
   const onVerdict = useCallback(
     async ({ verdict, generation }: SessionVerdictEvent) => {
+      // A deletion of the signed-in account whose POST hasn't answered can't yet
+      // say whether a `session_revoked` is its own (beginSignOut): wait for the
+      // answer, OUTSIDE the lock, which the deletion's endSession takes. The wipe
+      // waits for that one request at most — its call has a deadline, and the
+      // hook's `finally` closes the window on every path.
+      const waiting =
+        verdict === 'revoked'
+          ? [...signingOutRef.current].filter(
+              (w) =>
+                w.ended === undefined &&
+                'username' in w.target &&
+                w.target.username === usernameRef.current,
+            )
+          : [];
+      await Promise.all(waiting.map((w) => w.decided));
       await withSessionLock(async () => {
         let persisted: SessionRecord | null;
         try {
@@ -291,10 +333,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // every session of the account; a sync request already in flight lands in
         // between with this same verdict. Same wipe, other reason — read as
         // 'revoked', a deliberate sign-out (or deletion) said "signed out from
-        // another device" (docs/sessions.md, _a sign-out's own revocation_).
+        // another device" (docs/sessions.md, _a sign-out's own revocation_). A
+        // deletion counts only once its POST succeeded: one the server refused
+        // leaves the account, and its user must not land where a finished
+        // deletion lands (beginSignOut).
         if (verdict === 'revoked') {
           const held = persisted;
-          const own = [...signingOutRef.current].some((t) => isEndTarget(held, t));
+          // `waiting` too: a deletion that answered and closed meanwhile has left
+          // the set, and its answer still names this verdict.
+          const own = [...signingOutRef.current, ...waiting].some(
+            (w) => w.ended === true && isEndTarget(held, w.target),
+          );
           await teardown(own ? 'signed-out' : 'revoked');
           return;
         }
@@ -311,12 +360,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adopt, teardown],
   );
 
-  const beginSignOut = useCallback((target: EndTarget) => {
-    // A copy, so the entry is this window's own even if a caller reuses the object.
-    const entry: EndTarget = { ...target };
+  const beginSignOut = useCallback((target: EndTarget): EndWindow => {
+    let resolve = () => undefined as void;
+    const entry: OpenWindow = {
+      // A copy, so the entry is this window's own even if a caller reuses the object.
+      target: { ...target },
+      ended: undefined,
+      decided: new Promise<void>((r) => {
+        resolve = r;
+      }),
+      decide: (ended) => {
+        if (entry.ended !== undefined) return;
+        entry.ended = ended;
+        resolve();
+      },
+    };
+    // A sign-out is ours from the start; a deletion once its POST says so.
+    if (!('username' in target)) entry.decide(true);
     signingOutRef.current.add(entry);
-    return () => {
-      signingOutRef.current.delete(entry);
+    return {
+      answered: (ended) => entry.decide(ended),
+      close: () => {
+        entry.decide(false);
+        signingOutRef.current.delete(entry);
+      },
     };
   }, []);
 

@@ -36,7 +36,7 @@ import { type AuthApiClient, sessionProbeEndpoint } from '@stxapps/shared';
 import type { SessionRecord } from '../data/session-store';
 import * as store from '../data/session-store';
 import * as syncStore from '../data/sync-store';
-import { AuthProvider, useAuth } from './auth-provider';
+import { AuthProvider, type EndWindow, useAuth } from './auth-provider';
 
 // Test-only handles on the stub below.
 interface StoreStub {
@@ -311,9 +311,9 @@ describe('the rule, as a table', () => {
   // revocation_). Once the window closes, the verdict means a remote wipe again.
   it('wipes on `session_revoked` during this generation’s own sign-out as signed-out', async () => {
     await signedIn();
-    let endSignOut = () => undefined as void;
+    let signOut: EndWindow | undefined;
     act(() => {
-      endSignOut = auth.beginSignOut({ generation: 'gen-1' });
+      signOut = auth.beginSignOut({ generation: 'gen-1' });
     });
 
     await verdict('revoked');
@@ -322,7 +322,7 @@ describe('the rule, as a table', () => {
     expect(mockClearData).toHaveBeenCalledTimes(1);
     expect(stub.__persisted()).toBeNull();
     expect(text('reason')).toBe('signed-out');
-    endSignOut();
+    signOut?.close();
   });
 
   it('still reads `session_revoked` as a remote wipe outside its sign-out window', async () => {
@@ -330,7 +330,7 @@ describe('the rule, as a table', () => {
     act(() => {
       // Another generation's window, and this one's, opened and closed.
       auth.beginSignOut({ generation: 'gen-0' });
-      auth.beginSignOut({ generation: 'gen-1' })();
+      auth.beginSignOut({ generation: 'gen-1' }).close();
     });
 
     await verdict('revoked');
@@ -342,25 +342,68 @@ describe('the rule, as a table', () => {
   // Deleting an account revokes EVERY session of it, so its window names the
   // account, not a generation: a resume while the password was being checked
   // holds one the deletion never captured, and its sync still hears the answer.
-  it('wipes on `session_revoked` for any generation of the account being deleted as signed-out', async () => {
+  // The verdict is the deletion's only once the POST succeeded, so it waits for
+  // that answer — and wipes the moment it comes.
+  it('wipes on `session_revoked` for any generation of the account being deleted as signed-out, once the deletion succeeded', async () => {
     await signedIn({ generation: 'gen-2' });
-    let endDelete = () => undefined as void;
+    let deletion: EndWindow | undefined;
     act(() => {
-      endDelete = auth.beginSignOut({ username: 'alice' });
+      deletion = auth.beginSignOut({ username: 'alice' });
     });
 
     await verdict('revoked', 'gen-2');
+    // Waiting for the deletion's answer: nothing wiped, nothing labelled yet.
+    expect(status()).toBe('authenticated');
+    expect(mockClearData).not.toHaveBeenCalled();
+
+    act(() => deletion?.answered(true));
 
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     expect(mockClearData).toHaveBeenCalledTimes(1);
     expect(stub.__persisted()).toBeNull();
     expect(text('reason')).toBe('signed-out');
-    endDelete();
+    deletion?.close();
+  });
+
+  // The server refuses the deletion with `session_revoked` when another device
+  // revoked this one first, and the account is still there: the wipe is a remote
+  // one, and must not land where a finished deletion lands.
+  it('wipes as revoked when the deletion it waited for was refused', async () => {
+    await signedIn();
+    let deletion: EndWindow | undefined;
+    act(() => {
+      deletion = auth.beginSignOut({ username: 'alice' });
+    });
+
+    await verdict('revoked');
+    expect(status()).toBe('authenticated');
+
+    // The hook's `finally`: closed with no answer, which answers no.
+    act(() => deletion?.close());
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(mockClearData).toHaveBeenCalledTimes(1);
+    expect(stub.__persisted()).toBeNull();
+    expect(text('reason')).toBe('revoked');
+  });
+
+  it('wipes as revoked when the deletion answered no before the verdict', async () => {
+    await signedIn();
+    act(() => {
+      const deletion = auth.beginSignOut({ username: 'alice' });
+      deletion.answered(false);
+    });
+
+    await verdict('revoked');
+
+    await waitFor(() => expect(status()).toBe('unauthenticated'));
+    expect(text('reason')).toBe('revoked');
   });
 
   it('reads `session_revoked` as a remote wipe while only another account is being deleted', async () => {
     await signedIn();
     act(() => {
+      // Never answered: a window for another account holds no verdict of this one's.
       auth.beginSignOut({ username: 'bob' });
     });
 

@@ -32,7 +32,7 @@ export function useSignOut() {
       // in flight lands after the revocation with exactly that verdict, and the
       // provider must end the session as this sign-out, not as "signed out from
       // another device" (docs/sessions.md, _a sign-out's own revocation_).
-      const endSignOut = beginSignOut({ generation });
+      const signOut = beginSignOut({ generation });
 
       // Step 1: ask the server to revoke this session, while the bearer token is
       // still held (once endSession clears the local session, the token is gone).
@@ -57,7 +57,7 @@ export function useSignOut() {
       try {
         await endSession({ generation });
       } finally {
-        endSignOut();
+        signOut.close();
       }
     },
   });

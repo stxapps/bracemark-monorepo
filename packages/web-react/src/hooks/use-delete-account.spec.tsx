@@ -27,7 +27,10 @@ const mockEndSession = jest.fn((target: unknown) => {
 });
 const mockBeginSignOut = jest.fn((target: unknown) => {
   mockLog.push(`open ${JSON.stringify(target)}`);
-  return () => void mockLog.push(`close ${JSON.stringify(target)}`);
+  return {
+    answered: (ended: boolean) => void mockLog.push(`answered ${ended}`),
+    close: () => void mockLog.push(`close ${JSON.stringify(target)}`),
+  };
 });
 const mockCall = jest.fn((endpoint: unknown) => {
   if (endpoint === readPasswordDoorEndpoint) return Promise.resolve({ wrappedDek: '00', iv: '00' });
@@ -95,10 +98,13 @@ it('ends the deleted account, even after this context moved to another one', asy
 
   expect(mockEndSession).toHaveBeenCalledTimes(1);
   expect(mockEndSession).toHaveBeenCalledWith({ username: 'alice' });
-  // The window spans the POST and the local end, on the same account.
+  // The window spans the POST and the local end, on the same account, and says
+  // the deletion succeeded BEFORE the local end, whose lock a waiting verdict
+  // would otherwise sit in front of.
   expect(mockLog).toEqual([
     'open {"username":"alice"}',
     'delete',
+    'answered true',
     'end {"username":"alice"}',
     'close {"username":"alice"}',
   ]);
@@ -116,6 +122,7 @@ it('ends nothing when the server refuses the deletion', async () => {
   await waitFor(() => expect(result.current.isError).toBe(true));
 
   expect(mockEndSession).not.toHaveBeenCalled();
-  // A refusal still closes the window it opened.
+  // A refusal never says the deletion succeeded, and still closes the window it
+  // opened — which answers no, so a verdict waiting on it wipes as 'revoked'.
   expect(mockLog).toEqual(['open {"username":"alice"}', 'delete', 'close {"username":"alice"}']);
 });

@@ -569,10 +569,29 @@ A generation would be the wrong key for delete-account. The password check runs
 for seconds before the POST, and the api client reads the module session on
 every request, so a resume in that time sends the POST with a token whose
 generation no one captured; that generation's sync then hears the deletion's
-revocation with no window open. Every session of the account is revoked anyway,
-and the account is gone, so any `session_revoked` for it while the window is
-open is this deletion's. Another account adopted meanwhile has another
+revocation with no window open. Another account adopted meanwhile has another
 username, and its verdicts are unaffected.
+
+**A deletion's window is its own only once the POST succeeded.** A sign-out
+ends the session whatever its POST answers (the POST is best effort, and
+`endSession` follows regardless), so its window counts from the moment it
+opens. A deletion is different: the server can refuse it, and one of the ways
+it refuses is the same `session_revoked` — `requireAuth` answers that before
+any deletion runs when another device already revoked this one. A window that
+counted from its opening read that remote wipe as the deletion's: the device
+wiped, landed where a finished deletion lands, and left the user believing an
+account that still holds their encrypted data was gone. A 409 with a remote
+revocation in the same moment did the same. So the handle `beginSignOut`
+returns has two calls: `close()` for both, and `answered(true)`, which
+`useDeleteAccount` calls the moment its POST succeeds and BEFORE its
+`endSession`. A `session_revoked` that meets a deletion window for the
+signed-in account with no answer yet **waits for the answer before it takes the
+lifecycle lock** (the deletion's `endSession` needs that lock, which is why the
+answer comes first), then wipes — as `'signed-out'` if the deletion succeeded,
+as `'revoked'` if not. `close()` answers no when nothing answered, so every path
+out of the hook, the refusals and the client's deadline included, releases a
+waiting verdict. The wipe waits for that one request at most; it is never
+skipped.
 
 Two cases still read `'revoked'`, and both leave the same wipe. **The window is
 per context**: a web tab, or the browser extension's popup, that hears the
@@ -580,7 +599,8 @@ verdict while **another** context is signing out or deleting still reads it as
 `'revoked'`, and announces it so. That is the rarer case — the other context
 has to be mid-cycle in the same half second. And a delete-account POST that
 times out on the client after the server finished closes its window with no
-`endSession`; a later verdict then wipes as `'revoked'`.
+answer; the verdict then wipes as `'revoked'` — the honest reading of what the
+device knows, since it never heard the deletion succeed.
 
 The other session-ending endpoints have no such gap, because neither touches
 the caller's own session: "sign out other devices" (`revokeOtherSessions`)
