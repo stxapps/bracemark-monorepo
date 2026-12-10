@@ -292,7 +292,7 @@ export function CardLayout({
   // re-emits. The link at the top of the grid stays where it is on screen through
   // the reset, in whichever row it lands after a column change (the hook says why
   // it otherwise jumps).
-  useRemeasureHoldingAnchor({
+  const releaseHold = useRemeasureHoldingAnchor({
     virtualizer,
     getScrollElement: () => scrollEl,
     resetKey: JSON.stringify([columns, cardWidth, options, scrollEl !== null]),
@@ -328,7 +328,10 @@ export function CardLayout({
 
   // Coming back from the reader: page to the card it was opened from and put its row
   // in view, once (see the hook). Not before the width is measured — until then
-  // `columns` is a guess, and the row index is columns-dependent.
+  // `columns` is a guess, and the row index is columns-dependent. That same first
+  // width also resets the measurements above, so a hold from that reset is still
+  // pending when this scrolls; it is released first, or its second pass writes the
+  // top row back over the restored one (the hook says why).
   useRestoreReturnRow({
     links,
     isLoading,
@@ -336,8 +339,10 @@ export function CardLayout({
     showMore,
     ready: scrollEl !== null && contentWidth > 0,
     getScrollElement: () => scrollEl,
-    scrollToLink: (index) =>
-      virtualizer.scrollToIndex(Math.floor(index / columns), { align: 'center' }),
+    scrollToLink: (index) => {
+      releaseHold();
+      virtualizer.scrollToIndex(Math.floor(index / columns), { align: 'center' });
+    },
   });
 
   if (links.length === 0) return <EmptyState isLoading={isLoading} variant="card" />;

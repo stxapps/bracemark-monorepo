@@ -249,10 +249,12 @@ reset sets `scrollTop` so that link is the same distance from the top edge. It
 follows the link, not the row, into whatever grid row a column change puts it. It is
 not only for the user's own option change: `layout.enc` syncs, so another device's
 change re-lays this list out mid-read, and the card grid resets on every column or
-width change (the rail, a window resize). The hook's comment carries the four details
+width change (the rail, a window resize). The hook's comment carries the five details
 it depends on; the one that is silent when wrong is that the offset is read in
 RENDER, since rows mounting in the reset's commit correct `scrollTop` before any
-layout effect runs.
+layout effect runs. Another is that a scroll the layout asks for itself wins over a
+hold still pending: the hook returns `releaseHold`, and the layout calls it before
+it scrolls (below, _returning from the reader_).
 
 - **The list layout** measures the row itself. Heights cache by `getItemKey`,
   which is the link **path** rather than the default index, so a search or re-sort
@@ -558,7 +560,7 @@ browser's Back restores it as well as the ✕), and `useRestoreReturnRow`
 (`_layouts/shared/hooks.ts`, called by both layouts) reads it on the links page's mount
 and, while the link is not in the loaded rows and more exist, calls `showMore` once per
 loaded page; when the row is there it scrolls it to the centre and clears the record.
-Four rules, each of which fails silently:
+Five rules, each of which fails silently:
 
 - **By id, never by offset.** An offset is the quantity this section just showed to be
   meaningless against a re-paged, re-sorted or edited list — restored into a first page
@@ -574,6 +576,16 @@ Four rules, each of which fails silently:
 - **The layout says when it can place a row.** The card layout's row index depends on
   `columns`, a guess until the pane's width is measured, so it passes `ready` only
   after that; the list layout has no scroller while its empty state shows.
+- **The restore releases the reset's hold before it scrolls.** That first width also
+  changes the card grid's `resetKey`, so `ready` turns on in a reset's own commit. The
+  restore's `scrollToIndex` runs in that commit's passive effect, and React flushes it
+  before the re-render `measure()` asks for. That re-render is where the hold's second
+  pass runs. Unreleased, the second pass wrote the top row back over the restore, and
+  `scrollToIndex`'s reconcile loop did not undo it: it scrolls again only when its
+  target moves. Nothing was painted at the row first, so there was no flicker. The
+  pane just came back at the top. It hit a card in the first page of 50 only: a row
+  that has to be paged for scrolls a commit later, after the hold is spent. So it went
+  unseen by the measurement below. `READER-RETURN-001` holds it.
 
 Measured in a browser on `plus-full`'s Show All (1,000 links): the row opened at index
 649 (list) and 216 (card) came back centred from a cold first page of 50, by ✕ and by

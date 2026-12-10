@@ -232,7 +232,7 @@ export function ListLayout({
   // re-measured at once. Keyed on the options' VALUE: the object is rebuilt whenever
   // a settings file re-emits. The row at the top of the list stays where it is on
   // screen through the reset (the hook says why it otherwise jumps).
-  useRemeasureHoldingAnchor({
+  const releaseHold = useRemeasureHoldingAnchor({
     virtualizer,
     getScrollElement: () => scrollRef.current,
     resetKey: JSON.stringify(options),
@@ -266,7 +266,10 @@ export function ListLayout({
   }, [rows, hasMore, links.length, showMore]);
 
   // Coming back from the reader: page to the row it was opened from and put it in
-  // view, once (see the hook). The scroller exists only while there are rows.
+  // view, once (see the hook). The scroller exists only while there are rows. A hold
+  // still pending from a reset is released first: a settings file that lands with
+  // the first rows resets this list in the restore's own commit (the card layout
+  // does it on every return; the hook says why).
   useRestoreReturnRow({
     links,
     isLoading,
@@ -274,7 +277,10 @@ export function ListLayout({
     showMore,
     ready: links.length > 0,
     getScrollElement: () => scrollRef.current,
-    scrollToLink: (index) => virtualizer.scrollToIndex(index, { align: 'center' }),
+    scrollToLink: (index) => {
+      releaseHold();
+      virtualizer.scrollToIndex(index, { align: 'center' });
+    },
   });
 
   if (links.length === 0) return <EmptyState isLoading={isLoading} variant="list" />;

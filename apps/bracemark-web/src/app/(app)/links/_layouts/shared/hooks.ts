@@ -6,7 +6,7 @@
 // engagement-aware open state used by the row overlays (menu + tag overflow
 // popover).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { useSearchParams } from 'next/navigation';
 
@@ -299,7 +299,7 @@ export function remeasureAll(
 // the distance is the same. By link, not row: a card grid that changed its
 // column count recomposed every row, and `rowOfLink` maps the link to its new one.
 //
-// Four details are load-bearing:
+// Five details are load-bearing:
 //
 //   - The offset the anchor's distance is taken against is read in RENDER, not in
 //     the reset's effect. The new estimates move the range, rows mount in the same
@@ -323,6 +323,18 @@ export function remeasureAll(
 //     (the re-render `measure()` asks for). The first `scrollTop` write is clamped
 //     by the sized box the reset's commit drew, at the old total, so a target past
 //     it lands only once the next commit has drawn the new total.
+//   - A scroll the layout asks for itself beats the hold, so it calls the
+//     returned `releaseHold` first. The hold restores a distance from the top
+//     edge and knows nothing about the new place. The card layout's reader-return
+//     restore (useRestoreReturnRow) runs in the passive effect of the same commit
+//     as a reset — `ready` and `resetKey` both turn on the first measured width —
+//     and `measure()`'s re-render flushes that effect before its own commit. So
+//     the second hold landed on top of `scrollToIndex` and wrote the top row back.
+//     The virtualizer's reconcile loop does not undo that: it scrolls again only
+//     when its target MOVES. Nothing was ever painted at the row either. The
+//     return just stayed at the top.
+//
+// Returns `releaseHold`: drop a hold still pending, before scrolling on purpose.
 export function useRemeasureHoldingAnchor({
   virtualizer,
   getScrollElement,
@@ -339,12 +351,15 @@ export function useRemeasureHoldingAnchor({
   // the identity on the list, the column arithmetic on the card grid.
   firstLinkOfRow: (row: number) => number;
   rowOfLink: (link: number) => number;
-}): void {
+}): () => void {
   // This render's values, for effects whose deps are the reset alone.
   const latest = useRef({ getScrollElement, links, firstLinkOfRow, rowOfLink });
   const snapshot = useRef<{ path: string; start: number } | null>(null);
   // What the next hold restores; `fresh` while it is the reset's own commit.
   const pending = useRef<{ path: string; delta: number; fresh: boolean } | null>(null);
+  const releaseHold = useCallback(() => {
+    pending.current = null;
+  }, []);
   // The scroll offset as this render found it, before this commit's own
   // corrections (the first detail above).
   const offsetAtRender = useRef(0);
@@ -383,6 +398,8 @@ export function useRemeasureHoldingAnchor({
     const path = item && latest.current.links[latest.current.firstLinkOfRow(item.index)]?.path;
     snapshot.current = item && path ? { path, start: item.start } : null;
   });
+
+  return releaseHold;
 }
 
 // Put HOLD's link back at its distance from the top edge, in the measurements now

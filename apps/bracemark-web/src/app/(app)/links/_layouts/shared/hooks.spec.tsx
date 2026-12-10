@@ -321,9 +321,10 @@ describe('useRemeasureHoldingAnchor', () => {
     resetKey: string;
     links: { path: string }[];
     columns?: number;
+    onRelease?: (releaseHold: () => void) => void;
   }) {
     const columns = props.columns ?? 1;
-    useRemeasureHoldingAnchor({
+    const releaseHold = useRemeasureHoldingAnchor({
       virtualizer: props.fake as unknown as Virtualizer<HTMLDivElement, Element>,
       getScrollElement: () => props.scroller,
       resetKey: props.resetKey,
@@ -331,6 +332,7 @@ describe('useRemeasureHoldingAnchor', () => {
       firstLinkOfRow: (row) => row * columns,
       rowOfLink: (link) => Math.floor(link / columns),
     });
+    props.onRelease?.(releaseHold);
     return null;
   }
 
@@ -422,6 +424,46 @@ describe('useRemeasureHoldingAnchor', () => {
     );
     // Row 51 at 48 × 120 + 3 × 140 = 6,180, less the 50 px it sat below the edge.
     expect(scroller.state.top).toBe(6130);
+  });
+
+  // The card layout's return from the reader: the first measured width resets the
+  // grid AND makes the restore ready, in one commit. The restore's `scrollToIndex`
+  // runs in that commit's passive effect, before the commit `measure()` asks for —
+  // where the second hold runs. Here the list is at the top, as a remounted pane
+  // is, and the restore puts it at 3,000.
+  function resetThenRestore(release: boolean) {
+    const fake = fakeVirtualizer(100, 100, () => 100);
+    const scroller = fakeScroller([0, 1, 2, 3]);
+    const links = linksOf(100);
+    let releaseHold: (() => void) | undefined;
+    const onRelease = (fn: () => void) => (releaseHold = fn);
+    const probe = (resetKey: string) => (
+      <Probe
+        fake={fake}
+        scroller={scroller.element}
+        resetKey={resetKey}
+        links={links}
+        onRelease={onRelease}
+      />
+    );
+    const view = render(probe('a'));
+    act(() => view.rerender(probe('b')));
+
+    if (release) releaseHold?.();
+    // `scrollToIndex` moves `scrollTop`; `scrollOffset` follows only on the scroll
+    // event, which has not fired yet.
+    scroller.state.top = 3000;
+    act(() => view.rerender(probe('b')));
+    return scroller.state.top;
+  }
+
+  it('writes the held row back over a scroll that lands between its two holds', () => {
+    // The mechanism the release exists for: unreleased, the return lands at the top.
+    expect(resetThenRestore(false)).toBe(0);
+  });
+
+  it('leaves a scroll the layout asked for alone once the hold is released', () => {
+    expect(resetThenRestore(true)).toBe(3000);
   });
 
   it('holds nothing when the top link has left the list', () => {

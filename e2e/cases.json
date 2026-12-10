@@ -2133,6 +2133,16 @@
     "widths": ["wide", "narrow"]
   },
   {
+    "id": "READER-RETURN-001",
+    "title": "Closing the reader by its ✕, and leaving it by Back, puts the card layout back on the card it was opened from — a card in the first page, below the fold — and it stays in view",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive", "scale"],
+    "fixture": "scale",
+    "path": "web/reader.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "READER-NATIVE-001",
     "title": "A native reader over synced kept copies shows both tabs wide enough for their labels, the article, and the screenshot opening full screen",
     "surface": "native",
