@@ -70,6 +70,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       'Our second AI-assisted source review: what a device may delete when a file is missing, what we fixed and rechecked, what we left, and what no one has reviewed.',
     publishedAt: '2026-11-20T00:00:00Z',
+    updatedAt: '2026-12-11T00:00:00Z',
   },
   {
     slug: 'large-libraries',
@@ -126,6 +127,13 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       'Cards and lists now have options, and the web app adds a table. We explain why a card size isn’t a column count, how the choices sync, and what isn’t done.',
     publishedAt: '2026-12-10T00:00:00Z',
+  },
+  {
+    slug: 'source-security-review-2026-12',
+    title: 'Source security review, December 2026',
+    description:
+      'Our third AI-assisted source review: what a page you save could do to its own preview, what we fixed twice, and what changed in signing out and search.',
+    publishedAt: '2026-12-11T00:00:00Z',
   },
 ];
 

@@ -1,0 +1,62 @@
+## Why a third review
+
+To show a link, our apps read the page it points to for a title, an image, and a site icon. That page is written by whoever runs it, and on many sites partly by its visitors. Our release of 25 November changed how the apps read it, and nothing in November’s review covered that. So this round started there. It ended with a look at what changed since November in how a session ends, how an account is created, and how search reads your library.
+
+The limits from earlier reviews still apply. It’s an AI-assisted review that we direct, not an external audit. Its decisions rest on reading source and on running our own code on a development machine: unit tests, small probes, fuzzing, and mutation tests, never production or real users’ data. Nothing here has been retested on a phone or a deployment. The counts of saved decisions haven’t changed: 28 records, of which 4 are confirmed findings (all low), 19 need validation, and 5 were rejected.
+
+Nothing below is a new record. A record is a claim that someone with less trust than you could cross a boundary. Some of what follows does start with someone else, a person who can write on a page you save. But it reached no other account, ran no code, and stayed inside your own preview of that page and the time and memory of your own device. We report these as engineering problems with a stated consequence, and we don’t treat that as the same thing as safe.
+
+## Reading a page you save
+
+The 25 November release brought three things. A shared scanner reads a page’s markup for its title, image, and icon; the mobile apps run it on up to the first 1 MiB of a page. When you capture a page whose title or image changed after it loaded, the capture code fetches the page’s own address again and reads that. And a size check reads an image’s width and height from its first bytes, before anything decodes it.
+
+## What the first review found
+
+A separate agent, starting from a fresh context, read the code as released.
+
+- **The second fetch held.** It goes only to the page’s own address, refuses a redirect, an error, or anything that isn’t HTML, and is capped in size and time.
+- **The scanner was slow on a phone’s engine.** We measured with the mobile apps’ JavaScript engine on a laptop. A hostile 1 MiB page held the app’s main thread for about a second, because the app scanned it twice, on top of 1.6 to 1.9 seconds of decoding that was there before. The code it replaced took about 10 ms.
+- **The scanner read text as tags.** When a page’s head named no preview, it searched the rest of the page, and it found preview tags inside places a browser treats as plain text: a text box, a comment, an attribute’s value. So someone who can post raw markup on a page you save, in a comment for example, could choose the image your library stores as its preview, and the address your app fetches it from.
+- **The size check missed two kinds of image.** An animated GIF was sized by its canvas, so a 1 by 1 canvas with a 20,000 by 20,000 frame passed. Site icons never met the check. On our Mac, a 48 KB icon claiming 20,000 by 20,000 pixels made the image decoder use 2.6 GB. We haven’t seen what a phone does with either.
+
+## What we changed, twice
+
+We made the scanner read the way a browser does, sized every frame of a GIF, and checked site icons wherever one is stored. We said the worst page now cost about 0.24 seconds.
+
+A second agent checked those fixes against a reference HTML parser. Fourteen ways of reading text as tags were closed. But when the 1 MiB limit cut through a quoted attribute value, the scanner guessed where the tag ended, and the agent forged a preview image that way. Our 0.24 seconds was about 0.5. Icons cached before the check were never checked. And twelve sentences in our comments and design notes said more than the code did, several of them written in the fixes it was checking.
+
+So we stopped guessing: a value that never closes now ends the read. The scanner reads each page once. A cached icon that fails the check is treated as missing on the web, and the mobile apps recheck their cached icons the first time the new version starts.
+
+A third agent checked that. The value it forged now reads as the reference parser reads it. Over 27,000 pages built around the read’s limits, the quick first read and the full read never disagreed, and over 30,000 more, reading each page once never differed from reading all of it. The worst page took about 0.33 seconds, or 0.78 with decoding. It found one gap: the mobile recheck looked at the icon list, not the icon files, so a file left behind by an interrupted wipe was never checked. We fixed that and saw it work on an iPhone simulator, but no separate agent has read that fix. One small difference from a browser is left, inside SVG and MathML, and [our design record](https://github.com/stxapps/bracemark-monorepo/blob/main/docs/link-extraction.md) lists it with the other rare shapes the scanner still reads differently.
+
+## Signing out, creating an account, and searching
+
+A fourth agent read what changed since November in three places: when a device wipes its library, how an account gets created when the first answer is lost, and how search reads a library with locked lists.
+
+Most of it held. Your device wipes its copy of the library when our server says its session was revoked. While you’re signing out or deleting your account on that device, the app now labels that wipe as your own doing rather than “signed out from another device”, and the label is all that changes: the wipe still happens, for the right account. If creating an account times out, the app checks whether the account was made before telling you to try again, and the review found that check can’t sign you into anyone else’s account. Every way search reads your library still leaves out a locked list’s links.
+
+It found three problems, none a record:
+
+- **A refused deletion can look like a deletion.** If another of your devices had already signed this one out, the server refuses your delete request before deleting anything, and this device wipes its copy of your library. Because you were deleting, the app treats that as your deletion and takes you where a finished deletion would. Your account and its encrypted data are still there. This isn’t in any release, and we’ve fixed it: the app now waits for the server’s answer to the deletion before it decides, and only a deletion that succeeded is treated as one. The wipe still happens; it waits for that one request at most. No separate agent has read this fix yet.
+- **A locked list’s links stay on screen for a moment.** When a list locks while you’re looking at its links, by hand or when the mobile app relocks after a minute away, the old rows stay until the new read finishes, and you can still tap them. During a search of a large library on mobile, that can be a few seconds. The search part is in the 8 December release. We’ve fixed it: a list’s links now leave the screen the moment it locks, without waiting for the new read. No separate agent has read this fix yet.
+- **A sign-in can race a deletion.** Someone with your password who signs in at the moment you delete your account can still end up with a session for the deleted account. This predates the review, and a retry we added makes the window longer while our database is failing.
+
+It also found three statements in our notes that say more than the code does, and that only end-to-end tests, not unit tests, would catch the lock filter going missing from the new search. We’ve corrected all three and added those unit tests. The race isn’t fixed yet.
+
+## What is in each release
+
+On 8 December we deployed the web app, our API (the service behind sign-in, sync, and billing), and the link-extraction service, and sent Android and iOS updates to their stores. Every fix to the scanner and the size check is in them. Each mobile update reaches you once its store approves it. The Safari extension on Mac carries the fixes too.
+
+The browser extension for Chrome, Firefox, and Edge is still the version of 25 November. When it captures a page that changed after loading, it reads the page with the first version of the scanner, so a comment on that page could still pick its preview. That ends with the browser extension’s next update.
+
+Our first iOS version went live on the App Store on 26 November. It came before November’s review, so it doesn’t have the cleanups that review was about, or their fixes. One correction: November’s post said we deployed on 20 November. Our deploy records say the 21st.
+
+## How we did it
+
+The method is the one from [October](/blog/source-security-review-2026-10): we adapted Cloudflare’s [security-audit skill](https://github.com/cloudflare/security-audit-skill), a separate agent from a fresh context reviews each claim and each fix of ours, and no third party has audited Bracemark. The first reviewing agent this round recorded that it ran on Claude Opus 5.5, and so did the session that read our latest changes and the fourth agent. The second and third agents didn’t record a model, so we can’t name one.
+
+## What this still doesn’t settle
+
+None of this has run on a physical phone. Open facts that need one: how much memory a phone’s decoder takes for the images above, had the check let them through; how long the first-launch icon recheck takes with thousands of icons; and how the scanner’s timings look on a slower phone.
+
+The [December 2026 source security review report](https://github.com/stxapps/bracemark-monorepo/blob/main/security-reviews/2026-12-10-source-review.md) has the details, and it sits in the [series of source reviews](https://github.com/stxapps/bracemark-monorepo/blob/main/security-reviews/README.md). This post describes [source revision 2e600e0](https://github.com/stxapps/bracemark-monorepo/tree/2e600e0aaa93b4dfeacedf7c4d30ec21fd7eeba4). Read [November’s review](/blog/source-security-review-2026-11) for the last one, [who sees a link when we fetch its preview](/blog/link-preview-privacy), our [security page](/security) for what we claim, and the [public source](https://github.com/stxapps/bracemark-monorepo). Source availability doesn’t prove which build you’re running. If you find a problem, please send the details privately through our [security reporting policy](https://github.com/stxapps/bracemark-monorepo/blob/main/SECURITY.md).

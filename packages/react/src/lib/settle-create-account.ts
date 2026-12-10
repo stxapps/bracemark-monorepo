@@ -34,7 +34,12 @@ export function createAccountMayHaveLanded(err: unknown): boolean {
 export type SettledCreateAccount =
   /** The account is ours and a sign-in got it a session: carry on as a success. */
   | { outcome: 'signed-in'; session: SignInResponse }
-  /** No password door under the name: nothing was kept, and "try again" is true. */
+  /**
+   * No password door under the name YET. Usually nothing was kept and "try again" is
+   * true; but when our deadline passed while the server was still working (the claim
+   * made, the account rows not yet written), the door lands after this read and a
+   * retry answers "taken" for the user's own name (docs/api-contracts.md).
+   */
   | { outcome: 'not-created' }
   /** Another account's door is under the name: it was taken first. */
   | { outcome: 'taken' }

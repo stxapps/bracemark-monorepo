@@ -481,7 +481,9 @@ call rejects with `ApiTimeoutError` and the fetch is aborted.
   connection (not a 409 or 429, which refuse before anything is written),
   `useCreateAccount` on both platforms reads the password door
   (`@stxapps/react` `lib/settle-create-account.ts`). A 404 means nothing was
-  kept, and the ordinary error stands. A door byte-equal to the one this request
+  kept yet, and the ordinary error stands — usually true, but not after our own
+  deadline while the server is still writing (the race at the end of this
+  paragraph). A door byte-equal to the one this request
   sent is ours: its DEK and nonce were drawn fresh for it, so the comparison is
   the proof, with no Argon2 run. The hook then signs in with the keys it holds
   and goes on as a new account (the welcome, the empty first sync). A different
