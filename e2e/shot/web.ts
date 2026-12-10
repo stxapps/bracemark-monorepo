@@ -23,7 +23,7 @@ import { groupByLaunch, type Scene, selectScenes, SIGNED_OUT } from './scenes';
 // What comes out: one PNG per scene in `e2e/.artifacts/shot/`. WHAT the scenes
 // are — viewport, URL, and what "finished" means on that screen — is `scenes.ts`;
 // this file is the apparatus every one of them needs. `library-list` is the
-// landing page's figure and six more are docs figures (DOCS_FIGURES, below);
+// landing page’s figure and seven more are docs figures (DOCS_FIGURES, below);
 // those are handed to `tools/scripts/make-image-variants.sh` (the run prints the
 // exact commands). The rest are consumed by the compositor that places the PWA
 // install-dialog screenshots.
@@ -181,6 +181,7 @@ const DOCS_FIGURES: Record<string, string> = {
   'import-over-limit': 'import-over-limit',
   'edit-link': 'edit-link',
   'recovery-code': 'recovery-code',
+  'view-options': 'view-options',
 };
 
 /**

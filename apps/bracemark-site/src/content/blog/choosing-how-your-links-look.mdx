@@ -1,0 +1,77 @@
+Until this week, Bracemark showed your links one of two ways: a list, or a grid of cards. You could pick between them, and that was all. Now each layout has options of its own, and the web app has a third layout, a table, as part of <PlanName plan="plus" />. The web app got them on 8 December, and the iPhone, iPad, and Android app has the card and list options from version 1.5.0. The steps are in [layout, sort, and theme](/docs/layout-sort-and-theme).
+
+This post covers why the options work the way they do, how they sync, why the table is on the web only, and what we haven’t built.
+
+## If you never open the options
+
+Every option starts where Bracemark already was. The defaults draw a card and a list row exactly as they looked before the options existed, so a library you leave alone looks the same as it did last week.
+
+<Figure name="view-options" />
+
+Each layout keeps its own options. Switching from cards to a list and back brings back each one’s settings. The sort is the one thing they share, so switching layouts doesn’t reorder your library.
+
+## Card size is a size, not a number of columns
+
+A column count would be the obvious option, but it only makes sense for one window. Your choices sync, so four columns picked on a laptop would arrive on a phone, where four cards side by side are too narrow to read.
+
+So you choose Small, Medium, or Large, and each device works out its own columns from its own width. Each size has a narrowest and a widest card: 160 to 240 pixels for Small, 300 to 420 for Medium, and 400 to 600 for Large. Medium is the card everyone had before. Small fits two columns on a phone held upright, though a long site name gets cut off sooner. Large is one column on a phone and big cards on a desktop.
+
+The preview image on a card can be Tall, Medium, Short, or Off. The card keeps its width, and only the image gets shorter. Tall is the shape every card had before. Most preview images are about 1.91 times as wide as they are tall, and Medium is twice as wide as it is tall, so it crops almost nothing. Short is three times as wide, which cuts off the top and bottom. If you turn the image off and on again, it comes back at the height you had.
+
+## Lines are a limit, not a size
+
+Max title lines and Max tag lines go from 1 to 3. They set the most lines a title or its tags can use, not how many they take. A short title takes one line at any setting, and the spacing and type size never change with it. Tags that don’t fit go behind “+N” on the last line. The labels say “Max” for that reason. Without it, “Title lines: 3” read as every title taking three lines.
+
+More than one line of tags was harder than it looks. A library of thousands of links draws only the rows on screen and measures each one as it appears. If a row grows after it has been measured, everything below it jumps. One line of tags is one line tall whatever the width. Two or three lines depend on how many tags fit across, and on a phone the app can’t measure that before it draws the row. So the phone app works out where each line breaks from the row’s width and the tag names, then draws each line on its own. A wrong guess cuts a tag short rather than adding a line.
+
+The first version counted every character as the same width. An emoji or a Japanese character is about twice as wide as a Latin letter, so tags like ⭐ and 読む were packed onto a line too short for them and shrank to “..”. They now count double. We checked the result with a probe that reports any tag strip whose line count changes after it’s first drawn. We ran it on iPhone and iPad simulators and on Android phone and tablet emulators, with three tag lines, on a test library full of long names and many tags, scrolling fast both ways and opening the app cold. No strip changed. Before the list started from an estimate of its own width, 2 of the first 4 rows did as the app opened.
+
+In the web app, the browser can lay out the tags before it shows the row, so the height is right from the start.
+
+## What each link shows
+
+You choose what a link shows besides its title: its address, the list it’s in, a date, its tags, and icons that show when it has a note or a copy to open with Read. The title always shows, and a link with no title shows its address instead.
+
+Two of these are one choice each, not separate switches. Address is “Site”, “Full URL”, or “None”, because a card or a row has room for one address line, not two. Date is “Date added”, “Date modified”, “None”, or “Same as sort”, which shows whichever date your links are sorted by. That’s the default on a list, because the dates down the side then read in order.
+
+The list name hides itself in a list’s own view, where every link is in that list, and shows in tag views, searches, and filters across several lists. The pin icon has no switch. Pinned links stay at the top whatever the sort, and without the icon, an old link at the top would look like a mistake.
+
+We left some options out. A bigger image in the list would be taller than the title and address beside it, so either every row grows or the image stops lining up with them. Small cards are the way to get bigger images and keep things dense. A list in two columns has no clear reading order, for the eye, the keyboard, or a screen reader, and on a wide screen the table does that job. Density isn’t an option either, because your browser’s text size, or your phone’s, already covers most of it.
+
+## A table, on a wide screen
+
+The table is one row per link, one line per cell, with the columns you choose. Title is always first and takes the space that’s left. After it you can show Site, Full URL, List name, Tags, Date added, Date modified, and the Note and Read icons, in any order. A new table shows Site, Tags, and Date modified. You reorder columns by dragging, or with Move up and Move down from the keyboard. Click Added or Modified at the top of a column to sort by that date, and click it again to flip the order.
+
+It needs room. The area beside the sidebar has to be at least 912 pixels wide at the browser’s default text size, and wider at a bigger one. Below that, your links show as a list until the window is wider again. That number is what the title’s minimum width and the three default columns add up to. Our first version used 840, the columns alone, so from 840 to 911 pixels a new table opened with Tags already hidden. The number is now worked out from the column widths, and a test checks that the defaults fit at it.
+
+A table never scrolls sideways. A sideways scroll would slide the title out of view, and a trackpad swipe that drifts a little would move the whole page. When the columns you chose don’t fit, the least important ones are hidden, and a “+N” in the header says how many. Which go first is fixed: the Read and Note icons, then Full URL, List name, and Tags. Site and the dates stay longest. Behind “+N”, a hidden column stays ticked and says “Doesn’t fit”, so it comes back on a wider window.
+
+A screen reader announces the table as a table, with its rows, its columns, and the date it’s sorted by.
+
+### Why only the web app, and why Plus
+
+On a phone, a table that fits would show the title and perhaps one more column, which is a list with a header. iPad and Android tablets have the room, and we haven’t built the table there yet. If you choose the table in the web app, the iPhone, iPad, and Android app shows your links as a list, and View options there says why.
+
+The table is a <PlanName plan="plus" /> feature. The list and card layouts, and every option on them, stay free. If your plan ends, your links show as a list, and your table and its columns are kept. Upgrade again, and the table comes back as you left it.
+
+## The same on every device, or not
+
+Link layout has the same two tabs as Theme: “Sync” for all your devices, and “Device” for this one only. One switch covers the layout, its options, and the sort together, so a sort you set from a table header on a laptop set to “Device” stays on that laptop.
+
+Your settings sync as encrypted files, like your links. Each file syncs whole, and the device that changed it last wins. Until now, the layout and the sort shared a file with your general settings, including Server previews, which decides whether the web app sends a link’s address to our link-extraction service. A laptop that hadn’t synced yet could change one layout option and upload an old copy of everything else in that file. With View options a click away, the layout is the setting you’re likely to change most often, so it now has a file of its own.
+
+That doesn’t remove every overwrite. If two devices each change a layout option before either syncs, the later one wins, and the other change is lost. And a layout change made on a device still running an older version stays on that device.
+
+## View options
+
+View options changes the layout while your links stay in view. It’s in the ⋯ menu above your links, not a button of its own. In the web app, with the sidebar open, a button for it crowded the bar even on a 1,024-pixel screen, beside search, Advanced search, Add, and Select links, and an icon alone didn’t say what it opened. A layout is something you set once and rarely revisit, so a labelled row in the menu does the job. Its icon shows the layout you’re looking at.
+
+In the web app it opens as a panel, and your links still scroll behind it. On a phone it’s a sheet from the bottom of the screen. On a tablet it’s a card under the ⋯ menu that leaves your links undimmed. A card in the middle of the screen, like the one for adding a link, would dim and cover the links you opened it to change.
+
+## What isn’t done yet
+
+- The table in the iPad and Android tablet app.
+- Sorting by title or by site. Your links are sorted on your device, from indexes the app keeps there, and these need new ones.
+- A preview image column in the table.
+
+Sorting on the device follows from how Bracemark is built, like search: a server that cannot read your links cannot sort them for you either. That design has other costs too. Search runs on each device, there are no shared lists, and we cannot reset your password. [How encryption and search work](/docs/how-encryption-and-search-work) explains them.

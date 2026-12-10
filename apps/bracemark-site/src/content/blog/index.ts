@@ -120,6 +120,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'Bracemark can keep a page’s article or a screenshot of what you saw. We explain what reads the page on each device, why a copy isn’t HTML, and what it costs.',
     publishedAt: '2026-12-09T00:00:00Z',
   },
+  {
+    slug: 'choosing-how-your-links-look',
+    title: 'Choosing how your links look',
+    description:
+      'Cards and lists now have options, and the web app adds a table. We explain why a card size isn’t a column count, how the choices sync, and what isn’t done.',
+    publishedAt: '2026-12-10T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

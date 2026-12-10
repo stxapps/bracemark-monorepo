@@ -33,6 +33,8 @@
 // describes the capture, state by state, so it is re-read every time one is
 // re-taken.
 
+import { PLAN_LABELS } from '@stxapps/shared';
+
 export interface DocFigure {
   /** CSS px — the size the app draws this surface at, and the widest the page shows it. */
   width: number;
@@ -210,6 +212,27 @@ export const FIGURES = {
     caption:
       'The recovery step in the web app, right after the account is created. The code is made ' +
       'when you choose Create recovery code, and shown once.',
+  },
+  // `view-options` in e2e/shot/scenes.ts, framed on the popover (`w-80`), as it
+  // opens on the shot account: the list layout, every option at its default, and
+  // the default sort. That account is on Plus, so the Table segment wears no Plus
+  // badge — which a free reader's does, and the caption says so. Re-take it when
+  // a list option is added, removed or reordered (layout-options-controls.tsx),
+  // and re-read the alt text's row order against the picture.
+  'view-options': {
+    width: 320,
+    height: 658,
+    widths: [320, 640, 960],
+    alt:
+      'The View options panel in the web app. At the top, a control with three choices, List, ' +
+      'Card, and Table, has List selected. Under it are the list’s options: Preview image ' +
+      'switched on, Max title lines set to 2, Address set to Site, Date set to Same as sort, ' +
+      'List name off, Tags on, Max tag lines set to 1, Note icon on, and Read icon off. Below a ' +
+      'line, Sort by is set to Date modified and Order to Newest first. The last line reads On ' +
+      'all your devices, with a link to Change in Settings.',
+    caption:
+      `View options in the web app, on the list layout with its default options. On the ` +
+      `${PLAN_LABELS.free} plan, Table carries a ${PLAN_LABELS.plus} label and opens the upgrade.`,
   },
 } satisfies Record<string, DocFigure>;
 

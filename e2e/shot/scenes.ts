@@ -468,6 +468,52 @@ async function editLinkWhole(page: Page): Promise<void> {
   await page.mouse.move(0, 0);
 }
 
+// View options, for the figure on /docs/layout-sort-and-theme and
+// /blog/choosing-how-your-links-look: the one surface where the layout, its
+// display options and the sort are all on screen at once.
+//
+// ⚠ NOTHING IS CHANGED. Every control here writes the active pack source, which
+// on this account is Sync — so one click in the scene would move the synced
+// layout that `assertListLayout` (web.ts) and every list scene depend on. The
+// picture is the panel as it opens: the list layout `shot:account` set, its
+// options at their defaults, and the default sort. Want the card's options in
+// the picture? That needs the Device tab first, and a reason.
+function viewOptionsPanel(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'View options' });
+}
+
+async function openViewOptions(page: Page): Promise<void> {
+  // The panel's ⋯ entry exists once the links page has its bar, which is up
+  // before the rows; the rows themselves are not in the picture.
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'View options' }).click();
+}
+
+// As with the Advanced search panel: a 100ms open animation, and a panel that
+// outgrows its viewport scrolls inside itself (the thin scrollbar) rather than
+// failing — which photographs as whole with its sort rows quietly cut off.
+async function viewOptionsWhole(page: Page): Promise<void> {
+  const panel = viewOptionsPanel(page);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('radio', { name: /List/ })).toBeChecked();
+  await expect
+    .poll(() =>
+      panel.evaluate((element) => element.getAnimations().every((a) => a.playState !== 'running')),
+    )
+    .toBe(true);
+  const overflowing = await panel.evaluate(
+    (element) => element.scrollHeight > element.clientHeight + 1,
+  );
+  if (overflowing) {
+    throw new Error(
+      'the View options panel does not fit its viewport, so the capture would be cut off. ' +
+        'Raise `view-options`’s viewport height.',
+    );
+  }
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(0, 0);
+}
+
 // The welcome's recovery step, for the figure on /docs/create-an-account — the step
 // that page asks a reader not to skip.
 //
@@ -715,6 +761,20 @@ export const SCENES: Scene[] = [
     prepare: openEditLink,
     settle: editLinkWhole,
     frame: editLinkDialog,
+  },
+  {
+    // ⚠ A DOCS FIGURE — `view-options`. Framed on the panel, `w-80`, so 320 CSS
+    // px whatever the viewport; 1280 wide so it opens as a laptop shows it, and
+    // tall enough that it does not scroll (`viewOptionsWhole` fails the run when
+    // it would).
+    id: 'view-options',
+    what: 'a docs figure — the View options panel on the list layout, as it opens',
+    viewport: { width: 1280, height: 1000 },
+    scale: 3,
+    goto: '/links',
+    prepare: openViewOptions,
+    settle: viewOptionsWhole,
+    frame: viewOptionsPanel,
   },
   {
     // ⚠ A DOCS FIGURE — `recovery-code`, and the one scene that starts signed out
