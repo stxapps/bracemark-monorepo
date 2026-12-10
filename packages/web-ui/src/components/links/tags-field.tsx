@@ -143,7 +143,15 @@ export function TagsField({
                 <button
                   type="button"
                   aria-label={`Remove ${t.name}`}
-                  className="inline-flex shrink-0"
+                  // The glyph is 12px. The `after:` slop takes the target to
+                  // WCAG 2.5.8's 24 without drawing anything (docs/accessibility.md,
+                  // _a web target on a touch screen_). There is no border, so -1.5
+                  // is exactly 6 a side. It stops there: 6 fits inside the chip's
+                  // `px-2` and the `gap-1` before the name, and fits vertically in
+                  // the field, whose `overflow-hidden` clips anything past it. Wider
+                  // would spread over the name, which opens the picker, so a tap
+                  // meant for the field would remove the tag.
+                  className="relative inline-flex shrink-0 after:absolute after:-inset-1.5"
                   // Don't let removing a chip open the popover.
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
