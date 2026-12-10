@@ -102,6 +102,16 @@ default" falls out for free — a fresh install fetches no favicons anywhere, pe
   the favicon cache pays **per device** (each device re-asks the extractor per
   host). Host-only, behind the same opt-in — fixing it means the synced
   namespace above, which a cosmetic payoff doesn't justify.
+  ⚠ **A 429 is not an answer about the site, so it records nothing.** Every
+  other failure through the proxy (a 404, an HTML page, the 502 the extractor
+  sends when the site won't answer) records `none` for `FAVICON_RETRY_MS`. The
+  `image` tier's 429 used to as well, and a first scroll through a big library
+  always outruns that tier: the render leg's `--data hosts` window sent about 65
+  requests against 30 per 10 s, so a third of the sites a new user saw kept a
+  monogram for a week. The provider now puts a refused host back at the front of
+  its queue and holds the whole drain for the `Retry-After`
+  (`favicon-provider.tsx`, `favicon-provider.spec.tsx`). Its in-flight cap bounds
+  concurrency, not rate: an `.invalid` host frees its slot in milliseconds.
 - **expo** — the gate is `deviceExtractionMode` (see
   [link-extraction.md](./link-extraction.md), _expo drains in the foreground_), and
   it's load-bearing, not ceremony: for a link saved on
@@ -294,7 +304,20 @@ The accuracy upgrade — `POST /v1/extract` returning the page's declared
   `https://host/` and scan `link[rel~="icon"]` — the residual it serves is
   hosts that arrive via sync (no extract call on this device) _and_ don't serve
   `/favicon.ico`, a small slice whose failure mode is a monogram, which is why
-  it's sequenced last. Two rejections that hold even server-side: **never
+  it's sequenced last. **A second reason for the same endpoint: rate.** Web's
+  guess shares the image proxy's `image` tier with the preview images, a cap
+  sized for a proxy that relays up to 10 MB of anything a caller names. An
+  endpoint that takes a host and returns at most an icon's worth of bytes relays
+  about a hundredth as much per request, so it could carry a wider tier of its
+  own without widening the open-proxy surface. Not built on 2026-12-10, when the
+  429 fix (above) left a first scroll through 1,000 links with icons arriving
+  over 10–20 s rather than missing for a week: decoration, late. **Flip
+  condition:** 429s from the `image` tier in the zone's analytics that aren't a
+  test of ours, or step 3's accuracy case, whichever comes first. It isn't tied
+  to the anonymous token (link-extraction-server.md, _anonymous, not
+  session-bound_): the token is middleware every route gets at once, and a token
+  that lets the per-IP caps loosen would take this reason away. Two rejections
+  that hold even server-side: **never
   Google's favicon service** (forwarding hosts to a third party adds a new
   party to the privacy story — the _no third-party extraction service_
   rejection applies at the server hop too, even though linkability is weaker

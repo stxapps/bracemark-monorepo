@@ -130,8 +130,9 @@
       // so the IP rate limit is load-bearing, not a nicety (the per-response byte
       // ceiling + timeout in the fetch path are the other half). /v1/extract runs on
       // 'tight' (one batched request per page); /v1/fetch-image runs on the higher-burst
-      // 'image' tier (30/10s) because a page fans out to one image fetch per link —
-      // but 'standard' (60/60s) on the same path still governs its sustained egress.
+      // 'image' tier (30/10s) because a page fans out to one image fetch per link,
+      // and that tier is its ONLY request cap: app.ts exempts the path from
+      // 'standard' (60/60s), so its sustained rate is 3/s, not 1/s.
       // namespace_id is any unique positive integer.
       "ratelimits": [
         {

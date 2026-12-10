@@ -5281,6 +5281,43 @@ Search on the same devices. Each cell is answered in / longest stall.
   read on any phone. The simulator's recordings read 0 blank frames of 20,666
   across `first-session`, `scroll`, `late-previews` and `browse`.
 
+**Readings — many hosts, 2026-12-10**, the first on `--data hosts` (**many
+hosts**, above), list layout, Show All, against `--data varied` the same day.
+Web is the production export at 4× CPU; iOS is the iPhone 17 Pro simulator on
+the production bundle. Each cell is dropped frames / longest task or stall /
+blocking.
+
+| leg                    | web, varied         | web, hosts               | iOS, varied        | iOS, hosts                                 |
+| ---------------------- | ------------------- | ------------------------ | ------------------ | ------------------------------------------ |
+| first-session (median) | 38 / none / 0, of 3 | 51 / none / 0, of 3      | 315 / 215 / 889 ms | 417–494 / 243–264 / 1,479–2,565 ms, 2 runs |
+| browse                 | 15 / none / 0       | 26–31 / none / 0, 2 runs | —                  | 112 / 236 / 351 ms                         |
+
+- **The first runs failed their own positive control, both ways round.** Web's
+  favicon guess recorded the `image` tier's 429 as `none` for a week
+  ([link-extraction-favicons.md](./link-extraction-favicons.md), the ⚠ on 429s),
+  so whether an owned host's icon landed depended on whether its request fell in
+  a refused burst: about half the runs read 0 icons. iOS warmed every owned icon
+  on `seed-tag-00` before its window opened (the ⚠ above). Both are fixed. The
+  readings here are from after both.
+- **Web: within noise of `varied` now.** Before the 429 fix the hosts window read
+  93–123 dropped frames with a 116–119 ms long task. After it, the drain holds
+  through the 10 s `Retry-After`, so most of the window's favicon writes land in
+  the 8 s rest after it, and single runs range 21–97 on the same code. Read
+  web's hosts leg by its median, never one run.
+- **iOS: the difference is not mostly favicons.** A `--profile` window
+  (unminified, 12.2 s busy) put the favicon code at about 400 ms: the rows'
+  `useFaviconUri`, and expo-file-system's `File`/`Directory` constructors
+  joining paths through the URL polyfill (the directory is now built once,
+  `favicon-store.ts`). The rest is the commit (`completeRoot`, 3.0 s), React
+  re-walking the tree for a context that changes value (1.0 s,
+  `propagateParentContextChanges` under `bailoutOnAlreadyFinishedWork`), image
+  file lookups (`readFileUris`, 0.6 s) and the previews drain's reads
+  (`readLinksPendingTitleImageForLinkPaths`). That drain runs because `hosts`
+  sets `deviceExtractionMode: 'all'` and `varied` leaves it off. So the two
+  columns differ in two things, and a third library with the mode on and the
+  seed's hosts is what would separate them. Which provider's value changes is
+  the next question, not answered here.
+
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109
 lists down a 100-deep chain, 100 tags), 5 toggle pairs, median of 3. Each cell

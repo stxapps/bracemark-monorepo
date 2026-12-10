@@ -7,7 +7,7 @@ import { StrictMode, useEffect } from 'react';
 import { act, render, type RenderResult } from '@testing-library/react';
 
 import { ExtractClientProvider } from '@stxapps/react';
-import type { ExtractClient } from '@stxapps/shared';
+import { ApiError, type ExtractClient } from '@stxapps/shared';
 
 import { FaviconProvider, useFavicon } from './favicon-provider';
 
@@ -305,6 +305,79 @@ describe('the favicon queue', () => {
 
     expect(mockPutFavicon).toHaveBeenCalledWith('alice', 'example.com', iconBytes);
     expect(mockPutFaviconNone).not.toHaveBeenCalled();
+  });
+});
+
+// A 429 is the extractor refusing THIS DEVICE, not the site answering. Recorded as `none`
+// it stood for a week, and a first scroll through a big library outruns the `image` tier
+// every time, so about a third of the sites a new user saw kept a monogram for that week
+// (measured on the render leg's `--data hosts`, 2026-12-10). Each case below fails
+// silently without the fix: the row shows a letter, which is also what a site with no icon
+// shows.
+describe('a rate-limited request is asked again, not answered', () => {
+  const RETRY_AFTER_SECONDS = 10;
+  const refused = () => new ApiError(429, '{"error":"rate_limited"}', RETRY_AFTER_SECONDS);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockUsername = 'alice';
+    mockServerExtraction = true;
+    mockFetchImage.mockReset();
+    mockPutFavicon.mockClear();
+    mockPutFaviconNone.mockClear();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('records no verdict for a refused host, and caches its icon once the window has passed', async () => {
+    mockFetchImage.mockImplementationOnce(() => Promise.reject(refused()));
+    mockFetchImage.mockImplementation(() => Promise.resolve(iconBytes));
+    await mount(['example.com']);
+
+    expect(fetched()).toEqual(['example.com']);
+    expect(mockPutFaviconNone).not.toHaveBeenCalled();
+
+    await act(async () => void jest.advanceTimersByTime(RETRY_AFTER_SECONDS * 1000));
+    await settle();
+
+    expect(fetched()).toEqual(['example.com', 'example.com']);
+    expect(mockPutFavicon).toHaveBeenCalledWith('alice', 'example.com', iconBytes);
+    expect(mockPutFaviconNone).not.toHaveBeenCalled();
+  });
+
+  // Every request inside the window would be refused too, so the queue holds rather than
+  // spending its hosts on refusals — and then drains all of them, the refused one included.
+  it('sends nothing more until the Retry-After has passed, then drains every host', async () => {
+    mockFetchImage.mockImplementationOnce(() => Promise.reject(refused()));
+    mockFetchImage.mockImplementation(() => Promise.resolve(iconBytes));
+    await mount(HOSTS);
+    const firstBurst = fetched().length;
+    expect(firstBurst).toBeGreaterThan(0);
+    expect(firstBurst).toBeLessThan(HOSTS.length);
+
+    await act(async () => void jest.advanceTimersByTime(RETRY_AFTER_SECONDS * 1000 - 1));
+    await settle();
+    expect(fetched()).toHaveLength(firstBurst);
+
+    await drain();
+    expect(sorted([...new Set(fetched())])).toEqual(sorted(HOSTS));
+    expect(mockPutFavicon).toHaveBeenCalledTimes(HOSTS.length);
+    expect(mockPutFaviconNone).not.toHaveBeenCalled();
+  });
+
+  // The positive control: the extractor answers 502 when the SITE would not, and that is
+  // a verdict. Without it, a provider that never wrote `none` would pass both cases above.
+  it('still records `none` for a site that would not answer (502)', async () => {
+    mockFetchImage.mockImplementation(() =>
+      Promise.reject(new ApiError(502, '{"error":"fetch_failed"}')),
+    );
+    await mount(['example.com']);
+    await drain();
+
+    expect(mockPutFaviconNone).toHaveBeenCalledWith('alice', 'example.com');
   });
 });
 

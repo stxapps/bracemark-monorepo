@@ -56,7 +56,7 @@ import {
 } from 'react';
 
 import { useExtractClient } from '@stxapps/react';
-import { isRenderableIconBytes } from '@stxapps/shared';
+import { ApiError, isRenderableIconBytes, retryAfterMsOf } from '@stxapps/shared';
 
 import { isFaviconStale, putFavicon, putFaviconNone, readFavicon } from '../data/favicon-store';
 import { useSettings } from '../hooks/use-settings';
@@ -65,14 +65,19 @@ import { useAuth } from './auth-provider';
 // Favicons have no batch endpoint (one POST /v1/fetch-image each), so unlike
 // FileContentProvider there's nothing to micro-batch — the queue exists only to
 // BOUND FAN-OUT. Scrolling into a run of all-distinct hosts would otherwise fire a
-// request per row at once, tripping the extractor's per-IP rate cap and getting
-// them all rejected. A handful in flight keeps the icons filling in visibly while
-// staying well under it.
+// request per row at once. ⚠ The cap bounds CONCURRENCY, not RATE: a host that
+// fails fast (no such site) frees its slot in milliseconds, so a scroll through
+// new hosts runs at the stagger's pace and still outruns the extractor's `image`
+// tier. What keeps that from costing icons is the 429 handling in the pump.
 const MAX_IN_FLIGHT = 4;
 
 // A favicon is decoration: it must never compete with the link's own preview image
 // (or a sync round trip) for the connection pool. Small enough not to be noticed.
 const STAGGER_MS = 60;
+
+// How long the drain waits after a 429 that carried no Retry-After. The extractor
+// always sends one (the `image` tier's window, 10 s); this is only the fallback.
+const RATE_LIMITED_PAUSE_MS = 10_000;
 
 interface FaviconContextValue {
   // Ask for `host`'s favicon to be fetched and cached. Fire-and-forget: observe the
@@ -109,6 +114,10 @@ export function FaviconProvider({ children }: { children: ReactNode }) {
   // pointless, and the hook won't anyway once its liveQuery sees the row.
   const handledRef = useRef(new Set<string>());
   const inFlightRef = useRef(0);
+  // Until when the extractor has refused this device (a 429), in epoch ms; 0 when
+  // it hasn't. Session memory like the two above, and not account-bound: the
+  // limit is keyed on the network, so a new account on this device shares it.
+  const pausedUntilRef = useRef(0);
 
   // The account the session memory above belongs to; the reset below COMPARES it
   // rather than trusting `[username]` alone. Web's file-content-provider carries the
@@ -170,6 +179,9 @@ export function FaviconProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const pump = useCallback(() => {
+    // Refused by the extractor's rate limit: nothing goes out until its window
+    // has passed. The fetch that was refused re-arms the pump for that moment.
+    if (Date.now() < pausedUntilRef.current) return;
     while (inFlightRef.current < MAX_IN_FLIGHT && queueRef.current.length > 0) {
       const entry = queueRef.current.shift();
       if (entry === undefined) return;
@@ -226,13 +238,30 @@ export function FaviconProvider({ children }: { children: ReactNode }) {
             // header. Anything else records `none`, so the row doesn't cache an
             // unrenderable (or oversized) blob under an `ok` that never expires.
             icon = isRenderableIconBytes(bytes) ? bytes : undefined;
-          } catch {
-            // Every failure mode lands here alike — 404 (no such icon),
-            // unsupported_type (an HTML error page), blocked, or a transport error.
-            // All record `none`: the icon is decoration, so there's no case where
-            // retrying it on the next render is worth a request, and the row ages
-            // out via FAVICON_RETRY_MS. Distinguishing them would buy a nicer retry
-            // policy for a monogram nobody is waiting on.
+          } catch (error) {
+            // ⚠ A 429 is OUR extractor refusing this device, not the site answering,
+            // so it is the one failure that records nothing. Recorded as `none`, it
+            // stood for FAVICON_RETRY_MS — a week — and a first scroll through a big
+            // library sends far more than the `image` tier allows (about 65 hosts in
+            // the render leg's first window against 30 per 10 s), so a third of the
+            // sites a new user saw kept a monogram for a week (docs/e2e.md,
+            // _many hosts_, 2026-12-10). So the host goes back to the FRONT of the
+            // queue, still handled (a row re-asking would only queue it twice), and
+            // the whole drain waits out the server's Retry-After: every request in
+            // that window would be refused too.
+            if (error instanceof ApiError && error.status === 429) {
+              queueRef.current.unshift(entry);
+              pausedUntilRef.current = Math.max(
+                pausedUntilRef.current,
+                Date.now() + (retryAfterMsOf(error) ?? RATE_LIMITED_PAUSE_MS),
+              );
+              return;
+            }
+            // Every other failure records `none` — 404 (no such icon),
+            // unsupported_type (an HTML error page), blocked, a 502 for a site that
+            // would not answer, or a transport error: the icon is decoration, so
+            // there's no case where retrying it on the next render is worth a
+            // request, and the row ages out via FAVICON_RETRY_MS.
             icon = undefined;
           }
           // Unmounted while the request was out: the answer belongs to nobody.
@@ -245,7 +274,9 @@ export function FaviconProvider({ children }: { children: ReactNode }) {
           // absent, the icon stays a monogram, and a later mount re-asks.
         } finally {
           inFlightRef.current -= 1;
-          if (!stoppedRef.current && queueRef.current.length > 0) setTimeout(pump, STAGGER_MS);
+          if (!stoppedRef.current && queueRef.current.length > 0) {
+            setTimeout(pump, Math.max(STAGGER_MS, pausedUntilRef.current - Date.now()));
+          }
         }
       })();
     }

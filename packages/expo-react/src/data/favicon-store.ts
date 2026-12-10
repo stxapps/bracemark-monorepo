@@ -70,8 +70,16 @@ export const FAVICON_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 // "already fetched" bookkeeping).
 const FAVICON_FILES_DIR = 'bracemark-favicons';
 
+// Built once: every row's favicon resolves its file through here on every
+// render (use-favicon-uri.ts), and a Directory's constructor joins its path
+// through the URL polyfill on the JS thread. Profiled on the iPhone simulator's
+// first scroll through 1,000 links over ~330 hosts (2026-12-10, `--profile`),
+// rebuilding it was ~200 ms of the window's 12 s busy. A Directory holds a path,
+// not a snapshot: `exists` and the rest ask the disk each time.
+let filesDir: Directory | undefined;
 function faviconFilesDir(): Directory {
-  return new Directory(Paths.document, FAVICON_FILES_DIR);
+  filesDir ??= new Directory(Paths.document, FAVICON_FILES_DIR);
+  return filesDir;
 }
 
 // The on-disk location for a host's icon. Hosts are near-filename-safe

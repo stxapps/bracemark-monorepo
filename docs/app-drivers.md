@@ -701,6 +701,16 @@ crashed three times in the next few hours of runs — a null dereference, with
 SafariViewService going down in the same second — each time sending the app to
 the Home screen between a flow and the runner's next hierarchy read, where it
 failed as a missing `links-list` or a missing keyboard. None after a reboot.
+A crash restarts it the same way: on 2026-12-10 the iPhone 17 Pro's SpringBoard
+went down at 15:07 and again at 17:19, two of seven measured sign-ins, each a
+second or two after the "Save Password?" sheet. Both crash reports
+(`~/Library/Logs/DiagnosticReports`, `SpringBoard-*.ips` beside a
+`SafariViewService-*.ips`) fault inside `XCTAutomationSupport`, the XCUITest layer
+Maestro drives through, so it is the driver and not the app. After one, reboot
+the simulator before the next run. The render runner's sync wait now fails
+within seconds of it, naming the foreground (`measure/native.ts`,
+`waitForSync`), where it used to read the Home screen as "syncing" for
+30 minutes.
 
 **…and both of those can read correctly on a device that still shows no keys.**
 Measured on iOS 26.5 with `ConnectHardwareKeyboard` `0`, `HardwareKeyboardLastSeen`
