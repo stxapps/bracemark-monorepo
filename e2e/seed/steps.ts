@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { errors, expect, type Page } from '@playwright/test';
 
 // The steps a seed takes THROUGH THE APP, shared by the two that exist.
 //
@@ -87,16 +87,26 @@ export async function waitForSync(page: Page): Promise<void> {
       }
     } else {
       settled = 0;
-      if (await pending.isVisible()) {
-        const report = (await pending.innerText()).trim();
-        if (report !== lastReport) {
-          console.log(report);
-          lastReport = report;
-        }
+      // ⚠ Neither control below may be read with a WAITING call after an
+      // `isVisible()`. Both leave the page exactly when a push starts — the
+      // pending line hides beside an upload's meter, and Sync now is only offered
+      // at rest — so a check-then-act straddling that moment waited out the 15s
+      // action timeout for an element that would not come back until the upload
+      // ended. Seen as `locator.innerText: Timeout 15000ms exceeded` right after
+      // an import, in a full run on a loaded machine (2026-12-09), never in a lone
+      // case. So the report is a non-waiting read, and the nudge gives up quickly.
+      const [report] = await pending.allInnerTexts();
+      if (report !== undefined && report.trim() !== lastReport) {
+        lastReport = report.trim();
+        console.log(lastReport);
       }
-      // Only offered at rest, so this nudges a queue that has stopped moving and
-      // is a no-op mid-cycle. `requestSync` coalesces, so repeating it is safe.
-      if (await syncNow.isVisible()) await syncNow.click();
+      // A nudge for a queue that has stopped moving; `requestSync` coalesces, so
+      // repeating it is safe, and missing it is fine — the next poll tries again.
+      if (await syncNow.isVisible()) {
+        await syncNow.click({ timeout: 1000 }).catch((error: unknown) => {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        });
+      }
     }
     await page.waitForTimeout(2000);
   }
