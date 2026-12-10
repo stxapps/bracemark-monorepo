@@ -274,7 +274,11 @@ const SEED_TIMEOUT_MS = 20_000;
 describe('readLinks with a title or text clause', () => {
   // `count` links, newest first by `updatedAt` so the order is the seed's, every url
   // on example.com, and an extraction title for the ids `titles` names.
-  async function seedLibrary(count: number, titles: Record<number, string> = {}) {
+  async function seedLibrary(
+    count: number,
+    titles: Record<number, string> = {},
+    lists: Record<number, string> = {},
+  ) {
     const entries = [];
     for (let i = 0; i < count; i++) {
       const id = `link-${String(i).padStart(4, '0')}`;
@@ -282,7 +286,7 @@ describe('readLinks with a title or text clause', () => {
         path: pathFromId(id, LINKS_PREFIX),
         data: {
           url: `https://example.com/${id}`,
-          listId: MY_LIST_ID,
+          listId: lists[i] ?? MY_LIST_ID,
           tagIds: [],
           createdAt: 1_000_000 - i,
           updatedAt: 1_000_000 - i,
@@ -354,6 +358,31 @@ describe('readLinks with a title or text clause', () => {
       // 600 extractions the old walk read before it could page.
       const keysRead = bulkGet.mock.calls.reduce((sum, [keys]) => sum + keys.length, 0);
       expect(keysRead).toBeLessThan(500);
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  // The lock's enforcement edge: the links hook folds a locked list's coverage into
+  // `lists.none` (excludeLists), and the title/text walk must apply it like every
+  // other read path. Only the end-to-end lock specs caught its removal before.
+  it(
+    'never returns a link from a list the query excludes, for a text or a title clause',
+    async () => {
+      await seedLibrary(
+        450,
+        { 3: 'A needle in a locked list', 430: 'Another needle, far down' },
+        { 3: 'locked-list' },
+      );
+      const text = textQuery(['needle']);
+      text.lists.none = ['locked-list'];
+      const title = emptyQuery();
+      title.title.all = ['needle'];
+      title.lists.none = ['locked-list'];
+
+      for (const query of [text, title]) {
+        const search = await readLinks(query, 50);
+        expect(paths(search.links)).toEqual([pathFromId('link-0430', LINKS_PREFIX)]);
+      }
     },
     SEED_TIMEOUT_MS,
   );

@@ -144,3 +144,32 @@ function samePreview(a: LinkView, b: LinkView): boolean {
 export function previewsMoved(held: LinksResult, next: LinksResult): boolean {
   return next.links.some((link, i) => link !== held.links[i] && !samePreview(link, held.links[i]));
 }
+
+// The rows a held page may still SHOW once the lock set has moved on. The links
+// hooks render a `displayed` snapshot and replace it only when a read for the
+// current query lands (the staged snapshot rule) — but a list that locks while
+// its rows are on screen must not wait for that read: the expo app relocks after
+// a minute in the background precisely for a phone someone else may now be
+// holding, and a search's read can take seconds there. So the hooks pass every
+// page they render through this, with lock-provider's coverage set (descendants
+// included), and the read edge's exclusion (`excludeLists`) only has to catch up.
+//
+// Removing is the only thing it does, so it can never show a row the snapshot
+// didn't hold. Nothing locked, or nothing to remove, returns the page's own
+// `links` array — the identity the virtualized lists key their data on. A
+// removed row drops `total` to unknown (the page's exact count included it, and
+// rows past the page may go too) and `pinnedCount` by the pinned rows removed.
+export function withoutLockedRows<L extends { listId: string }>(
+  page: { links: L[]; pinnedCount: number; total?: number },
+  lockedListIds: ReadonlySet<string>,
+): { links: L[]; pinnedCount: number; total?: number } {
+  if (lockedListIds.size === 0) return page;
+  let pinnedCount = page.pinnedCount;
+  const links = page.links.filter((link, i) => {
+    if (!lockedListIds.has(link.listId)) return true;
+    if (i < page.pinnedCount) pinnedCount -= 1;
+    return false;
+  });
+  if (links.length === page.links.length) return page;
+  return { links, pinnedCount, total: undefined };
+}

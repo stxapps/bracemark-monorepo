@@ -310,6 +310,23 @@ uniformly.** This is _enforcement_: no query can opt out (unlike Trash, which a
 List, a user list) keeps its exact-count fast path because the suppressed ids
 aren't in its `any`; Show All and tag/search views pay a `lists.none` clause.
 
+**The read edge has a render half.** The links hooks render a held snapshot
+(`displayed`, [client-queries.md](./client-queries.md), _the staged snapshot
+rule_) and replace it only when a read for the current query lands. A list that
+locks while its rows are on screen — by hand, or expo's auto-relock on return —
+used to stay drawn, and tappable, until that read finished: a moment in a browse
+view, seconds in a search of a large library on expo, whose walk yields between
+chunks. On a phone handed over after a minute away, that is the case auto-relock
+exists for. So both hooks pass every page they render through
+`withoutLockedRows` (shared `sync/link-view.ts`) with the current coverage set:
+the newly locked rows leave in the commit that locks them, the pinned count drops
+by the pinned ones removed, and the total goes to unknown until the new read lands.
+It only ever removes rows, and returns the snapshot's own array when it removes
+none, so the virtualized list's data identity is untouched. The tests: each
+platform's `use-links` spec locks a list while the new read is held and asserts
+every commit after it, and both `readLinks` specs search under a `lists.none`
+(the title/text walk's lock filter had no unit test before).
+
 On top of that, a **locked _selected_ list swaps the whole main-pane body** for
 the unlock pane (`LockPane`) **before the data hook mounts** — the web
 `ListLockPane` component / the inline swap in bracemark-expo's `main.tsx`, with

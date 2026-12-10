@@ -24,7 +24,7 @@ import {
   useLocks,
   useSync,
 } from '@stxapps/expo-react';
-import { linksSignature, previewsMoved, TRASH_ID } from '@stxapps/shared';
+import { linksSignature, previewsMoved, TRASH_ID, withoutLockedRows } from '@stxapps/shared';
 
 import { useLinksPage } from './page-provider';
 import { useLinksViewState } from './view-state-provider';
@@ -201,6 +201,17 @@ export function useLinks(): UseLinksResult {
   const hasPending =
     liveSig !== undefined && displayedSig !== undefined && liveSig !== displayedSig;
 
+  // What the screen may show of `displayed` under the CURRENT lock set. The held
+  // snapshot is replaced only when a read for the current query lands, and a list
+  // that locks meanwhile — by hand, or the expo app's relock after a minute away —
+  // must leave the screen now, not when that read finishes (a search's can take
+  // seconds). Only ever removes rows; returns `displayed`'s own fields when it
+  // removes none (shared link-view.ts, `withoutLockedRows`).
+  const shown = useMemo(
+    () => (displayed ? withoutLockedRows(displayed, lockedListIds) : undefined),
+    [displayed, lockedListIds],
+  );
+
   // The probe's other half: the commit that shows the view's first rows.
   const shownViewId = displayed?.viewId;
   useEffect(() => {
@@ -208,10 +219,10 @@ export function useLinks(): UseLinksResult {
   }, [shownViewId]);
 
   return {
-    links: displayed?.links ?? [],
+    links: shown?.links ?? [],
     viewId: displayed?.viewId ?? 0,
-    pinnedCount: displayed?.pinnedCount ?? 0,
-    total: displayed?.total,
+    pinnedCount: shown?.pinnedCount ?? 0,
+    total: shown?.total,
     hasMore: displayed?.hasMore ?? false,
     showMore: () => setLimit((value) => value + PAGE_SIZE),
     isLoading: displayed === undefined,

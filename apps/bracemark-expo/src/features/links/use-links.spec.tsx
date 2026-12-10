@@ -186,3 +186,29 @@ describe('viewId', () => {
     expect(result.current.viewId).toBe(before);
   });
 });
+
+// A list that locks while its rows are on screen — by hand, or the relock after a
+// minute in the background — leaves the screen in the commit that locks it, not
+// when the read for the new query lands, which a search can take seconds to do
+// (docs/locks.md, _the enforcement edge_).
+it('drops a list’s rows the moment it locks, before the new read lands', async () => {
+  mockRows = [
+    { path: 'links/s.enc', listId: 'secret', updatedAt: 1 } as LinkItem,
+    { path: 'links/o.enc', listId: 'open', updatedAt: 1 } as LinkItem,
+  ];
+  const { result, rerender, commits } = await mount();
+  expect(result.current.links.map((l) => l.path)).toEqual(['links/s.enc', 'links/o.enc']);
+
+  // The read for the locked query never finishes during the test.
+  mockBlockRead = new Promise<void>(() => undefined);
+  mockLocked = new Set(['secret']);
+  const before = commits.length;
+  rerender(undefined);
+  await act(async () => undefined);
+
+  expect(commits.length).toBeGreaterThan(before);
+  for (const value of commits.slice(before)) {
+    expect(value.links.map((l) => l.path)).toEqual(['links/o.enc']);
+    expect(value.total).toBeUndefined();
+  }
+});

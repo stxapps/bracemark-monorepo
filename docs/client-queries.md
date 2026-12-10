@@ -480,7 +480,9 @@ scroll event, and on the right page depth. It counts the **URL's** query, not th
 lock-adjusted one the read runs, because a list locking is the same view with
 rows gone and the reader keeps their place; and it travels with the rows
 (`displayed`), because a key that moved at the request would drop the anchor from
-under the old rows for the whole read. Rows within a view keep their keys, so
+under the old rows for the whole read. (A list locking is the one change that does
+not wait for the read: its rows leave the rendered snapshot at once, under the same
+key — [locks.md](./locks.md), _the two enforcement edges_.) Rows within a view keep their keys, so
 everything below that depends on the anchor is untouched. Web has no anchor.
 
 Per-history-entry scroll **restore** (Back returns you to where you were) is

@@ -10,6 +10,7 @@ import {
   previewsMoved,
   toLinkItem,
   toLinkView,
+  withoutLockedRows,
 } from './link-view';
 
 // The joined fields, from the list under test — a new one joins every table here.
@@ -124,5 +125,42 @@ describe('toLinkView / toLinkItem', () => {
   it("keeps a field it doesn't know", () => {
     const fromNewerClient = { ...row('a'), futureField: 'kept' } as LinkItem;
     expect(toLinkItem(toLinkView(fromNewerClient, extraction))).toEqual(fromNewerClient);
+  });
+});
+
+describe('withoutLockedRows', () => {
+  const inList = (id: string, listId: string): LinkView => ({ ...row(id), listId });
+
+  it('returns the same page when nothing is locked or nothing is in a locked list', () => {
+    const held = page([inList('a', 'one'), inList('b', 'two')], { pinnedCount: 1, total: 2 });
+    expect(withoutLockedRows(held, new Set())).toBe(held);
+    expect(withoutLockedRows(held, new Set(['three']))).toBe(held);
+  });
+
+  it('drops a locked list’s rows, pinned ones from the pinned count, and the exact total', () => {
+    const held = page(
+      [inList('p1', 'secret'), inList('p2', 'one'), inList('a', 'secret'), inList('b', 'one')],
+      {
+        pinnedCount: 2,
+        total: 4,
+      },
+    );
+
+    const shown = withoutLockedRows(held, new Set(['secret']));
+
+    expect(shown.links.map((l) => l.path)).toEqual(['links/p2.enc', 'links/b.enc']);
+    expect(shown.pinnedCount).toBe(1);
+    expect(shown.total).toBeUndefined();
+  });
+
+  it('drops every row of every locked list, descendants included as the set names them', () => {
+    const held = page([inList('a', 'parent'), inList('b', 'child'), inList('c', 'open')], {
+      pinnedCount: 0,
+    });
+
+    const shown = withoutLockedRows(held, new Set(['parent', 'child']));
+
+    expect(shown.links.map((l) => l.path)).toEqual(['links/c.enc']);
+    expect(shown.pinnedCount).toBe(0);
   });
 });

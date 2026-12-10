@@ -35,7 +35,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 
-import { linksSignature, previewsMoved, TRASH_ID } from '@stxapps/shared';
+import { linksSignature, previewsMoved, TRASH_ID, withoutLockedRows } from '@stxapps/shared';
 import {
   excludeLists,
   type LinkItem,
@@ -230,10 +230,21 @@ export function useLinks(): UseLinksResult {
   const hasPending =
     liveSig !== undefined && displayedSig !== undefined && liveSig !== displayedSig;
 
+  // What the screen may show of `displayed` under the CURRENT lock set. The held
+  // snapshot is replaced only when a read for the current query lands, and a list
+  // that locks meanwhile — by hand, or the expo app's relock after a minute away —
+  // must leave the screen now, not when that read finishes (a search's can take
+  // seconds). Only ever removes rows; returns `displayed`'s own fields when it
+  // removes none (shared link-view.ts, `withoutLockedRows`).
+  const shown = useMemo(
+    () => (displayed ? withoutLockedRows(displayed, lockedListIds) : undefined),
+    [displayed, lockedListIds],
+  );
+
   return {
-    links: displayed?.links ?? [],
-    pinnedCount: displayed?.pinnedCount ?? 0,
-    total: displayed?.total,
+    links: shown?.links ?? [],
+    pinnedCount: shown?.pinnedCount ?? 0,
+    total: shown?.total,
     hasMore: displayed?.hasMore ?? false,
     showMore: () => setLimit((value) => value + PAGE_SIZE),
     isLoading: displayed === undefined,

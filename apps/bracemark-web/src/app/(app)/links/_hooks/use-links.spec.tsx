@@ -485,4 +485,32 @@ describe('useLinks', () => {
       expect(current().links.map((l) => l.path)).toEqual(['third-row']);
     });
   });
+  // A list that locks while its rows are on screen leaves the screen in the commit
+  // that locks it, not when the read for the new query lands (docs/locks.md, _the
+  // enforcement edge_): the held snapshot only ever loses rows here.
+  it('drops a list’s rows the moment it locks, before the new read lands', async () => {
+    mockQuery = queryFor();
+    liveResult = resultOf(
+      [
+        { path: 'links/s.enc', listId: 'secret', updatedAt: 1 },
+        { path: 'links/o.enc', listId: 'open', updatedAt: 1 },
+      ] as unknown as LinkView[],
+      { pinnedCount: 1 },
+    );
+    const { poke } = await mount();
+    expect(current().links.map((l) => l.path)).toEqual(['links/s.enc', 'links/o.enc']);
+
+    // The read for the locked query never answers during the test.
+    readLinks.mockImplementationOnce(() => new Promise<Result>(() => undefined));
+    mockLockedListIds = new Set(['secret']);
+    const before = commits.length;
+    await poke();
+
+    expect(commits.length).toBeGreaterThan(before);
+    for (const value of commits.slice(before)) {
+      expect(value.links.map((l) => l.path)).toEqual(['links/o.enc']);
+      expect(value.pinnedCount).toBe(0);
+      expect(value.total).toBeUndefined();
+    }
+  });
 });
