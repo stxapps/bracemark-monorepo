@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { readdirSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -80,8 +81,26 @@ const DOTENV_EXTS = ['env', 'local', 'development'];
  *
  * @type {import('metro-config').MetroConfig}
  */
+// ⚠ THE TRANSFORM CACHE IS KEYED ON THE PUBLIC ENV. A production transform
+// replaces every `process.env.EXPO_PUBLIC_*` with its value (babel-preset-expo,
+// inline-env-vars), and @expo/metro-config's cache key holds the transformer's
+// files and config, never those values. So a cached module served whatever
+// value the Metro that first built it had: on 2026-12-10 a measurement Metro
+// (EXPO_PUBLIC_MEASURE_STALLS=1) served `_layout` from an earlier production
+// Metro without it, and the probe never started, while the bundle check passed.
+// The other direction is the dangerous one: a bundle built after a measurement or
+// a local-api Metro could reuse a transform with the probe or `localhost` inlined,
+// and the production guard above reads the environment, not the cache. Folding the
+// values into `cacheVersion` gives each environment a cache of its own; a new one
+// costs a cold build, once.
+const publicEnvKey = Object.keys(process.env)
+  .filter((key) => key.startsWith('EXPO_PUBLIC_'))
+  .sort()
+  .map((key) => `${key}=${process.env[key]}`)
+  .join('\n');
+
 const customConfig = {
-  cacheVersion: '@stxapps/bracemark-expo',
+  cacheVersion: `@stxapps/bracemark-expo:${createHash('sha256').update(publicEnvKey).digest('hex').slice(0, 16)}`,
   watcher: {
     additionalExts: defaultConfig.watcher.additionalExts.filter(
       (ext) => !DOTENV_EXTS.includes(ext),

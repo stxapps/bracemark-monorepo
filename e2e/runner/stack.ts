@@ -78,9 +78,19 @@ export async function assertPortFree(origin: string, label: string): Promise<voi
   if (!port) return;
   const pids = await listenerPids(port);
   if (pids.length > 0) {
+    // Named by its own command line rather than guessed from the port: the hint
+    // used to say "the marketing site's dev server" whatever the port, which on
+    // :8081 sent the reader after the wrong process — it was Expo's Metro.
+    const listeners = await Promise.all(
+      pids.map(async (pid) => {
+        const ps = await capture('ps', ['-o', 'command=', '-p', pid], { allowFailure: true });
+        const command = ps.stdout.trim();
+        return command ? `pid ${pid} (${command})` : `pid ${pid}`;
+      }),
+    );
     throw new Error(
-      `${label} needs ${origin} free, but pid ${pids.join(', ')} is listening there. ` +
-        'Stop it and retry (the marketing site’s dev server uses this port).',
+      `${label} needs ${origin} free, but ${listeners.join(', ')} is listening there. ` +
+        'Stop it and retry.',
     );
   }
 }

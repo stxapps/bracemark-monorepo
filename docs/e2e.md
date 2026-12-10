@@ -4541,7 +4541,9 @@ npm run measure:render:ios -- --data hosts --layouts list --repeat 1 --legs firs
   in an owned link's path), so the search leg's `every` query still matches every one.
 - **⚠ An owned host is kept off every row a device shows before the window opens**:
   the newest 80 links (`FIRST_SCREENS`, the first screens of Show All at any width),
-  the pinned block above them, and My List, where the app lands. Otherwise those
+  the pinned block above them, My List, where the app lands, and `seed-tag-00`, the
+  view native passes through on its way to Show All (it held 16 owned links, and an
+  iPhone run fetched all three icons there before its window opened). Otherwise those
   icons are cached during the sign-in and the layout pick, and the window never sees
   one land. They are also kept off a link whose extraction failed: the `all` drain
   retries it, and a page of ours would answer.
@@ -4663,12 +4665,17 @@ and a band painted only beside it reads 91 of 91. The encoder shares the Mac's C
 with the simulator, so a recorded window's dropped frames are not comparable with an
 unrecorded one's.
 
-⚠ **Clear Metro's transform cache between a production Metro of your own and a
-run** (`rm -rf "$TMPDIR/metro-cache"`). `EXPO_PUBLIC_MEASURE_STALLS` is inlined
-at transform time, so a cache warmed by `expo start --no-dev --minify` without it
-serves a bundle with no probe: the run's bundle check passes — the readout's
-testID is in the code either way — and the first leg fails on a
-`measure-begin-*` control that is not on screen.
+⚠ **Metro's transform cache is keyed on the public env** (`metro.config.js`,
+`cacheVersion`). `EXPO_PUBLIC_MEASURE_STALLS` is inlined at transform time and
+Expo's cache key never held its value, so a cache warmed by a production Metro
+without it served a bundle with no probe. The run's bundle check passed (the
+readout's testID is in the code either way), and the first leg failed on a
+`measure-begin-*` control that was not on screen. Clearing the cache by hand
+(`rm -rf "$TMPDIR/metro-cache"`) was the workaround, and on 2026-12-10 a run
+without it hit exactly that. Now each set of `EXPO_PUBLIC_*` values gets a cache
+of its own, which also keeps a later production bundle from reusing a
+transform with the probe or a local api inlined. The first run after the env
+changes pays a cold build, about 18 s on the iPhone simulator's bundle.
 
 Each leg runs `--repeat` times (3 by default) and the report prints every run
 and the median. Why it is built the way it is:

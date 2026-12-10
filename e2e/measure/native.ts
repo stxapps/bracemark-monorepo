@@ -190,8 +190,23 @@ export async function waitForSync(options: DeviceOptions): Promise<void> {
   const deadline = Date.now() + SYNC_TIMEOUT_MS;
   let settled = 0;
   let lastReport = '';
+  let offScreen = 0;
   while (Date.now() < deadline) {
     const root = parseHierarchy(await maestroHierarchy(options));
+    // ⚠ Both callers leave the device on Settings → Data, so a hierarchy without
+    // its Export row means the app is no longer in front, and nothing here will
+    // bring it back. On 2026-12-10 the iPhone simulator's SpringBoard restarted
+    // just after the sign-in (SafariViewService had crashed), which put the app
+    // in the background and this loop read the home screen as "syncing" for its
+    // whole 30 minutes. Three polls, for a sheet passing over the screen.
+    if (findNodes(root, (attributes) => attributes['resource-id'] === 'export-data-open').length) {
+      offScreen = 0;
+    } else if (++offScreen >= SETTLED_POLLS) {
+      throw new Error(
+        'waiting for the sync, the Data screen left the foreground (the app was ' +
+          'backgrounded, killed, or covered); re-run, and see the device if it repeats',
+      );
+    }
     const texts = findNodes(root, () => true).map(
       (node) => `${node.attributes?.text ?? ''} ${node.attributes?.accessibilityText ?? ''}`,
     );

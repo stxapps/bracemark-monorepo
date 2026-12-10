@@ -320,7 +320,11 @@ function hostsLibrary(library: SeedLibrary, now: number): SeedLibrary {
     if (i === undefined) return item;
     const link = item.data as Link;
     const ownable =
-      i >= FIRST_SCREENS && !pinned.has(id) && link.listId !== MY_LIST_ID && extracted.has(id);
+      i >= FIRST_SCREENS &&
+      !pinned.has(id) &&
+      link.listId !== MY_LIST_ID &&
+      !link.tagIds.includes(PASSED_TAG_ID) &&
+      extracted.has(id);
     const host = spreadHost(i, ownable);
     const url = OWNED_HOSTS.includes(host)
       ? link.url.replace(/^https:\/\/[^/]+/, `https://${host}/example`)
@@ -345,6 +349,14 @@ const OWNED_HOSTS: readonly string[] = [
 // Links newer than this are on the screens a device shows before a window opens
 // (Show All's first screens, at any width), so they never get an owned host.
 const FIRST_SCREENS = 80;
+
+// The view native reaches Show All THROUGH (render-mobile.ts `FIRST_ROWS`, flows/
+// render-show-all.yaml taps this tag first, so the change to Show All resets the
+// list). Its first screen mounts, and on 2026-12-10 its rows fetched all three
+// owned icons the iPhone window then met, about 6 s before the window opened:
+// 16 of the tag's 45 links were on an owned host, and the window read 0 icons.
+// Web passes through My List, which is already kept clear.
+const PASSED_TAG_ID = 'seed-tag-00';
 
 // Link I's host. Four links in ten land on a popular host (the handful of sites a
 // library returns to): an owned one where OWNABLE, else one of POPULAR_INVALID; the
