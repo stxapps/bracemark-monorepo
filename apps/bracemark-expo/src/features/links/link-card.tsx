@@ -225,7 +225,10 @@ export const LinkCard = memo(function LinkCard({
                 the mark matches the font size there (14/14) as here (16/16). */}
             {address && (
               <View className="shrink flex-row items-center gap-1.5">
-                <Favicon host={cachedHostFromText(link.url)} className="size-4 shrink-0 rounded-sm" />
+                <Favicon
+                  host={cachedHostFromText(link.url)}
+                  className="size-4 shrink-0 rounded-sm"
+                />
                 <Text numberOfLines={1} className="shrink text-base text-muted-foreground">
                   {address}
                 </Text>

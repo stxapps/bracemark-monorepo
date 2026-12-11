@@ -341,7 +341,8 @@ describe('the displayed page', () => {
     mount();
     const before = pagesSeen();
     act(() => {
-      for (let i = 0; i < 30; i += 1) reportDisplayedLinkPaths([`links/${i}.enc`, `links/${i + 1}.enc`]);
+      for (let i = 0; i < 30; i += 1)
+        reportDisplayedLinkPaths([`links/${i}.enc`, `links/${i + 1}.enc`]);
     });
     act(() => void jest.advanceTimersByTime(249));
     expect(pagesSeen()).toBe(before);

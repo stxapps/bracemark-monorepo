@@ -133,6 +133,21 @@ const RESTORE_MAX_LINKS = 1000;
 // scroller while its empty state shows; scrolling earlier lands on a guess.
 //
 // MUST be called unconditionally, before a layout's empty-state early return.
+//
+// The options are a named `interface`, not an inline type, for Next's TS plugin
+// (docs/architecture.md, _client component props in bracemark-web_): it reads
+// this exported function in a 'use client' file as a component and flags its
+// function-typed options as unserializable props.
+interface RestoreReturnRowOptions {
+  links: LinkView[];
+  isLoading: boolean;
+  hasMore: boolean;
+  showMore: () => void;
+  ready: boolean;
+  getScrollElement: () => HTMLElement | null;
+  scrollToLink: (linkIndex: number) => void;
+}
+
 export function useRestoreReturnRow({
   links,
   isLoading,
@@ -141,15 +156,7 @@ export function useRestoreReturnRow({
   ready,
   getScrollElement,
   scrollToLink,
-}: {
-  links: LinkView[];
-  isLoading: boolean;
-  hasMore: boolean;
-  showMore: () => void;
-  ready: boolean;
-  getScrollElement: () => HTMLElement | null;
-  scrollToLink: (linkIndex: number) => void;
-}): void {
+}: RestoreReturnRowOptions): void {
   const href = linksHrefOf(useSearchParams().toString());
   // undefined: not read yet; null: nothing to restore here; string: the link id.
   const targetRef = useRef<string | null | undefined>(undefined);
@@ -335,14 +342,9 @@ export function remeasureAll(
 //     return just stayed at the top.
 //
 // Returns `releaseHold`: drop a hold still pending, before scrolling on purpose.
-export function useRemeasureHoldingAnchor({
-  virtualizer,
-  getScrollElement,
-  resetKey,
-  links,
-  firstLinkOfRow,
-  rowOfLink,
-}: {
+//
+// A named `interface` for the same reason as RestoreReturnRowOptions.
+interface RemeasureHoldingAnchorOptions {
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   getScrollElement: () => HTMLElement | null;
   resetKey: string;
@@ -351,7 +353,16 @@ export function useRemeasureHoldingAnchor({
   // the identity on the list, the column arithmetic on the card grid.
   firstLinkOfRow: (row: number) => number;
   rowOfLink: (link: number) => number;
-}): () => void {
+}
+
+export function useRemeasureHoldingAnchor({
+  virtualizer,
+  getScrollElement,
+  resetKey,
+  links,
+  firstLinkOfRow,
+  rowOfLink,
+}: RemeasureHoldingAnchorOptions): () => void {
   // This render's values, for effects whose deps are the reset alone.
   const latest = useRef({ getScrollElement, links, firstLinkOfRow, rowOfLink });
   const snapshot = useRef<{ path: string; start: number } | null>(null);
