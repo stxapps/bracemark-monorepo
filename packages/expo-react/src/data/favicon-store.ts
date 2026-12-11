@@ -54,6 +54,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { chunk, isOversizedRasterIcon } from '@stxapps/shared';
 
+import { createBoundedCache } from '../lib/bounded-cache';
 import { favicons, getDb } from './db';
 import { assertAccountOwnsStoreTx } from './sync-store';
 
@@ -85,8 +86,17 @@ function faviconFilesDir(): Directory {
 // The on-disk location for a host's icon. Hosts are near-filename-safe
 // already; encodeURIComponent keeps the mapping bijective for the rest (a
 // port's `:`, any odd unicode) — the file-store separator-encoding move.
+//
+// Cached per host, like file-store.ts's dataFileFor and for its reason: every
+// row's icon resolves through here on every render (use-favicon-uri.ts), and the
+// File constructor runs the URL polyfill — 91 ms of the profiled window after the
+// directory was built once. Nothing moves or renames these, so a shared object is
+// as good as a new one. Cleared with the files (clearFaviconFiles): the cache
+// names the hosts this account saved, which the wipe exists to remove.
+const FAVICON_FILE_CACHE_MAX = 2_000;
+const faviconFiles = createBoundedCache<string, File>(FAVICON_FILE_CACHE_MAX);
 export function faviconFileFor(host: string): File {
-  return new File(faviconFilesDir(), encodeURIComponent(host));
+  return faviconFiles.get(host, () => new File(faviconFilesDir(), encodeURIComponent(host)));
 }
 
 // One host's cached row, or undefined if this host was never resolved (an
@@ -287,6 +297,7 @@ function dropIfOversized(file: File): void {
 // verdict is in flight (hooks/use-favicon-uri.ts) — which is why the one-time re-check
 // above walks the files, not the rows.
 export function clearFaviconFiles(): void {
+  faviconFiles.clear();
   const dir = faviconFilesDir();
   if (dir.exists) dir.delete();
 }

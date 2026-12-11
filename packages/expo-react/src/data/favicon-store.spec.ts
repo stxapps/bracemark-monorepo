@@ -79,6 +79,19 @@ describe('putFavicon', () => {
   });
 });
 
+// One File per host (lib/bounded-cache.ts), forgotten by the wipe: the cache names the
+// hosts this account saved, which is what the favicons wipe exists to remove
+// (docs/link-extraction-favicons.md, _not user data_).
+describe('the cached File per host', () => {
+  it('is one object for one host, and a new one after the wipe', () => {
+    const before = faviconFileFor(HOST);
+    expect(faviconFileFor(HOST)).toBe(before);
+
+    clearFaviconFiles();
+    expect(faviconFileFor(HOST)).not.toBe(before);
+  });
+});
+
 describe('readFavicon', () => {
   it('is undefined for a host nothing has resolved', async () => {
     expect(await readFavicon('never-seen.example')).toBeUndefined();

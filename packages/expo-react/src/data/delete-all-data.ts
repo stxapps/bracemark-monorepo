@@ -23,6 +23,7 @@ import {
   DeleteAllUncertainError,
 } from '@stxapps/shared';
 
+import { clearCachedHosts } from '../lib/cached-host';
 import { holdSyncCycles } from '../sync/engine';
 import {
   favicons,
@@ -172,6 +173,7 @@ async function wipe(username: string, api: ApiClient): Promise<DeleteAllOutcome>
   clearDataFiles();
   clearFaviconFiles();
   clearDecodeCache();
+  clearCachedHosts();
   // NOT clearCacheFiles, the one member of clearData's set this deliberately
   // leaves: the export in the cache dir may be the backup the user took a
   // minute ago BECAUSE they were about to do this, and the app they sent it to

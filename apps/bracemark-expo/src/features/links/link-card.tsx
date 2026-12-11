@@ -24,7 +24,8 @@
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { CARD_IMAGE_ASPECTS, CARD_SIZE_WIDTHS, displayUrl, hostFromText } from '@stxapps/shared';
+import { cachedHostFromText } from '@stxapps/expo-react';
+import { CARD_IMAGE_ASPECTS, CARD_SIZE_WIDTHS, displayUrl } from '@stxapps/shared';
 
 import { Checkbox } from '../../components/ui/checkbox';
 import { Text } from '../../components/ui/text';
@@ -224,7 +225,7 @@ export const LinkCard = memo(function LinkCard({
                 the mark matches the font size there (14/14) as here (16/16). */}
             {address && (
               <View className="shrink flex-row items-center gap-1.5">
-                <Favicon host={hostFromText(link.url)} className="size-4 shrink-0 rounded-sm" />
+                <Favicon host={cachedHostFromText(link.url)} className="size-4 shrink-0 rounded-sm" />
                 <Text numberOfLines={1} className="shrink text-base text-muted-foreground">
                   {address}
                 </Text>

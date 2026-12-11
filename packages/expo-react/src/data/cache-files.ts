@@ -50,12 +50,22 @@ const SCRATCH_FILES_DIR = 'bracemark-scratch';
 // warnIfNotSwept below is what makes a moved one loud, in a dev build.
 const PICKER_DIRS = ['DocumentPicker', 'ImagePicker', 'ImageManipulator'];
 
+// Each built once. `Paths.cache` is a getter that builds a Directory, and a
+// Directory's constructor joins its path through the URL polyfill on the JS
+// thread: newScratchFile asked twice per call, once per preview image downloaded,
+// which was 93 ms of the iPhone simulator's profiled first scroll (2026-12-10).
+// A Directory holds a path, not a snapshot, so the sweep deleting the folder
+// leaves these as good as new ones.
+let exportDir: Directory | undefined;
 function exportFilesDir(): Directory {
-  return new Directory(Paths.cache, EXPORT_FILES_DIR);
+  exportDir ??= new Directory(Paths.cache, EXPORT_FILES_DIR);
+  return exportDir;
 }
 
+let scratchDir: Directory | undefined;
 function scratchFilesDir(): Directory {
-  return new Directory(Paths.cache, SCRATCH_FILES_DIR);
+  scratchDir ??= new Directory(Paths.cache, SCRATCH_FILES_DIR);
+  return scratchDir;
 }
 
 // Every directory clearCacheFiles deletes.

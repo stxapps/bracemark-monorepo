@@ -22,6 +22,7 @@
 
 import { clearDecodeCache } from '@stxapps/shared';
 
+import { clearCachedHosts } from '../lib/cached-host';
 import { clearCacheFiles } from './cache-files';
 import {
   favicons,
@@ -116,4 +117,5 @@ export async function clearData(): Promise<void> {
   // an import's picked copy, a custom image's picked file (cache-files.ts).
   clearCacheFiles();
   clearDecodeCache(); // drop decoded-link plaintext too (@stxapps/shared decode-cache)
+  clearCachedHosts(); // and the rows' parsed hosts (lib/cached-host.ts)
 }

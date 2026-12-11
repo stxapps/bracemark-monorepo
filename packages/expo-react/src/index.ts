@@ -63,6 +63,7 @@ export * from './hooks/use-sign-out';
 export * from './hooks/use-tag-mutations';
 export * from './hooks/use-tags';
 export * from './lib/auth-api-client';
+export { cachedHostFromText } from './lib/cached-host';
 export * from './lib/device-link-previews';
 export { type DoorProofInput, UnconfirmedSaveError } from './lib/door-proof';
 export * from './lib/image';

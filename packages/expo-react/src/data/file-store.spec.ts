@@ -87,6 +87,33 @@ describe('dataFileFor', () => {
   });
 });
 
+// A File's constructor runs the URL polyfill, so dataFileFor hands out one object per path
+// (lib/bounded-cache.ts). What makes that safe is that the object is only a path: it must
+// still work after the folder it names is wiped and made again — which is exactly the
+// order a sign-out then a fresh sign-in runs in. And the wipe forgets the cache, since it
+// names this account's blobs.
+describe('the cached File per path', () => {
+  it('is one object for one path', () => {
+    expect(dataFileFor(PATH)).toBe(dataFileFor(PATH));
+  });
+
+  it('still works after the folder is wiped and made again', () => {
+    const before = dataFileFor(PATH);
+    materialize(PATH);
+    clearDataFiles();
+    expect(before.exists).toBe(false);
+
+    materialize(PATH);
+    expect(before.exists).toBe(true);
+  });
+
+  it('is forgotten by the wipe', () => {
+    const before = dataFileFor(PATH);
+    clearDataFiles();
+    expect(dataFileFor(PATH)).not.toBe(before);
+  });
+});
+
 describe('ensureDataFilesDir', () => {
   // The directory is created lazily (first content download) and removed whole by
   // clearDataFiles — so this runs both on a fresh device and on one that already has it,

@@ -35,8 +35,13 @@ import { View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { withUniwind } from 'uniwind';
 
-import { type LinkView, useFaviconUri, useImageFileUri } from '@stxapps/expo-react';
-import { hostFromText, hueFromHost, initialFromHost } from '@stxapps/shared';
+import {
+  cachedHostFromText,
+  type LinkView,
+  useFaviconUri,
+  useImageFileUri,
+} from '@stxapps/expo-react';
+import { hueFromHost, initialFromHost } from '@stxapps/shared';
 
 import { Text } from '../../components/ui/text';
 
@@ -266,7 +271,7 @@ export function LinkPreviewImage({
     );
   }
 
-  const host = hostFromText(link.url);
+  const host = cachedHostFromText(link.url);
   if (fallback === 'panel') {
     return <PreviewFallbackPanel host={host} className={className} />;
   }

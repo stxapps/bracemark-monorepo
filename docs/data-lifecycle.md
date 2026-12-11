@@ -1566,6 +1566,11 @@ may sync back afterward").
      On success the queue is cleared with the rest, inside the transaction below.
 3. Wipe the local **synced** stores: `items`, the decode cache, and `locks`
    (they guard lists that no longer exist — the same reset sign-out applies).
+   On expo the decode cache has three in-memory siblings that go with it, on
+   sign-out too: the rows' parsed hosts (`lib/cached-host.ts`) and the cached
+   `File` objects for each blob and each favicon (`dataFileFor`,
+   `faviconFileFor`, cleared by the file sweeps). They hold no bytes, but they
+   name the account's saved sites and files.
    On expo, the bare whole-table deletes then explicitly invalidate the affected
    `useLiveRead` tables: SQLite's truncate optimization does not emit the
    `sqlite3_update_hook` events Expo observes. Expo also scrubs the database

@@ -14,6 +14,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { newId } from '@stxapps/expo-crypto';
 
+import { createBoundedCache } from '../lib/bounded-cache';
 import { newScratchFile } from './cache-files';
 
 // All plaintext blobs live under one directory in the app's document storage
@@ -38,9 +39,21 @@ function dataFilesDir(): Directory {
 // The on-disk location for an `items` path (`files/f_abc.enc`). Paths are flat
 // random-id names within their namespace, so encoding the ONE separator keeps
 // the mapping bijective without nested directories.
-// `dir` lets a caller over many paths resolve the directory once (deleteDataFiles).
+//
+// Cached per path (lib/bounded-cache.ts): a File's constructor runs the URL
+// polyfill too, and `readFileUris` re-resolves every watched image on each write
+// to the table it watches — 332 ms of the same profiled window after the
+// directory above was built once. Safe to share because nothing moves or renames
+// one of these (`move`/`rename` would change the object's own path): callers read
+// `uri`, `exists`, `size` or `bytes()`, or `write`, `create`, `delete` and copy
+// INTO it, all of which ask the disk. Cleared with the files (clearDataFiles).
+// `dir`, for a caller that already holds this store's directory, is that same
+// Directory now; a different one is built uncached.
+const DATA_FILE_CACHE_MAX = 2_000;
+const dataFiles = createBoundedCache<string, File>(DATA_FILE_CACHE_MAX);
 export function dataFileFor(path: string, dir: Directory = dataFilesDir()): File {
-  return new File(dir, path.replaceAll('/', '%2F'));
+  const build = () => new File(dir, path.replaceAll('/', '%2F'));
+  return dir === dataFilesDir() ? dataFiles.get(path, build) : build();
 }
 
 // Make sure the blobs directory exists before a materialize writes into it —
@@ -59,10 +72,11 @@ export function deleteDataFile(path: string): void {
   if (file.exists) file.delete();
 }
 
-// The directory resolved once for the whole list: `dataFilesDir()` builds a new
-// Directory (and its URL) per call, and through dataFileFor per path that was most
-// of a 566 ms stall when a preview pull re-stored 333 image records at once
-// (docs/e2e.md, _the render leg_, **late previews**).
+// The directory resolved once for the whole list. `dataFilesDir()` used to build a
+// new Directory (and its URL) per call, and through dataFileFor per path that was
+// most of a 566 ms stall when a preview pull re-stored 333 image records at once
+// (docs/e2e.md, _the render leg_, **late previews**). It is built once now, and
+// each path's File is cached (dataFileFor), so the loop pays the disk and nothing else.
 export function deleteDataFiles(paths: string[]): void {
   if (paths.length === 0) return;
   const dir = dataFilesDir();
@@ -87,6 +101,8 @@ export function newTempEncFile(): File {
 // by clear-data (sign-out) and delete-all-data. Recursive delete of the whole
 // directory; recreated lazily by the next materialize.
 export function clearDataFiles(): void {
+  // The cached Files name this account's blobs: forgotten with them.
+  dataFiles.clear();
   const dir = dataFilesDir();
   if (dir.exists) dir.delete();
 }

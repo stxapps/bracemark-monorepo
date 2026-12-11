@@ -11,8 +11,8 @@
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { type LinkView } from '@stxapps/expo-react';
-import { displayUrl, hostFromText } from '@stxapps/shared';
+import { cachedHostFromText, type LinkView } from '@stxapps/expo-react';
+import { displayUrl } from '@stxapps/shared';
 
 import { Checkbox } from '../../components/ui/checkbox';
 import { Text } from '../../components/ui/text';
@@ -239,7 +239,7 @@ export const LinkRow = memo(function LinkRow({
             <View className={cn('mt-0.5 flex-row items-center', dots ? 'gap-2' : 'gap-1.5')}>
               {address && (
                 <View className="shrink flex-row items-center gap-1.5">
-                  <Favicon host={hostFromText(link.url)} className="size-3.5 shrink-0 rounded-sm" />
+                  <Favicon host={cachedHostFromText(link.url)} className="size-3.5 shrink-0 rounded-sm" />
                   <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
                     {address}
                   </Text>

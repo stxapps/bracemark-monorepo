@@ -21,7 +21,13 @@ import {
   Trash2,
 } from 'lucide-react-native';
 
-import { type LinkView, useLists, useSettings, useTags } from '@stxapps/expo-react';
+import {
+  cachedHostFromText,
+  type LinkView,
+  useLists,
+  useSettings,
+  useTags,
+} from '@stxapps/expo-react';
 import { keptCopyBadgeLabel } from '@stxapps/react';
 import {
   type AddressMode,
@@ -32,7 +38,6 @@ import {
   DEFAULT_LIST_ID,
   displayUrl,
   hasPositiveNoteClause,
-  hostFromText,
   type LayoutOptions,
   type LinkSortOn,
   TRASH_ID,
@@ -122,7 +127,7 @@ export function itemDate(
 
 // The address line's text — web's addressText (fields.ts).
 export function addressText(link: LinkView, mode: AddressMode): string | undefined {
-  if (mode === 'host') return hostFromText(link.url);
+  if (mode === 'host') return cachedHostFromText(link.url);
   if (mode === 'url') return displayUrl(link.url);
   return undefined;
 }

@@ -5287,12 +5287,14 @@ Web is the production export at 4× CPU; iOS is the iPhone 17 Pro simulator on
 the production bundle. Each cell is dropped frames / longest task or stall /
 blocking.
 
-| leg                    | web, varied         | web, hosts               | iOS, varied        | iOS, hosts, before                         | iOS, hosts, after  |
-| ---------------------- | ------------------- | ------------------------ | ------------------ | ------------------------------------------ | ------------------ |
-| first-session (median) | 38 / none / 0, of 3 | 51 / none / 0, of 3      | 315 / 215 / 889 ms | 417–494 / 243–264 / 1,479–2,565 ms, 2 runs | 335 / 172 / 819 ms |
-| browse                 | 15 / none / 0       | 26–31 / none / 0, 2 runs | —                  | 112 / 236 / 351 ms                         | 98 / 115 / 290 ms  |
+| leg                    | web, varied         | web, hosts               | iOS, varied        | iOS, hosts, before                         | iOS, hosts, after                      |
+| ---------------------- | ------------------- | ------------------------ | ------------------ | ------------------------------------------ | -------------------------------------- |
+| first-session (median) | 38 / none / 0, of 3 | 51 / none / 0, of 3      | 315 / 215 / 889 ms | 417–494 / 243–264 / 1,479–2,565 ms, 2 runs | 335–347 / 172–196 / 789–819 ms, 2 runs |
+| browse                 | 15 / none / 0       | 26–31 / none / 0, 2 runs | —                  | 112 / 236 / 351 ms                         | 67 / 100 / 114 ms                      |
 
-_Before_ and _after_ on iOS are the three changes listed below.
+_Before_ and _after_ on iOS are the changes listed below. The app's memory
+after each window read the same either side of them (276–287 MB malloc,
+572–592 MB footprint).
 
 - **The first runs failed their own positive control, both ways round.** Web's
   favicon guess recorded the `image` tier's 429 as `none` for a week
@@ -5320,6 +5322,12 @@ _Before_ and _after_ on iOS are the three changes listed below.
     held still for 250 ms ([link-extraction.md](./link-extraction.md), _expo:fg_);
     the wake read went from 360 ms to 90 ms.
   - The favicon path itself, 352 ms to 87 ms, mostly the directory above.
+  - **Then the `File`s and the rows' hosts, cached** (`lib/bounded-cache.ts`:
+    capped, least recently used, cleared by the wipes). The keyed live caches
+    re-read every watched row's file on each write to its table, so the same
+    `File`s were rebuilt over and over, and every row re-parsed its url for its
+    host. The URL polyfill went from 714 ms to 128 ms of the window, and busy
+    from 11.8 s to 10.5 s.
 - **⚠ What is left is the tree's depth, and no provider is changing value.**
   `propagateParentContextChanges` (~1.0 s, unchanged by all of the above) is
   React 19's lazy context propagation: every component that bails out walks its
