@@ -57,6 +57,7 @@ describe('checkText', () => {
 
   it('refuses a bare extension and passes a qualified one', () => {
     assert.deepEqual(checkText('The browser extension and the share extension.', 500), []);
+    assert.deepEqual(checkText('The Safari extension saves faster.', 500), []);
     assert.match(checkText('The extension saves faster.', 500).join(), /bare/);
     assert.match(checkText('Extensions sync faster.', 500).join(), /bare/);
   });

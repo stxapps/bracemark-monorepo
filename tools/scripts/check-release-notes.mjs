@@ -43,6 +43,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 export const STORE_BUDGETS = {
   'App Store': 4000,
   'Google Play': 500,
+  // The macOS platform of the same App Store Connect record, with its own
+  // "What’s New" field and the same limit as iOS's.
+  'Mac App Store': 4000,
   // AMO's version form documents no limit for release notes.
   'Firefox Add-ons': null,
 };
@@ -63,6 +66,14 @@ export const APPS = {
     versionOf: (root) =>
       JSON.parse(readFileSync(path.join(root, 'apps/bracemark-extension/package.json'), 'utf8'))
         .version,
+  },
+  'bracemark-macos': {
+    // The Safari build of the browser extension, in its Mac container app.
+    stores: ['Mac App Store'],
+    versionOf: (root) =>
+      readFileSync(path.join(root, 'apps/bracemark-macos/Config/Base.xcconfig'), 'utf8').match(
+        /^MARKETING_VERSION = (\S+)$/m,
+      )?.[1],
   },
 };
 
@@ -103,8 +114,12 @@ export function checkText(text, budget) {
   if (text.includes('"')) problems.push('has a straight quotation mark — use “ ”');
   if (text.includes('!')) problems.push('has an exclamation mark');
   // CLAUDE.md: the browser extension and the share extension are unrelated.
-  if (/(?<!(?:browser|share) )\bextensions?\b/i.test(text)) {
-    problems.push('says “extension” bare — write browser extension or share extension');
+  // "Safari extension" is qualified too: the browser extension's Safari build, and
+  // what the Mac notes call the bracemark-macos release.
+  if (/(?<!(?:browser|share|Safari) )\bextensions?\b/i.test(text)) {
+    problems.push(
+      'says “extension” bare — write browser extension, share extension or Safari extension',
+    );
   }
   return problems;
 }

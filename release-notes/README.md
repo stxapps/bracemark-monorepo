@@ -4,10 +4,11 @@ What each store’s “What’s new” field said for each version, one file per
 version, kept here so the next set has something to match. They are written
 once, pasted into the console by hand, and not revised after the version ships.
 
-| folder                 | app                     | stores                 |
-| ---------------------- | ----------------------- | ---------------------- |
-| `bracemark-expo/`      | the iOS and Android app | App Store, Google Play |
-| `bracemark-extension/` | the browser extension   | Firefox Add-ons        |
+| folder                 | app                                  | stores                 |
+| ---------------------- | ------------------------------------ | ---------------------- |
+| `bracemark-expo/`      | the iOS and Android app              | App Store, Google Play |
+| `bracemark-extension/` | the browser extension                | Firefox Add-ons        |
+| `bracemark-macos/`     | the Safari extension, in its Mac app | Mac App Store          |
 
 The Chrome Web Store has no release-notes field, and the web app and the
 marketing site have no store.
@@ -15,7 +16,8 @@ marketing site have no store.
 ## Writing a file
 
 `<app>/<version>.md`, matching the version just bumped — `app.config.ts` for
-bracemark-expo, `package.json` for the browser extension. One `## <store>`
+bracemark-expo, `package.json` for the browser extension, `MARKETING_VERSION` in
+`Config/Base.xcconfig` for bracemark-macos. One `## <store>`
 heading per store, each over one ` ```text ` block holding exactly what gets
 pasted. Write each store’s text for its own readers: the two expo stores
 usually differ by a word or a line (iPad on one, tablets and foldables on the
