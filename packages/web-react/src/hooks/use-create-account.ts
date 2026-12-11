@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
-  AccountCreatedSignedOutError,
+  AccountCreatedSignInFailedError,
   beginWelcome,
   createAccountMayHaveLanded,
   settleCreateAccount,
@@ -137,8 +137,8 @@ export function useCreateAccount() {
           sign: account.sign,
         });
         if (settled.outcome === 'taken') throw new UsernameTakenError();
-        if (settled.outcome === 'created-signed-out') {
-          throw new AccountCreatedSignedOutError({ cause: err });
+        if (settled.outcome === 'created-sign-in-failed') {
+          throw new AccountCreatedSignInFailedError({ cause: err });
         }
         if (settled.outcome !== 'signed-in') throw err;
         session = settled.session;

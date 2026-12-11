@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import {
-  AccountCreatedSignedOutError,
+  AccountCreatedSignInFailedError,
   CREATE_ACCOUNT_COPY,
   useUsernameAvailable,
 } from '@stxapps/react';
@@ -184,7 +184,7 @@ describe('CreateAccountForm — failures', () => {
   // @stxapps/react). "Try again" would answer "taken" for the user's own name, and the
   // generated words may be saved nowhere yet, so they must still be in the field.
   it('says the account was made and keeps the password when no session came with it', async () => {
-    createAccount.mockRejectedValue(new AccountCreatedSignedOutError());
+    createAccount.mockRejectedValue(new AccountCreatedSignInFailedError());
     render(<CreateAccountForm />);
     typeUsername();
     const words = passwordField().value;

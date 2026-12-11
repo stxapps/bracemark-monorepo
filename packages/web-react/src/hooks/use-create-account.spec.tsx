@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-import { AccountCreatedSignedOutError } from '@stxapps/react';
+import { AccountCreatedSignInFailedError } from '@stxapps/react';
 import {
   ApiError,
   ApiTimeoutError,
@@ -154,7 +154,7 @@ it('says taken when a lost answer hid someone else claiming the name', async () 
 it('says the account exists when it is ours but the sign-in fails too', async () => {
   mockCreateFailure = new ApiError(500, '');
   mockSignInFailure = new ApiError(500, '');
-  expect(await failureOf()).toBeInstanceOf(AccountCreatedSignedOutError);
+  expect(await failureOf()).toBeInstanceOf(AccountCreatedSignInFailedError);
   expect(mockSetSession).not.toHaveBeenCalled();
 });
 

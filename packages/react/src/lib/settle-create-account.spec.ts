@@ -122,6 +122,6 @@ describe('settleCreateAccount', () => {
 
   it('reports an account that is ours but could not be signed in to', async () => {
     signInAnswer = () => Promise.reject(new ApiError(500, ''));
-    expect(await settleCreateAccount(api, SENT)).toEqual({ outcome: 'created-signed-out' });
+    expect(await settleCreateAccount(api, SENT)).toEqual({ outcome: 'created-sign-in-failed' });
   });
 });

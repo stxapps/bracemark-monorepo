@@ -46,7 +46,7 @@ export type SettledCreateAccount =
   /** The door could not be read either, so it is still unknown. */
   | { outcome: 'unknown' }
   /** The account is ours, but the sign-in failed too. */
-  | { outcome: 'created-signed-out' };
+  | { outcome: 'created-sign-in-failed' };
 
 export type SettleCreateAccountInput = {
   /** Canonical, as signed into the create-account payload. */
@@ -89,16 +89,16 @@ export async function settleCreateAccount(
     const session = await api.call(signInEndpoint, { payload, signature: await sign(payload) });
     return { outcome: 'signed-in', session };
   } catch {
-    return { outcome: 'created-signed-out' };
+    return { outcome: 'created-sign-in-failed' };
   }
 }
 
 // The account exists and is the user's, but no session could be had for it. Its own
 // error, not the generic one: "try again" would answer "username taken", and a password
 // the form generated may not be saved anywhere yet (CREATE_ACCOUNT_COPY.signInFailed).
-export class AccountCreatedSignedOutError extends Error {
+export class AccountCreatedSignInFailedError extends Error {
   constructor(options?: { cause?: unknown }) {
     super('The account was created, but signing in to it failed.', options);
-    this.name = 'AccountCreatedSignedOutError';
+    this.name = 'AccountCreatedSignInFailedError';
   }
 }

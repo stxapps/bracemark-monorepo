@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 import {
-  AccountCreatedSignedOutError,
+  AccountCreatedSignInFailedError,
   CREATE_ACCOUNT_COPY,
   usernameMessage,
   useUsernameAvailable,
@@ -83,7 +83,7 @@ export function CreateAccountForm() {
     } catch (err) {
       if (err instanceof UsernameTakenError) setUsernameTaken(true);
       else if (err instanceof SignupLimitedError) setSubmitError(CREATE_ACCOUNT_COPY.signupLimited);
-      else if (err instanceof AccountCreatedSignedOutError) {
+      else if (err instanceof AccountCreatedSignInFailedError) {
         setSubmitError(CREATE_ACCOUNT_COPY.signInFailed);
       } else setSubmitError(CREATE_ACCOUNT_COPY.submitFailed);
     }
