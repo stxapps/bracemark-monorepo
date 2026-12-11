@@ -243,7 +243,14 @@ function Band({
 const CAPTURE = [
   {
     name: 'Browser extension',
-    where: 'Chrome · Firefox',
+    // Every browser the extension ships to, in the store listings' order
+    // (packages/shared/src/stores/listing-copy.ts). The store badge row lower
+    // down shows Edge and Safari too, but as icons with no visible text, so this
+    // label is the only place a reader or a crawler sees the list in words — a
+    // stale "Chrome · Firefox" here contradicted the listings. "Safari on Mac",
+    // never bare "Safari": the Safari build is the Mac App Store's, and bare
+    // reads as iPhone Safari too. Long enough to wrap, hence flex-wrap below.
+    where: 'Chrome · Edge · Firefox · Safari on Mac',
     // "One click" was false, not merely loose. The toolbar action opens the
     // popup; `entrypoints/popup/Editor.tsx` then requires an explicit Save, and
     // there is no shortcut past it — bracemark-extension registers no
@@ -1193,7 +1200,7 @@ export default function Page() {
               key={name}
               className={cn('bg-background py-7 sm:px-8 sm:odd:pl-0 sm:even:pr-0 md:py-8')}
             >
-              <div className={cn('flex items-baseline justify-between gap-4')}>
+              <div className={cn('flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1')}>
                 <h3 className={cn('font-display text-xl font-semibold tracking-tight')}>{name}</h3>
                 <span className={cn('shrink-0 font-mono text-xs text-muted-foreground')}>
                   {where}
