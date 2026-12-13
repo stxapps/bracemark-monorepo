@@ -13,17 +13,40 @@ test('the upright width decides the side of 768: phones and the iPad mini narrow
   assert.equal(widthOf(pixel8), 'narrow');
   assert.equal(widthOf(tablet), 'wide');
 
-  // Simulator device-type profiles: points are pixels over the scale.
-  const iphone = iosShortSide({
-    mainScreenWidth: 1206,
-    mainScreenHeight: 2622,
-    mainScreenScale: 3,
-  });
-  const ipad = iosShortSide({ mainScreenWidth: 1640, mainScreenHeight: 2360, mainScreenScale: 2 });
-  const mini = iosShortSide({ mainScreenWidth: 1488, mainScreenHeight: 2266, mainScreenScale: 2 });
-  assert.deepEqual([iphone, ipad, mini].map(widthOf), ['narrow', 'wide', 'narrow']);
+  // Simulator device types: points are pixels over the scale. Xcode 26.6 keeps
+  // the screen in capabilities.plist; older Xcodes in profile.plist.
+  const current = (width: number, height: number, scale: number) =>
+    iosShortSide({
+      capabilities: {
+        capabilities: {
+          ScreenDimensionsCapability: {
+            'main-screen-width': width,
+            'main-screen-height': height,
+            'main-screen-scale': scale,
+          },
+        },
+      },
+      profile: {},
+    });
+  const legacy = (width: number, height: number, scale: number) =>
+    iosShortSide({
+      profile: { mainScreenWidth: width, mainScreenHeight: height, mainScreenScale: scale },
+    });
+  for (const read of [current, legacy]) {
+    const iphone = read(1206, 2622, 3);
+    const ipad = read(1640, 2360, 2);
+    const mini = read(1488, 2266, 2);
+    assert.deepEqual([iphone, ipad, mini], [402, 820, 744]);
+    assert.deepEqual([iphone, ipad, mini].map(widthOf), ['narrow', 'wide', 'narrow']);
+  }
   assert.equal(widthOf(768), 'wide');
   assert.equal(widthOf(767), 'narrow');
+});
+
+test('a device type with no screen size throws rather than reading as narrow', () => {
+  // The Xcode 26.6 profile.plist alone: what made every iPad "narrow" (NaN < 768).
+  assert.throws(() => iosShortSide({ profile: { mainScreenWidth: undefined } }), /no screen size/);
+  assert.throws(() => iosShortSide({}), /no screen size/);
 });
 
 test('an override is what the app is laid out in, so it wins over the physical value', () => {

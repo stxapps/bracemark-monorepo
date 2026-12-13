@@ -57,13 +57,42 @@ export function androidShortSide(sizeOutput: string, densityOutput: string): num
   return Math.round((Math.min(...wmSize(sizeOutput)) * 160) / wmDensity(densityOutput));
 }
 
-// The short side in points, from a simulator device type's profile.plist.
-export function iosShortSide(profile: {
-  mainScreenWidth: number;
-  mainScreenHeight: number;
-  mainScreenScale: number;
-}): number {
-  return Math.round(
-    Math.min(profile.mainScreenWidth, profile.mainScreenHeight) / profile.mainScreenScale,
-  );
+// A simulator device type's two plists (Contents/Resources/), as JSON. The
+// screen moved between them: Xcode 26.6 dropped `mainScreenWidth`/`Height`/
+// `Scale` from profile.plist and left only `capabilities.ScreenDimensionsCapability`
+// in capabilities.plist. Read both, newest first. Nothing must default here:
+// a missing screen used to come out as NaN, and `NaN >= 768` is false, so every
+// simulator silently read as narrow and a wide run found no iPad.
+export interface IosDeviceTypePlists {
+  capabilities?: {
+    capabilities?: {
+      ScreenDimensionsCapability?: {
+        'main-screen-width'?: number;
+        'main-screen-height'?: number;
+        'main-screen-scale'?: number;
+      };
+    };
+  };
+  profile?: { mainScreenWidth?: number; mainScreenHeight?: number; mainScreenScale?: number };
+}
+
+// The short side in points: pixels over the scale.
+export function iosShortSide({ capabilities, profile }: IosDeviceTypePlists): number {
+  const dimensions = capabilities?.capabilities?.ScreenDimensionsCapability;
+  const [width, height, scale] = dimensions
+    ? [
+        dimensions['main-screen-width'],
+        dimensions['main-screen-height'],
+        dimensions['main-screen-scale'],
+      ]
+    : [profile?.mainScreenWidth, profile?.mainScreenHeight, profile?.mainScreenScale];
+  const valid = (value: number | undefined): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  if (!valid(width) || !valid(height) || !valid(scale)) {
+    throw new Error(
+      'no screen size in the simulator device type: neither capabilities.plist ' +
+        '`ScreenDimensionsCapability` nor profile.plist `mainScreen*` (has Xcode moved it again?)',
+    );
+  }
+  return Math.round(Math.min(width, height) / scale);
 }

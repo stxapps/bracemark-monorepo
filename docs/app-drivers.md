@@ -706,8 +706,19 @@ went down at 15:07 and again at 17:19, two of seven measured sign-ins, each a
 second or two after the "Save Password?" sheet. Both crash reports
 (`~/Library/Logs/DiagnosticReports`, `SpringBoard-*.ips` beside a
 `SafariViewService-*.ips`) fault inside `XCTAutomationSupport`, the XCUITest layer
-Maestro drives through, so it is the driver and not the app. After one, reboot
-the simulator before the next run. The render runner's sync wait now fails
+Maestro drives through, so it is the driver and not the app. On 2026-12-13 it
+struck at the end of a flow rather than a sign-in: `SYNC-PREVIEW-ENGAGED-IOS-001`'s
+flow passed, Maestro terminated its runner at 13:41:49, and SpringBoard and
+SafariViewService faulted together 1 s later in the same
+`XCTAutomationSession` block (a null dereference at `0x20`). The runner's own
+measure then read the Home screen: `expected one #links-list, found 0`. The
+`.ips` files landed a minute after the case had already failed, so they cannot
+be the signal. The mobile runner now reads SpringBoard's pid
+(`simctl spawn <udid> launchctl list`) before each case and again on a failure;
+a changed pid means a lost driver, and the case runs once more, as for
+[the status-bar race](#-the-status-bar-race) (`runner/driver-loss.ts`,
+`springBoardPid`). After a second one, reboot the simulator before the next
+run. The render runner's sync wait now fails
 within seconds of it, naming the foreground (`measure/native.ts`,
 `waitForSync`), where it used to read the Home screen as "syncing" for
 30 minutes.

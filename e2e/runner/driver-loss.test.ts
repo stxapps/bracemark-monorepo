@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { diedInStatusBarFetch, lostDriverToStatusBarRace } from './driver-loss';
+import { diedInStatusBarFetch, lostDriverToStatusBarRace, springBoardPid } from './driver-loss';
 
 const FATAL =
   '<unknown>:0: error: -[maestro_driver_iosUITests.maestro_driver_iosUITests testHttpServer] : ' +
@@ -95,4 +95,21 @@ test('Android has no runner log to match, and that is not an error', async () =>
     await writeFile(join(caseDir, 'junit.xml'), UNREACHABLE, 'utf8');
     assert.equal(await lostDriverToStatusBarRace(caseDir), false);
   });
+});
+
+// `simctl spawn <udid> launchctl list`, as the iPhone 17 Pro simulator printed it.
+const LAUNCHCTL = lines(
+  'PID\tStatus\tLabel',
+  '-\t0\tcom.apple.SpringBoardFoundation.helper',
+  '96596\t-9\tcom.apple.SpringBoard',
+  '96601\t0\tcom.apple.backboardd',
+);
+
+test('SpringBoard’s pid is read from its own label, not a prefix of it', () => {
+  assert.equal(springBoardPid(LAUNCHCTL), 96596);
+});
+
+test('a SpringBoard that is down, or a device that answered nothing, has no pid', () => {
+  assert.equal(springBoardPid(lines('PID\tStatus\tLabel', '-\t-11\tcom.apple.SpringBoard')), null);
+  assert.equal(springBoardPid(''), null);
 });

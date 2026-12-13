@@ -2209,7 +2209,10 @@ by width either, and the visual run takes both layouts as Playwright projects.
 
 **A device's width is its upright width, read off the screen**
 (`runner/width.ts`): the short side against 768 — `wm size` over `wm density`
-on Android, the device type's `profile.plist` on iOS. A phone is narrow (Pixel 8
+on Android, the simulator device type's screen on iOS (`capabilities.plist`'s
+`ScreenDimensionsCapability` since Xcode 26.6, `profile.plist`'s `mainScreen*`
+before; neither found throws — a missing size once read as `NaN`, which is below
+768, so every iPad passed as narrow). A phone is narrow (Pixel 8
 411dp, iPhone 17 Pro 402pt), a tablet wide in both orientations (the tablet AVD
 800dp, the iPad (A16) 820pt). The **iPad mini is narrow** (744pt upright), which
 is why the class is not the product family: an "iPad" run on one would
@@ -3166,7 +3169,9 @@ the attempt never judged the app, and a suite that stops at its first failure wo
 lose every case after it to a keyboard animation. `runner/driver-loss.ts` matches
 that death and nothing else — the fatal resolve inside the status-bar fetch, which
 walks SpringBoard and not the app, paired with `DeviceUnreachableException` in the
-same step's report. A match moves the case's artifacts to
+same step's report — or SpringBoard's pid changing across a failed case, which is
+the driver's XCTest layer crashing SpringBoard and leaving the app on the Home
+screen ([app-drivers.md](./app-drivers.md), _the software keyboard_). A match moves the case's artifacts to
 `cases/<id>-driver-lost/`, records it as `driverLost` in `run.json`, and runs the
 case once more from the top on a fresh account, because the first attempt may have
 stopped anywhere and left anything on the server. A second loss in one case is red,

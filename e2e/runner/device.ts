@@ -3,7 +3,14 @@ import { join } from 'node:path';
 import { type NativePlatform } from './cli';
 import { IS_STAGING } from './environment';
 import { capture } from './process';
-import { androidShortSide, type E2EWidth, iosShortSide, WIDTH_DEVICES, widthOf } from './width';
+import {
+  androidShortSide,
+  type E2EWidth,
+  type IosDeviceTypePlists,
+  iosShortSide,
+  WIDTH_DEVICES,
+  widthOf,
+} from './width';
 
 export interface BootedDevice {
   id: string;
@@ -88,15 +95,24 @@ async function iosDeviceTypes(): Promise<DeviceType[]> {
   return (JSON.parse(result.stdout) as { devicetypes: DeviceType[] }).devicetypes;
 }
 
-// A simulator's upright width, from its device type's profile — the screen it
-// boots with, whatever way up Simulator is holding it.
+// A simulator's upright width, from its device type's plists — the screen it
+// boots with, whatever way up Simulator is holding it. Which plist holds the
+// screen depends on the Xcode (runner/width.ts, `IosDeviceTypePlists`).
 async function iosWidth(deviceTypeIdentifier: string, types: DeviceType[]): Promise<E2EWidth> {
   const type = types.find((candidate) => candidate.identifier === deviceTypeIdentifier);
   if (!type) throw new Error(`unknown simulator device type ${deviceTypeIdentifier}`);
-  const profile = join(type.bundlePath, 'Contents', 'Resources', 'profile.plist');
-  const json = await capture('plutil', ['-convert', 'json', '-o', '-', profile]);
-  const parsed = JSON.parse(json.stdout) as Parameters<typeof iosShortSide>[0];
-  return widthOf(iosShortSide(parsed));
+  const plist = async (name: string): Promise<object | undefined> => {
+    const path = join(type.bundlePath, 'Contents', 'Resources', name);
+    const json = await capture('plutil', ['-convert', 'json', '-o', '-', path], {
+      allowFailure: true,
+    });
+    return json.stdout.trim() ? (JSON.parse(json.stdout) as object) : undefined;
+  };
+  const [capabilities, profile] = await Promise.all([
+    plist('capabilities.plist'),
+    plist('profile.plist'),
+  ]);
+  return widthOf(iosShortSide({ capabilities, profile } as IosDeviceTypePlists));
 }
 
 async function androidWidth(deviceId: string): Promise<E2EWidth> {

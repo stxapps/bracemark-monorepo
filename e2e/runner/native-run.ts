@@ -12,7 +12,7 @@ import {
   resolveDevice,
   screenLockType,
 } from './device';
-import { lostDriverToStatusBarRace } from './driver-loss';
+import { lostDriverToStatusBarRace, readSpringBoardPid } from './driver-loss';
 import { E2E_ENVIRONMENT, IS_STAGING } from './environment';
 import {
   createRunId,
@@ -142,8 +142,9 @@ export interface NativeRun {
     secretValues?: string[],
     steps?: CaseStep[],
   ): Promise<void>;
-  // True when a failed case lost its driver to the iOS status-bar race and has not
-  // yet been given its one more attempt: its evidence is moved aside, and the
+  // True when a failed case lost its driver — to the iOS status-bar race, or to a
+  // SpringBoard crash in the driver's XCTest layer — and has not yet been given its
+  // one more attempt: its evidence is moved aside, and the
   // caller owes it a fresh run with a fresh account.
   setAsideLostDriver(testCase: E2ECase): Promise<boolean>;
   finish(status: 'passed' | 'failed'): Promise<void>;
@@ -627,6 +628,8 @@ export async function prepareNativeRun(
   };
   const manifestPath = join(runDir, 'run.json');
   await writeJson(manifestPath, manifest);
+  // Cases whose failure came with a SpringBoard restart — the driver's, not the app's.
+  const springBoardRestarts = new Set<string>();
 
   return {
     runId,
@@ -649,6 +652,10 @@ export async function prepareNativeRun(
 
       const caseDir = join(runDir, 'cases', testCase.id);
       const hierarchy = () => maestroHierarchy({ platform: options.platform, deviceId });
+      // Read before the first step so a failure can tell whether SpringBoard was
+      // restarted under the case (driver-loss.ts, `springBoardPid`).
+      const springBoardBefore =
+        options.platform === 'ios' ? await readSpringBoardPid(deviceId) : null;
 
       // One Maestro invocation per flow step. A single-flow case keeps the
       // original artifact names; a multi-step case numbers them. Only the
@@ -715,7 +722,22 @@ export async function prepareNativeRun(
           if (flow) await runFlow(flow, index);
         }
         result.status = 'passed';
-      } catch (error) {
+      } catch (caught) {
+        let error = caught;
+        if (springBoardBefore !== null) {
+          const after = await readSpringBoardPid(deviceId);
+          if (after !== springBoardBefore) {
+            springBoardRestarts.add(testCase.id);
+            const message = caught instanceof Error ? caught.message : String(caught);
+            error = new Error(
+              `${message} — SpringBoard restarted during this case (pid ${springBoardBefore} → ` +
+                `${after ?? 'none'}), which leaves the app on the Home screen: Maestro’s XCTest ` +
+                'layer crashed it, not the app. If it repeats, reboot the simulator ' +
+                '(docs/app-drivers.md, _the software keyboard_).',
+              { cause: caught },
+            );
+          }
+        }
         result.status = 'failed';
         result.error = safeError(error);
         try {
@@ -746,7 +768,12 @@ export async function prepareNativeRun(
       const result = manifest.cases.find((candidate) => candidate.id === testCase.id);
       if (!result?.error || result.driverLost) return false;
       const caseDir = join(runDir, 'cases', testCase.id);
-      if (!(await lostDriverToStatusBarRace(caseDir))) return false;
+      const cause = springBoardRestarts.has(testCase.id)
+        ? 'took SpringBoard down with it (docs/app-drivers.md, _the software keyboard_)'
+        : (await lostDriverToStatusBarRace(caseDir))
+          ? 'died in its status-bar fetch (docs/app-drivers.md, _the status-bar race_)'
+          : null;
+      if (!cause) return false;
 
       const artifacts = `${caseDir}-driver-lost`;
       await rename(caseDir, artifacts);
@@ -755,8 +782,8 @@ export async function prepareNativeRun(
       delete result.error;
       await writeJson(manifestPath, manifest);
       console.warn(
-        `${testCase.id}: Maestro’s iOS driver died in its status-bar fetch, so this attempt ` +
-          `has no verdict. Running the case once more (docs/app-drivers.md, _the status-bar race_).`,
+        `${testCase.id}: Maestro’s iOS driver ${cause}, so this attempt has no verdict. ` +
+          'Running the case once more.',
       );
       return true;
     },

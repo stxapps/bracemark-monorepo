@@ -1,6 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { capture } from './process';
+
 // Maestro's iOS driver is one XCTest method serving HTTP, and on every hierarchy
 // request it walks SpringBoard's status bars, whose tree reaches the keyboard's
 // window in the InputUI process. When InputUI drops that window mid-walk, XCTest
@@ -40,4 +42,34 @@ export async function lostDriverToStatusBarRace(caseDir: string): Promise<boolea
     }
   }
   return false;
+}
+
+// The same driver can take SpringBoard down with it. Its XCTest layer
+// (`XCTAutomationSupport`) is loaded into SpringBoard, and when Maestro ends a
+// flow by terminating its runner, that layer can fault there with a null
+// dereference — SafariViewService going down in the same millisecond, with the same
+// stack. launchd_sim restarts SpringBoard at once and the app is left behind on the
+// Home screen, so the case's next hierarchy read finds no app at all: on 2026-12-13
+// `SYNC-PREVIEW-ENGAGED-IOS-001`'s flow passed, SpringBoard died a second later,
+// and the runner's measure failed as "expected one #links-list, found 0"
+// (docs/app-drivers.md, _the software keyboard_).
+//
+// The crash report is the proof but not the signal: ReportCrash writes it a minute
+// after the fact, after the case has already failed. SpringBoard's pid is
+// immediate, and nothing a flow or the app does restarts SpringBoard, so a pid that
+// changed across a failed case is this loss.
+export function springBoardPid(launchctlList: string): number | null {
+  for (const line of launchctlList.split('\n')) {
+    const [pid, , label] = line.trim().split(/\s+/);
+    if (label === 'com.apple.SpringBoard') return /^\d+$/.test(pid) ? Number(pid) : null;
+  }
+  return null;
+}
+
+export async function readSpringBoardPid(deviceId: string): Promise<number | null> {
+  const listing = await capture('xcrun', ['simctl', 'spawn', deviceId, 'launchctl', 'list'], {
+    allowFailure: true,
+    timeoutMs: 15_000,
+  });
+  return springBoardPid(listing.stdout);
 }
