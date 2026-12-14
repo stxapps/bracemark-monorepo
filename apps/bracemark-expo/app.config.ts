@@ -58,7 +58,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: 'com.bracemark.app',
     appleTeamId: process.env.APPLE_TEAM_ID,
-    buildNumber: '1',
+    buildNumber: '2',
     // The App Group the app and the iOS share extension share: the snapshot and
     // outbox files live in its container, and its id doubles as the keychain
     // access group for the session mirror (docs/share-sheet.md). Stated here
