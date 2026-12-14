@@ -127,26 +127,50 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
     BracemarkShareMemoryModule.logMark("memory-warning")
   }
 
-  override func viewWillDisappear(_ animated: Bool) {
-    super.viewWillDisappear(animated)
-    // Start cleanup early so the surface tears down before the sheet is gone.
-    if isBeingDismissed {
-      cleanupAfterClose()
-    }
-  }
-
+  // ⚠ TEARDOWN NEVER RUNS AT THE MOMENT OF CLOSING. Removing the root view takes
+  // the sheet off screen in one frame, and the host's own dismissal starts only
+  // a few hundred ms after `completeRequest`. Upstream tore down in `close()`,
+  // right after the request, and from `viewWillDisappear` once
+  // `isBeingDismissed`, so on an iPhone the sheet blinked out, the system share
+  // sheet showed through for ~0.3 s, and only then did the host's card slide
+  // away (iPhone 18 Pro simulator, iOS 26, recorded frame by frame,
+  // 2026-12-14). Both calls are gone.
+  //
+  // What remains is iOS's, not ours: once the request completes, the host stops
+  // drawing the extension and slides an EMPTY full-height card down in its
+  // place — iOS 26's share-extension card, which a clear root otherwise keeps
+  // out of sight (_the root must not paint_, docs/share-sheet.md). Apple's own
+  // Reminders extension closes exactly the same way on the same simulator. No
+  // teardown order changes it.
+  //
+  // So teardown happens AFTER the dismissal, from whichever comes first:
+  //   - the swipe: `viewDidDisappear`;
+  //   - `close()`: `deinit`, once the host lets the controller go (~0.36 s
+  //     after the request on the simulator; `viewDidDisappear` never arrived
+  //     on that path), or the fallback in `close()`.
+  // Cleanup is idempotent, so the second of any two is a no-op. And it must
+  // happen at all: it is what frees this sheet's runtime (_cleanupAfterClose_).
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    // Closed by the system's swipe rather than by close().
     cleanupAfterClose()
   }
 
   // MARK: ShareExtensionHosting
 
+  // Only asks the host to finish (above). NOT from `completeRequest`'s
+  // completion handler: it runs ~20 ms after the request, before the host has
+  // started its dismissal, so teardown there blanked the sheet again. The
+  // fallback is a fixed delay past the dismissal (~0.3 s on the simulator), for
+  // a host that keeps the controller alive; with `weak self` it does nothing
+  // once `deinit` has run.
   func close() {
     self.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
-    cleanupAfterClose()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.teardownFallbackDelay) { [weak self] in
+      self?.cleanupAfterClose()
+    }
   }
+
+  private static let teardownFallbackDelay: TimeInterval = 1.5
 
   // The list and tag pickers hold the host sheet's swipe-to-dismiss off while
   // they are up (docs/share-sheet.md, _the pickers hold the system's swipe
@@ -266,13 +290,30 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
     }
 
     // The root first: RCTSurfaceHostingView stops its surface as it goes, and
-    // that wants the host the surface runs on still alive. Letting the factory
-    // go is what then tears the host — the runtime — down.
+    // that wants the host the surface runs on still alive.
     rootView?.removeFromSuperview()
     rootView = nil
 
+    // ⚠ THEN THE HOST, BY NAME — letting the factory go does NOT do it.
+    // `ExpoReactNativeFactory` and its `ExpoReactDelegate` hold each other
+    // strongly (the factory's lazy `reactDelegate`, created in its init, and
+    // the delegate's `let reactNativeFactory`), so the factory never
+    // deallocates, and it holds `rootViewFactory` → `reactHost`: the whole
+    // Hermes runtime, the bundle and Fabric. In the app that costs nothing, the
+    // factory living as long as the process. Here iOS keeps the process between
+    // shares, and every sheet's runtime stayed resident: ~70 MB a sheet on the
+    // simulator, Saved or Closed alike, so on a phone the third or fourth share
+    // in a row met the 120 MB cap (docs/share-sheet.md, _the share extension
+    // has almost no memory to spare_). It arrived with the move from the bare
+    // RCTReactNativeFactory, which had no such cycle. Dropping the host's last
+    // reference runs RCTHost's dealloc, which invalidates the instance; what
+    // stays behind in the cycle is the factory's empty shell. Set through KVC
+    // because RCTHost is not visible to Swift here — the same reason Expo's own
+    // `recreateRootView` reads this key that way.
+    reactNativeFactory?.rootViewFactory.setValue(nil, forKey: "reactHost")
     reactNativeFactory = nil
     reactNativeFactoryDelegate = nil
+    BracemarkShareMemoryModule.logMark("cleanup")
   }
 
   // MARK: The share

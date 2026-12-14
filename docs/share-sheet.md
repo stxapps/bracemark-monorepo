@@ -458,6 +458,32 @@ unless the controller clears the presentation's background first
 phase 2). Nothing catches its return but a look at the sheet:
 `share-extension-prebuild.spec.ts` only pins that the key is set.
 
+⚠ **The close: that card is still there, and it shows for the dismissal.**
+Once the request completes, the host stops drawing the extension and slides
+the empty card down in its place, from just under the status bar. Apple's own
+Reminders extension closes the same way: its content goes and an empty
+off-white card falls away (iPhone 18 Pro simulator, iOS 26, recorded frame by
+frame, 2026-12-14). Our part was making it worse. The controller tore the root
+view down in `close()`, straight after `completeRequest`, ~0.3 s before the
+host's dismissal began. The sheet blinked out, the system share sheet showed
+through, and only then did the card fall. That is the iPhone 12 report: our
+screen just disappears, and a translucent sheet moves down. On the iPad's form
+sheet it did not show. Now the sheet stays drawn until the host takes it, and
+teardown runs afterwards, from `viewDidDisappear` (the swipe), `deinit`, or a
+delayed fallback in `close()`.
+
+Three things that look like the right place to tear down, and are not:
+
+- `close()` itself.
+- `viewWillDisappear` while `isBeingDismissed`, which upstream also used.
+- `completeRequest`'s completion handler. It ran ~20 ms after the request,
+  before the host had moved, and it blanked the sheet again when tried.
+
+`share-extension-host-wiring.spec.ts` pins the shape; only a recording shows
+the result. `xcrun simctl io <udid> recordVideo`, then frames at 30 fps, and
+look for the frame where the panel goes against the one where the card first
+moves: the same frame is right.
+
 That transparency has a consequence worth stating, and a full-screen root
 sharpens it: **a clear RN root view still takes touches.** The unfilled region
 looks like Safari and is not — and it is now the whole screen above the panel,
@@ -992,6 +1018,39 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
      (`loading#1`) came 0.6 s after the process started, and `root` 0.1 s after
      `controller`; in a reused one, sharing the Wikipedia article, the item
      providers took 0.6 s (Safari's preprocessing) and the sheet drew with them.
+
+  ⚠ **"Do not stack" held for the boot it was measured on, and stopped holding
+  without a sound.** Reading 3 was taken on the bare `RCTReactNativeFactory`.
+  On 2026-12-09 the controller moved to `ExpoReactNativeFactory`, and Expo's
+  factory and its `ExpoReactDelegate` hold each other strongly: the factory's
+  lazy `reactDelegate`, created in its init, and the delegate's
+  `let reactNativeFactory`. So setting the controller's factory to nil freed
+  nothing, and the factory went on holding `rootViewFactory` → `reactHost`:
+  the whole Hermes runtime, the bundle and Fabric, one per sheet, for the life
+  of the process. That day's parity check read a fresh `loading#1` heap on the
+  second sheet as a torn-down first one
+  ([dependency-upgrades.md](./dependency-upgrades.md), phase 2). That heap is
+  the NEW runtime's and proves nothing about the old one. On 2026-12-14 the
+  sheet was killed on the iPhone 12 and on the iPad, a few shares and Saves in
+  a row from big pages. On the iPhone 18 Pro simulator (Debug build, iOS 26),
+  five shares in one process opened at `controller` 124 → 196 → 268 → 340 →
+  411 MB, about 70 MB a sheet, Saved and Closed alike. With the fix, five
+  opened at 22.7 (fresh) → 59.9 → 60.5 → 61.0 → 61.0 MB. (Simulator footprints
+  run well above a release build's on a phone; read the trend, not the size.)
+  The fix is `cleanupAfterClose` dropping the host by name,
+  `rootViewFactory.setValue(nil, forKey: "reactHost")` after the root view is
+  removed. RCTHost's dealloc invalidates the instance, and only the factory's
+  empty shell stays in the cycle. Two things keep it true, and only the first
+  is a test:
+
+  - `share-extension-host-wiring.spec.ts` pins the line and its order.
+  - **Teardown must actually run.** `close()` relies on `deinit` or a delayed
+    fallback, not `viewDidDisappear`, which never arrived on that path in the
+    simulator (_the close_, above). A path that skips both
+    leaks a runtime per sheet again.
+
+  After any change to the boot, the factory or teardown, re-run five sheets in
+  one process and read each `controller` line against the last.
 
   `plus-full` (runs A and B) came after both fixes below, and passed. An honest page's copy is
   bounded: the capture stops at `READER_DOC_MAX_CHARS` (1,000,000) or

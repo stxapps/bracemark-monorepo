@@ -73,7 +73,17 @@ const CUT = 12; // 0.75rem — the extension specimen's cut, verbatim
 // spills past the slot by half its width onto the same colour, so no clipping is
 // needed and none is applied — `overflow-hidden` plus a transform is the one
 // combination that renders differently across the two platforms.
+//
+// ⚠ CENTRED ON THE BORDER BOX'S CORNER, hence `- BORDER` below. Yoga places an
+// absolute child against its parent's PADDING box, which starts inside the
+// slot's 1px `border`, so `top/right: -OVERLAY / 2` alone centred the square 1px
+// in from the corner the eye sees: the chamfer ended 1px short of both edges
+// and the border strips stood up past it as a one-pixel step at each end — at
+// 3x a visible tooth on the cut, iPhone and iPad (simulator, 2026-12-14). Web's
+// `clip-path` is resolved against the border box, so this is also what matches
+// it. Nothing catches a drift between BORDER and the class.
 const OVERLAY = CUT * Math.SQRT2;
+const BORDER = 1; // `border` on the slot below
 
 export function ShareSpecimen({
   url,
@@ -127,8 +137,8 @@ export function ShareSpecimen({
             style={{
               width: OVERLAY,
               height: OVERLAY,
-              top: -OVERLAY / 2,
-              right: -OVERLAY / 2,
+              top: -OVERLAY / 2 - BORDER,
+              right: -OVERLAY / 2 - BORDER,
               transform: [{ rotate: '45deg' }],
             }}
           />

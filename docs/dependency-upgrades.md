@@ -306,9 +306,22 @@ then Save: `example.com` (`copy 2 K`) in a fresh process, then _World War II_
 | `compose#1`, fresh process                | 21.5–21.7 MB        | 20.1 MB                      |
 | `loading#1` heap, second sheet in process | the first sheet's   | 5.2/12.0 MB, as on the first |
 
-So the runtime is still torn down between sheets under Expo's factory. The
-second sheet opened 27.0 MB up, the process's known high-water mark. No
-`memory-warning`, no jetsam line, lowest headroom 75.3 MB. (Pulling the log
+This was read as "the runtime is still torn down between sheets under Expo's
+factory". **It was not, and the table could not show it.** A fresh `loading#1`
+heap proves a NEW runtime started; it says nothing about the old one being
+freed. The second sheet opened 27.0 MB up, and that was filed as the process's
+known high-water mark. It was the first sheet's runtime, still resident.
+`ExpoReactNativeFactory` and its `ExpoReactDelegate` hold each other strongly,
+so letting the factory go never freed it, or the host it held. Shares in a row
+then reached the 120 MB cap on the iPhone 12 and iPad by the third or fourth
+(reported 2026-12-14). The controller now drops the host by name
+([share-sheet.md](./share-sheet.md), _iOS keeps the share extension's process
+between shares_, the ⚠ paragraph after it). No `memory-warning`, no jetsam
+line, lowest headroom 75.3 MB, in these two sheets.
+
+⚠ **At the next SDK bump, re-measure a run of five sheets in ONE process, not
+two:** read each sheet's `controller` line against the last. Flat means the
+host was freed. A climb of a runtime's worth per sheet means a new retainer. (Pulling the log
 needs a WIRED connection: `log collect --device` failed with "Device not
 configured" while the phone was paired over Wi-Fi only.)
 

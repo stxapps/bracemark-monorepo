@@ -81,10 +81,41 @@ test('cleanup removes the root view it holds, then lets the factory go', () => {
   const removed = cleanup.indexOf('rootView?.removeFromSuperview()');
   expect(removed).toBeGreaterThan(-1);
   // The surface stops on a host that is still there.
-  expect(cleanup.indexOf('reactNativeFactory = nil')).toBeGreaterThan(removed);
+  const hostDropped = cleanup.indexOf('rootViewFactory.setValue(nil, forKey: "reactHost")');
+  expect(hostDropped).toBeGreaterThan(removed);
+  expect(cleanup.indexOf('reactNativeFactory = nil')).toBeGreaterThan(hostDropped);
   // …and it must not reach for `view`: deinit runs this too, and loading a
   // view from a deallocating controller re-enters viewDidLoad.
   expect(cleanup).not.toMatch(/\bview\./);
+});
+
+// Letting the factory go does not free the runtime: ExpoReactNativeFactory and
+// its ExpoReactDelegate hold each other, so the factory outlives the sheet and
+// so does every host it holds. iOS keeps the process between shares, so each
+// sheet's runtime stayed resident until the third or fourth share in a row
+// went over the 120 MB cap, with no message (docs/share-sheet.md, _the share
+// extension has almost no memory to spare_). The host has to be dropped by
+// name, which the test above pins, and nothing but a footprint shows it.
+
+// The sheet stays drawn until the host takes it. Tearing down in close(), from
+// viewWillDisappear, or from completeRequest's completion handler (which runs
+// ~20 ms after the request) blanked it before the host's dismissal had begun,
+// with the system share sheet showing through. So close() only completes the
+// request, and teardown comes from viewDidDisappear, deinit, or a delayed
+// fallback — never in line.
+test('teardown never runs at the moment of closing', () => {
+  const source = controller();
+  expect(source).not.toMatch(/func viewWillDisappear/);
+  expect(body(source, /override func viewDidDisappear\(/)).toContain('cleanupAfterClose()');
+  expect(body(source, /deinit/)).toContain('cleanupAfterClose()');
+
+  const close = body(source, /func close\(\)/);
+  expect(close).toContain('completeRequest(returningItems: [], completionHandler: nil)');
+  const fallback = close.indexOf('DispatchQueue.main.asyncAfter(');
+  expect(fallback).toBeGreaterThan(-1);
+  // The only cleanup in close() is the delayed one.
+  expect(close.slice(0, fallback)).not.toContain('cleanupAfterClose');
+  expect(close.slice(fallback)).toMatch(/\[weak self\] in\s*self\?\.cleanupAfterClose\(\)/);
 });
 
 // The runtime boots WHILE the item providers load, not after them: for a share

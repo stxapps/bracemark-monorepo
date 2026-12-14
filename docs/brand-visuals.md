@@ -359,6 +359,15 @@ The two platforms draw it differently, and on RN the technique is chosen by
     page colour reproduces the web result exactly. That is what the share sheet's
     specimen uses, and it keeps `react-native-svg` off a path whose init cost
     would be paid on every cold share ([share-sheet.md](./share-sheet.md)).
+    ⚠ **Exactly, if it is centred on the BORDER box's corner.** Yoga places an
+    absolute child against its parent's padding box, inside the tile's 1px
+    border, so `top`/`right` of minus half the square centred it 1px in from
+    the corner the eye sees. The chamfer then stopped 1px short of both edges,
+    and the border stood up past each end as a one-pixel step. At 3x it was a
+    visible tooth on the cut, on an iPhone and an iPad (simulator, 2026-12-14).
+    `clip-path` resolves against the border box, so the offset includes the
+    border width (`share-specimen.tsx`, `BORDER`). Nothing catches the step but
+    a crop of the corner at device scale.
 
 ### the generated pictures — the card and the store screenshots
 
