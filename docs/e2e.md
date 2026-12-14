@@ -1316,7 +1316,13 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   first sheet is left out of that bar: a fresh process opens low, and the second
   pays its high-water mark. The simulator has no cap, so this reads the growth
   only; the cap is `SHARE-IOS-MEMORY-RELEASE-001`'s, on a phone
-  ([mobile/RELEASE.md](../e2e/mobile/RELEASE.md)).
+  ([mobile/RELEASE.md](../e2e/mobile/RELEASE.md)). `--share-sheets <n>` (4 or
+  more, 5 by default) runs the three closes in turn for `n` sheets, for a leak
+  too small for five to show. Thirty found one at ~2 MB a swipe that five had
+  read as ~1 MB of drift ([share-sheet.md](./share-sheet.md), the ⚠ paragraph
+  on the swipe). A long run is a measurement, not a gate, and takes ~1 minute
+  a sheet. The same 10 MB bar applies: after the fix, twelve sheets read 2.5 MB
+  above the second, levelling off (2026-12-14).
 
 #### accounts for a mobile run
 

@@ -25,7 +25,18 @@ export interface NativeCliOptions extends CommonFilters {
   // the run would have had. Playwright orders and parallelises its own, so the
   // web wrappers leave the flag a passthrough and Playwright refuses it by name.
   from?: string;
+  // `--share-sheets <n>`: how many iOS share extension sheets SHARE-IOS-004
+  // opens in its one process — Save, Close, swipe, repeated — 5 unless told.
+  // The case reads the leak at 5; a longer run reads whether the small drift
+  // that is left after the fix keeps climbing or levels off (docs/e2e.md, the
+  // SHARE-IOS-004 entry). Only that case reads it.
+  shareSheets?: number;
 }
+
+// Four at least: a sheet's teardown shows at the NEXT sheet's open, so it takes
+// four sheets for each of the three close paths to be read once.
+export const SHARE_SHEETS_MIN = 4;
+export const SHARE_SHEETS_DEFAULT = 5;
 
 interface ParsedArguments {
   values: Map<string, string[]>;
@@ -121,7 +132,15 @@ function width(values: Map<string, string[]>): E2EWidth | undefined {
 export function parseNativeCli(argv = process.argv.slice(2)): NativeCliOptions {
   const parsed = parseArguments(
     argv,
-    new Set([...FILTER_FLAGS, 'platform', 'device', 'width', 'release-receipt', 'from']),
+    new Set([
+      ...FILTER_FLAGS,
+      'platform',
+      'device',
+      'width',
+      'release-receipt',
+      'from',
+      'share-sheets',
+    ]),
   );
   if (parsed.passthrough.length > 0) {
     throw new Error(`unknown native E2E arguments: ${parsed.passthrough.join(' ')}`);
@@ -153,6 +172,15 @@ export function parseNativeCli(argv = process.argv.slice(2)): NativeCliOptions {
       'staging runs on a phone only; a wide run is local (docs/e2e.md, _narrow and wide_)',
     );
   }
+  const shareSheets = one(parsed.values, 'share-sheets');
+  if (
+    shareSheets !== undefined &&
+    (!/^\d+$/.test(shareSheets) || Number(shareSheets) < SHARE_SHEETS_MIN)
+  ) {
+    throw new Error(
+      `--share-sheets takes a whole number of at least ${SHARE_SHEETS_MIN}, got ${shareSheets}`,
+    );
+  }
   return {
     ...filters(parsed.values),
     platform,
@@ -160,6 +188,7 @@ export function parseNativeCli(argv = process.argv.slice(2)): NativeCliOptions {
     width: runWidth,
     releaseReceipt,
     from: one(parsed.values, 'from'),
+    shareSheets: shareSheets === undefined ? SHARE_SHEETS_DEFAULT : Number(shareSheets),
   };
 }
 

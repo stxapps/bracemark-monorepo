@@ -479,6 +479,13 @@ Three things that look like the right place to tear down, and are not:
 - `completeRequest`'s completion handler. It ran ~20 ms after the request,
   before the host had moved, and it blanked the sheet again when tried.
 
+A consequence: the runtime now outlives the request by ~0.4–1.5 s, so JS
+can call `close()` again inside that window. The saved screen's auto-dismiss
+timer can fire just after its button was tapped, or a Close can be
+double-tapped. When teardown ran in line, the first call took the runtime with
+it. So `close()` completes the request once per sheet (`isClosing`), and a
+second call does nothing.
+
 `share-extension-host-wiring.spec.ts` pins the shape; only a recording shows
 the result. `xcrun simctl io <udid> recordVideo`, then frames at 30 fps, and
 look for the frame where the panel goes against the one where the card first
@@ -1053,6 +1060,31 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
     the second sheet ([e2e.md](./e2e.md), _five sheets, one process_). The
     simulator has no cap, so a phone's numbers are still
     `SHARE-IOS-MEMORY-RELEASE-001`'s, which runs the same five sheets.
+
+  ⚠ **The swipe left its controller behind: ~2 MB a swipe, older than the
+  runtime leak.** With the runtime freed, five sheets still drifted ~1 MB a
+  sheet, and five sheets could not say whether that levelled off. Thirty could
+  (`SHARE-IOS-004 --share-sheets 30`, iPhone 17 Pro simulator, Debug,
+  2026-12-14): `controller` climbed 49.5 → 73.0 MB in a straight line. The
+  steps came after every swipe (~2.2 MB) and almost nothing after a Save or a
+  Close (~0.2–0.3 MB). `heap` on the live process found ten
+  `ShareViewController`s, one per swipe, each with its view, sheet
+  presentation, `NSExtensionContext` and layer backing (~10 MB of CG raster
+  data and ~10 MB of CoreAnimation between them). Save and Close complete the
+  request. The swipe ended nothing: the host dismissed the sheet, the request
+  stayed open on the extension's side, and iOS kept its controller for the
+  life of the process. This was there from the vendoring on, 1.5.0 included,
+  and hid under the runtime's 70 MB. `viewDidDisappear` now cancels the request
+  (`NSUserCancelledError`) unless `close()` already completed it. With that,
+  twelve sheets opened at 21.0 (fresh) → 50.4 → 51.2 → 51.5 → 51.9 → 52.2 →
+  52.5 → 52.6 → 52.7 → 52.8 → 52.9 → 52.9 MB, levelling off, with no
+  controller left alive. Two lessons for the next reading:
+
+  - **Five sheets read a leak of tens of MB; only a long run reads a small
+    one.** After a change to the close paths, run `--share-sheets 30` once.
+  - **`heap <pid>` on the simulator's extension process names what stayed.**
+    It runs without sudo against a simulator process. Count
+    `ShareViewController`: after any number of sheets it should be 0 or 1.
 
   `plus-full` (runs A and B) came after both fixes below, and passed. An honest page's copy is
   bounded: the capture stops at `READER_DOC_MAX_CHARS` (1,000,000) or

@@ -56,6 +56,19 @@ test('--from is applied to what the other filters left, and refuses an id they d
   );
 });
 
+test('--share-sheets sets SHARE-IOS-004’s sheet count: 5 unless told, never under 4', () => {
+  assert.equal(parseNativeCli(['--platform', 'ios']).shareSheets, 5);
+  assert.equal(parseNativeCli(['--platform', 'ios', '--share-sheets', '30']).shareSheets, 30);
+  assert.throws(
+    () => parseNativeCli(['--platform', 'ios', '--share-sheets', '3']),
+    /at least 4, got 3/,
+  );
+  assert.throws(
+    () => parseNativeCli(['--platform', 'ios', '--share-sheets', 'many']),
+    /whole number/,
+  );
+});
+
 test('--from is a native flag: the web wrappers hand it on to Playwright', () => {
   assert.equal(
     parseNativeCli(['--platform', 'android', '--from', 'FILTER-001']).from,

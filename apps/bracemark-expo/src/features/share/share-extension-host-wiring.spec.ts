@@ -118,6 +118,28 @@ test('teardown never runs at the moment of closing', () => {
   expect(close.slice(fallback)).toMatch(/\[weak self\] in\s*self\?\.cleanupAfterClose\(\)/);
 });
 
+// The swipe never calls close(), so the request was never ended, and iOS kept
+// every swiped sheet's controller, view and layers for the life of the process
+// (~2.2 MB a swipe; docs/share-sheet.md). viewDidDisappear cancels it, unless
+// close() already completed it.
+test('a swipe cancels the request close() did not complete', () => {
+  const disappear = body(controller(), /override func viewDidDisappear\(/);
+  const guard = disappear.search(/if !isClosing \{\s*isClosing = true/);
+  expect(guard).toBeGreaterThan(-1);
+  expect(disappear.indexOf('extensionContext?.cancelRequest(')).toBeGreaterThan(guard);
+  expect(disappear).toContain('NSUserCancelledError');
+});
+
+// …and since the runtime now outlives the request, JS can call close() again
+// before teardown — the saved screen's auto-dismiss timer after its button, a
+// double tap. Only the first call may complete the request.
+test('close() completes the request once per sheet', () => {
+  const close = body(controller(), /func close\(\)/);
+  const guard = close.search(/if isClosing \{ return \}\s*isClosing = true/);
+  expect(guard).toBeGreaterThan(-1);
+  expect(close.indexOf('completeRequest(')).toBeGreaterThan(guard);
+});
+
 // The runtime boots WHILE the item providers load, not after them: for a share
 // from Safari the property list arrives only once the page has run
 // preprocessing.js (Readability and all), and Hermes starting behind that is

@@ -94,6 +94,7 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
   // and that is not an RCTRootView — so the root was never removed at all.
   private var rootView: UIView?
   private var isCleanedUp = false
+  private var isClosing = false
 
   deinit {
     cleanupAfterClose()
@@ -150,8 +151,26 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
   //     on that path), or the fallback in `close()`.
   // Cleanup is idempotent, so the second of any two is a no-op. And it must
   // happen at all: it is what frees this sheet's runtime (_cleanupAfterClose_).
+  //
+  // ⚠ THE SWIPE MUST END THE REQUEST TOO. The host dismisses the sheet, but the
+  // extension's request stays open until the extension completes or cancels
+  // it, and while it is open iOS keeps this controller — its view, its sheet
+  // presentation, its extension context and their layers — for the life of
+  // the process. Only the runtime went (`cleanupAfterClose`). On the iPhone 17
+  // Pro simulator, 30 sheets in one process closed Save, Close, swipe in turn:
+  // every swipe left ~2.2 MB resident and a live ShareViewController, ten of
+  // them by the end, against ~0.3 MB for a Save or a Close (2026-12-14,
+  // SHARE-IOS-004 with `--share-sheets 30`, read with `heap`). It cancels, not
+  // completes: the user backed out, and the host already shows its own share
+  // sheet again.
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    if !isClosing {
+      isClosing = true
+      extensionContext?.cancelRequest(
+        withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError)
+      )
+    }
     cleanupAfterClose()
   }
 
@@ -163,7 +182,17 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
   // fallback is a fixed delay past the dismissal (~0.3 s on the simulator), for
   // a host that keeps the controller alive; with `weak self` it does nothing
   // once `deinit` has run.
+  //
+  // ⚠ ONCE PER SHEET. Because teardown now waits, the runtime outlives the
+  // request by ~0.4–1.5 s, and JS can ask again in that window: the saved
+  // screen's auto-dismiss timer (share-screen.tsx, SAVED_DISMISS_MS) firing
+  // just after its button was tapped, or a double tap on Close. When close()
+  // tore down in line, the first call took the runtime with it and a second
+  // could not happen. A second `completeRequest` on a finished context is not
+  // something to hand the host.
   func close() {
+    if isClosing { return }
+    isClosing = true
     self.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.teardownFallbackDelay) { [weak self] in
       self?.cleanupAfterClose()

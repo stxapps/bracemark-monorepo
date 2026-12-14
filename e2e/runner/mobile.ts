@@ -30,7 +30,7 @@ import { syncAndWait } from '../web/fixtures/sync';
 import { createInSettings } from '../web/fixtures/taxonomy';
 import { startFaultApi } from './api-fault';
 import { type ApiControl, controlApi } from './api-pause';
-import { type NativePlatform, parseNativeCli } from './cli';
+import { type NativePlatform, parseNativeCli, SHARE_SHEETS_DEFAULT } from './cli';
 import {
   countAppRows,
   readExportFile,
@@ -1348,7 +1348,12 @@ async function main(): Promise<void> {
         // calls `close()` and tears down from `viewDidDisappear`
         // (ShareViewController.swift). The swipe is third, not last, because a
         // sheet's teardown is read at the NEXT sheet's `controller` mark.
-        const closes: Array<{ name: string; steps: CaseStep[] }> = [
+        //
+        // The three repeat for `--share-sheets` sheets, 5 by default — Save,
+        // Close, swipe, Save, Close. A longer run is a measurement: does what
+        // is left after each sheet (about 1 MB on the simulator, 2026-12-14)
+        // keep climbing, or level off?
+        const pattern: Array<{ name: string; steps: CaseStep[] }> = [
           { name: 'Save', steps: ['mobile/flows/parts/share-save-default.yaml'] },
           {
             name: 'Close',
@@ -1365,15 +1370,11 @@ async function main(): Promise<void> {
               'mobile/flows/parts/share-swipe-dismissed.yaml',
             ],
           },
-          { name: 'Save', steps: ['mobile/flows/parts/share-save-default.yaml'] },
-          {
-            name: 'Close',
-            steps: [
-              'mobile/flows/parts/share-memory-open.yaml',
-              'mobile/flows/parts/share-memory-closed.yaml',
-            ],
-          },
         ];
+        const closes = Array.from(
+          { length: options.shareSheets ?? SHARE_SHEETS_DEFAULT },
+          (_, sheet) => pattern[sheet % pattern.length],
+        );
         let since = new Date();
         steps = [
           testCase.path,
