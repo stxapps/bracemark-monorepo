@@ -6,13 +6,18 @@ Save links into lists and tags, and find them again on any device. It runs on th
 web, iOS, and Android, with a browser extension for Chrome, Edge, Firefox, and
 Safari on Mac.
 
-**[Try it in your browser](https://app.bracemark.com)** — just a username, no email
-address · [bracemark.com](https://bracemark.com) ·
-[App Store](https://apps.apple.com/app/id6814343506) ·
-[Google Play](https://play.google.com/store/apps/details?id=com.bracemark.app) ·
-[Chrome](https://chromewebstore.google.com/detail/bracemark/geddbkhciieeichmhpflpkaamjglgbjo) ·
-[Edge](https://microsoftedge.microsoft.com/addons/detail/bracemark-private-bookma/dliccgpfjdemnnijefffljcpjfakifdm) ·
-[Firefox](https://addons.mozilla.org/en-US/firefox/addon/bracemark/)
+**[Try it in your browser][app]** — just a username, no email address.
+
+[App Store][app-store] · [Google Play][google-play] · [Chrome][chrome] ·
+[Edge][edge] · [Firefox][firefox] · [bracemark.com][site]
+
+[app]: https://app.bracemark.com
+[site]: https://bracemark.com
+[app-store]: https://apps.apple.com/app/id6814343506
+[google-play]: https://play.google.com/store/apps/details?id=com.bracemark.app
+[chrome]: https://chromewebstore.google.com/detail/bracemark/geddbkhciieeichmhpflpkaamjglgbjo
+[edge]: https://microsoftedge.microsoft.com/addons/detail/bracemark-private-bookma/dliccgpfjdemnnijefffljcpjfakifdm
+[firefox]: https://addons.mozilla.org/en-US/firefox/addon/bracemark/
 
 <!-- Same file and same alt text as the landing page's library band
      (apps/bracemark-site/src/app/page.tsx, SCREENSHOT). Re-read the alt text here
