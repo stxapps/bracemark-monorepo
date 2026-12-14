@@ -1,5 +1,24 @@
 {
   "assets": {
+    ".github/readme/signature-panel.png": {
+      "pixels": "960x1262",
+      "sha256": "565b4c3e9aa128e3ed252f7eb9db835f5530691356abe9e3bc31a1f0506834c8",
+      "variant": "readme-panel",
+      "inputs": {
+        "signature.deviceLabel": "On your device",
+        "signature.cipher": "AES-256-GCM",
+        "signature.serverLabel": "What our servers store",
+        "signature.path": "links/01JD7QK2X8N4WYB3F0.enc",
+        "signature.size": "2.1 KB",
+        "signature.changed": "last changed 2 minutes ago",
+        "signature.ciphertext": "k7QpV0sZ4mL8xR1cGf9tYb2NwJ3hD6aE5uT0iO8pA1sD4fG7hJ2kL5nM8qR3tV6xZ9yB2nM5kJ8hG1fD4sA7pO0iU3tE6rW9qY2xC5vB8nM1kL4jH7gF0dS3aP6oI9uY2tR5eW8qA1zX4cV7bN0mK3jH6gF9dS2aP5oI8uY1tR4eW7qZ0xC3vB6nM9kJ2hG5",
+        "signature.caption": "A path, a size, a timestamp, and bytes we hold no key to open. Not the title, not the address, not the tags — there is nowhere for them to be.",
+        "token.foreground": "oklch(0.145 0 0)",
+        "token.mutedForeground": "oklch(0.54 0 0)",
+        "token.border": "oklch(0.922 0 0)",
+        "token.signal": "oklch(0.43 0.062 205)"
+      }
+    },
     "apps/bracemark-site/public/video/demo.mp4": {
       "pixels": "1920x1080",
       "sha256": "1acad17b94e51eac57bd15e58287525f24fc94a5b675fc61166cd83e805ca996",

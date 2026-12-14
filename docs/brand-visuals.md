@@ -43,10 +43,11 @@ same `d` that moves with them.
 **The Mac app icon is not one of the raster classes below.** macOS 26 draws an
 icon in its own rounded square only from an Icon Composer file; a hand-rendered
 rounded-square PNG set was shown shrunk inside a grey square, the treatment it
-gives an old-style icon (measured 2026-11-24). So `AppIcon.icon` holds a white fill and the
-mark as one layer at **52% of the canvas height**, the app-tile rule's ink height,
-and Xcode compiles the `.icns` older macOS reads from it. Change it in Icon
-Composer (Xcode → Open Developer Tool) or by hand; both are plain JSON and SVG.
+gives an old-style icon (measured 2026-11-24). So `AppIcon.icon` holds a white
+fill and the mark as one layer at **52% of the canvas height**, the app-tile
+rule's ink height, and Xcode compiles the `.icns` older macOS reads from it.
+Change it in Icon Composer (Xcode → Open Developer Tool) or by hand; both are
+plain JSON and SVG.
 
 **The raster conventions, which are a rule and not a per-file judgement:**
 
@@ -385,25 +386,38 @@ different size, or stamped from different inputs. And its text alternative is
 from the same constants, in the order the film shows them, and there is no
 second file to forget.
 
+**And one photograph for the repository's README.**
+`.github/readme/signature-panel.png` is the landing page's `HeroPanel`, taken
+from the running marketing site by `tools/scripts/shot-readme-panel.ts` (`npm
+run dev:site` first; the script has the steps). It is stamped from the
+`SIGNATURE` strings and the four colour tokens, like the film. It is light only,
+because the site is ([theme.md](./theme.md)), and the page behind the card is
+made transparent so it sits on GitHub's dark theme as a card. It replaced a
+Mermaid diagram that GitHub drew as an empty frame, and that only github.com
+draws at all: a mirror, a link preview or an AI reading the raw file sees a code
+block. The `variant` is `readme-panel`. Its alt text is in the README, not a
+sidecar, and ends on `SIGNATURE.caption` verbatim.
+
 ⚠ **The film shows the iOS app beside bracemark-web, in sync, and no stamp
 records that.** It is a claim made by a picture rather than by a string, so
-_only what ships_ in [brand-assets.md](./brand-assets.md) binds it and nothing checks it: the clip is true on a
-page that also says the iOS app is available, and on no other. The launch post
-says so in its first paragraph. Before the clip is put anywhere else — the
-landing page, a post written for a platform we have not shipped on — that is the
-question to ask of it.
+_only what ships_ in [brand-assets.md](./brand-assets.md) binds it and nothing
+checks it: the clip is true on a page that also says the iOS app is available,
+and on no other. The launch post says so in its first paragraph. Before the clip
+is put anywhere else — the landing page, a post written for a platform we have
+not shipped on — that is the question to ask of it.
 
 ⚠ **BOTH FAMILIES SHIPPED BRACE.TO v1 FOR THE PRODUCT'S WHOLE LIFE, AND NOTHING
 SAID SO.** The card this repo shipped from `Initial commit` read "Save links to
 visit later", named the _predecessor_ in its body copy, claimed "Powered by
 Stacks technology", drew the old dotted-square mark, and carried **eleven
-third-party wordmarks** — the same smear the hero panel refuses to draw even once
-(`page.tsx`, the note above its preview slot, on the endorsement test). The eight
-`ss-*.png` were the same picture with a caption on it, and they outlived the card
-because brand-assets.md said in as many words that they were "not brand assets and are
-not governed here". Both survived the entire rename for the reason every failure
-on this page survives: **a picture has nothing to lint.** No type error, no test,
-no failing build, and a wrong one renders exactly as well as a right one.
+third-party wordmarks** — the same smear the hero panel refuses to draw even
+once (`page.tsx`, the note above its preview slot, on the endorsement test). The
+eight `ss-*.png` were the same picture with a caption on it, and they outlived
+the card because brand-assets.md said in as many words that they were "not brand
+assets and are not governed here". Both survived the entire rename for the
+reason every failure on this page survives: **a picture has nothing to lint.**
+No type error, no test, no failing build, and a wrong one renders exactly as
+well as a right one.
 
 **So the pictures are stamped, and the stamp is what is checked.**
 `assets.stamp.json` — at the workspace root, beside the other files that describe
@@ -428,19 +442,25 @@ inputs fails only when something actually moved. Run it beside
 and the string that constant says now.
 
 **Regenerate and re-stamp when:** the tagline, subtitle or a listing line
-changes; **a screenshot caption changes**; **the slogan changes** (the promo tile
-below and the film's last frame are set in it); **a `SIGNATURE` string changes**
-(any picture that draws the hero's panel — the film does); the mark changes; a `--color-*` token moves; the links list layout changes shape; the browser extension's popup changes
-shape (its save screen, or the Keep a copy row on its saved screen); the share sheet does; the Advanced search panel gains, loses or renames a field; the
-selection bar, the Sync row in Settings → Data, the import's over-limit question, the Edit link
-dialog or the welcome's recovery step (after create-account) is reworded or rearranged; the View options panel gains, loses or reorders a row, or a list option's default changes (its figure shows the defaults); the free plan's link cap moves (the import figure prints it); or a screenshot
-shows a screen that no longer exists. Nothing else will
-tell you — that list _is_ the tripwire, and for the store pictures further down it
-is the _only_ thing there is, since those are not stamped. The same holds for the
-marketing site's own figures — the landing page's and the ones its `/docs` pages
-show (`apps/bracemark-site/src/content/figures.ts`): bare `.webp` captures, checked
-for their files and sizes and not stamped
-([architecture.md](./architecture.md), _the marketing site's `/docs`_).
+changes; **a screenshot caption changes**; **the slogan changes** (the promo
+tile below and the film's last frame are set in it); **a `SIGNATURE` string
+changes** (any picture that draws the hero's panel — the film does, and so does
+the README's, below); the mark changes; a `--color-*` token moves; the links
+list layout changes shape; the browser extension's popup changes shape (its save
+screen, or the Keep a copy row on its saved screen); the share sheet does; the
+Advanced search panel gains, loses or renames a field; the selection bar, the
+Sync row in Settings → Data, the import's over-limit question, the Edit link
+dialog or the welcome's recovery step (after create-account) is reworded or
+rearranged; the View options panel gains, loses or reorders a row, or a list
+option's default changes (its figure shows the defaults); the free plan's link
+cap moves (the import figure prints it); or a screenshot shows a screen that no
+longer exists. Nothing else will tell you — that list _is_ the tripwire, and for
+the store pictures further down it is the _only_ thing there is, since those are
+not stamped. The same holds for the marketing site's own figures — the landing
+page's and the ones its `/docs` pages show
+(`apps/bracemark-site/src/content/figures.ts`): bare `.webp` captures, checked
+for their files and sizes and not stamped ([architecture.md](./architecture.md),
+_the marketing site's `/docs`_).
 
 **The card has two designs and the stamp records which one is committed.**
 `slab` is type on white over an inverted ciphertext band — the page's own

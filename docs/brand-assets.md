@@ -66,10 +66,14 @@ path and a size, over a caption that closed the list, while /privacy named the
 timestamp too. A second drawing typed from the first keeps whichever inventory
 was current the day it was copied.
 
-⚠ **The repository's README is that second drawing, and nothing checks it.** Its
-Mermaid diagram draws the same record, with the account beside it, and Mermaid
-cannot import `SIGNATURE`, so the strings are typed by hand under a comment that
-points here. When `SIGNATURE` changes, change the README in the same commit.
+**The repository's README shows the panel as a photograph, not a second
+drawing.** It was a Mermaid diagram first, with the strings typed by hand, and
+GitHub rendered it as an empty frame. It is now `.github/readme/signature-panel.png`,
+taken from the running marketing site by `tools/scripts/shot-readme-panel.ts`
+and stamped, so a `SIGNATURE` edit fails `check:assets` until it is re-taken
+([brand-visuals.md](./brand-visuals.md), _the generated pictures_). ⚠ Its alt
+text is still typed by hand: it ends on `SIGNATURE.caption` verbatim, and
+nothing checks that.
 
 Two rules come with it. **A drawing takes the record whole**: the three readable
 fields are the concession as much as the ciphertext is the claim, and a version

@@ -27,25 +27,12 @@ it is in the clear — a username, a public key, sessions, a subscription row if
 pay — and none of it reads a link. There is no "we promise not to look" in that
 sentence, because there is no looking available to promise against.
 
-<!-- The stored record below is SIGNATURE in packages/shared/src/brand/brand.ts,
-     typed by hand. Mermaid can't import it, so update it here when that changes,
-     and keep the record whole: path, size, timestamp and bytes, never the bytes
-     alone (docs/brand-assets.md, the signature panel). -->
+<!-- The landing page's signature panel, photographed by
+     tools/scripts/shot-readme-panel.ts and stamped in assets.stamp.json, so a
+     SIGNATURE edit fails `npm run check:assets` until it is re-taken. The alt text
+     ends on SIGNATURE.caption verbatim; change it with that constant. -->
 
-```mermaid
-flowchart LR
-  subgraph device["On your device"]
-    pw["Your password"] -->|Argon2id| kek["A key derived<br/>from your password"]
-    kek -->|unlocks| key["The key your library<br/>is encrypted with"]
-    item["A link: its address, title,<br/>tags, note, and list"] --> enc["AES-256-GCM"]
-    key --> enc
-  end
-  subgraph server["What our servers store"]
-    blob["links/01JD7QK2X8N4WYB3F0.enc<br/>2.1 KB · last changed 2 minutes ago<br/>k7QpV0sZ4mL8xR1cGf9tYb2N…"]
-    account["Beside it, readable: your username,<br/>public key, sessions, and plan"]
-  end
-  enc --> blob
-```
+<img src=".github/readme/signature-panel.png" width="480" alt="On your device, a saved link with its title, its site, and its tags. What our servers store of it: a path, a size, a timestamp, and bytes we hold no key to open. Not the title, not the address, not the tags — there is nowhere for them to be.">
 
 That has a cost, and we'd rather you hear it here: there is no password reset,
 search runs on your device rather than ours, and there are no shared lists.
