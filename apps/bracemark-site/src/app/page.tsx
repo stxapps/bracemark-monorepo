@@ -148,7 +148,8 @@ const SCREENSHOT = {
   // for as long as the file underneath it was a list, so AT was given a different
   // product from the one on screen. Nothing catches that — no lint rule, no type
   // error, no test — because the string and the bytes are checked by different
-  // people at different times. docs/accessibility.md.
+  // people at different times. docs/accessibility.md. The repo's README shows the
+  // same file with a copy of this string, so re-read that one too.
   //
   // The nest is named for the same reason, and it is the re-read working: the
   // capture that added `Health` and `Shopping` also put one list UNDER another in

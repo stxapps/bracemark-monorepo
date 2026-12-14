@@ -66,6 +66,11 @@ path and a size, over a caption that closed the list, while /privacy named the
 timestamp too. A second drawing typed from the first keeps whichever inventory
 was current the day it was copied.
 
+⚠ **The repository's README is that second drawing, and nothing checks it.** Its
+Mermaid diagram draws the same record, with the account beside it, and Mermaid
+cannot import `SIGNATURE`, so the strings are typed by hand under a comment that
+points here. When `SIGNATURE` changes, change the README in the same commit.
+
 Two rules come with it. **A drawing takes the record whole**: the three readable
 fields are the concession as much as the ciphertext is the claim, and a version
 that shows only the bytes is the "sees nothing" error with a picture where the

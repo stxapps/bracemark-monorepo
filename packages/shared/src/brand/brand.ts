@@ -49,7 +49,9 @@ export const BRAND = {
 // (apps/bracemark-site/src/components/hero-panel.tsx, `HeroPanel`, which argues
 // every value below); a picture that draws the same object is composed outside
 // this repo and
-// reads these through `tools/scripts/check-assets.ts`. They are here for the
+// reads these through `tools/scripts/check-assets.ts`. ⚠ The repo's README draws
+// it a third time as a Mermaid diagram, typed by hand because Mermaid can't import
+// this — change it there in the same commit. They are here for the
 // reason the three lines above are: two drawings of one object is two things to
 // keep true, and this panel has already been wrong once in a way a reader could
 // check — it showed a path and a size while /privacy inventoried a timestamp as
