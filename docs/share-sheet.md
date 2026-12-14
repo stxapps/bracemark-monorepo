@@ -1040,17 +1040,19 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
   The fix is `cleanupAfterClose` dropping the host by name,
   `rootViewFactory.setValue(nil, forKey: "reactHost")` after the root view is
   removed. RCTHost's dealloc invalidates the instance, and only the factory's
-  empty shell stays in the cycle. Two things keep it true, and only the first
-  is a test:
+  empty shell stays in the cycle. Three things keep it true:
 
   - `share-extension-host-wiring.spec.ts` pins the line and its order.
   - **Teardown must actually run.** `close()` relies on `deinit` or a delayed
     fallback, not `viewDidDisappear`, which never arrived on that path in the
     simulator (_the close_, above). A path that skips both
     leaks a runtime per sheet again.
-
-  After any change to the boot, the factory or teardown, re-run five sheets in
-  one process and read each `controller` line against the last.
+  - **`SHARE-IOS-004` reads the result on every full iOS run.** It opens five
+    sheets in one process, closed by Save, Close and the swipe. It fails if a
+    sheet never logs `cleanup`, or if `controller` climbs more than 10 MB past
+    the second sheet ([e2e.md](./e2e.md), _five sheets, one process_). The
+    simulator has no cap, so a phone's numbers are still
+    `SHARE-IOS-MEMORY-RELEASE-001`'s, which runs the same five sheets.
 
   `plus-full` (runs A and B) came after both fixes below, and passed. An honest page's copy is
   bounded: the capture stops at `READER_DOC_MAX_CHARS` (1,000,000) or

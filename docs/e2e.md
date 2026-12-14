@@ -1296,6 +1296,27 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   own Close completes it — so the far-side assertion is that sheet's Bracemark
   row, and the flow then taps outside the popover to hand the next case a bare
   Safari.
+- **Five sheets, one process, a number at the end** (`SHARE-IOS-004`). iOS
+  keeps the share extension's process between shares, so a sheet that does not
+  free its React Native runtime leaves it resident, and the next sheet opens
+  that much higher. On 2026-12-14 every sheet did, about 70 MB each on the
+  simulator, and phones lost the sheet on the third or fourth share in a row
+  ([share-sheet.md](./share-sheet.md), the ⚠ paragraph on "do not stack").
+  Nothing on screen shows it, so the case shares the api's health document five
+  times and closes the sheets three ways: Save, the sheet's Close, a swipe down
+  (`SHARE-IOS-003`'s flick, from the compose header), Save, Close. Save and
+  Close tear down through `close()`, the swipe through `viewDidDisappear`. The
+  swipe goes third, not last, because a sheet's teardown shows at the NEXT
+  sheet's open. Then a host step reads the controller's own `share-memory`
+  marks back with `log show` on the simulator (`runner/share-memory.ts`) and
+  asserts three things. All five ran in one pid, or the run proves nothing. Each
+  of the first four logged `cleanup` before the next opened, so a path that
+  skips teardown fails by name. And no sheet from the second on opened more
+  than 10 MB above the second, where four healthy sheets spread ~1 MB. The
+  first sheet is left out of that bar: a fresh process opens low, and the second
+  pays its high-water mark. The simulator has no cap, so this reads the growth
+  only; the cap is `SHARE-IOS-MEMORY-RELEASE-001`'s, on a phone
+  ([mobile/RELEASE.md](../e2e/mobile/RELEASE.md)).
 
 #### accounts for a mobile run
 

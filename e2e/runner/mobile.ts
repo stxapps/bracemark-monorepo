@@ -68,6 +68,7 @@ import {
   openSystemShare,
   startPlainTextShareSource,
 } from './share';
+import { assessShareSheets, parseShareMemoryLog, readShareMemoryLog } from './share-memory';
 import { type E2EWidth, WIDE_MIN_WIDTH, wmDensity, wmSize } from './width';
 
 // Cases whose subject is a Plus lever get the existing `manual` grant before the
@@ -1270,6 +1271,34 @@ async function main(): Promise<void> {
           },
         ];
       }
+      // The iOS share extension's swipe-down, as SHARE-IOS-003 and -004 make it:
+      // a 50ms drag from `start` to the bottom of the screen.
+      //
+      // The speed is the gesture, and it is set by the SHORTEST pull -003 makes:
+      // the one from inside a picker's scroller has ~175pt to travel. Measured
+      // on iOS 26.5 with the hold removed, that pull dismisses the sheet at 50ms
+      // and at 100ms only starts the dismissal and settles back — which is a
+      // step that passes with or without the guard.
+      const flick =
+        (label: string, start: (root: HierarchyNode) => { x: number; y: number }) =>
+        async (context: CaseStepContext) => {
+          const root = parseHierarchy(await context.hierarchy());
+          const from = start(root);
+          return writeDragFlow(
+            context,
+            label,
+            from,
+            { x: from.x, y: screenBox(root).bottom - 1 },
+            50,
+          );
+        };
+      // The header row's empty middle, on the row's top edge: beside the
+      // lockup or the back control, never on one.
+      const fromHeader = (control: string) => (root: HierarchyNode) => ({
+        x: centerOf(screenBox(root)).x,
+        y: boxById(root, control).top,
+      });
+
       if (testCase.id === 'SHARE-IOS-003') {
         // One gesture, three screens, two outcomes. The host's own sheet answers
         // a downward drag on the share extension, and the pickers ask native to
@@ -1280,30 +1309,6 @@ async function main(): Promise<void> {
         // would pass the first half and fail the second, and a guard that never
         // lets go passes the first and fails the second too.
         //
-        // The speed is the gesture, and it is set by the SHORTEST of them: the
-        // pull from inside a picker's scroller has ~175pt to travel. Measured on
-        // iOS 26.5 with the hold removed, that pull dismisses the sheet at 50ms
-        // and at 100ms only starts the dismissal and settles back — which is a
-        // step that passes with or without the guard.
-        const flick =
-          (label: string, start: (root: HierarchyNode) => { x: number; y: number }) =>
-          async (context: CaseStepContext) => {
-            const root = parseHierarchy(await context.hierarchy());
-            const from = start(root);
-            return writeDragFlow(
-              context,
-              label,
-              from,
-              { x: from.x, y: screenBox(root).bottom - 1 },
-              50,
-            );
-          };
-        // The header row's empty middle, on the row's top edge: beside the
-        // lockup or the back control, never on one.
-        const fromHeader = (control: string) => (root: HierarchyNode) => ({
-          x: centerOf(screenBox(root)).x,
-          y: boxById(root, control).top,
-        });
         // Inside the scroller, one row under the field — the pull a thumb makes
         // on a list already at its top, which is the accident the hold is for.
         const fromScroller = (input: string) => (root: HierarchyNode) => {
@@ -1333,6 +1338,70 @@ async function main(): Promise<void> {
           'mobile/flows/parts/share-swipe-compose.yaml',
           flick('compose-flick', fromHeader('share-close')),
           'mobile/flows/parts/share-swipe-dismissed.yaml',
+        ];
+      }
+      if (testCase.id === 'SHARE-IOS-004') {
+        // Five sheets in the one process iOS keeps between shares, each closed
+        // a way the controller tears down differently: Save and the sheet's
+        // Close both go through `close()`, which completes the request and
+        // leaves teardown to `deinit` or a delayed fallback; the swipe never
+        // calls `close()` and tears down from `viewDidDisappear`
+        // (ShareViewController.swift). The swipe is third, not last, because a
+        // sheet's teardown is read at the NEXT sheet's `controller` mark.
+        const closes: Array<{ name: string; steps: CaseStep[] }> = [
+          { name: 'Save', steps: ['mobile/flows/parts/share-save-default.yaml'] },
+          {
+            name: 'Close',
+            steps: [
+              'mobile/flows/parts/share-memory-open.yaml',
+              'mobile/flows/parts/share-memory-closed.yaml',
+            ],
+          },
+          {
+            name: 'swipe',
+            steps: [
+              'mobile/flows/parts/share-memory-open.yaml',
+              flick('compose-flick', fromHeader('share-close')),
+              'mobile/flows/parts/share-swipe-dismissed.yaml',
+            ],
+          },
+          { name: 'Save', steps: ['mobile/flows/parts/share-save-default.yaml'] },
+          {
+            name: 'Close',
+            steps: [
+              'mobile/flows/parts/share-memory-open.yaml',
+              'mobile/flows/parts/share-memory-closed.yaml',
+            ],
+          },
+        ];
+        let since = new Date();
+        steps = [
+          testCase.path,
+          async () => {
+            // A second back, so the log window cannot start after the first
+            // sheet's `controller` mark on a clock that rounds.
+            since = new Date(Date.now() - 1000);
+            return null;
+          },
+          ...closes.flatMap(({ steps: closeSteps }): CaseStep[] => [
+            async () => {
+              await openShare();
+              return null;
+            },
+            ...closeSteps,
+          ]),
+          async () => {
+            const marks = parseShareMemoryLog(await readShareMemoryLog(run.deviceId, since));
+            const reading = assessShareSheets(
+              marks,
+              closes.map(({ name }) => name),
+            );
+            console.log(
+              `${testCase.id}: controller ${reading.controllersMb.map((mb) => `${mb} MB`).join(' → ')}; ` +
+                `${reading.growthMb.toFixed(1)} MB above the second sheet at most`,
+            );
+            return null;
+          },
         ];
       }
       if (testCase.id === 'SHARE-BOUNDARY-001') {

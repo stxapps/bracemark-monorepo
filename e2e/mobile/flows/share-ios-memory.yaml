@@ -1,0 +1,11 @@
+# SHARE-IOS-004 setup. The runner then opens the api's health document in Safari
+# five times and shares it to the iOS share extension each time, closing the
+# sheets three different ways — Save, the sheet's Close, and the system's
+# swipe-down — and reads the extension's own memory marks back afterwards
+# (runner/share-memory.ts has the verdict, runner/mobile.ts the order).
+appId: com.bracemark.app
+tags: [SHARE-IOS-004, full, online, ios]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- pressKey: Home

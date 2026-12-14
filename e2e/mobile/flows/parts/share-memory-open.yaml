@@ -1,0 +1,9 @@
+# SHARE-IOS-004: cross Safari's share sheet into the extension's compose screen
+# and stop there, for a step that closes it some other way than Save.
+appId: com.bracemark.app
+---
+- runFlow:
+    file: ../subflows/open-system-share.yaml
+    env:
+      SHARE_STATE_ID: share-add
+- waitForAnimationToEnd

@@ -458,6 +458,9 @@ and calling it E2E.
 - [x] `SHARE-IOS-003` With each picker up in the iOS share extension, flick down
       from its list and from its header and prove the sheet stays; then prove the
       same flick dismisses it from the compose screen.
+- [x] `SHARE-IOS-004` Open five iOS share extension sheets in one process, closed
+      by Save, Close and a swipe down, and prove from the controller's own memory
+      marks that each tore down and that none opened higher than the last.
 - [x] `SHARE-IOS-MEMORY-RELEASE-001` (manual, `mobile/RELEASE.md`) On a real
       iPhone running a release build, lap both pickers five times and save,
       proving the extension is never killed at its memory cap — which no

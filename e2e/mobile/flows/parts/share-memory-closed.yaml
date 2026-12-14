@@ -1,0 +1,15 @@
+# SHARE-IOS-004: close the sheet with its own Close control, which completes the
+# extension's request (`close()`), so it returns all the way to Safari's page —
+# unlike a swipe, which cancels back to the system share sheet
+# (share-swipe-dismissed.yaml).
+appId: com.bracemark.app
+---
+- tapOn:
+    id: 'share-close'
+- extendedWaitUntil:
+    notVisible:
+      id: 'share-add'
+    timeout: 10000
+- extendedWaitUntil:
+    visible: ${SHARE_SOURCE_TEXT}
+    timeout: 10000

@@ -127,10 +127,32 @@ non-article, F `plus-large` × the capped page — each:
    Keep the output with the release evidence, and the runs' key numbers in
    docs/share-sheet.md's tables.
 
-Then, once, with `plus-worst`: share the article, Close, and share it again,
-three times in a row. If the pid repeats, iOS kept the process; `controller`'s
-`age` says so too. `compose#1` must open near the same figure each time — four
-shares in a row must not stack.
+Then, once, with `plus-worst` — **five sheets in a row, closed three ways**.
+Share the article each time and close it with, in order: **Save**, the sheet's
+**Close** (✕ in its header), a **swipe down** from the header on the compose
+screen (it lands on the system share sheet; tap outside it), **Save**, **Close**.
+The three ways tear the sheet down through different code
+(`ShareViewController.swift`: Save and Close through `close()`, the swipe
+through `viewDidDisappear`), and each must give its sheet's runtime back. Read
+the window with `npm run share:memory -- ios`:
+
+- **One pid** for all five, which says iOS kept the process (`controller`'s
+  `age` says so too). A new process per sheet cannot show a leak, so if the pid
+  changes, run the five again.
+- **A `cleanup` line after each of the first four sheets**, before the next
+  sheet's `controller` line. A sheet without one is a close path that never
+  tore down.
+- **`controller` does not climb.** The first sheet may open low in a fresh
+  process, and the second pays the process's high-water mark. From the second
+  on, no sheet opens more than **10 MB** above it. A runtime left resident is a
+  step of tens of MB per sheet — on 2026-12-14 a regression did exactly that
+  and the iPhone 12 and the iPad lost the sheet on the third or fourth share in
+  a row (docs/share-sheet.md, the ⚠ paragraph on "do not stack").
+
+`SHARE-IOS-004` runs the same five sheets on the simulator in every full iOS
+run and asserts the same three things (`e2e/runner/share-memory.ts`). The
+simulator has no cap, so it reads the growth but not what a phone would do
+with it. This step is the phone's half: the numbers that meet the cap.
 
 **iOS keeps the process between shares**, and it keeps its footprint high-water
 mark with it: on 2026-11-16 all eight sheets of a session ran in one process,

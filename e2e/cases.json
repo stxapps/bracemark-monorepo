@@ -1505,6 +1505,16 @@
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
+    "id": "SHARE-IOS-004",
+    "title": "Five iOS share extension sheets in one process, closed by Save, Close and the swipe, each give their memory back before the next opens",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "ios"],
+    "fixture": "empty",
+    "path": "mobile/flows/share-ios-memory.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
     "id": "SHARE-IOS-MEMORY-RELEASE-001",
     "title": "A release build's iOS share extension survives repeated laps through both pickers on a real iPhone",
     "surface": "native",
