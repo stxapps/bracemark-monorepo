@@ -635,11 +635,18 @@ override becomes dead weight. The full rationale — and why removing it later
 doesn't repair a tree that was already re-solved without it — is
 [architecture.md](./architecture.md), _dependency versions_.
 
-#### the order, as of 2026-12-08
+#### the order, as of 2026-12-15 — as soon as possible, one change at a time
 
-Everything waits on the April 2027 upload rule (_Xcode 27 and macOS 27_, above),
-and the SDK bump is the only long item on its path; the rest is either free now
-or should come after it.
+Re-decided 2026-12-15: **nothing below waits for a month.** The April 2027
+upload rule (_Xcode 27 and macOS 27_, above) is the latest the iOS release can
+be, not the schedule; each step starts when the one before it is in. The SDK bump
+is still the only long item on that path.
+
+**One bump per change, not everything at once.** SDK 58 alone carries device
+gates (share sheet, iPad, Android text size), and a combined change that fails
+cannot say which bump broke it, nor be partly reverted. The Workers' bumps share
+no files with the SDK's, so they fill the gaps while a device check waits rather
+than riding along with it. The done items stay below as the record.
 
 - **Now, independent of the SDK — done 2026-12-08.** `brew upgrade`, and both
   Debug builds after it passed (iOS simulator on Xcode 26.6, `assembleDebug` on
@@ -674,32 +681,72 @@ or should come after it.
   workspace's lint, typecheck and tests. The new runtime showed up one race in
   `user-data.spec.ts` (an alarm in the past fires on its own), now waited out
   with `vi.waitFor`.
-- **Soon, its own change: Next 16.1 → 16.5.** Both Next apps pin `~16.1.6`
+- **The SDK 54 work and the fallback — done.** The share extension's phase 1
+  hardware gates (**2026-12-09**) and phase 2 (_the app-side blocker_, above)
+  with the iPhone 12 still on iOS 26.5; Xcode 27 beside 26.6 (**2026-12-08**)
+  and the side-by-side SDK 54 build (**2026-12-09**: it ships with a pod
+  deployment-target floor and a scene delegate, both not yet in config plugins;
+  _Xcode 27 and macOS 27_, above).
+- **1. Next 16.1 → 16.5, now, alone** (`16.5.1` is `latest` as of 2026-12-15;
+  `@nx/next@24` accepts `<17`). Both Next apps pin `~16.1.6`
   ([architecture.md](./architecture.md), _the web side is different_), and 16.1
   has had no patch since 16.1.7 (2026-03-16). That is not a security hole here —
   both are `output: 'export'`, so Next's server-side advisories have nothing to
-  reach — but it changes the build output, so it goes alone and through
-  [reproducible-builds.md](./reproducible-builds.md).
-- **Deferred majors**, each its own change when there is a reason: `hono` 5,
-  `vitest` 5 (`@cloudflare/vitest-plugin` already accepts `^4.1 || ^5`),
-  `eslint` 10, TypeScript 7. Workers'
-  `compatibility_date` (`2026-06-01`) moves on its own, not as a side effect.
-- **December 2026: the SDK 54 work and the fallback.** Close the share
-  extension's phase 1 hardware gates (**done 2026-12-09**) and do phase 2 (_the
-  app-side blocker_, above) with the iPhone 12 still on iOS 26.5; install Xcode 27 beside 26.6
-  (**done 2026-12-08**) and make the side-by-side SDK 54 build (**done
-  2026-12-09**: it ships with a pod deployment-target floor and a scene
-  delegate, both not yet in config plugins; _Xcode 27 and macOS 27_, above).
-- **January–February 2027: SDK 58** (phase 3), proved on Xcode 26.6 if that is
-  quicker — SDK 58 accepts it — then built with Xcode 27.
-- **By the end of March 2027: an iOS release built with Xcode 27** — and a
-  `bracemark-macos` one, if the rule turns out to cover macOS. Before it
-  ships, run it on the iPhone Duo simulator, both screens (_Xcode 27 and
-  macOS 27_, above).
-- **After that: macOS 27**, once nothing that ships still needs Xcode 26.6.
-- **Nx 24 after the SDK bump**, by _running `nx migrate`_ below. It carries
-  nothing the bump needs, and no Nx release has an SDK 58 lane to make it
-  easier.
+  reach — but it changes the build output, so it goes alone, and it goes
+  **before** [reproducible-builds.md](./reproducible-builds.md)'s first step, so
+  that the determinism measurement is of the Next that ships.
+  `@next/eslint-plugin-next` moves with it.
+- **2. SDK 58 (phase 3), straight after.** `expo` `58.1.3` as of 2026-12-15
+  (RN `0.88.2`, React `19.3.0`, `jest-expo ~58.0.16`). Proved on Xcode 26.6 if
+  that is quicker — SDK 58 accepts it — then built with Xcode 27. The checklist
+  is _the target window_, above.
+- **3. An iOS release built with Xcode 27, as soon as SDK 58 passes its gates**
+  — and a `bracemark-macos` one, if the rule turns out to cover macOS. Before
+  it ships, run it on the iPhone Duo simulator, both screens (_Xcode 27 and
+  macOS 27_, above). The end of March 2027 is the deadline, not the plan.
+- **4. Nx 24, straight after SDK 58**, by _running `nx migrate`_ below, with
+  `--include=required`. It carries nothing the SDK bump needs (`@nx/expo@24.1.1`'s
+  newest lane is still `~56.0.0`), and Nx 24.1 brings an ESLint 10 move that has
+  to be kept out (the ESLint bullet below).
+- **5. vitest 5, then hono 5 — two changes, any gap.** Both touch only
+  `bracemark-api` and `bracemark-extractor`, so either can land while SDK 58
+  waits on a device. Checked 2026-12-15:
+  - `vitest` `5.1.2`: `@cloudflare/vitest-plugin@1.11.3` accepts `^4.1.0 ||
+^5.0.0`; vite is now a peer (`^6.4 || ^7 || ^8`, and the tree hoists
+    8.1.4); Node ≥ 22.12. The migration guide's summary lists a changed
+    `clearMocks` default, no config lookup from ancestor directories, and
+    `toThrow('')` / `expect.poll` semantics — neither worker's specs use the
+    last two, and both have their own `vitest.config.ts`. Read the guide at the
+    bump; the suites are the proof.
+  - `hono` `5.0.3`: ESM only, runtime adapters split into `@hono/*` packages,
+    `hono/cloudflare-pages` removed, signed cookies re-keyed. The workers import
+    only `hono/cors`, `hono/factory` and `hono/http-exception`, sign no cookies,
+    and are already ESM. `@hono/zod-validator@0.9.1` accepts `hono >=4.11.2`.
+    Proof: the two suites and `deploy --dry-run` of all six environments, as
+    for the wrangler move above.
+- **TypeScript 6.0 — its own change, after Nx 24. TypeScript 7 is blocked.**
+  As of 2026-12-15 `typescript`'s `latest` is `7.0.2`, but `typescript-eslint`
+  `8.76.0` peers `typescript >=4.8.4 <6.1.0`, every `@nx/*@24.1.1` that names it
+  peers `^5.8.0 || ^6.0.0`, and `ts-jest` `29.4.15` peers `<7`. So 7 waits for
+  all three. 6.0 (`6.0.3`) is inside every range; it is the move whose
+  semantics the Nx 23 migrations wrote early (_`requires` is not a gate_,
+  below), so do it on purpose, alone, and diff every tsconfig.
+- ⚠ **ESLint 10 — stay on 9.** As of 2026-12-15 `eslint-plugin-react`
+  (`7.37.5`), `eslint-plugin-jsx-a11y` (`6.10.2`) and `eslint-plugin-import`
+  (`2.32.0`) have no release whose peer range includes ESLint 10. Nx 24.1's
+  `update-24-1-0-migrate-to-eslint-v10` removes the first two outright and
+  swaps the third for `eslint-plugin-import-x`; and on ESLint 10 Nx's
+  `flat/react` presets drop every `react/` and `jsx-a11y/` rule. **Nothing
+  reports it**: lint passes because the rules no longer exist. That is the 18
+  `jsx-a11y` rules [accessibility.md](./accessibility.md) counts on (bracemark-expo's
+  own `react/style-prop-object` would at least fail loudly, as `Could not find
+plugin`). ESLint 9 is maintained (`9.39.5` on its `maintenance` tag). Move
+  when both plugins declare ESLint 10, or when something else carries the
+  `jsx-a11y` rules; re-check at each Nx minor.
+- **Workers' `compatibility_date`** (`2026-06-01`) moves on its own, not as a
+  side effect.
+- **After the Xcode 27 release: macOS 27**, once nothing that ships still needs
+  Xcode 26.6.
 - **Test devices**: the iPhone 12 to iOS 27 once the 26.5 gates are in — Xcode
   27 is installed (_Xcode 27 and macOS 27_); the Galaxy S23 is on Android 17 /
   One UI 9 since 2026-12-08 (_the Play Store deadline_, above).
@@ -717,9 +764,15 @@ default lane is SDK 56, its `packageJsonUpdates` rewrote `package.json` to expo
 packages (`metro-config`, `react-native-web`,
 `@testing-library/react-native`, …).
 
-Expect the same and worse on the move to Nx 24: as of 2026-12-08 no `@nx/expo`
-has a lane past SDK 56 (so on SDK 58 it would drag the SDK _down_), and
-TypeScript's `latest` is now **7.0.2**.
+Expect the same and worse on the move to Nx 24: as of 2026-12-15 no `@nx/expo`
+(`24.1.1`) has a lane past SDK 56 (so on SDK 58 it would drag the SDK _down_),
+TypeScript's `latest` is now **7.0.2**, and `@nx/eslint@24.1` adds a move to
+ESLint 10 that removes `eslint-plugin-react` and `eslint-plugin-jsx-a11y` (_the
+order_, above, ⚠ ESLint 10). Run it as `npx nx migrate latest
+--include=required`: per `nx migrate --help`, `required` processes "only the
+target package and the related packages it ships with", and Nx's own ESLint 10
+notes name it as the way to stay on ESLint 9. Whether it also keeps `@nx/expo`'s
+lane off `package.json` is unverified, so the checkout below stays the check.
 
 So: after `nx migrate`, `git checkout package.json` and re-apply **only** the
 `@nx/*` + `nx` version bumps, then `npm install`. On that run the three

@@ -291,6 +291,12 @@ packages and `bracemark-expo` take `flat/react` — so `jsx-a11y` (and
 existed. Switching them on cost nothing, which is its own finding: the web
 surfaces were already clean against every rule the packages had been held to.
 
+⚠ **ESLint 10 turns all of them off again, silently.** `eslint-plugin-jsx-a11y`
+has no ESLint 10 release, Nx's ESLint 10 migration uninstalls it, and its
+`flat/react` presets drop the `jsx-a11y/` rules on ESLint 10 — so lint keeps
+passing with nothing checked. Stay on ESLint 9 until that changes
+([dependency-upgrades.md](./dependency-upgrades.md), _the order_).
+
 Lint reads the JSX. What rendered is read by axe-core, at every web visual
 checkpoint in both themes: contrast, the name a control actually got, the role
 a state actually drew. It is report-only for now ([e2e.md](./e2e.md),
