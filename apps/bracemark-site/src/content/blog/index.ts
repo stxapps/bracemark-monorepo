@@ -135,6 +135,13 @@ export const BLOG_POSTS: BlogPost[] = [
       'Our third AI-assisted source review: what a page you save could do to its own preview, what we fixed twice, and what changed in signing out and search.',
     publishedAt: '2026-12-11T00:00:00Z',
   },
+  {
+    slug: 'sharing-links-in-a-row',
+    title: 'Sharing link after link on iPhone',
+    description:
+      'A change we made kept the iOS share sheet’s memory after it closed, so a third or fourth share in a row could close by itself. Here’s the fix and the new test.',
+    publishedAt: '2026-12-15T00:00:00Z',
+  },
 ];
 
 export function findBlogPost(slug: string): BlogPost | undefined {

@@ -1,0 +1,63 @@
+On 14 December, a version of our iPhone app was waiting for App Store review when we found a problem in it. If you shared a page to Bracemark, saved it, and kept sharing, the share sheet could disappear by the third or fourth share in a row, on an iPhone 12 and on an iPad, with no message. We withdrew that version from review, fixed it, and sent it back.
+
+This post explains what went wrong, what the sheet now does when it closes, and the test that now watches for it. While we measured the fix, we found a smaller problem of the same kind that has been in every version of the iPhone app so far. That one is fixed too.
+
+The fixes are in version 1.5.1 of the iPhone and iPad app, which is back in App Store review as we publish this. Android isn’t affected, because there the share screen runs inside the app rather than in a program of its own.
+
+## iOS keeps the share sheet running between shares
+
+When you share a page to Bracemark, the sheet that opens is our iOS share extension. It is a small program, separate from the app, and iOS gives it a fixed amount of memory. On our test phone, an iPhone 12, that is 120 MiB. If the sheet goes over, iOS ends it at once. There is no error and no message. [Hundreds of lists, on a phone](/blog/large-libraries) explains how we keep it under that limit.
+
+When the sheet closes, iOS often keeps its program running, so the next share can reuse it. That makes the next share quicker to open. It also means that whatever one sheet leaves behind is still there when the next one opens, so each sheet has to give back everything it used.
+
+Most of what a sheet uses is its own copy of the code that draws it, the same JavaScript our app runs. Each sheet starts a new copy. So the most important thing the sheet does as it closes is to end that copy and free its memory.
+
+## A change that stopped the sheet from letting go
+
+On 9 December we changed how the sheet starts that code, so that it starts the same way the app does. Others who start a share sheet the old way have reported that it fails in a later version of Expo, the framework our app is built on.
+
+In the new way, two of the parts that start the code hold on to each other. Neither is ever freed, and one of them kept the sheet’s whole copy of the code alive. So every sheet left its copy in memory. On an iPhone simulator on a Mac, five shares in a row opened at 124, 196, 268, 340, and 411 MiB, about 70 MiB more each time. The simulator has no memory limit, so it kept going. On the iPhone 12, the third or fourth share in a row went over 120 MiB, and iOS ended the sheet.
+
+We had checked the change before it went in. We opened two sheets in a row and saw that the second one started a fresh copy of the code. We took that to mean the first copy was gone. It only showed that a new one had started. Nothing we looked at could say whether the old one was still there.
+
+## What the sheet does now when it closes
+
+The sheet now lets go of its copy of the code directly, instead of counting on it to be freed once nothing holds it. After that change, five shares in a row opened at 22.7, 59.9, 60.5, 61.0, and 61.0 MiB on the simulator. The first sheet opens low because iOS has only just started the program. The second pays once for loading what the code needs. From there, the number stays level.
+
+The simulator numbers in this post come from a test build of the app, which uses more memory than the version in the store. Read them as comparisons, not as what your phone will show.
+
+We also changed when the sheet does this. It used to end its code the moment you tapped Save or Close, before iOS had started to take the sheet away. On an iPhone, the sheet went blank, the system share menu showed through for a moment, and then an empty card slid down. Now the sheet stays as it is until iOS starts to take it away, and ends its code after that.
+
+## The smaller leak we found by looking longer
+
+Five shares were enough to see 70 MiB at a time. They weren’t enough to tell whether each sheet still kept a little. After the fix, each sheet opened about 1 MiB higher than the one before, and five numbers couldn’t say whether that would stop.
+
+So we shared 30 times in a row on the simulator, closing the sheet three ways in turn: Save, the sheet’s Close button, and a swipe down. The number didn’t stop. It climbed in a straight line, from 49.5 MiB at the second share to 73.0 MiB at the thirtieth, and it climbed in steps. After a Save or a Close, the next sheet opened 0.3 MiB higher or less. After a swipe, it opened about 2.2 MiB higher, each time.
+
+We looked inside the running program. It still held the screen of every sheet that had been swiped away, ten of them, with the images iOS had drawn for each. Save and Close both tell iOS that the share is finished. A swipe closed the sheet, but our side never said the share was over, so iOS kept that sheet’s screen for as long as the program ran.
+
+This one has been in every version of the iPhone app so far. At about 2 MiB a swipe, it took many swipes in a row before it could matter. Now, when you swipe the sheet away, it tells iOS the share was cancelled. With that, 12 shares in a row opened at 50.4 MiB at the second and 52.9 MiB at the twelfth, and each of the last few rose by 0.1 MiB or less. No swiped sheet’s screen was left behind.
+
+## A test that watches for it
+
+None of our automated tests looked at the share sheet’s memory across shares. They opened a sheet, saved a link, and checked that it arrived. A sheet that left 70 MiB behind passed all of them.
+
+Now one does. Each time we run our full set of iPhone tests, one test shares from Safari five times in a row and closes the sheet with Save, Close, a swipe down, Save, and Close. Each sheet writes its memory use to the device’s log. It writes numbers only, never the link or its title. When the five sheets are done, the test reads the log and checks three things.
+
+- **All five sheets ran in the same program.** If iOS started a new one in between, the test can’t see a leak, so it fails and says so.
+- **Each sheet ended its code before the next one opened.** If one didn’t, the test names the way that sheet was closed.
+- **No sheet opened more than 10 MiB above the second one.**
+
+We checked the test against the numbers from the build with the problem, and it fails on them.
+
+Five sheets are enough to catch a leak the size of the first one. A small leak needs more, so the same test can also run for 30 sheets or more. That is how we found the swipe. We run the long version after any change to how the sheet closes.
+
+The simulator has no memory limit, so these tests show growth, not the point where a phone would end the sheet. Before each release, we also share five times in a row on the iPhone 12, with a release build, and read the memory use from the phone’s own log.
+
+## What it costs to build it this way
+
+The sheet starts a new copy of its code for every share. Keeping one running between shares might open the sheet sooner, but it would hold memory the sheet can’t spare. We also considered ending the sheet’s whole program each time it closes. That would free everything, but every share would then wait for the program to start again. In one run on the simulator, a sheet in a new program took about 3 seconds to appear. In a program iOS had kept, the sheet’s own start took about 1.4 seconds.
+
+Bracemark encrypts each link on your device before it syncs, and that choice has costs of its own. Search runs on each device, over the copy of your library that device has synced. We cannot reset your password, because we hold no key that opens your library. Your recovery code is the second way in. And there are no shared lists. [How encryption and search work](/docs/how-encryption-and-search-work) explains why.
+
+If the share sheet ever disappears on you, [tell us](/support) which device you were using and about how many times you had shared in a row.
