@@ -82,7 +82,14 @@ import { Text } from '../../components/ui/text';
 import { apiClient } from '../../lib/api-client';
 import { closeShareSheet } from './share-host';
 import { systemCard } from './share-keyboard';
-import { ShareHeader, ShareNotice, ShareRow, ShareRowGroup, ShareSheet } from './share-kit';
+import {
+  ShareHeader,
+  ShareNotice,
+  ShareRow,
+  ShareRowGroup,
+  ShareSheet,
+  topBarActionHitSlop,
+} from './share-kit';
 import { ShareListPicker } from './share-list-picker';
 import type { SharePayload } from './share-payload';
 import { ShareSpecimen } from './share-specimen';
@@ -465,7 +472,13 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
   // bar — the iOS place for a full-screen sheet's action — `sm` to fit the
   // header's h-9 (share-kit.tsx, ShareHeader).
   const save = (size: 'sm' | 'lg') => (
-    <Button testID="share-add" size={size} disabled={phase === 'saving'} onPress={onSave}>
+    <Button
+      testID="share-add"
+      size={size}
+      disabled={phase === 'saving'}
+      onPress={onSave}
+      hitSlop={size === 'sm' ? topBarActionHitSlop : undefined}
+    >
       <Text>{phase === 'saving' ? 'Saving…' : 'Save'}</Text>
     </Button>
   );

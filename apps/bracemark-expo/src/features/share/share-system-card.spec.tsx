@@ -94,3 +94,23 @@ test("the pickers' lists fill the card", async () => {
     expect(className).not.toContain('max-h-72');
   }
 });
+
+// A full-height card has no bottom to anchor a button to, so the pickers' Done
+// goes up beside the back control, as Save does on the compose screen — and
+// there is still exactly one.
+test.each([
+  ['share-list-row', 'share-list-input'],
+  ['share-tags-row', 'share-tag-input'],
+])('the picker behind %s has one Done, in the top bar', async (row, input) => {
+  await render(<ShareScreen url="https://example.com/a" />);
+  await fireEvent.press(await screen.findByTestId(row));
+  await screen.findByTestId(input);
+
+  expect(screen.getAllByText('Done')).toHaveLength(1);
+  // Ahead of the field in the tree: it renders in the header, not at the foot.
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('"Done"')).toBeLessThan(tree.indexOf(`"${input}"`));
+
+  await fireEvent.press(screen.getByText('Done'));
+  expect(await screen.findByTestId(row)).toBeTruthy();
+});

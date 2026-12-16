@@ -13,7 +13,7 @@
 // IT DOES NOT CLOSE ON A TAP, where the list picker does: a list is one
 // destination, tags are a set, and closing after the first one would be wrong
 // three times out of four. Done is the way out, at the bottom where the thumb
-// is.
+// is — or, on the system's full-height card (`systemCard`), in the top bar.
 //
 // The row vocabulary is tags-command.tsx's exactly: one full-width checkbox row
 // per tag, a trailing check for the selected state, and a Create row suppressed
@@ -29,10 +29,9 @@ import {
   TagPickerItem,
   type TagPickerRow,
 } from '../../components/links/tag-picker-rows';
-import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Text } from '../../components/ui/text';
-import { ShareHeader, ShareSheet } from './share-kit';
+import { systemCard } from './share-keyboard';
+import { ShareDone, ShareHeader, ShareSheet } from './share-kit';
 import { SharePickerScroller } from './share-picker-scroller';
 
 export function ShareTagsPicker({
@@ -109,7 +108,10 @@ export function ShareTagsPicker({
 
   return (
     <ShareSheet memoryLabel="tags-picker" holdSwipe>
-      <ShareHeader back={{ title: 'Add tags', onPress: onDone }} />
+      <ShareHeader
+        back={{ title: 'Add tags', onPress: onDone }}
+        trailing={systemCard ? <ShareDone inTopBar onPress={onDone} /> : undefined}
+      />
 
       <Input
         testID="share-tag-input"
@@ -143,9 +145,7 @@ export function ShareTagsPicker({
         }
       />
 
-      <Button variant="outline" size="lg" onPress={onDone}>
-        <Text>Done</Text>
-      </Button>
+      {!systemCard && <ShareDone onPress={onDone} />}
     </ShareSheet>
   );
 }

@@ -78,9 +78,11 @@ single pixel is drawn.
 
 ⚠ **Built with the iOS 27 SDK and run on iOS 27, the host draws an opaque,
 full-height card behind the share extension, and nothing in the extension can
-clear it.** Five attempts left it pixel for pixel the same
-([dependency-upgrades.md](./dependency-upgrades.md), _the app-side blocker_, the
-`UIDesignRequiresCompatibility` bullet). Below either half of that condition the
+clear it.** Five attempts left it pixel for pixel the same, and two more —
+detents and `NSExtensionActionWantsFullScreenPresentation` — could not make it
+any shorter ([dependency-upgrades.md](./dependency-upgrades.md), _the app-side
+blocker_, the `UIDesignRequiresCompatibility` bullet). Full height is the only
+size iOS gives a share extension. Below either half of that condition the
 extension's `UIDesignRequiresCompatibility` key is still honoured and the sheet
 is clear: an Xcode 26 build on iOS 27, and an Xcode 27 build on iOS 26 (both
 checked on the simulator, 2026-12-09 and 2026-12-16). So the key stays.
@@ -109,8 +111,17 @@ all of it keyed on one flag, `systemCard`:
   background. The tag row's chip cap doubles (6 → 12), since the space it
   protected is now a screen's worth.
 - **The pickers' lists** are `flex-1` instead of `max-h-72`, so a list runs
-  from the field to Done on the card's floor and a picker has no dead space;
-  the keyboard lift still shrinks it.
+  from the field to the card's floor and a picker has no dead space; the
+  keyboard lift still shrinks it.
+- **Every action is in the top bar** (decided 2026-12-16). The pickers' Done
+  moves to the right of their back control, `outline` and `sm` as Save is
+  there, and the bottom one is dropped. A full-height card has no foot to
+  anchor a button to — the bottom Done was there for the thumb on a panel
+  anchored to the screen's floor, and on the card it was the one control left
+  down there under a screen of list. Both top-bar actions carry `hitSlop`
+  (36pt tall, _a 36dp box is not a 44pt target_ in
+  [accessibility.md](./accessibility.md)). The flows tap Done by its text, so
+  they need no branch.
 
 Android and every iOS below the condition keep the floating panel unchanged.
 `share-system-card.spec.tsx` pins the card shape in jest; the e2e flows find

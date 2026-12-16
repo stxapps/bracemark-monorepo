@@ -376,7 +376,26 @@ configured" while the phone was paired over Wi-Fi only.)
   hierarchy does hold a `UIDropShadowView` painting `systemBackgroundColor`
   (a `_UIFormSheetPresentationController`), but clearing it changes nothing
   on screen. So on iOS 27 the share sheet is a full-height card with the panel
-  at its foot. Living with that, or redrawing `share-kit.tsx` to fill the card
+  at its foot.
+
+  **Nor can anything make the card shorter (2026-12-16, same build and
+  simulator).** Two more tries, each with log lines, left the card full height
+  and pixel for pixel the same:
+  - **Detents** — `sheetPresentationController.detents` set to a 300pt custom
+    detent plus `.medium()`, the custom one selected, the grabber on, in
+    `viewDidLoad`, `viewWillAppear` and `viewDidAppear`. The extension's
+    `_UIFormSheetPresentationController` reports it took them (it starts at
+    `[large]` and reads back `[bm300, medium]`), and nothing on screen changes.
+    It is a local stand-in; the card is the host's.
+  - **`NSExtensionActionWantsFullScreenPresentation`** in
+    `NSExtensionAttributes`: still a form sheet (`modalPresentationStyle` 2),
+    the same card. Apple documents the key for Action extensions
+    (`com.apple.ui-services`), and a share extension is not one.
+
+  That matches what is public: an Apple engineer on the developer forums says
+  a share extension is presented in a sheet whose only detent is `.large`, and
+  another team found detents, `.overFullScreen` and `preferredContentSize` all
+  ignored on iOS 26 too. There is no supported way to size it. Living with that, or redrawing `share-kit.tsx` to fill the card
   on iOS 27, is a design decision, open. Keep the key: Xcode 27 builds still
   honour it on iOS 26, which is where users are until they update.
 

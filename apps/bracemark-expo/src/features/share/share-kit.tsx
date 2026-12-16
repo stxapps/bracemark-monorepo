@@ -283,9 +283,9 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   //     the system's: an app in dark on a phone in light would put light text
   //     on a white card. The card clips it to its own corners.
   //   - The tap layer is `flex-1`, so a screen's last flexible child (the
-  //     pickers' scroller) takes the card's height and the button under it sits
-  //     on the card's floor. The compose screen moves Save into the header
-  //     (ShareHeader's `trailing`) and leaves the rest as background.
+  //     pickers' scroller) takes the card's height, down to the card's floor.
+  //     Every action moves into the header (ShareHeader's `trailing`) — the
+  //     compose screen's Save, the pickers' Done — and the rest is background.
   //
   // The keyboard and the home indicator are handled as below: the lift pads the
   // frame, and `insetBelow` keeps the panel's last control off the indicator.
@@ -469,12 +469,41 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
 // no other way out. The lockup stays on every one of them: a sheet telling you
 // to go and sign in is precisely a sheet that has to say whose it is.
 //
-// `trailing` is the compose screen's Save, and only when the system draws the
-// card (`systemCard`): there the header is a TOP BAR — close on the left, the
-// lockup in the middle, the action on the right — the iOS shape for a sheet
-// that fills the screen (Mail's and Notes' compose sheets), and the screen's
-// body is top-aligned under it. Anywhere else it is ignored and the screen
-// keeps its own bottom Save (share-screen.tsx).
+// `trailing` is the screen's action — the compose screen's Save, a picker's
+// Done — and only when the system draws the card (`systemCard`): there the
+// header is a TOP BAR — close (or back) on the left, the lockup (or the
+// picker's title) in the middle or beside it, the action on the right — the
+// iOS shape for a sheet that fills the screen (Mail's and Notes' compose
+// sheets), and the screen's body is top-aligned under it. A full-height card
+// has nothing at its foot to anchor a button to, so every action goes up
+// there. Anywhere else it is ignored and the screen keeps its own bottom
+// button (share-screen.tsx, the pickers), where the thumb is on a
+// bottom-anchored panel.
+//
+// `topBarActionHitSlop` gives that action its hit area: an `sm` button is 36 tall,
+// under the 44pt floor, and `hitSlop` is the lever rather than a bigger box
+// (docs/accessibility.md, _a 36dp box is not a 44pt target_). Nothing
+// pressable sits to its right, and the left column between it and the lockup
+// is empty.
+export const topBarActionHitSlop = 6;
+
+// A picker's Done, in either of its two places (`trailing`, above). Outline,
+// not primary: Save on the compose screen is the only primary action in the
+// sheet, and this is the way back from a trip that may have changed nothing.
+// `share-back` does the same; Done stays because "Done" is the word a user
+// looks for after ticking tags, and the e2e flows tap it by that text.
+export function ShareDone({ onPress, inTopBar }: { onPress: () => void; inTopBar?: boolean }) {
+  return (
+    <Button
+      variant="outline"
+      size={inTopBar ? 'sm' : 'lg'}
+      hitSlop={inTopBar ? topBarActionHitSlop : undefined}
+      onPress={onPress}
+    >
+      <Text>Done</Text>
+    </Button>
+  );
+}
 export function ShareHeader({
   back,
   dismissible = true,
@@ -499,6 +528,9 @@ export function ShareHeader({
               one is a header title, not a control label. */}
           <Text className="text-base font-medium">{back.title}</Text>
         </Button>
+        {systemCard && trailing ? (
+          <View className="flex-1 flex-row justify-end">{trailing}</View>
+        ) : null}
       </View>
     );
   }

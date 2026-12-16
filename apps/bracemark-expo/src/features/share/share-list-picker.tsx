@@ -35,12 +35,12 @@ import type { ShareNewEntity, ShareTaxonomyList } from '@stxapps/expo-react/data
 import { TREE_PATH_CUT, TREE_ROW_MAX_LEVELS } from '@stxapps/shared';
 
 import { GuideLines } from '../../components/links/guide-lines';
-import { Button } from '../../components/ui/button';
 import { Icon } from '../../components/ui/icon';
 import { Input } from '../../components/ui/input';
 import { Text } from '../../components/ui/text';
 import { cn } from '../../lib/utils';
-import { ShareHeader, ShareSheet } from './share-kit';
+import { systemCard } from './share-keyboard';
+import { ShareDone, ShareHeader, ShareSheet } from './share-kit';
 import { SharePickerScroller } from './share-picker-scroller';
 
 type PathRow = { list: ShareTaxonomyList; ancestors: string[] };
@@ -142,7 +142,10 @@ export function ShareListPicker({
 
   return (
     <ShareSheet memoryLabel="list-picker" holdSwipe>
-      <ShareHeader back={{ title: 'Choose list', onPress: onDone }} />
+      <ShareHeader
+        back={{ title: 'Choose list', onPress: onDone }}
+        trailing={systemCard ? <ShareDone inTopBar onPress={onDone} /> : undefined}
+      />
 
       <Input
         testID="share-list-input"
@@ -184,14 +187,12 @@ export function ShareListPicker({
         }
       />
 
-      {/* Outline, not primary: Save on the compose screen is the only primary
-          action in the whole sheet, and this is the way back from a trip that
-          changed nothing. It sits at the bottom because that is where the thumb
-          is on a bottom-anchored sheet — the back control in the header is the
-          farthest point on the screen from it. */}
-      <Button variant="outline" size="lg" onPress={onDone}>
-        <Text>Done</Text>
-      </Button>
+      {/* At the bottom because that is where the thumb is on a bottom-anchored
+          panel — the back control in the header is the farthest point on the
+          screen from it. On the system's full-height card it is in the top bar
+          instead (ShareHeader's `trailing`): that card has no bottom to anchor
+          to. */}
+      {!systemCard && <ShareDone onPress={onDone} />}
     </ShareSheet>
   );
 }
