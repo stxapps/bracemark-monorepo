@@ -256,10 +256,9 @@ happens.
 
 1. **bracemark-web, one machine:** `generateBuildId` from `BUILD_ID`, then
    confirm two builds with the same supplied id are byte-identical, `sw.js`
-   included. Read [offline-mode.md](./offline-mode.md) first. **After** the
-   Next 16.1 → 16.5 bump ([dependency-upgrades.md](./dependency-upgrades.md),
-   _the order_), so that what is measured is the Next that ships. It touches
-   nothing the Expo SDK bump does, so it can run beside that.
+   included. Read [offline-mode.md](./offline-mode.md) first. The Next 16.5
+   bump it waited for is in (2026-12-15), so what is measured is the Next that
+   ships.
 2. **The compare script:** rebuild a commit with the live `BUILD_ID` and compare
    against the live host, as [above](#comparing-against-the-live-site). Run it
    after each production deploy.

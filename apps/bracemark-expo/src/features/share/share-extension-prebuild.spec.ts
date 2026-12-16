@@ -5,15 +5,15 @@
 //
 // This is the half of the vendoring we took on: expo-share-extension generated
 // the target through the `xcode` package's helpers, and target.js writes every
-// pbxproj object itself (docs/dependency-upgrades.md, _the app-side blocker_ —
+// pbxproj object itself (docs/share-sheet.md, _the vendored host_ —
 // "the part that breaks across Xcode versions"). A slip there is not a failed
 // prebuild. It is a project Xcode opens with a file in red, an extension that
 // is built and never embedded, a share sheet that does not list Bracemark, or
 // an archive App Store Connect rejects — each one an hour from the edit.
 //
-// The mods run against `__fixtures__/expo-sdk54.pbxproj`: the project of the
-// SDK 54 prebuild template (`expo/template.tgz`, ios/HelloWorld.xcodeproj),
-// verbatim. Prebuild renames HelloWorld; nothing here depends on the name — the
+// The mods run against `__fixtures__/expo-sdk58.pbxproj`: the project of the
+// SDK 58 prebuild template (`expo/template.tgz`, ios/HelloWorld.xcodeproj),
+// verbatim (refreshed 2026-12-16, expo 58.1.3). Prebuild renames HelloWorld; nothing here depends on the name — the
 // plugin finds the app by product type. Refresh the fixture from the new
 // template when the SDK moves.
 //
@@ -42,7 +42,7 @@ type ModConfig = Record<string, unknown> & {
 type Plugin = (config: ModConfig, props: Record<string, unknown>) => ModConfig;
 
 const APP_ROOT = path.join(__dirname, '..', '..', '..');
-const FIXTURE = path.join(__dirname, '__fixtures__', 'expo-sdk54.pbxproj');
+const FIXTURE = path.join(__dirname, '__fixtures__', 'expo-sdk58.pbxproj');
 const PLUGIN = '../../../plugins/with-share-extension';
 
 const { fromConfigPlugins } = jest.requireActual<{

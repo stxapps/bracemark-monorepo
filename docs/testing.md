@@ -302,7 +302,7 @@ preference, and not by drift.
 | runner       | projects                                            | why                                                                       |
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------------------- |
 | **jest 30**  | all 7 packages + `web`, `site`, `extension`, `expo` | jsdom for web, `jest-expo` for React Native. Pinned in the root manifest. |
-| **vitest 4** | `bracemark-api`, `bracemark-extractor`              | `@cloudflare/vitest-plugin` runs specs **inside workerd**.                |
+| **vitest 5** | `bracemark-api`, `bracemark-extractor`              | `@cloudflare/vitest-plugin` runs specs **inside workerd**.                |
 
 The two Workers apps are the exception that explains itself: their tests run in
 the real runtime via miniflare, so `bracemark-api` gets real local D1, a real
@@ -693,7 +693,7 @@ quietly, or misleadingly, at least once on the way:
 - **The tree is host elements only.** `UNSAFE_root`, `UNSAFE_getByType` and
   `UNSAFE_getByProps` are gone, and a composite's props are not on the tree.
   Read a host's props through a query (`getByRole`, `screen.container
-  .queryAll(…)`) — which often tests more than before: `switch.spec.tsx` now
+.queryAll(…)`) — which often tests more than before: `switch.spec.tsx` now
   reads the style RN's Switch actually composed. Where a composite's props ARE
   the subject (the menu's `insets`, its `entering`), wrap that component in its
   `jest.mock` with one that records its props and renders the real one

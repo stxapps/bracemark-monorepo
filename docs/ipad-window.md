@@ -180,17 +180,17 @@ pointer.
 
 ### scene lifecycle
 
-Not this bug, but it sits next to it and has a deadline. The app has no
-`UIApplicationSceneManifest`, and its `AppDelegate` starts React Native on a
-`UIWindow` directly. Apple's migration guide says apps built with the iOS 27 SDK
-must adopt the scene-based lifecycle or they fail to launch. The workspace builds
-with the iOS 26.5 SDK, so nothing is broken today. RN 0.88 (Expo SDK 58) is
-expected to carry the fix, unverified; the plan and the April clock are in
-[dependency-upgrades.md](./dependency-upgrades.md), _Xcode 27 and macOS 27_.
-`ios/` is generated, so any change before then goes through a config plugin
-([expo-build.md](./expo-build.md)).
+Not this bug, but it sits next to it. Apple's migration guide says apps built
+with the iOS 27 SDK must adopt the scene-based lifecycle or they fail to launch.
+From SDK 58 the prebuild generates a `SceneDelegate.swift` and a
+`UIApplicationSceneManifest`, and the window is made there rather than in
+`didFinishLaunchingWithOptions`; a Release built with Xcode 27.2 launched on
+iOS 27.2 (2026-12-16). The Xcode 27 release and its April deadline are in
+[dependency-upgrades.md](./dependency-upgrades.md), _what's still open_.
+`ios/` is generated, so any change to the scene delegate goes through a config
+plugin ([expo-build.md](./expo-build.md)).
 
-It is also what would make `preferredWindowingControlStyle` available. That
+The scene is also what makes `preferredWindowingControlStyle` available. That
 style only changes how the controls are drawn (`.minimal` makes them smaller,
 `.unified` draws them inside the scene's content), so the content would still
 have to move. It is not needed for the fix.

@@ -10,7 +10,7 @@ const { withShareExtensionTarget } = require('./target');
  * Vendored from expo-share-extension 5.0.6 (MIT, © Max Ast; licence in
  * ./LICENSE-expo-share-extension) on 2026-11-09, when upstream had stopped
  * moving and was the one thing holding the Expo SDK at 54
- * (docs/dependency-upgrades.md, _the app-side blocker_). It replaces that
+ * (docs/share-sheet.md, _the vendored host_). It replaces that
  * package's config plugin AND the four local plugins that patched its output
  * (with-share-extension-{build-settings,root-view,swipe-hold,native-links}).
  *

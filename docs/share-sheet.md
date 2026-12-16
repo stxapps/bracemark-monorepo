@@ -16,8 +16,7 @@ One RN share screen, written once, hosted by two very different native shells:
   (`modules/bracemark-share/ios-extension/ShareViewController.swift`), both
   vendored from
   [`expo-share-extension`](https://github.com/MaxAst/expo-share-extension) 5.0.6
-  on 2026-11-09 ([dependency-upgrades.md](./dependency-upgrades.md), _the
-  app-side blocker_). It boots a **separate RN instance in a separate process**
+  on 2026-11-09 (_the vendored host_, below). It boots a **separate RN instance in a separate process**
   with its own JS entry (`index.share.js`, registered as `bracemarkShare`),
   floating over Safari. ⚠ **Only a Release build proves the controller boots.**
   On SDK 58 the Release extension crashed on every open, while every Debug
@@ -78,14 +77,49 @@ single pixel is drawn.
 
 ⚠ **Built with the iOS 27 SDK and run on iOS 27, the host draws an opaque,
 full-height card behind the share extension, and nothing in the extension can
-clear it.** Five attempts left it pixel for pixel the same, and two more —
-detents and `NSExtensionActionWantsFullScreenPresentation` — could not make it
-any shorter ([dependency-upgrades.md](./dependency-upgrades.md), _the app-side
-blocker_, the `UIDesignRequiresCompatibility` bullet). Full height is the only
-size iOS gives a share extension. Below either half of that condition the
-extension's `UIDesignRequiresCompatibility` key is still honoured and the sheet
-is clear: an Xcode 26 build on iOS 27, and an Xcode 27 build on iOS 26 (both
-checked on the simulator, 2026-12-09 and 2026-12-16). So the key stays.
+clear it.** Full height is the only size iOS gives a share extension. Below
+either half of that condition the extension's `UIDesignRequiresCompatibility`
+key is still honoured and the sheet is clear, so the key stays (_the root must
+not paint_, below, for what it does on iOS 26):
+
+| built with            | runs on | the key                           | the sheet                                               |
+| --------------------- | ------- | --------------------------------- | ------------------------------------------------------- |
+| Xcode 26 (iOS 26 SDK) | iOS 26  | honoured                          | clear, as shipped                                       |
+| Xcode 26              | iOS 27  | honoured                          | **clear — checked 2026-12-09**, iOS 27.2 simulator      |
+| Xcode 27 (iOS 27 SDK) | iOS 27  | ignored (Apple's docs)            | **the card — checked 2026-12-16**, iOS 27.2 simulator   |
+| Xcode 27              | iOS 26  | **honoured — checked 2026-12-16** | **clear, no crash**, iOS 26.5 simulator, SDK 58 Release |
+| Xcode 27              | iOS 28+ | assume ignored                    | as iOS 27                                               |
+
+**Nothing in the extension clears the card or makes it shorter** (2026-12-16,
+SDK 58 Release, Xcode 27.2, iOS 27.2 simulator; each attempt confirmed running
+by a log line, each left the card pixel for pixel the same). Don't retry these:
+
+- `presentationController.backgroundEffect = UIColorEffect(color: .clear)`
+  (iOS 26.1);
+- clearing `presentedView`, which for this form sheet is the controller's own
+  view;
+- clearing every wrapper between that view and the `containerView`, and hiding
+  the shadow. The extension's own hierarchy does hold a `UIDropShadowView`
+  painting `systemBackgroundColor` (a `_UIFormSheetPresentationController`),
+  but clearing it changes nothing on screen: the card is drawn by the host,
+  outside the extension's views;
+- `modalPresentationStyle = .overFullScreen`;
+- `preferredContentSize` at 420 pt;
+- **detents**: `sheetPresentationController.detents` set to a 300 pt custom
+  detent plus `.medium()`, the custom one selected, the grabber on, in
+  `viewDidLoad`, `viewWillAppear` and `viewDidAppear`. The local
+  `_UIFormSheetPresentationController` reports it took them (`[large]` reads
+  back `[bm300, medium]`), and nothing on screen changes: it is a stand-in,
+  and the card is the host's;
+- **`NSExtensionActionWantsFullScreenPresentation`** in
+  `NSExtensionAttributes`: still a form sheet (`modalPresentationStyle` 2).
+  Apple documents the key for Action extensions (`com.apple.ui-services`), and
+  a share extension is not one.
+
+That matches what is public: an Apple engineer on the developer forums says a
+share extension is presented in a sheet whose only detent is `.large`, and
+another team found detents, `.overFullScreen` and `preferredContentSize` all
+ignored on iOS 26 too.
 
 **So on iOS 27 the panel fills the card instead of floating at its foot**
 (decided 2026-12-16). A panel at the bottom of an empty card is the broken sheet
@@ -114,8 +148,9 @@ all of it keyed on one flag, `systemCard`:
   from the field to the card's floor and a picker has no dead space; the
   keyboard lift still shrinks it.
 - **Every action is in the top bar** (decided 2026-12-16). The pickers' Done
-  moves to the right of their back control, `outline` and `sm` as Save is
-  there, and the bottom one is dropped. A full-height card has no foot to
+  moves to the right of their back control, `sm` as Save is there but still
+  `outline` (Save stays the sheet's only primary button), and the bottom one
+  is dropped. A full-height card has no foot to
   anchor a button to — the bottom Done was there for the thumb on a panel
   anchored to the screen's floor, and on the card it was the one control left
   down there under a screen of list. Both top-bar actions carry `hitSlop`
@@ -150,6 +185,103 @@ controller now passes its view's own appearance as the initial prop
 `systemColorScheme`, and `share-theme.ts` pins it when the app's theme is
 `system` (docs/theme.md, _the share sheet_). iOS 26.5 had followed the phone
 without it.
+
+### the vendored host
+
+The iOS host — the Xcode target, its Info.plist and entitlements, the view
+controller that boots React Native, and the Metro rewrite — came from
+`expo-share-extension` 5.0.6 and is ours since 2026-11-09 (`e02df077`).
+**Why:** that package stopped at SDK 54 (only a `6.0.0-beta` "for testing
+with expo v55" went further) and was unmaintained, with no maintainer reply
+on the issues that mattered here — SDK 56 support (#119), a boot crash on SDK
+57 with `globalThis.expo` never installed (#121), a blank sheet from
+third-party apps (#122), and an `RCTThirdPartyComponentsProvider` crash on the
+New Architecture (#117, the nil-class crash rule 3 of _the share extension has
+almost no memory to spare_ covers). The share UI was already ours; four local
+plugins already patched its output. It was brought over on SDK 54 with no
+behaviour change, cleaned up there, then moved to SDK 58 in its own step.
+
+It lives in the app, not in `packages/`: one consumer, geometry that is the
+other half of `share-kit.tsx`, an Android twin (`ShareActivity`) already in
+`modules/bracemark-share`, and no `type:` tag that fits code nothing imports
+across a layer.
+
+- **The controller**,
+  `modules/bracemark-share/ios-extension/ShareViewController.swift`, the iOS
+  twin of `ShareActivity.kt`. Upstream's, trimmed to a web URL, Safari's
+  preprocessing results and text (no image, video or file branches, no
+  Firebase, no `openHostApp`, no plist-driven height or colour). It sits
+  outside the pod's glob and is compiled into the extension target only,
+  **referenced in place**, so an Xcode edit lands in the tracked file.
+- **A typed seam, not notifications**: `ShareExtensionHost` in the
+  `BracemarkShare` pod. The controller registers itself as `current` and
+  conforms to `ShareExtensionHosting`; `BracemarkShare.close()` (the same
+  module name on both platforms, so `share-host.ts` is one call) and
+  `BracemarkShareSwipeGuard` call it. It is nil in the app process, so a
+  stray call is a no-op.
+- **One plugin**, `plugins/with-share-extension/` (`files.js`, `podfile.js`,
+  `target.js`, `identity.js`), in place of upstream's and the four patch
+  plugins. It writes correct output rather than patching it: team, versions
+  and display name at creation; deployment target and device family copied
+  from the app target in a `finalized` pass ([expo-build.md](./expo-build.md),
+  _ios share extension build settings_); the Podfile block built from the
+  app's own autolinking command and `use_react_native!` call, with the
+  community-module filter in it. The App Group is `app.config.ts`'s
+  `ios.entitlements`. Upstream's Info.plist keys all stay but three nothing
+  reads (`ShareExtensionBackgroundColor`, `HostAppScheme`, `WithFirebase`);
+  ATS is the app's (no arbitrary loads, local networking allowed), where
+  upstream allowed plain HTTP to `localhost` alone, which refused a phone's
+  Debug sheet reaching Metro by the Mac's LAN address.
+- **Metro**: upstream's 15-line wrapper is inlined into the
+  `shareExtension=true` rewrite in `metro.config.js`. Its `share.js` source
+  extension is gone: built with and without it, the share bundle came out byte
+  for byte the same (1,540 modules) and the app's module for module the same
+  (4,641), differing only in Metro's module ids.
+
+**The boot tracks the SDK template's `AppDelegate.swift`.** The controller
+boots with `ExpoReactNativeFactory` and an `ExpoReactNativeFactoryDelegate`,
+as the app does; a bare `RCTReactNativeFactory` is what upstream's SDK 57 crash
+(#121) looks like. Diff the template at every SDK bump
+([dependency-upgrades.md](./dependency-upgrades.md), _at every Expo SDK
+bump_). Two things must not come back, and `share-extension-host-wiring.spec.ts`
+pins both:
+
+- **No `import React_RCTAppDelegate`.** With it the build fails on
+  `'ExpoReactNativeFactory' is unavailable: cannot find Swift declaration for
+this class`; `Expo` brings the factory types in.
+- **The root comes from `ExpoReactRootViewFactory.superView`, not `view`.**
+  Expo's `view` goes through `ExpoReactDelegate`, which with no handlers calls
+  `recreateRootView`, and that asserts the React host has not been created.
+  Here it has, on purpose (_the runtime boots while the share is read_, below), so a
+  Debug build crashed on every share. Release compiles the assert out.
+
+SDK 58's own changes are in the controller's comments: React Native 0.88's
+`initializeReactHost` overload, the `internal import`s the generated
+`ExpoModulesProvider` forces, and the Release dev-menu guard (_the shape_,
+above).
+
+**One registry name, `bracemarkShare`**, on both hosts (`index.share.js`, the
+controller, Android's `ShareActivity`); the wiring spec pins the controller,
+both entries and the name together. Metro's `shareExtension=true` query
+stays: it picks a bundle, not a root. ⚠ A Metro already running when an entry
+or a resolver changes can go on serving the old module to the extension's
+request alone, since its options make a graph of their own: `SHARE-IOS-001`
+failed twice on `"bracemarkShare" has not been registered` until Metro was
+restarted with `--clear`.
+
+**The cost taken on** is generating the Xcode target, the part that breaks
+across Xcode versions; `share-extension-prebuild.spec.ts` runs it against the
+SDK's template project. Weighed and set aside, in order of fallback:
+
+- **`@bacons/apple-targets`** (MIT, by an Expo team member) for the target,
+  with our own RN-booting controller. If `target.js` becomes a recurring bill,
+  this replaces `target.js` alone; the boot code is ours either way.
+- **`expo-sharing`'s incoming-share support** (official, SDK 58). On iOS its
+  extension opens the main app instead of presenting a sheet, which Expo's
+  own docs call unsupported by Apple and liable to break. It loses the sheet
+  over Safari.
+- **A native SwiftUI sheet, no RN.** Lightest on the 120 MB cap, but a second
+  share UI to keep in step with Android's. Last resort.
 
 ### what an app-extension process breaks in React Native itself
 
@@ -533,12 +665,12 @@ the system's own dimming.
 `true`. Removed on 2026-12-09, the host's presentation drew iOS 26's own sheet
 background: an opaque off-white card from just under the status bar down,
 behind the panel. That is this paragraph's slab again, painted by the system
-this time, and a clear root does nothing about it. Apple ignores the key in
-anything built with the iOS 27 SDK, so the card returns at the Xcode 27 move
-unless the controller clears the presentation's background first
-([dependency-upgrades.md](./dependency-upgrades.md), _the app-side blocker_,
-phase 2). Nothing catches its return but a look at the sheet:
-`share-extension-prebuild.spec.ts` only pins that the key is set.
+this time, and a clear root does nothing about it. The keyboard turned Liquid
+Glass with it. Apple ignores the key in anything built with the iOS 27 SDK,
+and nothing in the extension can clear that card, so on iOS 27 the panel fills
+it instead (_the sheet on iOS 27_, above). Nothing catches the key's loss on
+iOS 26 but a look at the sheet: `share-extension-prebuild.spec.ts` only pins
+that the key is set.
 
 ⚠ **The close: that card is still there, and it shows for the dismissal.**
 Once the request completes, the host stops drawing the extension and slides
@@ -1021,7 +1153,8 @@ systemCrashLogs`), so an empty Analytics Data is not evidence it survived.
   better, because it is a record rather than a stream read by eye — run
   `npm run share:memory -- ios` from `apps/bracemark-expo` after the run
   (`tools/scripts/share-memory-log.sh`; `log collect` from a device needs root,
-  so it asks for sudo). Per screen it reads
+  so it asks for sudo, and a WIRED connection: it failed with "Device not
+  configured" while the phone was paired over Wi-Fi only). Per screen it reads
 
   ```
   share-memory compose#3: footprint <MB> MB, available <MB> MB, js <MB>/<MB> MB, js-ext <MB> MB, gcs <n>, age <s> s
@@ -1126,8 +1259,8 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
   nothing, and the factory went on holding `rootViewFactory` → `reactHost`:
   the whole Hermes runtime, the bundle and Fabric, one per sheet, for the life
   of the process. That day's parity check read a fresh `loading#1` heap on the
-  second sheet as a torn-down first one
-  ([dependency-upgrades.md](./dependency-upgrades.md), phase 2). That heap is
+  second sheet as a torn-down first one (iPhone 12, Release staging, two
+  shares in one process). That heap is
   the NEW runtime's and proves nothing about the old one. On 2026-12-14 the
   sheet was killed on the iPhone 12 and on the iPad, a few shares and Saves in
   a row from big pages. On the iPhone 18 Pro simulator (Debug build, iOS 26),

@@ -295,7 +295,7 @@ surfaces were already clean against every rule the packages had been held to.
 has no ESLint 10 release, Nx's ESLint 10 migration uninstalls it, and its
 `flat/react` presets drop the `jsx-a11y/` rules on ESLint 10 — so lint keeps
 passing with nothing checked. Stay on ESLint 9 until that changes
-([dependency-upgrades.md](./dependency-upgrades.md), _the order_).
+([dependency-upgrades.md](./dependency-upgrades.md), _what's still open_).
 
 Lint reads the JSX. What rendered is read by axe-core, at every web visual
 checkpoint in both themes: contrast, the name a control actually got, the role
@@ -480,12 +480,18 @@ are the large-text visual checkpoints' ([e2e.md](./e2e.md), _visual
 checkpoints_). The fix for a hit is `min-h-*` where nothing needs the box fixed,
 or dropping the padding where something does (the height already sizes it).
 
-**A text size changed while the app runs is a different failure, and not ours to
-fix yet.** On Android every Text measured before the change keeps its old height
-at the new size until a cold start — React Native 0.81's measure cache, fixed by
-a flag RN 0.82 turns on. [dependency-upgrades.md](./dependency-upgrades.md),
-_the target window_, carries the cause, why it was not forced on 0.81, and the
-check to run after the bump.
+**A text size changed while the app runs is a different failure, fixed by
+React Native itself from 0.82.** Through RN 0.81, on Android, every Text
+measured before the change kept its old height at the new size until a cold
+start — the links list clipped to unreadable, titles through hosts. The cause
+was `enableFontScaleChangesUpdatingLayout`, off in 0.81: Fabric was handed a
+font scale of `1` whatever the device said, and `TextMeasureCache` keys on that
+multiplier, so a stale measurement was still a cache hit. 0.82 turns it on.
+Checked by hand after the SDK 58 bump (RN 0.88, the AVD, 2026-12-16): 1.0 →
+1.5 with the app open re-measured every row, and back again, no cold start.
+No checkpoint covers it — `VISUAL-FONT-001` raises the size before its cold
+launch — so if it ever regresses, that by-hand check is the one to repeat.
+iOS was not checked.
 
 **The one exemption is a repair, not a policy: the iOS share-extension process.**
 RN computes its scale factor from `UIApplication.sharedApplication`, which does

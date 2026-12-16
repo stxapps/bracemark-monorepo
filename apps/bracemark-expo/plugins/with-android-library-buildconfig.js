@@ -17,7 +17,8 @@ const { withProjectBuildGradle } = require('expo/config-plugins');
  * The flag goes on from the root project, as the library's plugin is applied,
  * so it lands before AGP reads it. Nothing here touches a module that is not
  * listed. Drop a name when its library declares the feature itself; drop the
- * plugin when the list is empty. → docs/dependency-upgrades.md, the SDK 58 step.
+ * plugin when the list is empty. → docs/dependency-upgrades.md, the expo-iap
+ * 4 → 6 entry, which retires it.
  *
  * `android/` is CNG output (`prebuild --clean`), so this is regenerated on each
  * prebuild.

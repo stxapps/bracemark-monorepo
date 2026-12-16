@@ -55,7 +55,7 @@ internal import BracemarkShare
 // boot code TRACKS THE TEMPLATE: diff it against the generated AppDelegate.swift
 // at every SDK bump and carry over what applies to an extension (no window, no
 // `bindReactNativeFactory`, no app-delegate callbacks).
-// docs/dependency-upgrades.md, _the app-side blocker_, phase 2.
+// docs/share-sheet.md, _the vendored host_.
 
 class ShareReactNativeDelegate: ExpoReactNativeFactoryDelegate {
   override func sourceURL(for bridge: RCTBridge) -> URL? {

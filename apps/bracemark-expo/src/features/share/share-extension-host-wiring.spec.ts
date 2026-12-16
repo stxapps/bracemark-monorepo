@@ -181,7 +181,7 @@ test('the dev-menu configuration is never passed through unguarded', () => {
 
 // The boot tracks the SDK template's AppDelegate.swift: Expo's factory and
 // delegate, not React Native's bare pair — a bare factory is what upstream's
-// boot crash on SDK 57 looks like (docs/dependency-upgrades.md, phase 2). Two
+// boot crash on SDK 57 looks like (docs/share-sheet.md, _the vendored host_). Two
 // things fail without a word from this file if they come back: importing
 // React_RCTAppDelegate alongside Expo breaks the build on the factory, and
 // Expo's `view(withModuleName:)` asserts in Debug that the host does not exist

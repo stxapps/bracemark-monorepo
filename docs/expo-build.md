@@ -528,11 +528,10 @@ on it to the iOS SDK it was built with:
 | iOS 27.1 SDK or later         | uses the full display; the SYSTEM's toolbars and tab bars turn vertical, below the status bar                                      |
 
 So nothing in _wide windows on native_ ([safe-area.md](./safe-area.md)) reaches
-the Duo until the iOS build moves to Xcode 27 — which waits for the SDK 58 / RN
-0.88 bump, since RN ≤ 0.87 built with Xcode 27 fails on launch (UIScene) and
-`expo run:ios` can't find the simulator ([dependency-upgrades.md](./dependency-upgrades.md),
-_Xcode 27 and macOS 27_, and why the Expo SDK is held where it is). What is known about the 27.1
-tier, for when it arrives:
+the Duo until the iOS build moves to Xcode 27. SDK 58 builds and launches under
+it, and that release is the next one ([dependency-upgrades.md](./dependency-upgrades.md),
+_what's still open_; the Duo simulator is one of its checks). What is known
+about the 27.1 tier, for when it arrives:
 
 - **Our bars are our own** — both topbars are hand-built `View`s, so they stay
   horizontal at the top where the system's bars go vertical. Decide that on the
@@ -673,8 +672,8 @@ the config is valid, and no lint, type or test reads a pbxproj or a plist. The
 target is created by `plugins/with-share-extension` — vendored on 2026-11-09
 from `expo-share-extension`, whose hardcoded build-settings map and Info.plist
 got all five wrong and needed a local patch plugin to repair them
-([dependency-upgrades.md](./dependency-upgrades.md), _the app-side blocker_,
-for why it is ours now). Three are set when the target is created; two are
+([share-sheet.md](./share-sheet.md), _the vendored host_, for why it is ours
+now). Three are set when the target is created; two are
 written onto the app target by other plugins, so they are copied across
 afterwards:
 

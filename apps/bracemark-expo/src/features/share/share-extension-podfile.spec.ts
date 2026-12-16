@@ -10,11 +10,14 @@
 // unlinked, is a nil in codegen's shared component dictionary and kills the
 // share extension at launch.
 //
-// The mod runs for real against `__fixtures__/expo-sdk54.Podfile`: the app half
-// of the Podfile `expo prebuild` generates on SDK 54, verbatim. When the SDK
-// moves, the plugin's own throw is what reports a template it no longer
-// understands (at prebuild); refresh the fixture from that prebuild's
-// `ios/Podfile` in the same change.
+// The mod runs for real against `__fixtures__/expo-sdk58.Podfile`: the
+// `ios/Podfile` that `expo prebuild` generates for this app on SDK 58, verbatim
+// except for what podfile.js itself adds (its post_install block and the share
+// extension's target), which are cut back out so the mod can add them here.
+// Refreshed 2026-12-16 from a `--clean` prebuild. When the SDK moves, the
+// plugin's own throw is what reports a template it no longer understands (at
+// prebuild); refresh the fixture from that prebuild's `ios/Podfile`, and cut
+// the same two insertions, in the same change.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -26,7 +29,7 @@ type ModConfig = Record<string, unknown> & {
 
 const APP_ROOT = path.join(__dirname, '..', '..', '..');
 const TEMPLATE = fs.readFileSync(
-  path.join(__dirname, '__fixtures__', 'expo-sdk54.Podfile'),
+  path.join(__dirname, '__fixtures__', 'expo-sdk58.Podfile'),
   'utf8',
 );
 

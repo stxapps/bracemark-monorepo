@@ -33,7 +33,8 @@ const SETTINGS_RAIL_WIDTH = 240;
 // `<Drawer.Screen>`; an undeclared one is registered and never drawn. A Drawer
 // with no children — which this was through SDK 57 — paints a blank pane, with
 // only a dev-mode console warning ("No screens are declared in …"). A new route
-// file in this folder needs its line here. The links layout has the same rule.
+// file in this folder needs its line here, and src/lib/navigator-routes.spec.ts
+// fails until it has one. The links layout has the same rule.
 export default function SettingsLayout() {
   const wide = useWideWindow();
   return (

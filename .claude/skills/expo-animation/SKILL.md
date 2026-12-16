@@ -38,10 +38,12 @@ animates with CSS/Tailwind transitions.
   `src/features/links/link-row.tsx` already record, in comments, the exact
   seams a tick would hang off and why they're empty.
 - **New Architecture is on** (`newArchEnabled: true` in `app.config.ts`), with
-  Reanimated `~4.1` and worklets `0.5.1` — so `scheduleOnRN` (not the
-  deprecated `runOnJS`) is correct. Gesture Handler is pinned at `~2.28`, so
-  the v2 `Gesture.Pan()` builder is the API: **ignore the "Gesture Handler v3"
-  note in RECIPES.md.**
+  Reanimated `4.7` and worklets `0.13` — so `scheduleOnRN` (not the
+  deprecated `runOnJS`) is correct. Gesture Handler is `~3.3`, but every
+  existing gesture surface (the sheet's swipe, the drag-sort tables, the links
+  rail, the screenshot viewer) uses the `Gesture.Pan()` builder, which v3 keeps
+  as its legacy API (`LegacyPanGesture`). Match the surface you're in. The
+  "Gesture Handler v3" note in RECIPES.md has the hook form.
 - **Styling is uniwind `className`, not `StyleSheet`.** Recipes written with
   `style={{ … }}` are right for the animated half — `useAnimatedStyle` output
   belongs in `style` — but the static half is a class list. Two failures there
@@ -56,10 +58,11 @@ animates with CSS/Tailwind transitions.
   rules for anything the animation reveals: → `docs/accessibility.md` (an error
   message that MOUNTS must announce; `components/error-text.tsx` is the one
   carrier).
-- **Expo Router is v6 on SDK 54**, and navigation is `@react-navigation/drawer`
-  plus native stacks. Anything below that needs SDK 56+ (`@expo/ui`,
-  `expo-router/react-navigation` imports) does not apply, and the SDK is capped
-  by `@nx/expo` — never "upgrade to fix" a motion problem.
+- **Expo Router is 58 on SDK 58**, and navigation is its Drawer
+  (`expo-router/drawer`) plus native stacks. React Navigation comes from
+  expo-router alone (`expo-router/react-navigation`, never
+  `@react-navigation/*`; docs/expo-dependencies.md). SDK bumps are planned in
+  `docs/dependency-upgrades.md`, so never "upgrade to fix" a motion problem.
 - **`ios/` and `android/` are generated and gitignored.** Every native-side
   change — `CADisableMinimumFrameDurationOnPhone` included — belongs in
   `app.config.ts` or a config plugin. An Xcode edit leaves a clean tree and

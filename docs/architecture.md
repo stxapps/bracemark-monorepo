@@ -734,8 +734,28 @@ Hence: **a version is chosen in exactly one place, and everyone else defers.**
   `@radix-ui/*` duplicates (measured: +137 KB in bracemark-web's bundle). `npm dedupe`
   collapses them back to one copy each — verify with
   `find node_modules -type d -path '*@radix-ui/react-primitive' | wc -l` (expect 1).
+- **`@expo/vector-icons` is a root devDependency that nothing imports**, and
+  it must stay. jest-expo's preset maps `react-native-vector-icons` to it in
+  `moduleNameMapper`, and `@nx/jest`'s inferred `test` target (Nx 24) turns
+  every value in that map into an `externalDependencies` input. If no package of
+  that name is installed, Nx refuses to run the target at all: _The
+  externalDependency '@expo/vector-icons' for '@stxapps/bracemark-expo:test'
+  could not be found_. Through SDK 54 `expo` depended on it, so it was always
+  installed; SDK 58's `expo` dropped it. Jest, Metro and the app bundles don't
+  need it (checked 2026-12-16: with it uninstalled, `export:embed` built the
+  app and share bundles for iOS and the app bundle for Android). Its only other
+  effect is Expo CLI's Metro aliasing `react-native-vector-icons` to it, which
+  nothing here imports. The version is whatever `expo/bundledNativeModules.json`
+  names. Drop it only if jest-expo removes the mapping or Nx stops inferring
+  inputs from it, and confirm that `npx nx test @stxapps/bracemark-expo` still
+  runs.
 - **A package's `dependencies` carry real ranges** (`@noble/*`, `drizzle-orm`,
   `zod`, …) — they're the package's genuine contract and none are singletons.
+  ⚠ **`zod` floors at `^4.6.6` in all seven manifests that name it, and that
+  floor is a security fix**, not a restatement: GHSA-mrhx-c7xc-m3w5 (high,
+  memory exhaustion validating oversized constrained collections) covers
+  `<4.6.6`, and the api and the extractor validate untrusted request bodies
+  with zod. A lower floor lets a re-solve drop below the fix.
 - **A package's native/singleton `peerDependencies` are `*`** — the app owns them
   so Expo autolinking sees them, and root owns the version. Keep a real floor only
   where it encodes something you'd actually break on (`react: ^19.0.0`,

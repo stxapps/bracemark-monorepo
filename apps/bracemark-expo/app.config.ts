@@ -178,7 +178,7 @@ const config: ExpoConfig = {
       // its Info.plist, entitlements and Podfile block; the controller is
       // modules/bracemark-share/ios-extension/ShareViewController.swift. Its
       // position in this array does not matter (identity.js is `finalized`).
-      // docs/share-sheet.md, docs/dependency-upgrades.md.
+      // docs/share-sheet.md, _the vendored host_.
       //
       // Two things the old options said, which are now code in that controller
       // rather than config: the root view is CLEAR (share-kit.tsx draws its own

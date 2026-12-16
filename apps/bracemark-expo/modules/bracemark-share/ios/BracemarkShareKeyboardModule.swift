@@ -142,9 +142,9 @@ public final class BracemarkShareKeyboardModule: Module {
 
   // ⚠ ON iOS 27, BUILT WITH THE iOS 27 SDK, THE HOST DRAWS AN OPAQUE CARD behind
   // the extension — full height, from just under the status bar down — and
-  // nothing in this process can clear it: five attempts left it pixel for pixel
-  // the same (docs/dependency-upgrades.md, _the app-side blocker_, the
-  // `UIDesignRequiresCompatibility` bullet). Below either half of the condition
+  // nothing in this process can clear it: seven attempts left it pixel for
+  // pixel the same (docs/share-sheet.md, _the sheet on iOS 27_, which lists
+  // them). Below either half of the condition
   // the extension's `UIDesignRequiresCompatibility` key is honoured and the
   // sheet is clear, so the panel floats over the dimmed host app as it always
   // has: an Xcode 26 build on iOS 27, and an Xcode 27 build on iOS 26 (both

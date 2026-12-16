@@ -400,10 +400,12 @@ draft; each keystroke commits or reverts in place):
     without the pause the reset commits over React's newest tree and the two mount
     as one transaction. But it is app-wide, it is a native rebuild, and
     reanimated's docs call it safe only with RN's
-    `preventShadowTreeCommitExhaustion` on, which in 0.81 defaults off and is
-    turned on by patching a header in `node_modules`; without it the flag can
-    starve React's commits and hang the app. **Revisit when an SDK bump brings an
-    RN where that flag is the default** (`dependency-upgrades.md`).
+    `preventShadowTreeCommitExhaustion` on, which still defaults off in RN 0.88
+    (checked 2026-12-16) and is turned on by patching a header in `node_modules`;
+    without it the flag can starve React's commits and hang the app. **Revisit
+    when an SDK bump brings an RN where that flag is the default**
+    ([dependency-upgrades.md](./dependency-upgrades.md), _at every Expo SDK
+    bump_).
   - **A synchronous reset** (`runOnUISync` from the layout effect, so the
     re-render `onRelease` causes is stamped with identity) does not work: a style
     update only enters the registry the commit hook reads on Reanimated's next

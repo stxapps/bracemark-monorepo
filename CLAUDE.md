@@ -70,7 +70,7 @@ that reading comes _before_ the edit; nothing downstream will tell you.
 | ------------------------------------------------------------------------------ | ------------------------------- |
 | workspace layout, package boundaries; an import _inside_ a package             | `architecture.md` ⚠             |
 | **any dependency version / `package.json` / Expo SDK bump**                    | `architecture.md` ⚠             |
-| **running `nx migrate`; the Expo SDK ceiling; an Xcode/macOS bump**            | `dependency-upgrades.md` ⚠      |
+| **what's left to upgrade; an SDK bump's checks; `nx migrate`; Xcode/macOS**    | `dependency-upgrades.md` ⚠      |
 | local store + encrypted file sync (the data path); what the server still holds | `local-first-sync.md` ⚠         |
 | **a schema — Dexie, expo-sqlite, an R2 payload, D1, the DO**                   | `local-first-sync.md` ⚠         |
 | the D1 databases — account tables, create-account across them, sharding        | `server-storage.md` ⚠           |

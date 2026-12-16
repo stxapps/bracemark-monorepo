@@ -79,7 +79,8 @@ license: MIT
   diff — `--fix` will re-add an imported-but-undeclared dependency to a
   `package.json`, which is exactly the wrong place for a version here.
 - The upstream `expo-migrate-module` skill (Modules API 2.0 macros) is **not**
-  vendored — this app is on SDK 54 and the DSL form throughout.
+  vendored. SDK 58's `expo-modules-core` ships the macros, but every module here
+  is the DSL form, so write the DSL form; converting one is a change of its own.
 
 ---
 
@@ -94,7 +95,7 @@ Complete reference for building native modules and views using the Expo Modules 
 - Adding Android, Apple, or web support to an existing Expo module
 - Editing `expo-module.config.json`, config plugins, or lifecycle hooks
 
-To migrate an existing Swift module from the definition DSL to the Expo Modules API 2.0 macros (`@ExpoModule`, `@JS`, `@Event`), upstream has an `expo-migrate-module` skill — _(bracemark: not vendored, and not applicable on SDK 54; this repo writes the DSL form)_.
+To migrate an existing Swift module from the definition DSL to the Expo Modules API 2.0 macros (`@ExpoModule`, `@JS`, `@Event`), upstream has an `expo-migrate-module` skill — _(bracemark: not vendored; the macros exist on SDK 58, but this repo writes the DSL form)_.
 
 ## References
 

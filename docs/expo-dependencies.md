@@ -46,7 +46,7 @@ names from the native sources when bumping any of the three
 The renderer behind the link list's media slots — favicons and preview images
 (`src/features/links/link-media.tsx`, whose header is canonical). Added per the
 normal convention: `*` in the app, the real pin in the root `package.json`
-(`~3.0.11` — the version `expo/bundledNativeModules.json` names for SDK 54).
+(`~58.0.19` — the version `expo/bundledNativeModules.json` names for SDK 58).
 Native module — `npx expo prebuild` required. Two things bought it, and NEITHER
 is the usual reason to reach for it:
 
@@ -213,8 +213,8 @@ The embedded browser view the **capture screen** is built on
 (`features/capture/capture-screen.tsx`, `/capture?link=<id>`): the saved page,
 open, with _Update preview_ and _Keep a copy_ under it, reached from the row
 menu's **Read** ([reader.md](./reader.md), _the way in_) — the browser extension's
-popup rebuilt for a phone ([link-extraction-keep.md](./link-extraction-keep.md), _expo_). `13.15.0` at
-root, the version `expo/bundledNativeModules.json` names for SDK 54, `*` in the
+popup rebuilt for a phone ([link-extraction-keep.md](./link-extraction-keep.md), _expo_). `14.0.1` at
+root, the version `expo/bundledNativeModules.json` names for SDK 58, `*` in the
 app. **No config plugin**; native, so `npx expo prebuild` before it exists on a
 device.
 
@@ -255,8 +255,8 @@ this one.
 
 The two **theme crossover-time** fields in Settings → Appearance (`custom` mode —
 [theme.md](./theme.md)). Added per the normal convention (`npx expo install`
-inside `apps/bracemark-expo`, then `*` in the app and the real pin — `8.4.4`,
-what `expo/bundledNativeModules.json` names for SDK 54 — in the root
+inside `apps/bracemark-expo`, then `*` in the app and the real pin — `9.2.1`,
+what `expo/bundledNativeModules.json` names for SDK 58 — in the root
 `package.json`). Native module, so `npx expo prebuild` is required.
 
 It is here because web's control for these fields is `<Input type="time">`, and
@@ -318,7 +318,9 @@ plugin to the app config. Wiring (already done):
   lint pass either way. The only sign is a dev-mode Metro warning, "No screens
   are declared in ./(app)/links/\_layout.tsx, so the navigator renders
   nothing". A new route file under either folder needs its own line in the
-  layout.
+  layout, and `src/lib/navigator-routes.spec.ts` fails until it has one: it
+  reads every Drawer or Tabs `_layout` under `src/app` and checks that its
+  declared screens match its folder's route files, in both directions.
 - **entry point**: `package.json` `"main": "expo-router/entry"` — this
   **replaces the old `index.js` + `registerRootComponent(App)`**, which were
   deleted. expo-router's entry sets up the route context itself; there is no
@@ -527,7 +529,7 @@ version split is gone. Wiring (already done):
   Metro/babel to transform, like RN packages), so `@rn-primitives` is in
   `jest.config.cts`'s `transformIgnorePatterns` allowlist. Components that
   animate will pull in `react-native-reanimated` / `react-native-worklets`
-  (already installed, SDK 54-pinned at root).
+  (already installed, SDK 58-pinned at root).
 - jest: `uniwind` is mocked (its className→style bridge needs the Metro
   transform / native runtime — the HOC becomes identity in tests) and `*.css`
   imports map to an empty module (`src/testing/css-mock.js`), alongside the

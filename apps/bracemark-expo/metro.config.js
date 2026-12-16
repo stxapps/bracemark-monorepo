@@ -138,7 +138,7 @@ const nxConfig = withNxMetro(mergeConfig(defaultConfig, customConfig), {
 //     bundle, the app's too. The entry resolves as plain `index.share` + `.js`,
 //     and nothing else is named `*.share.js`: dropped 2026-12-09, both bundles
 //     came out module for module the same (1,540 and 4,641), differing only in
-//     Metro's module ids (docs/dependency-upgrades.md, _the app-side blocker_).
+//     Metro's module ids (docs/share-sheet.md, _the vendored host_).
 //
 // The other two exist because iOS kills an app extension at a hard per-process
 // cap — 120 MB on an iPhone 12, iOS 26.5 — and Hermes compiles whatever Metro

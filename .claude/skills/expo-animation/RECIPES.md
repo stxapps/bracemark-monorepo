@@ -51,9 +51,11 @@ Three conventions, explained once here instead of in every recipe:
   `docs/theme.md` for the two silent traps (an unmappable class, and build-time
   `rem`).
 
-**Gesture Handler v3:** _(bracemark: not applicable — this app is pinned at
-`~2.28`, so the `Gesture.Pan()` builder below is the API. Kept for reference
-only.)_ Expo installs v2, and the recipes use its `Gesture.Pan()` builder. If the project is already on v3, the builder is legacy — each gesture is a hook taking one config object, with `onStart` → `onActivate`, `onEnd` → `onDeactivate`, and the `success` flag replaced by `event.canceled` (inverted). The hook manages its own identity, so drop the `useMemo`:
+**Gesture Handler v3:** _(bracemark: the app is on v3 (`~3.3`) since the SDK 58
+bump, but every existing gesture surface still uses the `Gesture.Pan()` builder
+below, which v3 keeps as its legacy API (typed `LegacyPanGesture` and so on).
+When you change one of those surfaces, keep its builder. Moving a surface to the
+hooks below is a change of its own.)_ Expo installs v2, and the recipes use its `Gesture.Pan()` builder. If the project is already on v3, the builder is legacy — each gesture is a hook taking one config object, with `onStart` → `onActivate`, `onEnd` → `onDeactivate`, and the `success` flag replaced by `event.canceled` (inverted). The hook manages its own identity, so drop the `useMemo`:
 
 ```jsx
 const pan = usePanGesture({
