@@ -45,8 +45,11 @@ riding along with it.
   iPadOS uploads must be built with the **iOS 27 SDK** (Apple, 2026-09-09; the
   day not given, so plan for April 1). That is the deadline, not the plan: ship
   as soon as the gates below pass. SDK 58's Release built clean with Xcode 27.2
-  and was archived (1.5.1 (2), 2026-12-16; `check-native-bundle.mjs` passed).
-  Still to do before the upload:
+  and a test archive passed `check-native-bundle.mjs` (2026-12-16). That
+  archive still carried 1.5.1 (2), because the version was not bumped for it;
+  the 1.5.1 (2) that was submitted (`ios/1.5.1-2`) is the SDK 54 build from
+  before the upgrade. Give the SDK 58 release its own version and build number
+  before archiving it for upload. Still to do before the upload:
   - the rest of `WINDOW-CONTROLS-IOS-001`, by hand on the iPad (A16)
     simulator: only it shows that safe-area-context reports the corner the
     deleted `bracemark-window` module did ([ipad-window.md](./ipad-window.md));
