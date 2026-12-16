@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @jest-environment ./src/testing/node-environment.js
  */
 
 // The iOS share extension's bundle request, as metro.config.js rewrites it
@@ -17,6 +17,15 @@
 //
 // The real config is loaded, wrappers and all, so a reorder of them (Uniwind
 // replacing `server`, say) fails here.
+
+// Uniwind's Metro wrapper loads @tailwindcss/node, which registers a Node ESM
+// loader hook at load (`Module.register?.(…)`, a cache for importing Tailwind
+// configs). Jest from 30.4 refuses `module.register` in a sandbox — it would
+// attach to the loader running jest itself — and throws. Nothing here imports a
+// Tailwind config, so the sandbox's `module` (one shim per test file, which the
+// config's `require('module')` gets too) drops the method, and the optional call
+// is skipped exactly as on a Node that has no `register`.
+(require('module') as { register?: unknown }).register = undefined;
 
 type RewriteRequestUrl = (url: string) => string;
 
@@ -80,6 +89,77 @@ it('leaves the app’s own requests alone', () => {
 
 // The simulator enforces no cap, so a developer can ask for the dev bundle back
 // (LogBox, console relay) — and still never a bytecode one.
+// THE SHARE BUNDLE NEVER LOADS react-native-worklets (metro.config.js). From SDK
+// 58 the extension links Worklets' native module (Reanimated's pod brings it), so
+// nitro's optional require of it would build a second Hermes runtime under the
+// extension's 120 MB cap — and nothing fails until a phone runs out of memory.
+type Resolution = { type: string; filePath?: string };
+type ResolveRequest = (
+  context: {
+    customResolverOptions: Record<string, string>;
+    originModulePath: string;
+    resolveRequest: ResolveRequest;
+  },
+  moduleName: string,
+  platform: string | null,
+) => Resolution;
+
+const ORIGINAL_ENTRY = process.env.ENTRY_FILE;
+
+function loadResolve(entryFile?: string): ResolveRequest {
+  if (entryFile) process.env.ENTRY_FILE = entryFile;
+  else delete process.env.ENTRY_FILE;
+  let resolve: ResolveRequest | undefined;
+  jest.isolateModules(() => {
+    resolve = jest.requireActual<{ resolver: { resolveRequest: ResolveRequest } }>(
+      '../../../metro.config.js',
+    ).resolver.resolveRequest;
+  });
+  if (ORIGINAL_ENTRY === undefined) delete process.env.ENTRY_FILE;
+  else process.env.ENTRY_FILE = ORIGINAL_ENTRY;
+  if (!resolve) throw new Error('metro.config.js exports no resolver.resolveRequest');
+  return resolve;
+}
+
+// Metro's own resolution, as the chain's last link sees it.
+const metroDefault: ResolveRequest = (_context, moduleName) => ({
+  type: 'sourceFile',
+  filePath: `/node_modules/${moduleName}/index.js`,
+});
+// The requiring file: Uniwind's resolver, the outermost link, reads it.
+const context = (options: Record<string, string> = {}) => ({
+  customResolverOptions: options,
+  originModulePath: '/repo/node_modules/react-native-nitro-modules/lib/commonjs/index.js',
+  resolveRequest: metroDefault,
+});
+
+describe('react-native-worklets', () => {
+  it('is tagged on the share extension’s dev request, for the resolver to read', () => {
+    expect(params(loadRewrite()(SHARE_PATH)).get('resolver.shareBundle')).toBe('1');
+    expect(params(loadRewrite('1')(SHARE_URL)).get('resolver.shareBundle')).toBe('1');
+  });
+
+  it('resolves empty in the dev server’s share bundle', () => {
+    const resolve = loadResolve();
+    expect(resolve(context({ shareBundle: '1' }), 'react-native-worklets', 'ios')).toEqual({
+      type: 'empty',
+    });
+  });
+
+  it('resolves empty in a Release build’s share bundle, by its entry', () => {
+    const resolve = loadResolve('/repo/apps/bracemark-expo/index.share.js');
+    expect(resolve(context(), 'react-native-worklets', 'ios')).toEqual({ type: 'empty' });
+  });
+
+  it('resolves for real in the app’s bundle, and nothing else changes in the share one', () => {
+    const resolve = loadResolve('/repo/apps/bracemark-expo/index.js');
+    expect(resolve(context(), 'react-native-worklets', 'ios').type).toBe('sourceFile');
+    expect(resolve(context({ shareBundle: '1' }), 'react-native-quick-crypto', 'ios').type).toBe(
+      'sourceFile',
+    );
+  });
+});
+
 it('serves the share extension a dev bundle when BRACEMARK_SHARE_DEV_BUNDLE=1', () => {
   const rewrite = loadRewrite('1');
   const out = rewrite(SHARE_URL);

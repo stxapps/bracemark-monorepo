@@ -713,18 +713,22 @@ Hence: **a version is chosen in exactly one place, and everyone else defers.**
   `0.0.x` version pins to that exact patch, so a version that ever moved would
   send npm to the registry looking for a private package. Fix the line to `"*"`
   after running it.
-- **`react` is pinned _exactly_, not with a caret** — `react`, `react-dom`, and
-  `react-test-renderer` are all `19.1.0`, the version `expo/bundledNativeModules.json`
-  names for SDK 54. React Native ships its **own** copy of the renderer built for one
-  exact React version (RN 0.81.5 → 19.1.0), and the legacy Paper renderer
+- **`react` is pinned _exactly_, not with a caret** — `react` and `react-dom` are
+  both `19.3.0`, the version `expo/bundledNativeModules.json` names for SDK 58
+  (`19.1.0` on SDK 54). React Native ships its **own** copy of the renderer built for one
+  exact React version (RN 0.88.2 → 19.3.0), and the legacy Paper renderer
   (`Libraries/Renderer/shims/ReactNative`) _throws_ on any mismatch:
   `Incompatible React versions: … must have the exact same version`. Fabric's
   renderer has no such assertion, so the app boots — the throw only surfaces when
   something reaches Paper, which `react-native-gesture-handler` does eagerly
-  (`RNRenderer` ← `GestureDetector/utils.js`). A caret (`^19.1.0`) silently floats to
-  19.2.x the next time the tree is re-solved and breaks the drag surfaces on device
+  (`RNRenderer` ← `GestureDetector/utils.js`). A caret silently floats to the next
+  minor the next time the tree is re-solved and breaks the drag surfaces on device
   and the bracemark-expo suite. `react` is part of the version-locked constellation —
-  pin it like `react-native` itself. Note `scheduler` follows react down (0.26.0).
+  pin it like `react-native` itself. Note `scheduler` follows react (0.28.0 on 19.3).
+  The test renderer is pinned exactly for the same one-copy reason, to a different
+  owner: `test-renderer` (React Native Testing Library 14's renderer, which
+  replaced `react-test-renderer`) is `1.3.0` because `jest-expo` depends on exactly
+  that version — a root `~1.3.3` nested a second copy under jest-expo.
   **Follow any react bump with `npm dedupe`:** every radix package peers on
   `react`, so changing the pin re-solves all of them and npm strands ~185 nested
   `@radix-ui/*` duplicates (measured: +137 KB in bracemark-web's bundle). `npm dedupe`
@@ -751,8 +755,9 @@ Hence: **a version is chosen in exactly one place, and everyone else defers.**
   bringing real devDeps back.
 
 **Never declare expo's internal, exactly-pinned transitives — `expo-modules-core`
-above all.** `expo` depends on it at an _exact_ version (`expo@54.0.36` →
-`expo-modules-core@3.0.30`), so any second declaration is a competing opinion that
+above all.** `expo` depends on it at an _exact_ version on SDK 54 (`expo@54.0.36` →
+`expo-modules-core@3.0.30`) and a tilde from SDK 55 (`expo@58.1.3` → `~58.2.2`),
+so any second declaration is a competing opinion that
 can only agree by luck. It also moves on expo **patch** releases (`expo@54.0.30` →
 `3.0.29`), so a well-meant `~3.0.30` (i.e. `>=3.0.30 <3.1.0`) silently nests a
 duplicate the moment expo steps outside that window — in either direction. The SDK
@@ -776,11 +781,11 @@ into `node_modules/expo/node_modules/`, which is strictly worse than the range i
 replaced (anything resolving by bare specifier would load the SDK 57 copy).
 `npm dedupe` does **not** repair that — only restoring a real range at root
 re-hoisted them. So when root defers a version, defer with a real range that
-admits the intended one (`~54.0.9`), never with `*`.
+admits the intended one (`~58.0.27`), never with `*`.
 
 **The hoisting exception — `@expo/cli` and `@expo/metro-config` stay declared at
-root.** These two _are_ expo internals pinned exactly (`expo@54.0.36` →
-`@expo/cli@54.0.26`, `@expo/metro-config@54.0.17`), so the rule above would say
+root.** These two _are_ expo internals (`expo@58.1.3` → `@expo/cli ^58.1.25`,
+`@expo/metro-config ~58.0.27`; exact pins on SDK 54), so the rule above would say
 delete them. Don't: two third parties resolve them by **bare specifier** from
 their own directory, and Node's upward traversal from `node_modules/<pkg>/` can't
 see a copy nested under `node_modules/expo/`:
@@ -791,56 +796,47 @@ see a copy nested under `node_modules/expo/`:
   `require.resolve('@expo/cli/build/bin/cli')` — i.e. `nx start`, `nx prebuild`.
 
 Their root declarations exist to keep both **hoisted**, not to pick a version:
-the tilde ranges (`~54.0.16`, `~54.0.9`) sit below expo's exact pins and simply
-admit them. This is also why `apps/bracemark-expo/metro.config.js` keeps the bare
+root restates expo's own ranges (`^58.1.25`, `~58.0.27`) and simply admits what
+expo resolves. This is also why `apps/bracemark-expo/metro.config.js` keeps the bare
 `require('@expo/metro-config')` and ignores expo-doctor's advice to switch to the
 `expo/metro-config` sub-export — the sub-export works, but the root declaration
 would still be required, so the change buys nothing. A comment at that call site
 records it. If you ever bump the SDK far enough that expo's pins leave those
 tilde windows, widen the ranges rather than deleting the lines.
 
-**The `@expo/metro` override — an `@nx/expo` peer from a future SDK.**
-`@nx/expo@23.1.1` targets SDK 55+, where Metro ships as `@expo/metro`, and
-declares it as an **optional** peer at `">= 55.0.0"`. On SDK 54 nothing can
-satisfy that: `expo`, `@expo/cli`, and `@expo/metro-config` all depend on
-`@expo/metro@~54.2.0`. Optional only means npm won't _install_ it — the range
-still constrains the **root position**, so npm refuses to hoist `54.2.0` there
-and pushes a copy down into each of the three consumers. Hence:
+**The `@expo/metro` override is gone (SDK 58).** Through SDK 54 the root carried
+`"overrides": { "@nx/expo": { "@expo/metro": "~54.2.0" } }`, because
+`@nx/expo@23` declares an optional peer `@expo/metro: ">= 55.0.0"` that nothing on
+SDK 54 could satisfy, and npm nested a copy into each consumer instead of hoisting
+one. On SDK 58 expo's own `~58.1.1` satisfies the peer, so the override went with
+the bump. The lesson it left stands: **an override prevents, it does not repair**
+— once a lockfile holds a nested layout, adding one does not re-hoist it.
 
-```json
-"overrides": { "@nx/expo": { "@expo/metro": "~54.2.0" } }
-```
-
-It rewrites that one stale peer edge to the window the SDK actually ships; it is
-not a fourth opinion on the version, and it changes no resolved version (all four
-consumers already got `54.2.0`) — only npm's placement. Without it a plain
-`npm install` silently re-nests three copies and rewrites the lockfile;
-`npm ci` does not, because it replays the lockfile instead of re-solving, which
-is why the duplication appears only after someone runs `npm install`.
-
-Two properties worth knowing. **It prevents, it does not repair:** once a lockfile
-has the nested layout, adding the override does not re-hoist it — restore the
-hoisted lockfile (`git checkout -- package-lock.json`) and re-solve from there,
-the same asymmetry `npm dedupe` has above. And **the damage is latent, not
-immediate:** `@nx/expo` reaches `@expo/metro` through a `try`/`catch` that falls
-back to the standalone `metro-config`/`metro-resolver` (the reason both are root
-devDeps), and uniwind's only `@expo/metro` reference is an `import type` in
-unshipped `src/`. So nesting breaks nothing today — it just drifts the tree away
-from one copy, which is the invariant this whole section exists to hold.
-
-Drop the override when the SDK reaches 55+ and expo's own `~5x` range satisfies
-`>= 55.0.0` on its own; until then widen it alongside the tilde ranges above.
+**Metro's own packages follow `@expo/metro`, and a stale hoist outlives the
+bump.** `@expo/metro` pins one Metro exactly (`0.88.2` on SDK 58), and the
+hoisted `metro`, `metro-cache`, `metro-transform-worker` and the rest must be that
+one: uniwind declares them as `*` **peers** and its Metro transformer loads
+whatever is hoisted. A `*` peer is satisfied by anything, so a plain
+`npm install` after the SDK bump kept SDK 54's `0.83.3` hoisted and nested the
+new one under `@expo/metro` — styling would have transformed with the old Metro,
+with no error. The repair was to delete every `node_modules/metro*` entry from
+`package-lock.json` and re-solve (nothing else moved). Check after any SDK bump:
+`node -p "require('metro/package.json').version"` must print `@expo/metro`'s
+pinned Metro. React Native's own CLI and `@react-native/metro-config` carry a
+different Metro nested (`0.87.3` on RN 0.88.2); Expo builds with `@expo/metro`, so
+that copy is theirs and harmless. The root `metro-config`/`metro-resolver`
+devDeps (`@nx/expo`'s fallback) track the same version, `~0.88.2`.
 
 So an Expo SDK bump edits **one** file: the root `package.json`.
 
 **Checking alignment.** The authority for "what does this SDK want" is
 `node_modules/expo/bundledNativeModules.json`, and `npx expo-doctor` (run from
-`apps/bracemark-expo`) diffs the installed tree against it. Three of its checks fail
-here **by design** — the Metro config `projectRoot`/`watchFolders` mismatch (Nx
-monorepo), `@expo/metro-config` installed directly (the hoisting exception
-above), and the React Native Directory check (no metadata for the local native
-modules `@stxapps/expo-crypto` / `bracemark-share` / `bracemark-input` /
-`bracemark-window`). A
+`apps/bracemark-expo`) diffs the installed tree against it. Two of its checks fail
+here **by design** — the Metro config (on SDK 58 it reports
+`resolver.nodeModulesPaths` missing Expo's defaults: the Nx monorepo's
+`withNxMetro`) and `@expo/metro-config` installed directly (the hoisting
+exception above). (Through SDK 54 a third, the React Native Directory check,
+failed on the local native modules too; on SDK 58 it passes.) A
 failure in _Check that packages match versions required by installed Expo SDK_
 is the real signal. Do **not** read versions off npm's
 `latest` tag: Expo adopted unified versioning at SDK 55, so every `expo-*`
@@ -857,7 +853,7 @@ proposes up to root and leave the app at `*`.
 `bracemark-extension`, and the worker apps deliberately do **not** follow the
 above, and shouldn't be "fixed" to match. They use ordinary npm conventions: each
 manifest is self-describing, with real ranges (the two Next apps each own
-`next: ~16.1.6`; `web-ui` owns its radix/lucide deps; `react` and `web-ui` keep
+`next: ~16.5.1`; `web-ui` owns its radix/lucide deps; `react` and `web-ui` keep
 `react`/`react-dom` peer+devDep mirrors at `^19.0.0`). Root pins the RN/Expo
 constellation for the Expo side; it is not a version registry for the web side.
 
@@ -875,11 +871,11 @@ here:
 
 - **No autolinking, no native constellation.** Nothing on web is version-locked as
   a set by an SDK, so there's no pin for a second manifest to contradict.
-- **Web ranges intersect by construction.** `^19.0.0` in `web-ui`, `^19.1.0` at
-  root, and `^19.0.0` in `bracemark-web` all admit the hoisted `19.2.7`, so npm
-  dedupes to one copy without anyone deferring to anyone. The Expo problem is
-  specifically that `react-native@0.81.5` and `expo-modules-core@3.0.30` are
-  **exact**, leaving no room for a range to agree.
+- **Web ranges intersect by construction.** `^19.0.0` in `web-ui` and in
+  `bracemark-web` both admit the root's exact `19.3.0`, so npm dedupes to one copy
+  without anyone deferring to anyone. The Expo problem is specifically that
+  `react-native` (`0.88.2`) is pinned **exactly** by the SDK, leaving no room for a
+  range to agree.
 - **The web devDeps do real work.** `web-ui`'s `tailwindcss: ^4.3.0` and
   `bracemark-web`'s `@serwist/cli` aren't peer mirrors — they're genuine build-time
   deps with real ranges that carry real information.

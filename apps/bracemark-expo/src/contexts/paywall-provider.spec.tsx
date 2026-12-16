@@ -38,45 +38,45 @@ beforeEach(() => {
   mockOnDismiss.mockClear();
 });
 
-test('a caller can show the feature-specific upgrade dialog', () => {
-  mount();
+test('a caller can show the feature-specific upgrade dialog', async () => {
+  await mount();
 
-  fireEvent.press(screen.getByText('Show paywall'));
+  await fireEvent.press(screen.getByText('Show paywall'));
 
   expect(screen.getByText('Not now')).toBeTruthy();
   expect(screen.getByText(/Upgrade to/)).toBeTruthy();
 });
 
-test('dismissing restores the interrupted caller', () => {
-  mount();
+test('dismissing restores the interrupted caller', async () => {
+  await mount();
 
-  fireEvent.press(screen.getByText('Show paywall'));
-  fireEvent.press(screen.getByText('Not now'));
+  await fireEvent.press(screen.getByText('Show paywall'));
+  await fireEvent.press(screen.getByText('Not now'));
 
   expect(mockOnDismiss).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Not now')).toBeNull();
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-test('upgrading routes to subscriptions without reopening the interrupted surface', () => {
-  mount();
+test('upgrading routes to subscriptions without reopening the interrupted surface', async () => {
+  await mount();
 
-  fireEvent.press(screen.getByText('Show paywall'));
-  fireEvent.press(screen.getByText(/Upgrade to/));
+  await fireEvent.press(screen.getByText('Show paywall'));
+  await fireEvent.press(screen.getByText(/Upgrade to/));
 
   expect(mockPush).toHaveBeenCalledWith('/settings/subscription');
   expect(mockOnDismiss).not.toHaveBeenCalled();
   expect(screen.queryByText('Not now')).toBeNull();
 });
 
-test('the hook refuses reads outside its provider', () => {
+test('the hook refuses reads outside its provider', async () => {
   function OutsideProbe() {
     usePaywall();
     return null;
   }
   const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-  expect(() => render(<OutsideProbe />)).toThrow(/must be used within <PaywallProvider>/);
+  await expect(render(<OutsideProbe />)).rejects.toThrow(/must be used within <PaywallProvider>/);
 
   errorSpy.mockRestore();
 });

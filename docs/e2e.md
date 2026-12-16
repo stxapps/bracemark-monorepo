@@ -712,12 +712,19 @@ in share-sheet.md, and the cap itself is `SHARE-IOS-MEMORY-RELEASE-001`
 "under N MiB" on the simulator would go red on a Metro change and stay green
 through the regression it was written for.
 
-**Keyboard dismissal.** The flows reach for Maestro's `hideKeyboard`
-(`subflows/sign-in.yaml`, `flows/recovery-sign-in.yaml`), which is a **native**
-command — it puts the keyboard away without touching the app's own affordances.
-On iOS it does that by TAPPING A BLANK AREA, which is why the two add-link flows
-no longer use it: the add panel's blank area is its backdrop, so the step closed
-the surface mid-form and the run failed on a Save button that was no longer
+**Keyboard dismissal.** The flows reach for Maestro's `hideKeyboard`, which is a
+**native** command — it puts the keyboard away without touching the app's own
+affordances. ⚠ **Not on the auth screen on iOS** (sign-in, recovery, `/resume`):
+there the flows go through `subflows/dismiss-keyboard.yaml`, which taps the
+heading (`auth-screen-title`) on iOS and keeps `hideKeyboard` on Android. On
+iOS, Maestro 2.8.0's `hideKeyboard` is a press-and-drag on the MIDDLE OF THE
+SCREEN — a 27pt flick in 50ms, then a sideways one if the keyboard is still up
+— and on the auth screen the middle is a form field. From SDK 58 that flick
+drops the keyboard and then focuses the field it started on, so every iPhone
+sign-in failed as "Couldn't hide the keyboard" (2026-12-15; the subflow's
+header has the measurements). The same middle-of-the-screen press is why the
+two add-link flows no longer use it: the add panel's middle is its backdrop, so
+the step closed the surface mid-form and the run failed on a Save button that was no longer
 there (docs/soft-keyboard.md, _the add panel_). **On Android it is a BACK press**
 — `input keyevent 4`, sent whether or not a keyboard is up — so wherever the
 field has already blurred, it reaches the app instead and the topmost
@@ -1410,6 +1417,7 @@ All of them are in the app:
 | `sign-in-recovery-submit`               | ” — `RecoverySignIn`                                                                                  |
 | `sign-in-recovery-error`                | ” — `RecoverySignIn`                                                                                  |
 | `sign-in-use-password`                  | ” — the toggle back out                                                                               |
+| `auth-screen-title`                     | `src/features/auth/auth-screen.tsx` — the heading; iOS taps it to drop the keyboard                   |
 | `links-screen`                          | `src/app/(app)/links/index.tsx` (a root marker)                                                       |
 | `links-open-navigation`                 | `src/features/links/topbar.tsx`                                                                       |
 | `sidebar-rail-hide`                     | `src/features/links/sidebar-rail.tsx` — puts the docked rail away (wide windows only)                 |

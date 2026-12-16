@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Dimensions, View } from 'react-native';
+import { Dimensions, type HostInstance, View } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import * as SafeArea from 'react-native-safe-area-context';
 import * as DropdownMenuPrimitive from '@rn-primitives/dropdown-menu';
@@ -12,8 +12,45 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './dropdown-menu';
-import { NativeOnlyAnimatedView } from './native-only-animated-view';
 import { Text } from './text';
+
+// The props two composites were rendered with: the content's animated wrapper
+// (its `entering`) and the primitive's Content (its `insets`). RNTL renders host
+// views only, so a composite's props can't be read off the tree; each is wrapped
+// where it is defined instead, renders the real component unchanged, and notes
+// its props while it is mounted.
+const mockMounted: { animated?: Record<string, unknown>; content?: Record<string, unknown> } = {};
+jest.mock('./native-only-animated-view', () => {
+  const actual = jest.requireActual<typeof import('./native-only-animated-view')>(
+    './native-only-animated-view',
+  );
+  return {
+    ...actual,
+    NativeOnlyAnimatedView: mockRecorded('animated', actual.NativeOnlyAnimatedView),
+  };
+});
+jest.mock('@rn-primitives/dropdown-menu', () => {
+  const actual = jest.requireActual<typeof import('@rn-primitives/dropdown-menu')>(
+    '@rn-primitives/dropdown-menu',
+  );
+  return { ...actual, Content: mockRecorded('content', actual.Content) };
+});
+function mockRecorded<P extends object>(
+  key: keyof typeof mockMounted,
+  Component: React.ComponentType<P>,
+): React.ComponentType<P> {
+  const { createElement, useEffect } = jest.requireActual<typeof import('react')>('react');
+  return function Recorded(props: P) {
+    mockMounted[key] = props as Record<string, unknown>;
+    useEffect(
+      () => () => {
+        if (mockMounted[key] === props) delete mockMounted[key];
+      },
+      [props],
+    );
+    return createElement(Component, props);
+  };
+}
 
 // DropdownMenuTrigger's keyboard hand-off (its note in dropdown-menu.tsx;
 // docs/soft-keyboard.md, _dismissal_). The failure it prevents is only visible
@@ -31,7 +68,7 @@ let triggerY = 0;
 beforeEach(() => {
   triggerY = 400;
   jest
-    .spyOn(View.prototype, 'measure')
+    .spyOn(View.prototype as Pick<HostInstance, 'measure'>, 'measure')
     .mockImplementation((callback) => callback(0, 0, 32, 32, 300, triggerY));
 });
 
@@ -68,8 +105,9 @@ function renderMenu() {
 
 // The menu's entrance, read off the one animated wrapper this harness mounts —
 // the content's (there is no sub-menu here). Undefined means no fade.
-function menuEntering(root: ReturnType<typeof render>['UNSAFE_root']) {
-  return root.findByType(NativeOnlyAnimatedView).props.entering;
+function menuEntering() {
+  expect(mockMounted.animated).toBeDefined();
+  return mockMounted.animated?.entering;
 }
 
 function deferred() {
@@ -80,14 +118,14 @@ function deferred() {
 
 // The positive control for the two below: without it, "the menu is not there
 // yet" would pass just as well for a menu that never renders in this harness.
-test('with no keyboard up, the menu opens on the press, fades in and dismisses nothing', () => {
-  const { getByLabelText, getByTestId, queryByText, UNSAFE_root } = renderMenu();
+test('with no keyboard up, the menu opens on the press, fades in and dismisses nothing', async () => {
+  const { getByLabelText, getByTestId, queryByText } = await renderMenu();
 
-  fireEvent.press(getByLabelText('List actions'));
+  await fireEvent.press(getByLabelText('List actions'));
 
   expect(queryByText('Rename')).not.toBeNull();
   expect(getByTestId('placed-at')).toHaveTextContent('400');
-  expect(menuEntering(UNSAFE_root)).toBeDefined();
+  expect(menuEntering()).toBeDefined();
   expect(KeyboardController.dismiss).not.toHaveBeenCalled();
 });
 
@@ -95,9 +133,9 @@ test('with a keyboard up, the menu waits for it to go and is placed from where t
   const hidden = deferred();
   jest.mocked(KeyboardController.isVisible).mockReturnValueOnce(true);
   jest.mocked(KeyboardController.dismiss).mockReturnValueOnce(hidden.promise);
-  const { getByLabelText, getByTestId, queryByText } = renderMenu();
+  const { getByLabelText, getByTestId, queryByText } = await renderMenu();
 
-  fireEvent.press(getByLabelText('List actions'));
+  await fireEvent.press(getByLabelText('List actions'));
 
   // Not even for a frame: the press's own (stale) measurement is withheld in
   // the same update that opened the menu.
@@ -119,29 +157,29 @@ test('a menu that waited on the keyboard appears without a fade, and the next op
   const hidden = deferred();
   jest.mocked(KeyboardController.isVisible).mockReturnValueOnce(true);
   jest.mocked(KeyboardController.dismiss).mockReturnValueOnce(hidden.promise);
-  const { getByLabelText, queryByText, UNSAFE_root } = renderMenu();
+  const { getByLabelText, queryByText } = await renderMenu();
 
-  fireEvent.press(getByLabelText('List actions'));
+  await fireEvent.press(getByLabelText('List actions'));
   await act(async () => hidden.resolve());
 
   expect(queryByText('Rename')).not.toBeNull();
-  expect(menuEntering(UNSAFE_root)).toBeUndefined();
+  expect(menuEntering()).toBeUndefined();
 
-  fireEvent.press(getByLabelText('List actions')); // closes
+  await fireEvent.press(getByLabelText('List actions')); // closes
   expect(queryByText('Rename')).toBeNull();
-  fireEvent.press(getByLabelText('List actions')); // no keyboard this time
+  await fireEvent.press(getByLabelText('List actions')); // no keyboard this time
 
   expect(queryByText('Rename')).not.toBeNull();
-  expect(menuEntering(UNSAFE_root)).toBeDefined();
+  expect(menuEntering()).toBeDefined();
 });
 
 test('a hide event that never arrives still places the menu, rather than leaving the ⋯ dead', async () => {
   jest.useFakeTimers();
   jest.mocked(KeyboardController.isVisible).mockReturnValueOnce(true);
   jest.mocked(KeyboardController.dismiss).mockReturnValueOnce(new Promise<void>(() => undefined));
-  const { getByLabelText, queryByText } = renderMenu();
+  const { getByLabelText, queryByText } = await renderMenu();
 
-  fireEvent.press(getByLabelText('List actions'));
+  await fireEvent.press(getByLabelText('List actions'));
   expect(queryByText('Rename')).toBeNull();
 
   await act(async () => {
@@ -159,10 +197,10 @@ test('a hide event that never arrives still places the menu, rather than leaving
 // app's edge. Read off the primitive's `insets` prop, which is everything the
 // clamp knows; the placement itself needs an `onLayout` jest never fires.
 describe('the clamp box is the app, not the screen', () => {
-  function placedInsets(
+  async function placedInsets(
     contentInsets?: React.ComponentProps<typeof DropdownMenuContent>['insets'],
   ) {
-    const { getByLabelText, UNSAFE_root } = render(
+    const { getByLabelText } = await render(
       <>
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="List actions">
@@ -177,8 +215,9 @@ describe('the clamp box is the app, not the screen', () => {
         <PortalHost />
       </>,
     );
-    fireEvent.press(getByLabelText('List actions'));
-    return UNSAFE_root.findByType(DropdownMenuPrimitive.Content).props.insets;
+    await fireEvent.press(getByLabelText('List actions'));
+    expect(mockMounted.content).toBeDefined();
+    return mockMounted.content?.insets;
   }
 
   function given(
@@ -193,22 +232,22 @@ describe('the clamp box is the app, not the screen', () => {
   }
 
   // The positive control: a full-screen app is clamped exactly as before.
-  test('an app that fills the screen adds nothing to the gutter', () => {
+  test('an app that fills the screen adds nothing to the gutter', async () => {
     given({ width: 390, height: 844 }, { width: 390, height: 844 });
-    expect(placedInsets()).toEqual({ top: 8, bottom: 8, left: 8, right: 8 });
+    expect(await placedInsets()).toEqual({ top: 8, bottom: 8, left: 8, right: 8 });
   });
 
   // An iPad in Split View: the app is the left 507 of a 1032-wide screen, and
   // shorter by nothing. Without the overhang a menu near the app's right edge
   // would be allowed out to 1024.
-  test('an app narrower or shorter than the screen moves the right and bottom clamps onto its edge', () => {
+  test('an app narrower or shorter than the screen moves the right and bottom clamps onto its edge', async () => {
     given({ width: 1032, height: 1376 }, { width: 507, height: 1300 });
-    expect(placedInsets()).toEqual({ top: 8, left: 8, right: 8 + 525, bottom: 8 + 76 });
+    expect(await placedInsets()).toEqual({ top: 8, left: 8, right: 8 + 525, bottom: 8 + 76 });
   });
 
   // `{}` opts out of the padding, never out of staying inside the app.
-  test("a caller's own insets get the overhang too", () => {
+  test("a caller's own insets get the overhang too", async () => {
     given({ width: 1032, height: 1376 }, { width: 507, height: 1376 });
-    expect(placedInsets({})).toEqual({ right: 525, bottom: 0 });
+    expect(await placedInsets({})).toEqual({ right: 525, bottom: 0 });
   });
 });

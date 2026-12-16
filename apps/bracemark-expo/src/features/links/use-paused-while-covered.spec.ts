@@ -23,62 +23,62 @@ jest.mock('expo-router', () => ({
   }),
 }));
 
-function emit(type: string, closing = false): void {
-  act(() => {
+async function emit(type: string, closing = false): Promise<void> {
+  await act(() => {
     for (const listener of mockListeners.get(type) ?? []) listener({ data: { closing } });
   });
 }
 
 beforeEach(() => mockListeners.clear());
 
-it('is not paused while the links screen is showing', () => {
-  const { result } = renderHook(() => usePausedWhileCovered());
+it('is not paused while the links screen is showing', async () => {
+  const { result } = await renderHook(() => usePausedWhileCovered());
 
   expect(result.current).toBe(false);
 });
 
-it('pauses once the screen has disappeared under a pushed one', () => {
-  const { result } = renderHook(() => usePausedWhileCovered());
+it('pauses once the screen has disappeared under a pushed one', async () => {
+  const { result } = await renderHook(() => usePausedWhileCovered());
 
-  emit('transitionStart', true);
+  await emit('transitionStart', true);
   expect(result.current).toBe(false); // still sliding out: on screen
 
-  emit('transitionEnd', true);
+  await emit('transitionEnd', true);
   expect(result.current).toBe(true);
 });
 
-it('resumes as soon as the screen starts to reappear', () => {
-  const { result } = renderHook(() => usePausedWhileCovered());
-  emit('transitionEnd', true);
+it('resumes as soon as the screen starts to reappear', async () => {
+  const { result } = await renderHook(() => usePausedWhileCovered());
+  await emit('transitionEnd', true);
 
-  emit('transitionStart', false);
+  await emit('transitionStart', false);
 
   expect(result.current).toBe(false);
 });
 
-it('pauses again when a back-swipe is cancelled', () => {
-  const { result } = renderHook(() => usePausedWhileCovered());
-  emit('transitionEnd', true);
-  emit('transitionStart', false);
+it('pauses again when a back-swipe is cancelled', async () => {
+  const { result } = await renderHook(() => usePausedWhileCovered());
+  await emit('transitionEnd', true);
+  await emit('transitionStart', false);
 
-  emit('transitionEnd', true);
+  await emit('transitionEnd', true);
 
   expect(result.current).toBe(true);
 });
 
-it('resumes on focus even with no appear event before it', () => {
-  const { result } = renderHook(() => usePausedWhileCovered());
-  emit('transitionEnd', true);
+it('resumes on focus even with no appear event before it', async () => {
+  const { result } = await renderHook(() => usePausedWhileCovered());
+  await emit('transitionEnd', true);
 
-  emit('focus');
+  await emit('focus');
 
   expect(result.current).toBe(false);
 });
 
-it('stops listening on unmount', () => {
-  const { unmount } = renderHook(() => usePausedWhileCovered());
+it('stops listening on unmount', async () => {
+  const { unmount } = await renderHook(() => usePausedWhileCovered());
 
-  unmount();
+  await unmount();
 
   expect([...mockListeners.values()].every((set) => set.size === 0)).toBe(true);
 });

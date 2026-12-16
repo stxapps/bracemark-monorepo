@@ -30,7 +30,22 @@ appId: com.bracemark.app
           visible: ${SHARE_SOURCE_TEXT}
           timeout: 30000
 
-      - tapOn: 'More'
+      # Safari 26 has Share under `More` (the ⋯ at the right of the address
+      # bar); Safari 27 has no `More` and moved Share behind the ≡ button,
+      # `Page Menu`. Keyed on `More` because Safari 26 has a `Page Menu` too.
+      # The answer is kept for the tap below, whose target moved as well.
+      - evalScript: ${output.safari27 = false}
+      - runFlow:
+          when:
+            notVisible: 'More'
+          commands:
+            - evalScript: ${output.safari27 = true}
+            - tapOn: 'Page Menu'
+      - runFlow:
+          when:
+            true: ${!output.safari27}
+          commands:
+            - tapOn: 'More'
       - extendedWaitUntil:
           visible: 'Share'
           timeout: 30000
@@ -42,8 +57,24 @@ appId: com.bracemark.app
       # Maestro's semantic tap reports COMPLETED but silently dismisses back to
       # Safari. The measured activity-row coordinate launches the extension;
       # percentages retain the target on the larger supported phone profile.
-      - tapOn:
-          point: '61%,74%'
+      # Safari 27's share sheet puts the row lower and further right: measured
+      # on the iPhone 18 Pro simulator, iOS 27.2 (2026-12-16). And it is still
+      # sliding up when the label first reads as visible: a tap 10ms later was
+      # dropped, so wait for it to settle first.
+      - runFlow:
+          when:
+            true: ${!output.safari27}
+          commands:
+            - tapOn:
+                point: '61%,74%'
+      - runFlow:
+          when:
+            true: ${output.safari27}
+          commands:
+            - waitForAnimationToEnd:
+                timeout: 3000
+            - tapOn:
+                point: '83%,74%'
 
 - extendedWaitUntil:
     visible:

@@ -152,7 +152,7 @@ export async function putFavicon(username: string, host: string, bytes: Uint8Arr
     assertAccountOwnsStoreTx(tx, username);
     const dir = faviconFilesDir();
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    faviconFileFor(host).write(bytes);
+    faviconFileFor(host).writeSync(bytes);
     tx.insert(favicons).values(row).onConflictDoUpdate({ target: favicons.host, set: row }).run();
   });
 }
@@ -257,7 +257,7 @@ export async function recheckCachedFavicons(): Promise<void> {
       }
     }
   }
-  if (complete) new File(Paths.document, CHECKED_MARKER).write('');
+  if (complete) new File(Paths.document, CHECKED_MARKER).writeSync('');
 }
 
 // The host a file in the icon directory belongs to (faviconFileFor's encoding), or

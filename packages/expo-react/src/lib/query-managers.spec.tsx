@@ -24,8 +24,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('wires onlineManager to NetInfo connectivity', () => {
-  renderHook(() => useQueryManagers());
+test('wires onlineManager to NetInfo connectivity', async () => {
+  await renderHook(() => useQueryManagers());
 
   expect(mockNetInfoListeners).toHaveLength(1);
 
@@ -36,14 +36,14 @@ test('wires onlineManager to NetInfo connectivity', () => {
   expect(onlineManager.isOnline()).toBe(true);
 });
 
-test('wires focusManager to AppState changes', () => {
+test('wires focusManager to AppState changes', async () => {
   let appStateListener: ((status: AppStateStatus) => void) | undefined;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appStateListener = listener;
     return { remove: jest.fn() } as never;
   });
 
-  renderHook(() => useQueryManagers());
+  await renderHook(() => useQueryManagers());
 
   expect(appStateListener).toBeDefined();
 
@@ -54,12 +54,12 @@ test('wires focusManager to AppState changes', () => {
   expect(focusManager.isFocused()).toBe(true);
 });
 
-test('removes the AppState subscription on unmount', () => {
+test('removes the AppState subscription on unmount', async () => {
   const remove = jest.fn();
   jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove }) as never);
 
-  const { unmount } = renderHook(() => useQueryManagers());
-  unmount();
+  const { unmount } = await renderHook(() => useQueryManagers());
+  await unmount();
 
   expect(remove).toHaveBeenCalled();
 });

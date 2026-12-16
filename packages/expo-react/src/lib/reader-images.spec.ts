@@ -138,7 +138,7 @@ beforeEach(() => {
           saveAsync: async () => {
             const out = new File(Paths.cache, 'ImageManipulator', `out-${(saves += 1)}.jpg`);
             out.create({ intermediates: true, overwrite: true });
-            out.write(jpegOf(1024, 512));
+            out.writeSync(jpegOf(1024, 512));
             return { uri: out.uri, width: 1024, height: 512 };
           },
         }),

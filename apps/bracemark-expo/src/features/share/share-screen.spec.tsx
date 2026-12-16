@@ -70,12 +70,12 @@ test('shows the signed-out notice when no session is present', async () => {
     linkCount: 0,
     maxLinks: null,
   });
-  const { findByTestId } = render(<ShareScreen url="https://example.com" />);
+  const { findByTestId } = await render(<ShareScreen url="https://example.com" />);
   expect(await findByTestId('share-signed-out')).toBeTruthy();
 });
 
 test('shows the no-url notice when nothing shareable arrived', async () => {
-  const { findByTestId } = render(<ShareScreen url={null} />);
+  const { findByTestId } = await render(<ShareScreen url={null} />);
   expect(await findByTestId('share-no-url')).toBeTruthy();
 });
 
@@ -84,7 +84,7 @@ test('shows the no-url notice when nothing shareable arrived', async () => {
 // link cap_).
 test('replaces the form with the quota banner at the plan’s link cap', async () => {
   loadShareTaxonomyMock.mockResolvedValue({ ...TAXONOMY, linkCount: 200, maxLinks: 200 });
-  const { findByTestId, queryByTestId } = render(<ShareScreen url="https://example.com" />);
+  const { findByTestId, queryByTestId } = await render(<ShareScreen url="https://example.com" />);
   expect(await findByTestId('share-quota')).toBeTruthy();
   expect(queryByTestId('share-add')).toBeNull();
 });
@@ -93,28 +93,28 @@ test('replaces the form with the quota banner at the plan’s link cap', async (
 // their library is full.
 test('offers the form when the cap is unknown', async () => {
   loadShareTaxonomyMock.mockResolvedValue({ ...TAXONOMY, linkCount: 9999, maxLinks: null });
-  const { findByTestId } = render(<ShareScreen url="https://example.com" />);
+  const { findByTestId } = await render(<ShareScreen url="https://example.com" />);
   expect(await findByTestId('share-add')).toBeTruthy();
 });
 
 test('saves a draft into the picked list and shows the saved state', async () => {
-  const { findByTestId, getByTestId } = render(
+  const { findByTestId, getByTestId } = await render(
     <ShareScreen url="https://example.com/a" title="Example" />,
   );
 
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
   // Picking closes the list screen and returns to compose.
-  fireEvent.press(getByTestId('share-list-list-a'));
+  await fireEvent.press(getByTestId('share-list-list-a'));
 
-  fireEvent.press(getByTestId('share-tags-row'));
+  await fireEvent.press(getByTestId('share-tags-row'));
   const tagRow = getByTestId('share-tag-tag-a');
   expect(tagRow.props.accessibilityState.checked).toBe(false);
-  fireEvent.press(tagRow);
+  await fireEvent.press(tagRow);
   expect(getByTestId('share-tag-tag-a').props.accessibilityState.checked).toBe(true);
   // Tags is multi-select, so it takes an explicit Done.
-  fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(getByTestId('share-back'));
 
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   expect(saveSharedDraftMock).toHaveBeenCalledWith(expect.anything(), apiClient);
@@ -135,19 +135,19 @@ test('saves a draft into the picked list and shows the saved state', async () =>
 });
 
 test('defaults to the inbox list and reuses an existing tag by name', async () => {
-  const { findByTestId, getByTestId } = render(<ShareScreen url="https://example.com/b" />);
+  const { findByTestId, getByTestId } = await render(<ShareScreen url="https://example.com/b" />);
 
-  fireEvent.press(await findByTestId('share-tags-row'));
+  await fireEvent.press(await findByTestId('share-tags-row'));
   const input = getByTestId('share-tag-input');
   // Case-insensitive reuse — must select tag-a, not mint a duplicate.
-  fireEvent.changeText(input, 'ALPHA');
-  fireEvent(input, 'submitEditing');
+  await fireEvent.changeText(input, 'ALPHA');
+  await fireEvent(input, 'submitEditing');
   // A genuinely new name mints a new tag, ranked before the first existing one
   // (web findOrCreate's create-at-index-0).
-  fireEvent.changeText(input, 'fresh');
-  fireEvent(input, 'submitEditing');
-  fireEvent.press(getByTestId('share-back'));
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.changeText(input, 'fresh');
+  await fireEvent(input, 'submitEditing');
+  await fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -159,16 +159,16 @@ test('defaults to the inbox list and reuses an existing tag by name', async () =
 // The picker draws pending tags where their ranks will land them — above the
 // snapshot's, newest first — so the sheet and the app agree on the order.
 test('lists new tags above the existing ones, newest first', async () => {
-  const { findByTestId, getByTestId, getAllByRole } = render(
+  const { findByTestId, getByTestId, getAllByRole } = await render(
     <ShareScreen url="https://example.com/b" />,
   );
 
-  fireEvent.press(await findByTestId('share-tags-row'));
+  await fireEvent.press(await findByTestId('share-tags-row'));
   const input = getByTestId('share-tag-input');
-  fireEvent.changeText(input, 'fresh');
-  fireEvent(input, 'submitEditing');
-  fireEvent.changeText(input, 'newer');
-  fireEvent(input, 'submitEditing');
+  await fireEvent.changeText(input, 'fresh');
+  await fireEvent(input, 'submitEditing');
+  await fireEvent.changeText(input, 'newer');
+  await fireEvent(input, 'submitEditing');
 
   expect(getAllByRole('checkbox').map((row) => row.props.accessibilityLabel)).toEqual([
     'newer',
@@ -178,13 +178,13 @@ test('lists new tags above the existing ones, newest first', async () => {
 });
 
 test('creates a new list — minted, selected, ranked before the first root list', async () => {
-  const { findByTestId, getByTestId } = render(<ShareScreen url="https://example.com/c" />);
+  const { findByTestId, getByTestId } = await render(<ShareScreen url="https://example.com/c" />);
 
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
   const input = getByTestId('share-list-input');
-  fireEvent.changeText(input, 'Cooking');
-  fireEvent(input, 'submitEditing');
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.changeText(input, 'Cooking');
+  await fireEvent(input, 'submitEditing');
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -199,18 +199,18 @@ test('creates a new list — minted, selected, ranked before the first root list
 // the field filters — typing its name again must find it, not read "No lists
 // found." or offer to create a second one.
 test('keeps the pending new list at the top, and in the filtered rows', async () => {
-  const { findByTestId, getByTestId, getAllByRole, queryByTestId, queryByText } = render(
+  const { findByTestId, getByTestId, getAllByRole, queryByTestId, queryByText } = await render(
     <ShareScreen url="https://example.com/c3" />,
   );
 
-  fireEvent.press(await findByTestId('share-list-row'));
-  fireEvent.changeText(getByTestId('share-list-input'), 'Cooking');
-  fireEvent(getByTestId('share-list-input'), 'submitEditing');
-  fireEvent.press(getByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.changeText(getByTestId('share-list-input'), 'Cooking');
+  await fireEvent(getByTestId('share-list-input'), 'submitEditing');
+  await fireEvent.press(getByTestId('share-list-row'));
 
   expect(getAllByRole('menuitem')[0].props.testID).toBe('share-new-list');
 
-  fireEvent.changeText(getByTestId('share-list-input'), 'cooking');
+  await fireEvent.changeText(getByTestId('share-list-input'), 'cooking');
   expect(getByTestId('share-new-list')).toBeTruthy();
   expect(queryByText('No lists found.')).toBeNull();
   expect(queryByTestId('share-list-create')).toBeNull();
@@ -219,12 +219,12 @@ test('keeps the pending new list at the top, and in the filtered rows', async ()
 // The Create row is the same affordance as submitting the field — and it is
 // suppressed on an exact case-insensitive match (below).
 test('creates a new list from the Create row', async () => {
-  const { findByTestId, getByTestId } = render(<ShareScreen url="https://example.com/c2" />);
+  const { findByTestId, getByTestId } = await render(<ShareScreen url="https://example.com/c2" />);
 
-  fireEvent.press(await findByTestId('share-list-row'));
-  fireEvent.changeText(getByTestId('share-list-input'), 'Cooking');
-  fireEvent.press(getByTestId('share-list-create'));
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.changeText(getByTestId('share-list-input'), 'Cooking');
+  await fireEvent.press(getByTestId('share-list-create'));
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -232,17 +232,17 @@ test('creates a new list from the Create row', async () => {
 });
 
 test('reuses an existing list on an exact case-insensitive name match', async () => {
-  const { findByTestId, getByTestId, queryByTestId } = render(
+  const { findByTestId, getByTestId, queryByTestId } = await render(
     <ShareScreen url="https://example.com/d" />,
   );
 
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
   const input = getByTestId('share-list-input');
-  fireEvent.changeText(input, 'reading');
+  await fireEvent.changeText(input, 'reading');
   // No Create row competing with the identical row right above it.
   expect(queryByTestId('share-list-create')).toBeNull();
-  fireEvent(input, 'submitEditing');
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent(input, 'submitEditing');
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -251,22 +251,22 @@ test('reuses an existing list on an exact case-insensitive name match', async ()
 });
 
 test('discards the pending new list when another list is selected', async () => {
-  const { findByTestId, getByTestId, queryByTestId } = render(
+  const { findByTestId, getByTestId, queryByTestId } = await render(
     <ShareScreen url="https://example.com/e" />,
   );
 
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
   const input = getByTestId('share-list-input');
-  fireEvent.changeText(input, 'Cooking');
-  fireEvent(input, 'submitEditing');
+  await fireEvent.changeText(input, 'Cooking');
+  await fireEvent(input, 'submitEditing');
   // Selecting away discards the pending create — an unselected new list must
   // never be created.
-  fireEvent.press(getByTestId('share-list-row'));
-  fireEvent.press(getByTestId('share-list-list-a'));
-  fireEvent.press(getByTestId('share-list-row'));
+  await fireEvent.press(getByTestId('share-list-row'));
+  await fireEvent.press(getByTestId('share-list-list-a'));
+  await fireEvent.press(getByTestId('share-list-row'));
   expect(queryByTestId('share-new-list')).toBeNull();
-  fireEvent.press(getByTestId('share-back'));
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -281,11 +281,11 @@ test('discards the pending new list when another list is selected', async () => 
 // a re-minted id would file the page twice.
 test('reuses the same link id when a failed save is retried', async () => {
   saveSharedDraftMock.mockRejectedValueOnce(new Error('write failed'));
-  const { findByTestId, getByTestId } = render(<ShareScreen url="https://example.com/f" />);
+  const { findByTestId, getByTestId } = await render(<ShareScreen url="https://example.com/f" />);
 
-  fireEvent.press(await findByTestId('share-add'));
+  await fireEvent.press(await findByTestId('share-add'));
   expect(await findByTestId('share-error')).toBeTruthy();
-  fireEvent.press(getByTestId('share-add'));
+  await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(2));
   const first = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
@@ -299,9 +299,9 @@ test('reuses the same link id when a failed save is retried', async () => {
 // announcing error rather than show the saved state, because nothing was saved.
 test('refuses with an error when the account changed while the sheet was open', async () => {
   saveSharedDraftMock.mockResolvedValueOnce('account-changed');
-  const { findByTestId, queryByTestId } = render(<ShareScreen url="https://example.com/g" />);
+  const { findByTestId, queryByTestId } = await render(<ShareScreen url="https://example.com/g" />);
 
-  fireEvent.press(await findByTestId('share-add'));
+  await fireEvent.press(await findByTestId('share-add'));
 
   const error = await findByTestId('share-error');
   expect(error.props.role).toBe('alert');
@@ -323,13 +323,13 @@ test('summarises the compose tags row past six chips, but announces them all', a
     ...TAXONOMY,
     tags: names.map((name, index) => ({ id: `tag-${name}`, name, rank: `a${index}` })),
   });
-  const { findByTestId, getByTestId, getByText, getByLabelText, queryByText } = render(
+  const { findByTestId, getByTestId, getByText, getByLabelText, queryByText } = await render(
     <ShareScreen url="https://example.com/g" />,
   );
 
-  fireEvent.press(await findByTestId('share-tags-row'));
-  for (const name of names) fireEvent.press(getByTestId(`share-tag-tag-${name}`));
-  fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(await findByTestId('share-tags-row'));
+  for (const name of names) await fireEvent.press(getByTestId(`share-tag-tag-${name}`));
+  await fireEvent.press(getByTestId('share-back'));
 
   // Six chips in pick order, then a count of what is left.
   expect(getByText('foxtrot')).toBeTruthy();
@@ -346,18 +346,18 @@ test('summarises the compose tags row past six chips, but announces them all', a
 // them: the compose screen keeps the system's gesture on purpose. Nothing else
 // fails if a picker drops `holdSwipe`; the sheet just leaves under the finger.
 test('holds the system swipe off on the pickers, and only on the pickers', async () => {
-  const { findByTestId, getByTestId, queryByTestId } = render(
+  const { findByTestId, getByTestId, queryByTestId } = await render(
     <ShareScreen url="https://example.com/h" />,
   );
 
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
   expect(getByTestId('share-swipe-guard')).toBeTruthy();
-  fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(getByTestId('share-back'));
   expect(queryByTestId('share-swipe-guard')).toBeNull();
 
-  fireEvent.press(getByTestId('share-tags-row'));
+  await fireEvent.press(getByTestId('share-tags-row'));
   expect(getByTestId('share-swipe-guard')).toBeTruthy();
-  fireEvent.press(getByTestId('share-back'));
+  await fireEvent.press(getByTestId('share-back'));
   expect(queryByTestId('share-swipe-guard')).toBeNull();
 });
 
@@ -381,16 +381,16 @@ test('labels a filtered list with its path, cut past the row bound', async () =>
     })),
   });
   const names = Array.from({ length: TREE_ROW_MAX_LEVELS }, (_, i) => `L${i}`);
-  const { findByTestId, getByTestId, getByText } = render(
+  const { findByTestId, getByTestId, getByText } = await render(
     <ShareScreen url="https://example.com/i" />,
   );
-  fireEvent.press(await findByTestId('share-list-row'));
+  await fireEvent.press(await findByTestId('share-list-row'));
 
   // The control, a row AT the bound: every ancestor named, nothing cut.
-  fireEvent.changeText(getByTestId('share-list-input'), `L${TREE_ROW_MAX_LEVELS}`);
+  await fireEvent.changeText(getByTestId('share-list-input'), `L${TREE_ROW_MAX_LEVELS}`);
   expect(getByText(`${names.join(' / ')} / `)).toBeTruthy();
 
-  fireEvent.changeText(getByTestId('share-list-input'), `L${depth - 1}`);
+  await fireEvent.changeText(getByTestId('share-list-input'), `L${depth - 1}`);
   expect(getByText(`${[...names, TREE_PATH_CUT].join(' / ')} / `)).toBeTruthy();
   expect(getByTestId(`share-list-deep-${depth - 1}`)).toBeTruthy();
 });
@@ -402,16 +402,16 @@ test('labels a filtered list with its path, cut past the row bound', async () =>
 // the touch is claimed.
 test('claims a touch on the list picker’s plain text inside its scroller', async () => {
   loadShareTaxonomyMock.mockResolvedValue({ ...TAXONOMY, lists: [] });
-  const { findByTestId, getByText } = render(<ShareScreen url="https://example.com/s1" />);
-  fireEvent.press(await findByTestId('share-list-row'));
+  const { findByTestId, getByText } = await render(<ShareScreen url="https://example.com/s1" />);
+  await fireEvent.press(await findByTestId('share-list-row'));
 
   expect(touchClaim(getByText('No lists found.'))).toBe('inside');
 });
 
 test('claims a touch on the tag picker’s plain text inside its scroller', async () => {
   loadShareTaxonomyMock.mockResolvedValue({ ...TAXONOMY, tags: [] });
-  const { findByTestId, getByText } = render(<ShareScreen url="https://example.com/s2" />);
-  fireEvent.press(await findByTestId('share-tags-row'));
+  const { findByTestId, getByText } = await render(<ShareScreen url="https://example.com/s2" />);
+  await fireEvent.press(await findByTestId('share-tags-row'));
 
   expect(touchClaim(getByText('No tags yet. Type a name to make one.'))).toBe('inside');
 });

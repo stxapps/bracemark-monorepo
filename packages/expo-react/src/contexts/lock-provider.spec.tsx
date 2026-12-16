@@ -118,7 +118,7 @@ let appStateListeners: ((next: string) => void)[] = [];
 const appState = (next: string) => act(() => appStateListeners.forEach((l) => l(next)));
 
 async function mount(): Promise<void> {
-  render(
+  await render(
     <LockProvider>
       <Probe />
     </LockProvider>,
@@ -155,7 +155,7 @@ describe('a lock engaged by hand', () => {
     await openListLock(PARENT);
     expect(locks.isListLockedByHand(PARENT)).toBe(false);
 
-    act(() => locks.lockList(PARENT));
+    await act(() => locks.lockList(PARENT));
     expect(locks.isListLocked(PARENT)).toBe(true);
     expect(locks.isListLockedByHand(PARENT)).toBe(true);
 
@@ -171,7 +171,7 @@ describe('a lock engaged by hand', () => {
     await mount();
     await openListLock(PARENT);
 
-    act(() => locks.lockList(PARENT));
+    await act(() => locks.lockList(PARENT));
 
     expect(locks.isListLocked(CHILD)).toBe(true);
     expect(locks.isListLockedByHand(CHILD)).toBe(true);
@@ -183,7 +183,7 @@ describe('a lock engaged by hand', () => {
     await refresh();
     expect(locks.appLock).toMatchObject({ unlocked: true, lockedByHand: false });
 
-    act(() => locks.lockApp());
+    await act(() => locks.lockApp());
     expect(locks.appLock).toMatchObject({ unlocked: false, lockedByHand: true });
 
     await act(async () => void (await locks.unlockApp(PASSWORD)));
@@ -208,9 +208,9 @@ describe('a lock engaged any other way', () => {
     await mount();
     await openListLock(PARENT);
 
-    appState('background');
+    await appState('background');
     now.mockReturnValue(61_000);
-    appState('active');
+    await appState('active');
 
     expect(locks.isListLocked(PARENT)).toBe(true);
     expect(locks.isListLockedByHand(PARENT)).toBe(false);
@@ -223,11 +223,11 @@ describe('a lock engaged any other way', () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(0);
     await mount();
     await openListLock(PARENT);
-    act(() => locks.lockList(PARENT));
+    await act(() => locks.lockList(PARENT));
 
-    appState('background');
+    await appState('background');
     now.mockReturnValue(61_000);
-    appState('active');
+    await appState('active');
 
     expect(locks.isListLocked(PARENT)).toBe(true);
     expect(locks.isListLockedByHand(PARENT)).toBe(false);
@@ -239,11 +239,11 @@ describe('a lock engaged any other way', () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(0);
     await mount();
     await openListLock(PARENT);
-    act(() => locks.lockList(PARENT));
+    await act(() => locks.lockList(PARENT));
 
-    appState('background');
+    await appState('background');
     now.mockReturnValue(5_000);
-    appState('active');
+    await appState('active');
 
     expect(locks.isListLockedByHand(PARENT)).toBe(true);
   });
@@ -253,7 +253,7 @@ describe('a lock engaged any other way', () => {
   it('is not by hand when it is a fresh lock on a list relocked earlier', async () => {
     await mount();
     await openListLock(PARENT);
-    act(() => locks.lockList(PARENT));
+    await act(() => locks.lockList(PARENT));
     await act(async () => void (await mutations.removeListLock(PARENT, PASSWORD)));
     await refresh();
 

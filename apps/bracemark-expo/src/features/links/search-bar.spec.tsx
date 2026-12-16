@@ -55,11 +55,10 @@ const mockShowPaywall = jest.fn();
 jest.mock('../../contexts/paywall-provider', () => ({
   usePaywall: () => ({ show: mockShowPaywall }),
 }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
-// The sheet gates Android's back on its route being the focused one
-// (components/ui/sheet.tsx); there is no navigator here.
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  // The sheet gates Android's back on its route being the focused one
+  // (components/ui/sheet.tsx); there is no navigator here.
   useIsFocused: () => true,
 }));
 
@@ -70,33 +69,33 @@ beforeEach(() => {
   mockShowPaywall.mockReset();
 });
 
-function openAdvancedSearch() {
-  render(
+async function openAdvancedSearch() {
+  await render(
     <SheetHost>
       <AdvancedSearchHost>
         <SearchBar />
       </AdvancedSearchHost>
     </SheetHost>,
   );
-  fireEvent.press(screen.getByTestId('links-search-advanced'));
+  await fireEvent.press(screen.getByTestId('links-search-advanced'));
 }
 
 const submit = () =>
   act(async () => {
-    fireEvent.press(screen.getByTestId('advanced-search-submit'));
+    await fireEvent.press(screen.getByTestId('advanced-search-submit'));
   });
 
-test('claims a touch on the checklist’s plain text inside its own scroller', () => {
-  openAdvancedSearch();
-  fireEvent.changeText(screen.getByLabelText('Filter lists'), 'nothing matches this');
+test('claims a touch on the checklist’s plain text inside its own scroller', async () => {
+  await openAdvancedSearch();
+  await fireEvent.changeText(screen.getByLabelText('Filter lists'), 'nothing matches this');
 
   expect(touchClaim(screen.getByText('No matching lists'))).toBe('inside');
 });
 
 test('sends a free user to the paywall and commits nothing', async () => {
   mockSearchEditor = false;
-  openAdvancedSearch();
-  fireEvent.press(screen.getByLabelText('beta: not selected'));
+  await openAdvancedSearch();
+  await fireEvent.press(screen.getByLabelText('beta: not selected'));
   await submit();
 
   expect(mockShowPaywall).toHaveBeenCalledWith('searchEditor');
@@ -106,14 +105,14 @@ test('sends a free user to the paywall and commits nothing', async () => {
 });
 
 test('cycles a row include → exclude → off, and commits what it shows', async () => {
-  openAdvancedSearch();
+  await openAdvancedSearch();
 
-  fireEvent.press(screen.getByLabelText('alpha: not selected'));
-  fireEvent.press(screen.getByLabelText('alpha: included'));
-  fireEvent.press(screen.getByLabelText('List 3: not selected'));
-  fireEvent.press(screen.getByLabelText('beta: not selected'));
-  fireEvent.press(screen.getByLabelText('beta: included'));
-  fireEvent.press(screen.getByLabelText('beta: excluded'));
+  await fireEvent.press(screen.getByLabelText('alpha: not selected'));
+  await fireEvent.press(screen.getByLabelText('alpha: included'));
+  await fireEvent.press(screen.getByLabelText('List 3: not selected'));
+  await fireEvent.press(screen.getByLabelText('beta: not selected'));
+  await fireEvent.press(screen.getByLabelText('beta: included'));
+  await fireEvent.press(screen.getByLabelText('beta: excluded'));
   expect(screen.getByLabelText('alpha: excluded')).toBeTruthy();
   expect(screen.getByLabelText('beta: not selected')).toBeTruthy();
 

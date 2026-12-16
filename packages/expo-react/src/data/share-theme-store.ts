@@ -73,7 +73,7 @@ export function writeShareTheme(state: ThemeState): void {
     const file = themeFile();
     if (!file) return;
     if (!file.exists) file.create({ intermediates: true, overwrite: true });
-    file.write(json);
+    file.writeSync(json);
     lastWritten = json;
   } catch {
     // Cosmetic mirror: a failed write leaves the sheet on the previous value

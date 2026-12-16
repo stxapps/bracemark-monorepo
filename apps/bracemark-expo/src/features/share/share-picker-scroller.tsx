@@ -15,7 +15,7 @@
 // What is the share sheet's own:
 //
 //   - The bounds. `max-h-72` (288pt, ~6 rows) rather than `flex-1`, since neither
-//     host gives the panel a height to fill — both grow it to content (Android
+//     host gives the panel a height to fill (but iOS 27's card does, below) — both grow it to content (Android
 //     caps at 85%) — and a max-height behaves correctly in both. `min-h-0 shrink`
 //     is the LAST link of the sheet's squeeze chain (share-kit.tsx's header): the
 //     scroller is the only child of either picker that may lose height, so when
@@ -41,6 +41,7 @@ import type { ReactElement } from 'react';
 import type { ListRenderItem } from 'react-native';
 
 import { PickerScroller } from '../../components/links/picker-scroller';
+import { systemCard } from './share-keyboard';
 
 export function SharePickerScroller<T>(props: {
   data: readonly T[];
@@ -51,5 +52,14 @@ export function SharePickerScroller<T>(props: {
   footer?: ReactElement | null;
   scrollResetKey?: string;
 }) {
-  return <PickerScroller {...props} className="max-h-72 min-h-0 shrink" />;
+  // `flex-1` where the system draws a full-height card (`systemCard`,
+  // share-keyboard.ts): the card IS a height to fill, so the list runs from the
+  // field to Done and the picker has no dead space; the frame's lift still
+  // shrinks it for the keyboard, as `min-h-0` lets it.
+  return (
+    <PickerScroller
+      {...props}
+      className={systemCard ? 'min-h-0 flex-1' : 'max-h-72 min-h-0 shrink'}
+    />
+  );
 }

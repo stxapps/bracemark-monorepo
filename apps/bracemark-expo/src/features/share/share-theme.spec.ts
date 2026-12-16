@@ -46,6 +46,20 @@ it('hands `system` through instead of resolving it', () => {
   expect(setTheme).toHaveBeenCalledWith('system');
 });
 
+// The iOS controller's view knows the OS appearance where React Native's
+// Appearance did not (the iOS 27 extension drew light over a dark phone).
+it('pins the controller’s system appearance when it sends one', () => {
+  mockRead.mockReturnValue(pref({ mode: 'system' }));
+  load().applyShareTheme('dark');
+  expect(setTheme).toHaveBeenCalledWith('dark');
+});
+
+it('lets an explicit preference win over the system appearance', () => {
+  mockRead.mockReturnValue(pref({ mode: 'light' }));
+  load().applyShareTheme('dark');
+  expect(setTheme).toHaveBeenCalledWith('light');
+});
+
 it('resolves `custom` against the clock at open time', () => {
   jest.useFakeTimers().setSystemTime(new Date('2026-08-11T21:00:00'));
   mockRead.mockReturnValue(pref({ mode: 'custom', lightStart: '06:00', darkStart: '19:00' }));

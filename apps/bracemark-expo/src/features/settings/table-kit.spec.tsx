@@ -54,42 +54,42 @@ function Harness({
 // iOS, which is the one thing a message long enough to need the scroller wants
 // (components/ui/scroll-claim.tsx).
 test('claims a touch on the message inside its scroller, not at the overlay', async () => {
-  render(<Harness blocker={() => Promise.resolve(null)} onDestroy={jest.fn()} />);
+  await render(<Harness blocker={() => Promise.resolve(null)} onDestroy={jest.fn()} />);
 
-  fireEvent.press(screen.getByText('Request a'));
+  await fireEvent.press(screen.getByText('Request a'));
 
   expect(touchClaim(await screen.findByText('Confirm a'))).toBe('inside');
 });
 
 test('a blocked delete opens as the refusal, with nothing that can fire destroy', async () => {
   const onDestroy = jest.fn(() => Promise.resolve());
-  render(
+  await render(
     <Harness
       blocker={() => Promise.resolve('“a” still has 2 links. Move or delete them first.')}
       onDestroy={onDestroy}
     />,
   );
 
-  fireEvent.press(screen.getByText('Request a'));
+  await fireEvent.press(screen.getByText('Request a'));
 
   expect(await screen.findByText('Can’t delete this list')).toBeTruthy();
   expect(screen.getByText('“a” still has 2 links. Move or delete them first.')).toBeTruthy();
   expect(screen.queryByText('Delete')).toBeNull();
 
-  fireEvent.press(screen.getByText('OK'));
+  await fireEvent.press(screen.getByText('OK'));
   expect(screen.queryByText('Can’t delete this list')).toBeNull();
   expect(onDestroy).not.toHaveBeenCalled();
 });
 
 test('a clear delete confirms, and closes once destroy resolves', async () => {
   const onDestroy = jest.fn(() => Promise.resolve());
-  render(<Harness blocker={() => Promise.resolve(null)} onDestroy={onDestroy} />);
+  await render(<Harness blocker={() => Promise.resolve(null)} onDestroy={onDestroy} />);
 
-  fireEvent.press(screen.getByText('Request a'));
+  await fireEvent.press(screen.getByText('Request a'));
   expect(await screen.findByText('Confirm a')).toBeTruthy();
 
   await act(async () => {
-    fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(screen.getByText('Delete'));
   });
 
   expect(onDestroy).toHaveBeenCalledWith('a');
@@ -103,12 +103,12 @@ test('a refusal from destroy itself announces, and keeps the dialog up', async (
   const onDestroy = jest.fn(() =>
     Promise.reject(new Error('“a” still has 1 link. Move or delete it first.')),
   );
-  render(<Harness blocker={() => Promise.resolve(null)} onDestroy={onDestroy} />);
+  await render(<Harness blocker={() => Promise.resolve(null)} onDestroy={onDestroy} />);
 
-  fireEvent.press(screen.getByText('Request a'));
+  await fireEvent.press(screen.getByText('Request a'));
   await screen.findByText('Confirm a');
   await act(async () => {
-    fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(screen.getByText('Delete'));
   });
 
   expect(screen.getByRole('alert').props.children).toContain(
@@ -125,10 +125,10 @@ test('a check overtaken by a newer request never raises its dialog', async () =>
           settleA = resolve;
         })
       : Promise.resolve(null);
-  render(<Harness blocker={blocker} onDestroy={() => Promise.resolve()} />);
+  await render(<Harness blocker={blocker} onDestroy={() => Promise.resolve()} />);
 
-  fireEvent.press(screen.getByText('Request a'));
-  fireEvent.press(screen.getByText('Request b'));
+  await fireEvent.press(screen.getByText('Request a'));
+  await fireEvent.press(screen.getByText('Request b'));
   expect(await screen.findByText('Confirm b')).toBeTruthy();
 
   await act(async () => {
@@ -163,14 +163,14 @@ function RenameHarness({
   inputRef,
 }: {
   onRename: (name: string) => Promise<unknown>;
-  inputRef: React.RefObject<TextInput | null>;
+  inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }) {
   return <RenameField name="Reading" label="List name" onRename={onRename} inputRef={inputRef} />;
 }
 
-function renameHarness(onRename: (name: string) => Promise<unknown>) {
-  const inputRef = React.createRef<TextInput>();
-  render(<RenameHarness onRename={onRename} inputRef={inputRef} />);
+async function renameHarness(onRename: (name: string) => Promise<unknown>) {
+  const inputRef = React.createRef<React.ComponentRef<typeof TextInput>>();
+  await render(<RenameHarness onRename={onRename} inputRef={inputRef} />);
   return { inputRef, mounted: inputRef.current };
 }
 
@@ -182,9 +182,9 @@ const endEditing = (text: string) =>
 // commit, which would throw away a rename that DID land.
 test('a rename that lands leaves the field alone', async () => {
   const onRename = jest.fn(() => Promise.resolve());
-  const { inputRef, mounted } = renameHarness(onRename);
+  const { inputRef, mounted } = await renameHarness(onRename);
 
-  endEditing('Reading later');
+  await endEditing('Reading later');
   await flush();
 
   expect(onRename).toHaveBeenCalledWith('Reading later');
@@ -193,9 +193,9 @@ test('a rename that lands leaves the field alone', async () => {
 
 test('a rename the store rejects puts the stored name back', async () => {
   const onRename = jest.fn(() => Promise.reject(new Error('Storage is full.')));
-  const { inputRef, mounted } = renameHarness(onRename);
+  const { inputRef, mounted } = await renameHarness(onRename);
 
-  endEditing('Reading later');
+  await endEditing('Reading later');
   await flush();
 
   // Remounted, so the field is a fresh uncontrolled one at `defaultValue` — the
@@ -208,9 +208,9 @@ test('a blank name is not a rename, and never reaches the mutation', async () =>
   // The mutations treat a blank name as "no rename" rather than an error, so
   // nothing throws and nothing else would take the empty field back.
   const onRename = jest.fn(() => Promise.resolve());
-  const { inputRef, mounted } = renameHarness(onRename);
+  const { inputRef, mounted } = await renameHarness(onRename);
 
-  endEditing('   ');
+  await endEditing('   ');
   await flush();
 
   expect(onRename).not.toHaveBeenCalled();
@@ -223,15 +223,16 @@ test('a blank name is not a rename, and never reaches the mutation', async () =>
 // the Lists switch's total blocking nearly doubled on a Pixel (lists-section.tsx).
 // A stable one that froze the first render's handlers would be worse: a rename
 // would write against the lists as they were when the table mounted.
-test('useStableActions keeps one object and calls the latest render’s handler', () => {
+test('useStableActions keeps one object and calls the latest render’s handler', async () => {
   const first = jest.fn();
   const second = jest.fn();
-  const { result, rerender } = renderHook(({ handler }) => useStableActions({ run: handler }), {
-    initialProps: { handler: first },
-  });
+  const { result, rerender } = await renderHook(
+    ({ handler }: { handler: () => void }) => useStableActions({ run: handler }),
+    { initialProps: { handler: first } },
+  );
   const initial = result.current;
 
-  rerender({ handler: second });
+  await rerender({ handler: second });
 
   expect(result.current).toBe(initial);
   result.current.run();

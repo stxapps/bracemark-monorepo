@@ -95,9 +95,9 @@ function emitFaviconsChange(): void {
 }
 
 // Every render is recorded, not just the settled one: the defect was a single commit.
-function renderRow(host: string) {
+async function renderRow(host: string) {
   const seen: { host: string; uri: string | undefined }[] = [];
-  const view = renderHook(
+  const view = await renderHook(
     (props: { host: string }) => {
       const uri = useFaviconUri(props.host);
       seen.push({ host: props.host, uri });
@@ -142,11 +142,11 @@ describe('a recycled row', () => {
   // may it be given a path for the host that has no file.
   it("never yields a path for a host with no icon file, on the previous host's verdict", async () => {
     withIcon('icon.example');
-    const { result, rerender, urisFor } = renderRow('icon.example');
+    const { result, rerender, urisFor } = await renderRow('icon.example');
     await waitFor(() => expect(result.current).toBe(mockUriFor('icon.example')));
 
     hold('bare.example');
-    rerender({ host: 'bare.example' });
+    await rerender({ host: 'bare.example' });
     await release('bare.example');
 
     expect(urisFor('bare.example').length).toBeGreaterThan(0);
@@ -160,11 +160,11 @@ describe('a recycled row', () => {
   it("swaps straight to the next host's icon when that icon is on disk", async () => {
     withIcon('icon.example');
     withIcon('other.example');
-    const { result, rerender, urisFor } = renderRow('icon.example');
+    const { result, rerender, urisFor } = await renderRow('icon.example');
     await waitFor(() => expect(result.current).toBe(mockUriFor('icon.example')));
 
     hold('other.example');
-    rerender({ host: 'other.example' });
+    await rerender({ host: 'other.example' });
     expect(result.current).toBe(mockUriFor('other.example'));
     await release('other.example');
 
@@ -180,9 +180,13 @@ describe('the verdict', () => {
   // knows about: once the read says so the uri goes, and the fetch gate re-asks.
   it('outranks the disk once it lands', async () => {
     mockOnDisk.add('orphan.example');
-    const { result } = renderRow('orphan.example');
+    // The verdict held open: an awaited render flushes one that has already
+    // landed, so the disk's answer is only observable while it is in flight.
+    hold('orphan.example');
+    const { result } = await renderRow('orphan.example');
     expect(result.current).toBe(mockUriFor('orphan.example'));
 
+    await release('orphan.example');
     await waitFor(() => expect(result.current).toBeUndefined());
   });
 
@@ -193,7 +197,7 @@ describe('the verdict', () => {
     withIcon('icon.example');
     mockChecked.value = false;
     hold('icon.example');
-    const { result, urisFor } = renderRow('icon.example');
+    const { result, urisFor } = await renderRow('icon.example');
     expect(result.current).toBeUndefined();
 
     mockChecked.value = true;
@@ -205,12 +209,12 @@ describe('the verdict', () => {
   // Liveness, which the keyed read must not have cost: an icon that lands under a row
   // still showing its host appears without a remount.
   it('yields the uri when the icon lands under a mounted host', async () => {
-    const { result } = renderRow('late.example');
+    const { result } = await renderRow('late.example');
     await waitFor(() => expect(mockListeners.length).toBeGreaterThan(0));
     expect(result.current).toBeUndefined();
 
     withIcon('late.example');
-    act(() => emitFaviconsChange());
+    await act(() => emitFaviconsChange());
 
     await waitFor(() => expect(result.current).toBe(mockUriFor('late.example')));
   });
@@ -222,13 +226,13 @@ describe('the request', () => {
   // "unknown". It is asked only once its own read resolves stale.
   it('asks for a host on its own verdict, not while that verdict is in flight', async () => {
     jest.useFakeTimers();
-    const { rerender } = renderRow('unknown.example');
+    const { rerender } = await renderRow('unknown.example');
     await passSettleDelay();
     expect(mockRequestFavicon).toHaveBeenCalledWith('unknown.example');
     mockRequestFavicon.mockClear();
 
     hold('next.example');
-    rerender({ host: 'next.example' });
+    await rerender({ host: 'next.example' });
     await passSettleDelay();
     expect(mockRequestFavicon).not.toHaveBeenCalled();
 

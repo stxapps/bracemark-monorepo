@@ -1,0 +1,35 @@
+# Put the keyboard away. Pulled in with `runFlow`; never run directly.
+# Parameters: TAP — the testID of plain text on the same screen, inside a
+# scroller that is `keyboardShouldPersistTaps="handled"`, and above where the
+# keyboard reaches (the auth screen's `auth-screen-title`).
+#
+# iOS: a tap on that text. Nothing handles it, so "handled" drops the keyboard
+# (docs/soft-keyboard.md, _dismissal_, 2). NOT Maestro's `hideKeyboard`. On iOS
+# that command is a short, quick drag (27pt in 50ms) from the middle of the
+# screen, and on the auth screen the middle is a form field. From SDK 58
+# (RN 0.88) such a flick both drops the keyboard (`keyboardDismissMode="on-drag"`)
+# and lets the press reach the field it started on, which focuses it again —
+# the keyboard is back up ~70ms later and the command fails as "Couldn't hide
+# the keyboard". SDK 57 cancelled the press when the scroll began. Measured on
+# iOS 26.5, 2026-12-15: a slow 140pt drag from the same field, or the flick
+# from blank space, leaves the keyboard down. Maestro's iOS screenshots hide
+# the keyboard (and the dots) while a secure field is focused, so its failure
+# screenshot shows a screen with no keyboard. `simctl io screenshot` shows it.
+#
+# Android: `hideKeyboard` as before — a BACK press, which the IME answers. Only
+# where an IME is up: with none, the press reaches the app.
+appId: com.bracemark.app
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: ${TAP}
+      - waitForAnimationToEnd:
+          timeout: 5000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard

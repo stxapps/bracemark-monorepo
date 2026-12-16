@@ -6,7 +6,7 @@
 // failure paths are the point of this file.
 //
 // expo-file-system gets the same in-memory stand-in share-store.spec.ts uses,
-// trimmed to what this module touches: exists / textSync / write / create.
+// trimmed to what this module touches: exists / textSync / writeSync / create.
 import { Platform } from 'react-native';
 
 import { DEFAULT_THEME, type ThemeState } from '@stxapps/shared';
@@ -36,7 +36,7 @@ jest.mock('expo-file-system', () => {
       if (text === undefined) throw new Error(`MockFile: no such file ${this.uri}`);
       return text;
     }
-    write(text: string): void {
+    writeSync(text: string): void {
       mockFiles.set(this.uri, text);
     }
     create(): void {

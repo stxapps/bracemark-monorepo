@@ -37,26 +37,26 @@ beforeEach(() => {
 // mounting proves the drag layer's hook wiring is legal — `useRow` runs a
 // gesture, an animated style and a layout callback per row, so a rows-in-a-map
 // mistake or a rules-of-hooks violation fails right here.
-test('renders a draggable row per tag', () => {
-  const { getAllByLabelText, getByDisplayValue } = render(<TagsSection />);
+test('renders a draggable row per tag', async () => {
+  const { getAllByLabelText, getByDisplayValue } = await render(<TagsSection />);
 
   expect(getAllByLabelText('Drag to reorder')).toHaveLength(2);
   expect(getByDisplayValue('alpha')).toBeTruthy();
   expect(getByDisplayValue('beta')).toBeTruthy();
 });
 
-test('drops the grips along with the rows when there are no tags', () => {
+test('drops the grips along with the rows when there are no tags', async () => {
   useTagsMock.mockReturnValue([]);
-  const { queryAllByLabelText, getByText } = render(<TagsSection />);
+  const { queryAllByLabelText, getByText } = await render(<TagsSection />);
 
   expect(queryAllByLabelText('Drag to reorder')).toHaveLength(0);
   expect(getByText('No tags yet.')).toBeTruthy();
 });
 
 // "No tags yet." is a claim about the library, so it waits for the read.
-test('says nothing about tags until the read lands', () => {
+test('says nothing about tags until the read lands', async () => {
   useTagsMock.mockReturnValue(undefined);
-  const { queryByText } = render(<TagsSection />);
+  const { queryByText } = await render(<TagsSection />);
 
   expect(queryByText('No tags yet.')).toBeNull();
 });

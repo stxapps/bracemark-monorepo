@@ -40,7 +40,7 @@ export function CreateAccountForm() {
   // `username` is the zxcvbn penalty term.
   const chosen = useNewPassword({ username });
   // Return on the username goes on to the password (lib/input-keyboard.ts).
-  const passwordRef = React.useRef<TextInput>(null);
+  const passwordRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // Each ladder is the gate for its field (`tone === 'ok'`), as on web.
   const availability = useUsernameAvailable(username);

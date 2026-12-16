@@ -20,7 +20,7 @@ import { advanceTo, shownSecretKeyboardType } from './input-keyboard';
 describe('Return on a field that has a next one', () => {
   it('labels the key, keeps the keyboard, and moves the focus — all three', () => {
     const focus = jest.fn();
-    const next = { current: { focus } as unknown as TextInput };
+    const next = { current: { focus } as unknown as React.ComponentRef<typeof TextInput> };
 
     const props = advanceTo(next);
 
@@ -55,18 +55,18 @@ describe('a secret shown in the clear', () => {
   // where `secureTextEntry` is the stronger statement of the same thing. This is
   // where each press SETTLES; the order it gets there in is what matters on a
   // device, and password-input.spec.tsx pins that.
-  it('follows the reveal toggle on a password field', () => {
+  it('follows the reveal toggle on a password field', async () => {
     Platform.OS = 'android';
-    render(<PasswordInput aria-label="Password" />);
+    await render(<PasswordInput aria-label="Password" />);
     const field = () => screen.getByLabelText('Password');
     expect(field().props.secureTextEntry).toBe(true);
     expect(field().props.keyboardType).toBeUndefined();
 
-    fireEvent.press(screen.getByLabelText('Show password'));
+    await fireEvent.press(screen.getByLabelText('Show password'));
     expect(field().props.secureTextEntry).toBe(false);
     expect(field().props.keyboardType).toBe('visible-password');
 
-    fireEvent.press(screen.getByLabelText('Hide password'));
+    await fireEvent.press(screen.getByLabelText('Hide password'));
     expect(field().props.secureTextEntry).toBe(true);
     expect(field().props.keyboardType).toBeUndefined();
   });

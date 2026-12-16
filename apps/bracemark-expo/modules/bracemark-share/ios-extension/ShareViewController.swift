@@ -6,10 +6,16 @@ import UniformTypeIdentifiers
 // "'ExpoReactNativeFactory' is unavailable: cannot find Swift declaration for
 // this class" — because Swift then meets the class through Expo-Swift.h's
 // Objective-C interface instead of Expo's Swift module.
-import Expo
+//
+// `internal import` for the two this target's generated ExpoModulesProvider
+// also imports: from SDK 58 it writes them `internal`, and a plain `import`
+// of the same module beside it is an error ("ambiguous implicit access level
+// for import of 'Expo'; it is imported as 'internal' elsewhere"). The SDK
+// template's AppDelegate.swift writes `internal import Expo` too.
+internal import Expo
 import React
 import ReactAppDependencyProvider
-import BracemarkShare
+internal import BracemarkShare
 
 // THE iOS SHARE EXTENSION'S VIEW CONTROLLER — the iOS twin of
 // android/…/ShareActivity.kt (docs/share-sheet.md, _the shape_).
@@ -229,7 +235,30 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
     let factory = ExpoReactNativeFactory(delegate: delegate)
     reactNativeFactoryDelegate = delegate
     reactNativeFactory = factory
-    factory.rootViewFactory.initializeReactHost(launchOptions: nil)
+    // React Native 0.88 dropped the launch-options-only overload. The two
+    // defaults are what that overload passed, and what RN's own short forms
+    // still pass (RCTRootViewFactory.mm): the bundle URL stays the delegate's.
+    factory.rootViewFactory.initializeReactHost(
+      launchOptions: nil,
+      bundleConfiguration: RCTBundleConfiguration.default(),
+      devMenuConfiguration: Self.devMenuConfiguration()
+    )
+  }
+
+  // ⚠ NEVER PASS `RCTDevMenuConfiguration.default()` STRAIGHT THROUGH. In a
+  // Release build React Native's `defaultConfiguration` returns nil
+  // (RCTDevMenu.mm, the `#else` branch with no dev menu), and its header gives
+  // the method no nullability, so Swift reads it as `RCTDevMenuConfiguration!` and
+  // force-unwraps it into `initializeReactHost`'s nonnull parameter. The Release
+  // share extension died there on every open — "Unexpectedly found nil while
+  // implicitly unwrapping an Optional value" in `startReactNative()` (Xcode 27
+  // Release build, iOS 27.2 simulator, 2026-12-16; the Release code is the same
+  // under Xcode 26). Debug returns a real configuration, so every e2e run, all of
+  // them Debug, passed. Release React Native reads the configuration only under
+  // `RCT_DEV_MENU` (RCTInstance.mm), so an empty one there is never read.
+  private static func devMenuConfiguration() -> RCTDevMenuConfiguration {
+    let configured: RCTDevMenuConfiguration? = RCTDevMenuConfiguration.default()
+    return configured ?? RCTDevMenuConfiguration()
   }
 
   private func loadReactNativeContent() {
@@ -247,6 +276,15 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
       initialProps["initialViewHeight"] = self.view.bounds.height
       initialProps["pixelRatio"] = UIScreen.main.scale
       initialProps["fontScale"] = UIFont.preferredFont(forTextStyle: .body).pointSize / 17.0
+      // The OS appearance, from the view that is on screen. React Native's
+      // Appearance module reads it from `RCTKeyWindow()` — nil in an extension —
+      // and falls back to `UITraitCollection.currentTraitCollection` at its
+      // init, which in the iOS 27 extension said light on a phone in dark: the
+      // sheet stayed light while the app beside it was dark (iPhone 18 Pro
+      // simulator, iOS 27.2; iOS 26.5 followed the phone). The sheet uses this
+      // when the app's theme is `system` (share-theme.ts).
+      let style = (self.view.window?.traitCollection ?? self.traitCollection).userInterfaceStyle
+      initialProps["systemColorScheme"] = style == .dark ? "dark" : "light"
 
       // ⚠ `superView`, NOT `view(withModuleName:)`. Expo's root view factory
       // routes `view` through its ExpoReactDelegate, which with no handlers —
@@ -262,7 +300,9 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
         rootView = expoFactory.superView(
           withModuleName: "bracemarkShare",
           initialProperties: initialProps,
-          launchOptions: nil
+          launchOptions: nil,
+          bundleConfiguration: RCTBundleConfiguration.default(),
+          devMenuConfiguration: Self.devMenuConfiguration()
         )
       } else {
         rootView = factory.rootViewFactory.view(

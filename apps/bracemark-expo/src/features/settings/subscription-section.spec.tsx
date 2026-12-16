@@ -115,7 +115,7 @@ const PLUS_PRODUCT = { id: 'plus', platform: 'ios', displayPrice: '€49.00' };
 test('states the free trial on the upgrade card when the store offers it', async () => {
   fetchStorePlanProductsMock.mockResolvedValue({ plus: PLUS_PRODUCT });
   storeOffersFreeTrialMock.mockResolvedValue(true);
-  const { getByTestId, getByText } = render(<SubscriptionSection />);
+  const { getByTestId, getByText } = await render(<SubscriptionSection />);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -127,7 +127,7 @@ test('states the free trial on the upgrade card when the store offers it', async
 
 test('omits the trial line when this store account is not eligible', async () => {
   fetchStorePlanProductsMock.mockResolvedValue({ plus: PLUS_PRODUCT });
-  const { getByTestId, queryByTestId } = render(<SubscriptionSection />);
+  const { getByTestId, queryByTestId } = await render(<SubscriptionSection />);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -147,7 +147,7 @@ test('holds the cards until the trial check answers, then shows price and trial 
       answerTrial = resolve;
     }),
   );
-  const { getByTestId, queryByTestId } = render(<SubscriptionSection />);
+  const { getByTestId, queryByTestId } = await render(<SubscriptionSection />);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -167,21 +167,21 @@ test('holds the cards until the trial check answers, then shows price and trial 
 });
 
 test('clears the restore notice when the status is refreshed', async () => {
-  const { getByText, queryByText } = render(<SubscriptionSection />);
+  const { getByText, queryByText } = await render(<SubscriptionSection />);
   // Flush the catalog effect, so its setState doesn't land outside act().
   await act(async () => {
     await Promise.resolve();
   });
 
   await act(async () => {
-    fireEvent.press(getByText('Restore purchases'));
+    await fireEvent.press(getByText('Restore purchases'));
   });
   expect(getByText(NO_PURCHASES)).toBeTruthy();
 
   // The web purchase is what Refresh finds — the verdict above is now false.
   subscription = PLUS_ON_PADDLE;
   await act(async () => {
-    fireEvent.press(getByText('Refresh'));
+    await fireEvent.press(getByText('Refresh'));
   });
 
   expect(getByText('Plus')).toBeTruthy();
@@ -194,13 +194,13 @@ test('clears the restore notice when the status is refreshed', async () => {
 // is mocked here: this pins only that the section ASKS it).
 test('shows the mapped sentence for a failed restore, never the thrown message', async () => {
   restoreStorePurchasesMock.mockRejectedValue(new Error('Request failed with status 409'));
-  const { getByText, queryByText } = render(<SubscriptionSection />);
+  const { getByText, queryByText } = await render(<SubscriptionSection />);
   await act(async () => {
     await Promise.resolve();
   });
 
   await act(async () => {
-    fireEvent.press(getByText('Restore purchases'));
+    await fireEvent.press(getByText('Restore purchases'));
   });
 
   expect(getByText('Could not restore your purchases. Please try again.')).toBeTruthy();
@@ -218,7 +218,7 @@ test('shows the storage readout for a plan with a published ceiling', async () =
     note: 'Images take the most storage: previews and the images in read-mode copies.',
     kept: null,
   };
-  const { getByTestId, getByText } = render(<SubscriptionSection />);
+  const { getByTestId, getByText } = await render(<SubscriptionSection />);
   await act(async () => {
     await Promise.resolve();
   });
@@ -237,7 +237,7 @@ test('says where the ceiling came from when it outlived the plan', async () => {
     note: 'Images take the most storage: previews and the images in read-mode copies.',
     kept: 'Your 5 GB of storage comes from your earlier Plus plan.',
   };
-  const { getByTestId, getByText } = render(<SubscriptionSection />);
+  const { getByTestId, getByText } = await render(<SubscriptionSection />);
   await act(async () => {
     await Promise.resolve();
   });
@@ -253,11 +253,11 @@ test('holds the screen until the storage read settles, capped', async () => {
   try {
     subscription = PLUS_ON_PADDLE;
     mockStorageSettled = false;
-    const { getByText, queryByTestId, getByTestId } = render(<SubscriptionSection />);
+    const { getByText, queryByTestId, getByTestId } = await render(<SubscriptionSection />);
     expect(getByText('Loading your subscription…')).toBeTruthy();
     expect(queryByTestId('subscription-plan')).toBeNull();
 
-    act(() => {
+    await act(() => {
       // REVEAL_WAIT_MS (3000) in the section.
       jest.advanceTimersByTime(3000);
     });
@@ -270,7 +270,7 @@ test('holds the screen until the storage read settles, capped', async () => {
 });
 
 test('draws no storage line when the readout has nothing to show', async () => {
-  const { queryByTestId } = render(<SubscriptionSection />);
+  const { queryByTestId } = await render(<SubscriptionSection />);
   await act(async () => {
     await Promise.resolve();
   });

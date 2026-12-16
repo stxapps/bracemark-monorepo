@@ -158,11 +158,15 @@ beforeEach(() => {
 test('counts a save from before its first await until the run ends', async () => {
   const claim = deferred<ReturnType<typeof link>[]>();
   mockReadPendingForPaths.mockReturnValue(claim.promise);
+  // The mode's re-read held open: an awaited act flushes one that has already
+  // resolved, so the run's first await is only observable while it is in flight.
+  const settings = deferred<{ deviceExtractionMode: typeof mockMode }>();
+  mockReadSettings.mockImplementationOnce(() => settings.promise);
 
-  const { getByText } = mount();
+  const { getByText } = await mount();
   expect(getByText(inFlight(0))).toBeTruthy();
 
-  act(() => {
+  await act(() => {
     fetchPreviewsNow(['links/a.enc']);
   });
   // Nothing has been claimed, or even looked up: the run is on its first await,
@@ -173,6 +177,7 @@ test('counts a save from before its first await until the run ends', async () =>
   expect(getByText(inFlight(1))).toBeTruthy();
 
   await act(async () => {
+    settings.resolve({ deviceExtractionMode: mockMode });
     claim.resolve([link('links/a.enc')]);
     await claim.promise;
   });
@@ -186,8 +191,8 @@ test('releases what it counted when the fetch never lands', async () => {
   const claim = deferred<ReturnType<typeof link>[]>();
   mockReadPendingForPaths.mockReturnValue(claim.promise);
 
-  const { getByText } = mount();
-  act(() => {
+  const { getByText } = await mount();
+  await act(() => {
     fetchPreviewsNow(['links/a.enc', 'links/b.enc']);
   });
   expect(getByText(inFlight(2))).toBeTruthy();
@@ -208,8 +213,8 @@ test('counts nothing at `off`, where the gesture itself is declined', async () =
   const claim = deferred<ReturnType<typeof link>[]>();
   mockReadPendingForPaths.mockReturnValue(claim.promise);
 
-  const { getByText } = mount();
-  act(() => {
+  const { getByText } = await mount();
+  await act(() => {
     fetchPreviewsNow(['links/a.enc']);
   });
 
@@ -225,7 +230,7 @@ test('declines a gesture the store says is `off`, whatever the render still hold
   mockReadSettings.mockResolvedValue({ deviceExtractionMode: 'off' });
   mockReadPendingForPaths.mockResolvedValue([link('links/a.enc')]);
 
-  const { getByText } = mount();
+  const { getByText } = await mount();
   await act(async () => {
     fetchPreviewsNow(['links/a.enc']);
     await Promise.resolve();
@@ -243,7 +248,7 @@ test('takes the opt-in from the same read', async () => {
   mockReadSettings.mockResolvedValue({ deviceExtractionMode: 'all' });
   mockReadPendingForPaths.mockResolvedValue([link('links/a.enc')]);
 
-  mount();
+  await mount();
   await act(async () => {
     fetchPreviewsNow(['links/a.enc']);
     await Promise.resolve();
@@ -272,7 +277,7 @@ test('starts Generate all when it is pressed while an auto step is in flight', a
   const autoStep = deferred<number>();
   mockRunBatch.mockReturnValueOnce(autoStep.promise);
 
-  mount();
+  await mount();
   await waitFor(() => expect(mockRunBatch).toHaveBeenCalledTimes(1));
 
   await act(async () => {
@@ -305,7 +310,7 @@ test('hands the unreadable record to the gesture, the auto drain and the library
   mockReadPendingForPaths.mockResolvedValue([link('links/a.enc')]);
   mockReadPage.mockResolvedValue({ links: [link('links/b.enc')], cursor: null });
 
-  mount();
+  await mount();
   await waitFor(() => expect(mockRunBatch).toHaveBeenCalled()); // the auto drain
   await act(async () => {
     fetchPreviewsNow(['links/a.enc']);
@@ -337,30 +342,30 @@ describe('the displayed page', () => {
 
   const pagesSeen = () => new Set(mockProbePages).size;
 
-  test('commits a fling of reports once, as the last page, after the list holds still', () => {
-    mount();
+  test('commits a fling of reports once, as the last page, after the list holds still', async () => {
+    await mount();
     const before = pagesSeen();
-    act(() => {
+    await act(() => {
       for (let i = 0; i < 30; i += 1)
         reportDisplayedLinkPaths([`links/${i}.enc`, `links/${i + 1}.enc`]);
     });
-    act(() => void jest.advanceTimersByTime(249));
+    await act(() => void jest.advanceTimersByTime(249));
     expect(pagesSeen()).toBe(before);
 
-    act(() => void jest.advanceTimersByTime(1));
+    await act(() => void jest.advanceTimersByTime(1));
     expect(pagesSeen()).toBe(before + 1);
     expect(mockProbePages.at(-1)).toEqual(['links/29.enc', 'links/30.enc']);
   });
 
   // The positive control for the other direction: leaving the pane must stop the drain
   // working its page now, not a settle later.
-  test('commits an empty page at once', () => {
-    mount();
-    act(() => reportDisplayedLinkPaths(['links/a.enc']));
-    act(() => void jest.advanceTimersByTime(250));
+  test('commits an empty page at once', async () => {
+    await mount();
+    await act(() => reportDisplayedLinkPaths(['links/a.enc']));
+    await act(() => void jest.advanceTimersByTime(250));
     expect(mockProbePages.at(-1)).toEqual(['links/a.enc']);
 
-    act(() => reportDisplayedLinkPaths([]));
+    await act(() => reportDisplayedLinkPaths([]));
     expect(mockProbePages.at(-1)).toEqual([]);
   });
 });

@@ -511,7 +511,7 @@ export async function saveSharedDraft(
     if (!group) throw new Error('saveSharedDraft: no App Group container');
     const dir = outboxDir(group);
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    new File(dir, `${draft.id}.json`).write(JSON.stringify(draft));
+    new File(dir, `${draft.id}.json`).writeSync(JSON.stringify(draft));
     // Best-effort encrypt + PUT on top of the durable outbox write
     // (share-upload.ts) — buys cross-device freshness when it lands, loses
     // nothing when it doesn't (offline, no mirrored session, process reaped
@@ -694,7 +694,7 @@ function quarantine(group: Directory, entry: File): void {
   try {
     const dir = failedDir(group);
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    entry.move(dir);
+    entry.moveSync(dir);
   } catch {
     // Leave it where it is; the next drain will try again.
   }
@@ -834,7 +834,7 @@ function markShareHandoff(linkId: string): void {
   try {
     const dir = handoffDir();
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    new File(dir, linkId).write(linkId);
+    new File(dir, linkId).writeSync(linkId);
   } catch {
     // The link is saved and queued either way.
   }
@@ -897,7 +897,7 @@ export async function refreshShareTaxonomy(): Promise<void> {
   if (getSession()?.username !== owner) return;
   const file = taxonomyFile(group);
   if (!file.exists) file.create({ intermediates: true, overwrite: true });
-  file.write(JSON.stringify(taxonomy));
+  file.writeSync(JSON.stringify(taxonomy));
 }
 
 // Remove everything share-related from the App Group container — part of the

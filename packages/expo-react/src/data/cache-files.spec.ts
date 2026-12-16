@@ -49,18 +49,18 @@ describe('newExportFile', () => {
       /^file:\/\/\/cache\/bracemark-exports\/[^/]+\/Bracemark backup 2026-01-01.zip$/,
     );
     // The directory exists, so the run's write does not depend on `intermediates`.
-    file.write('zip');
+    file.writeSync('zip');
     expect(listFileUris()).toEqual([file.uri]);
   });
 
   it('keeps the previous backup until the replacement has been written', () => {
     const old = newExportFile('backup.zip');
-    old.write('only surviving copy');
+    old.writeSync('only surviving copy');
     const next = newExportFile('backup.zip');
 
     expect(next.uri).not.toBe(old.uri);
     expect(listFileUris()).toEqual([old.uri]);
-    next.write('replacement');
+    next.writeSync('replacement');
     expect(old.exists).toBe(true);
 
     finishExportFile(next);
@@ -76,18 +76,18 @@ describe('newScratchFile', () => {
     const file = newScratchFile('extract-1');
 
     expect(file.uri).toBe('file:///cache/bracemark-scratch/extract-1');
-    file.write('a preview in transit');
+    file.writeSync('a preview in transit');
     expect(listFileUris()).toEqual([file.uri]);
   });
 
   // The sweep deletes the directory itself, and so can an OS purge. The next operation
   // must not find it missing.
   it('makes the directory again after the sweep has taken it', () => {
-    newScratchFile('extract-1').write('before');
+    newScratchFile('extract-1').writeSync('before');
     clearCacheFiles();
 
     const next = newScratchFile('extract-2');
-    next.write('after');
+    next.writeSync('after');
 
     expect(listFileUris()).toEqual([next.uri]);
   });
@@ -134,8 +134,8 @@ describe('deletePickedCopy', () => {
 
 describe('clearCacheFiles', () => {
   it('removes the export, the scratch a killed run left, and everything the pickers left', () => {
-    newExportFile('Bracemark backup 2026-01-01.zip').write('zip');
-    newScratchFile('extract-1').write('a preview in transit');
+    newExportFile('Bracemark backup 2026-01-01.zip').writeSync('zip');
+    newScratchFile('extract-1').writeSync('a preview in transit');
     park('DocumentPicker', 'bookmarks.html');
     park('ImagePicker', 'photo.jpg');
     park('ImageManipulator', 'resized.jpg');

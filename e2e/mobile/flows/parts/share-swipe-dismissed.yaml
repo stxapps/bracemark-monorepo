@@ -15,7 +15,11 @@ appId: com.bracemark.app
     timeout: 10000
 - assertNotVisible:
     id: 'share-backdrop'
-- assertVisible: 'Bracemark'
+# Waited for rather than asserted at once: on iOS 27 the system share sheet's
+# row is on screen before the snapshot carries it (2026-12-16).
+- extendedWaitUntil:
+    visible: 'Bracemark'
+    timeout: 10000
 - takeScreenshot: share-compose-dismissed
 
 # Hand the device back with nothing over Safari: the system sheet is a popover

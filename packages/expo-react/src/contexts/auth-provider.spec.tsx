@@ -165,7 +165,7 @@ const status = () => textOf('status');
 
 async function signedIn(patch: Partial<SessionRecord> = {}) {
   stub.__setPersisted(session(patch));
-  renderProvider();
+  await renderProvider();
   await waitFor(() => expect(status()).toBe('authenticated'));
   statuses.length = 0;
   mockClearData.mockClear();
@@ -194,16 +194,26 @@ beforeEach(() => {
 
 describe('hydration', () => {
   it('starts at loading, so nothing flashes a signed-out screen', async () => {
-    renderProvider();
+    // The read held open: an awaited render flushes a hydration that has already
+    // resolved, so `loading` is only observable while it is still in flight.
+    let releaseLoad: (() => void) | undefined;
+    jest.mocked(stub.loadSession).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseLoad = () => resolve(null);
+        }),
+    );
+    await renderProvider();
 
     expect(status()).toBe('loading');
+    await act(async () => releaseLoad?.());
     await waitFor(() => expect(status()).toBe('unauthenticated'));
   });
 
   it('adopts a persisted session in the state it was persisted with', async () => {
     stub.__setPersisted(session({ state: 'expired' }));
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(status()).toBe('authenticated'));
     expect(textOf('username')).toBe('alice');
@@ -216,7 +226,7 @@ describe('hydration', () => {
     stub.__setPersisted({ ...session(), expiresAt: Date.now() - YEAR } as SessionRecord);
     jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * YEAR);
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(status()).toBe('authenticated'));
     expect(mockClearData).not.toHaveBeenCalled();
@@ -226,14 +236,14 @@ describe('hydration', () => {
   it('assigns and persists a generation for a pre-redesign record', async () => {
     stub.__setPersisted(session({ generation: '' }));
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(status()).toBe('authenticated'));
     expect(stub.__persisted()?.generation).not.toBe('');
   });
 
   it('finishes an interrupted teardown when the store has no session', async () => {
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     expect(mockClearData).toHaveBeenCalledTimes(1);
@@ -243,7 +253,7 @@ describe('hydration', () => {
   it('resolves to signed-out WITHOUT wiping if secure-store cannot be read', async () => {
     (store.loadSession as jest.Mock).mockRejectedValueOnce(new Error('keychain unavailable'));
 
-    renderProvider();
+    await renderProvider();
 
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     expect(mockClearData).not.toHaveBeenCalled();
@@ -279,7 +289,7 @@ describe('the rule, as a table', () => {
   it('wipes on `session_revoked` during this generation’s own sign-out as signed-out', async () => {
     await signedIn();
     let signOut: EndWindow | undefined;
-    act(() => {
+    await act(() => {
       signOut = auth.beginSignOut({ generation: 'gen-1' });
     });
 
@@ -294,7 +304,7 @@ describe('the rule, as a table', () => {
 
   it('still reads `session_revoked` as a remote wipe outside its sign-out window', async () => {
     await signedIn();
-    act(() => {
+    await act(() => {
       // Another generation's window, and this one's, opened and closed.
       auth.beginSignOut({ generation: 'gen-0' });
       auth.beginSignOut({ generation: 'gen-1' }).close();
@@ -314,7 +324,7 @@ describe('the rule, as a table', () => {
   it('wipes on `session_revoked` for any generation of the account being deleted as signed-out, once the deletion succeeded', async () => {
     await signedIn({ generation: 'gen-2' });
     let deletion: EndWindow | undefined;
-    act(() => {
+    await act(() => {
       deletion = auth.beginSignOut({ username: 'alice' });
     });
 
@@ -323,7 +333,7 @@ describe('the rule, as a table', () => {
     expect(status()).toBe('authenticated');
     expect(mockClearData).not.toHaveBeenCalled();
 
-    act(() => deletion?.answered(true));
+    await act(() => deletion?.answered(true));
 
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     expect(mockClearData).toHaveBeenCalledTimes(1);
@@ -338,7 +348,7 @@ describe('the rule, as a table', () => {
   it('wipes as revoked when the deletion it waited for was refused', async () => {
     await signedIn();
     let deletion: EndWindow | undefined;
-    act(() => {
+    await act(() => {
       deletion = auth.beginSignOut({ username: 'alice' });
     });
 
@@ -346,7 +356,7 @@ describe('the rule, as a table', () => {
     expect(status()).toBe('authenticated');
 
     // The hook's `finally`: closed with no answer, which answers no.
-    act(() => deletion?.close());
+    await act(() => deletion?.close());
 
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     expect(mockClearData).toHaveBeenCalledTimes(1);
@@ -356,7 +366,7 @@ describe('the rule, as a table', () => {
 
   it('wipes as revoked when the deletion answered no before the verdict', async () => {
     await signedIn();
-    act(() => {
+    await act(() => {
       const deletion = auth.beginSignOut({ username: 'alice' });
       deletion.answered(false);
     });
@@ -369,7 +379,7 @@ describe('the rule, as a table', () => {
 
   it('reads `session_revoked` as a remote wipe while only another account is being deleted', async () => {
     await signedIn();
-    act(() => {
+    await act(() => {
       // Never answered: a window for another account holds no verdict of this one's.
       auth.beginSignOut({ username: 'bob' });
     });
@@ -431,7 +441,7 @@ describe('the probe', () => {
     expect(apiCall).toHaveBeenCalledTimes(1);
     expect(apiCall).toHaveBeenCalledWith(sessionProbeEndpoint, {});
 
-    act(() => listeners.forEach((listener) => listener('active')));
+    await act(() => listeners.forEach((listener) => listener('active')));
     expect(apiCall).toHaveBeenCalledTimes(2);
     jest.restoreAllMocks();
   });
@@ -500,7 +510,7 @@ describe('setSession', () => {
   // Every local write is fenced on the account's ownership row, and a sync cycle
   // may never create it. A session persisted without it could write nothing.
   it('adopts nothing when claiming the account ownership fails', async () => {
-    renderProvider();
+    await renderProvider();
     await waitFor(() => expect(status()).toBe('unauthenticated'));
     const failure = new Error('the data store is unavailable');
     (syncStore.beginInitialSync as jest.Mock).mockRejectedValueOnce(failure);
@@ -514,7 +524,7 @@ describe('setSession', () => {
   });
 
   it('persists a fresh active generation and flips to authenticated', async () => {
-    renderProvider();
+    await renderProvider();
     await waitFor(() => expect(status()).toBe('unauthenticated'));
 
     await act(async () => void (await auth.setSession(session({ username: 'bob' }))));
@@ -553,7 +563,7 @@ describe('endSession', () => {
   it('closes the gate before the wipe, and redirects only after it', async () => {
     releaseWipe = () => undefined; // hold the wipe open
     let ended: Promise<void>;
-    act(() => {
+    await act(() => {
       ended = auth.endSession(SIGNED_IN);
     });
 
@@ -645,10 +655,10 @@ describe('endSession', () => {
 });
 
 describe('useAuth', () => {
-  it('refuses to be used outside the provider', () => {
+  it('refuses to be used outside the provider', async () => {
     const noise = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    expect(() => render(<Probe />)).toThrow(/AuthProvider/);
+    await expect(render(<Probe />)).rejects.toThrow(/AuthProvider/);
 
     noise.mockRestore();
   });

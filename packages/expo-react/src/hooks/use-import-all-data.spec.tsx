@@ -55,8 +55,8 @@ beforeEach(() => {
 it.each(['import-what-fits', 'cancel'] as const)(
   'removes the picked copy once the run settles (%s)',
   async (quotaAnswer) => {
-    const { result } = renderHook(() => useImportAllData());
-    act(() => result.current.run(file));
+    const { result } = await renderHook(() => useImportAllData());
+    await act(() => result.current.run(file));
     // Still running: the orchestrator may not have read it yet.
     expect(mockDeletePickedCopy).not.toHaveBeenCalled();
 
@@ -69,10 +69,10 @@ it.each(['import-what-fits', 'cancel'] as const)(
 );
 
 it('settles an unanswered quota prompt when its screen unmounts', async () => {
-  const { result, unmount } = renderHook(() => useImportAllData());
-  act(() => result.current.run(file));
+  const { result, unmount } = await renderHook(() => useImportAllData());
+  await act(() => result.current.run(file));
   expect(result.current.state.phase).toBe('quota');
-  unmount();
+  await unmount();
   await act(async () => undefined);
   expect(answer).toBe('cancel');
   expect(settled).toBe(true);
@@ -92,17 +92,17 @@ it('cancels a prompt that arrives after the screen has already unmounted', async
       throw new Error('cancelled');
     },
   );
-  const { result, unmount } = renderHook(() => useImportAllData());
-  act(() => result.current.run(file));
-  unmount();
+  const { result, unmount } = await renderHook(() => useImportAllData());
+  await act(() => result.current.run(file));
+  await unmount();
   await act(async () => continueParse());
   expect(answer).toBe('cancel');
   expect(settled).toBe(true);
 });
 
 it('still resumes an accepted import and requests its sync', async () => {
-  const { result } = renderHook(() => useImportAllData());
-  act(() => result.current.run(file));
+  const { result } = await renderHook(() => useImportAllData());
+  await act(() => result.current.run(file));
   await act(async () => result.current.answerQuota('import-what-fits'));
   expect(answer).toBe('import-what-fits');
   expect(result.current.state.phase).toBe('done');
@@ -129,18 +129,18 @@ describe('a run that outlives its view', () => {
   });
 
   it('shows the next view its progress and refuses to start a second', async () => {
-    const first = renderHook(() => useImportAllData());
-    act(() => first.result.current.run(file));
-    first.unmount();
+    const first = await renderHook(() => useImportAllData());
+    await act(() => first.result.current.run(file));
+    await first.unmount();
 
-    const second = renderHook(() => useImportAllData());
+    const second = await renderHook(() => useImportAllData());
     expect(second.result.current.state).toEqual({
       phase: 'running',
       step: 'items',
       done: 200,
       total: 1000,
     });
-    act(() => second.result.current.run(file));
+    await act(() => second.result.current.run(file));
     expect(mockImport).toHaveBeenCalledTimes(1);
 
     await act(async () => finish());
@@ -149,37 +149,37 @@ describe('a run that outlives its view', () => {
   });
 
   it('keeps the receipt of a run that finished with no view for the next one', async () => {
-    const first = renderHook(() => useImportAllData());
-    act(() => first.result.current.run(file));
-    first.unmount();
+    const first = await renderHook(() => useImportAllData());
+    await act(() => first.result.current.run(file));
+    await first.unmount();
     await act(async () => finish());
 
-    const second = renderHook(() => useImportAllData());
+    const second = await renderHook(() => useImportAllData());
     expect(second.result.current.state).toEqual({
       phase: 'done',
       outcome: { linkCount: 1000 },
     });
-    second.unmount();
+    await second.unmount();
     // Leaving takes effect a microtask later (the hook's cleanup says why), and a
     // real navigation back is never that quick.
     await act(async () => undefined);
 
     // Seen once; the view after that starts over.
-    const third = renderHook(() => useImportAllData());
+    const third = await renderHook(() => useImportAllData());
     expect(third.result.current.state.phase).toBe('idle');
   });
 
   it('starts the next view idle once the watched run has settled', async () => {
-    const first = renderHook(() => useImportAllData());
-    act(() => first.result.current.run(file));
+    const first = await renderHook(() => useImportAllData());
+    await act(() => first.result.current.run(file));
     await act(async () => finish());
     expect(first.result.current.state.phase).toBe('done');
-    first.unmount();
+    await first.unmount();
     // Leaving takes effect a microtask later (the hook's cleanup says why), and a
     // real navigation back is never that quick.
     await act(async () => undefined);
 
-    const second = renderHook(() => useImportAllData());
+    const second = await renderHook(() => useImportAllData());
     expect(second.result.current.state.phase).toBe('idle');
     // `writing` is already resolved, so this run settles at once — inside act, so its
     // `done` lands in the test rather than after it.

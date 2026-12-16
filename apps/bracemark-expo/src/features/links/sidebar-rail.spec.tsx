@@ -80,20 +80,20 @@ beforeEach(() => {
   jest.mocked(readSidebarRailCollapsed).mockReturnValue(false);
 });
 
-it('docks on a wide window, and never on a narrow one whatever is stored', () => {
-  mount();
+it('docks on a wide window, and never on a narrow one whatever is stored', async () => {
+  await mount();
   expect(state()).toBe('wide=true docked=true');
 
   mockWide = false;
   jest.mocked(readSidebarRailCollapsed).mockReturnValue(false);
-  screen.unmount();
-  mount();
+  await screen.unmount();
+  await mount();
   expect(state()).toBe('wide=false docked=false');
   expect(screen.queryByTestId('sidebar-rail-show')).toBeNull();
 });
 
 // The FIRST frame already has the stored answer — nothing a later effect fixes.
-it('reads a put-away rail on the mounting render', () => {
+it('reads a put-away rail on the mounting render', async () => {
   jest.mocked(readSidebarRailCollapsed).mockReturnValue(true);
   const renders: string[] = [];
   function Recorder() {
@@ -101,7 +101,7 @@ it('reads a put-away rail on the mounting render', () => {
     renders.push(String(docked));
     return null;
   }
-  render(
+  await render(
     <SidebarRailProvider>
       <Recorder />
     </SidebarRailProvider>,
@@ -109,21 +109,21 @@ it('reads a put-away rail on the mounting render', () => {
   expect(renders).not.toContain('true');
 });
 
-it('puts the rail away and brings it back, persisting each', () => {
-  mount();
-  fireEvent.press(screen.getByTestId('sidebar-rail-hide'));
+it('puts the rail away and brings it back, persisting each', async () => {
+  await mount();
+  await fireEvent.press(screen.getByTestId('sidebar-rail-hide'));
   expect(state()).toBe('wide=true docked=false');
   expect(writeSidebarRailCollapsed).toHaveBeenLastCalledWith(true);
   expect(screen.queryByTestId('sidebar-rail-hide')).toBeNull();
 
-  fireEvent.press(screen.getByTestId('sidebar-rail-show'));
+  await fireEvent.press(screen.getByTestId('sidebar-rail-show'));
   expect(state()).toBe('wide=true docked=true');
   expect(writeSidebarRailCollapsed).toHaveBeenLastCalledWith(false);
 });
 
-it('throws outside its provider rather than guessing a layout', () => {
+it('throws outside its provider rather than guessing a layout', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
-  expect(() => render(<Probe />)).toThrow(/SidebarRailProvider/);
+  await expect(render(<Probe />)).rejects.toThrow(/SidebarRailProvider/);
 });
 
 describe('the width grip', () => {
@@ -139,8 +139,8 @@ describe('the width grip', () => {
 
   // An accessibility element at all — a View is not one by default, and without
   // it VoiceOver never lands on the grip to hear its value or step it.
-  it('is a named adjustable element that announces its step', () => {
-    mountGrip();
+  it('is a named adjustable element that announces its step', async () => {
+    await mountGrip();
     expect(screen.getByRole('adjustable', { name: 'Sidebar width' })).toBe(grip());
     expect(grip().props.accessibilityValue).toEqual({ text: 'Narrow' });
   });
@@ -149,13 +149,13 @@ describe('the width grip', () => {
   // (Android gives a child of the rail no touch past the rail's own edge), so
   // nothing but this offset keeps it on the edge, mid-drag included. A grip left
   // behind a snap is a pill floating in the list and an edge with no grip.
-  it('sits across the edge, and stays on it through a drag', () => {
+  it('sits across the edge, and stays on it through a drag', async () => {
     let rail: ReturnType<typeof useSidebarRail> | undefined;
     function Reader() {
       rail = useSidebarRail();
       return null;
     }
-    render(
+    await render(
       <SidebarRailProvider>
         <Reader />
         <RailWidthHandle />
@@ -163,20 +163,20 @@ describe('the width grip', () => {
     );
     expect(grip().props.style).toEqual({ left: 256, width: 48 });
 
-    act(() => rail?.setDragTarget(320));
+    await act(() => rail?.setDragTarget(320));
     expect(grip().props.style).toEqual({ left: 296, width: 48 });
   });
 
   // Lit from the touch itself, and out again on every way a touch ends: on iOS a
   // press that never moved ends with no call from the pan, so a pill lit through
   // the gesture stays lit. A drag cancels the touch, and has to keep it lit.
-  it('lights on touch and goes out however the touch ends', () => {
+  it('lights on touch and goes out however the touch ends', async () => {
     let rail: ReturnType<typeof useSidebarRail> | undefined;
     function Reader() {
       rail = useSidebarRail();
       return null;
     }
-    render(
+    await render(
       <SidebarRailProvider>
         <Reader />
         <RailWidthHandle />
@@ -188,62 +188,62 @@ describe('the width grip', () => {
     };
     expect(lit()).toBe(false);
 
-    fireEvent(grip(), 'touchStart');
+    await fireEvent(grip(), 'touchStart');
     expect(lit()).toBe(true);
-    fireEvent(grip(), 'touchEnd');
+    await fireEvent(grip(), 'touchEnd');
     expect(lit()).toBe(false);
 
-    fireEvent(grip(), 'touchStart');
-    act(() => rail?.setDragTarget(320));
-    fireEvent(grip(), 'touchCancel');
+    await fireEvent(grip(), 'touchStart');
+    await act(() => rail?.setDragTarget(320));
+    await fireEvent(grip(), 'touchCancel');
     expect(lit()).toBe(true);
-    act(() => rail?.setDragTarget(null));
+    await act(() => rail?.setDragTarget(null));
     expect(lit()).toBe(false);
   });
 
   // Written under the window's OWN shape, so the other shape keeps its width.
-  it('steps narrower for this window shape', () => {
-    mountGrip();
-    adjust('decrement');
+  it('steps narrower for this window shape', async () => {
+    await mountGrip();
+    await adjust('decrement');
     expect(writeSidebarRailWidth).toHaveBeenLastCalledWith('portrait', 240);
   });
 
   // The upright 11" offers up to 320: there is no wider step to write there, and
   // writing 360 anyway would dock at 320 and announce Wide.
-  it('steps no wider than this window offers', () => {
+  it('steps no wider than this window offers', async () => {
     mockRail = { ...UPRIGHT_11, width: 320 };
-    mountGrip();
-    adjust('increment');
+    await mountGrip();
+    await adjust('increment');
     expect(writeSidebarRailWidth).not.toHaveBeenCalled();
 
     mockRail = { shape: 'landscape', width: 360, steps: [240, 280, 320, 360, 400] };
-    screen.unmount();
-    mountGrip();
-    adjust('increment');
+    await screen.unmount();
+    await mountGrip();
+    await adjust('increment');
     expect(writeSidebarRailWidth).toHaveBeenLastCalledWith('landscape', 400);
   });
 });
 
 // Mid-drag the rail is laid out at the step the edge is over, and the Drawer and
 // the card grid both read it from `width` — so that is what has to move.
-it("reports a drag's step as the width, and the narrowest over the collapse zone", () => {
+it("reports a drag's step as the width, and the narrowest over the collapse zone", async () => {
   let rail: ReturnType<typeof useSidebarRail> | undefined;
   function Reader() {
     rail = useSidebarRail();
     return null;
   }
-  render(
+  await render(
     <SidebarRailProvider>
       <Reader />
     </SidebarRailProvider>,
   );
   expect(rail?.width).toBe(280);
 
-  act(() => rail?.setDragTarget(320));
+  await act(() => rail?.setDragTarget(320));
   expect(rail?.width).toBe(320);
   expect(rail?.settledWidth).toBe(280);
-  act(() => rail?.setDragTarget('collapse'));
+  await act(() => rail?.setDragTarget('collapse'));
   expect(rail?.width).toBe(240);
-  act(() => rail?.setDragTarget(null));
+  await act(() => rail?.setDragTarget(null));
   expect(rail?.width).toBe(280);
 });

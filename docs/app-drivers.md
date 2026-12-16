@@ -1050,8 +1050,10 @@ accessibility size above it render the same.
 Measured 2026-11-23 on an iPhone SE simulator:
 
 - **`hideKeyboard` fails** with "Couldn't hide the keyboard", so
-  `flows/subflows/sign-in-fields.yaml` can't sign in there. Tap `sign-in-submit`
-  with the keyboard up instead.
+  `flows/subflows/sign-in-fields.yaml` couldn't sign in there. Since SDK 58 it
+  fails this way on every iPhone, and the auth flows tap `auth-screen-title`
+  instead (`flows/subflows/dismiss-keyboard.yaml`). The SE has not been re-run
+  with that change.
 - A fresh simulator's first `openurl` asks _Open in "Bracemark"?_. Tap `Open`,
   and make that step optional, since later runs don't ask.
 - On `plus-worst`, the first visible `link-options` button sits under the

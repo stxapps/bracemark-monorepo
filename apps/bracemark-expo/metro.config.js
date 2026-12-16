@@ -160,6 +160,10 @@ const nxConfig = withNxMetro(mergeConfig(defaultConfig, customConfig), {
 //     8.0 MB and 210,757 lines instead of 3.2 MB minified. The engine itself
 //     stays (and is set here if Expo ever stops adding it): this process does
 //     run Hermes, and a release build bundles for it.
+// The share entry, and the customResolverOptions key its dev request carries
+// (the worklets guard below).
+const SHARE_ENTRY = 'index.share.js';
+const SHARE_BUNDLE_OPTION = 'shareBundle';
 const productionShareBundle = process.env.BRACEMARK_SHARE_DEV_BUNDLE !== '1';
 const shareConfig = {
   ...nxConfig,
@@ -180,7 +184,40 @@ shareConfig.server.rewriteRequestUrl = (url) => {
     params.set('dev', 'false');
     params.set('minify', 'true');
   }
+  // Read back by the resolver below, as `customResolverOptions.shareBundle`.
+  params.set(`resolver.${SHARE_BUNDLE_OPTION}`, '1');
   return rewritten.startsWith('/') ? `${parsed.pathname}${parsed.search}` : parsed.toString();
+};
+
+// THE SHARE BUNDLE NEVER LOADS react-native-worklets. Saving loads
+// react-native-quick-crypto, whose react-native-nitro-modules runs
+// `installWorkletsSupport()` on import — a try/catch'd `require` of
+// react-native-worklets — and with Worklets' native module linked that require
+// builds its UI runtime, a second Hermes runtime in a process capped at 120 MB
+// (docs/share-sheet.md, _the share extension has almost no memory to spare_,
+// rule 3). Until SDK 58 the extension simply didn't link Worklets. From
+// Reanimated 4.7 it has to: Reanimated registers a Fabric component
+// (REASharedTransitionBoundary), a library that does cannot be left out of the
+// extension (plugins/with-share-extension/podfile.js, its ⚠), and Reanimated's
+// pod depends on Worklets'. So the guard moved here: in the share bundle the
+// module resolves empty, nitro's require finds no `registerCustomSerializable`,
+// the catch takes it, and the native module is never asked for — the same
+// outcome as an unlinked one. The app's bundle is untouched.
+//
+// Which bundle this is: a Release build's share bundle is its own
+// `export:embed` process with ENTRY_FILE at the share entry (target.js); a dev
+// server serves both, so the share request carries `resolver.shareBundle=1`
+// from the rewrite above, which Metro hands resolvers as customResolverOptions.
+const shareBundleBuild = (process.env.ENTRY_FILE ?? '').endsWith(`/${SHARE_ENTRY}`);
+const resolveAppRequest = nxConfig.resolver?.resolveRequest;
+shareConfig.resolver = {
+  ...nxConfig.resolver,
+  resolveRequest: (context, moduleName, platform) => {
+    const shareBundle =
+      shareBundleBuild || context.customResolverOptions?.[SHARE_BUNDLE_OPTION] === '1';
+    if (shareBundle && moduleName === 'react-native-worklets') return { type: 'empty' };
+    return (resolveAppRequest ?? context.resolveRequest)(context, moduleName, platform);
+  },
 };
 
 module.exports = withUniwindConfig(shareConfig, {

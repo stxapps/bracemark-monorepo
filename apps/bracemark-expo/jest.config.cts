@@ -15,6 +15,10 @@ module.exports = {
   // under out-tsc/, and a `.spec.d.ts` there matches jest's default testMatch —
   // running it as an empty suite fails with "must contain at least one test".
   testPathIgnorePatterns: ['/node_modules/', '/out-tsc/'],
+  // React Native's resolver (jest-expo's preset) with Reanimated's chained in
+  // front of it — see the file for why both. `setUpTests()` in setup.ts is
+  // the other half of Reanimated's.
+  resolver: '<rootDir>/src/testing/jest-resolver.js',
   moduleNameMapper: {
     '[.]svg$': '@nx/expo/plugins/jest/svg-mock',
     '[.]css$': '<rootDir>/src/testing/css-mock.js',

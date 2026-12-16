@@ -18,41 +18,44 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('a long list mounts a screenful at once and the rest a slice a frame', () => {
+test('a long list mounts a screenful at once and the rest a slice a frame', async () => {
   const total = FIRST_SLICE + 2 * SLICE + 3;
-  const { result } = renderHook(() => useProgressiveCount(total));
+  const { result } = await renderHook(() => useProgressiveCount(total));
 
   // The commit the navigation makes carries only the first slice.
   expect(result.current).toBe(FIRST_SLICE);
-  frame();
+  await frame();
   expect(result.current).toBe(FIRST_SLICE + SLICE);
-  frame();
+  await frame();
   expect(result.current).toBe(FIRST_SLICE + 2 * SLICE);
-  frame();
+  await frame();
   expect(result.current).toBe(total);
   // Filled: nothing is left scheduled to move it.
-  frame();
+  await frame();
   expect(result.current).toBe(total);
 });
 
-test('a short list mounts whole in the first commit', () => {
-  const { result } = renderHook(() => useProgressiveCount(FIRST_SLICE - 1));
+test('a short list mounts whole in the first commit', async () => {
+  const { result } = await renderHook(() => useProgressiveCount(FIRST_SLICE - 1));
   expect(result.current).toBe(FIRST_SLICE - 1);
 });
 
-test('rows a sync adds after the fill arrive in slices too', () => {
-  const { result, rerender } = renderHook(({ total }) => useProgressiveCount(total), {
-    initialProps: { total: FIRST_SLICE },
-  });
+test('rows a sync adds after the fill arrive in slices too', async () => {
+  const { result, rerender } = await renderHook(
+    ({ total }: { total: number }) => useProgressiveCount(total),
+    {
+      initialProps: { total: FIRST_SLICE },
+    },
+  );
   expect(result.current).toBe(FIRST_SLICE);
 
   const grown = FIRST_SLICE + 3 * SLICE;
-  rerender({ total: grown });
+  await rerender({ total: grown });
   // Not all at once: the commit that brought them carries none of them.
   expect(result.current).toBe(FIRST_SLICE);
-  frame();
+  await frame();
   expect(result.current).toBe(FIRST_SLICE + SLICE);
-  frame();
-  frame();
+  await frame();
+  await frame();
   expect(result.current).toBe(grown);
 });

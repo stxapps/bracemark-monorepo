@@ -65,23 +65,23 @@ beforeEach(() => {
 });
 
 it('keeps the list tree when an items write changed no list', async () => {
-  const { result } = renderHook(() => useLists());
+  const { result } = await renderHook(() => useLists());
   await waitFor(() => expect(result.current.length).toBeGreaterThan(1));
   const tree = result.current;
 
-  act(() => writeItems());
+  await act(() => writeItems());
   await settle();
 
   expect(result.current).toBe(tree);
 });
 
 it('rebuilds the list tree when a list did change', async () => {
-  const { result } = renderHook(() => useLists());
+  const { result } = await renderHook(() => useLists());
   await waitFor(() => expect(result.current.length).toBeGreaterThan(1));
   const tree = result.current;
 
   mockListName = 'Play';
-  act(() => writeItems());
+  await act(() => writeItems());
   await settle();
 
   expect(result.current).not.toBe(tree);
@@ -89,23 +89,23 @@ it('rebuilds the list tree when a list did change', async () => {
 });
 
 it('keeps the tag tree when an items write changed no tag', async () => {
-  const { result } = renderHook(() => useTags());
+  const { result } = await renderHook(() => useTags());
   await waitFor(() => expect(result.current).toHaveLength(1));
   const tree = result.current;
 
-  act(() => writeItems());
+  await act(() => writeItems());
   await settle();
 
   expect(result.current).toBe(tree);
 });
 
 it('keeps the layout options and theme when an items write changed no setting', async () => {
-  const { result } = renderHook(() => useSettings());
+  const { result } = await renderHook(() => useSettings());
   await settle();
   await settle();
   const { layoutOptions, theme, keepOnSave } = result.current;
 
-  act(() => writeItems());
+  await act(() => writeItems());
   await settle();
 
   expect(result.current.layoutOptions).toBe(layoutOptions);

@@ -30,13 +30,14 @@ import { Text } from '../components/ui/text';
 jest.mock('../features/share/share-root', () => ({ ShareRoot: () => null }));
 jest.mock('../polyfills', () => ({}));
 
-const textProps = () => render(<Text testID="probe">probe</Text>).getByTestId('probe').props;
-const inputProps = () => render(<Input testID="probe" />).getByTestId('probe').props;
+const textProps = async () =>
+  (await render(<Text testID="probe">probe</Text>)).getByTestId('probe').props;
+const inputProps = async () => (await render(<Input testID="probe" />)).getByTestId('probe').props;
 
-test('the iOS share-extension entry is what turns font scaling off', () => {
+test('the iOS share-extension entry is what turns font scaling off', async () => {
   // The app process — every other surface. Scaling on, capped at 1.3.
-  expect(textProps()).toMatchObject({ allowFontScaling: true, maxFontSizeMultiplier: 1.3 });
-  expect(inputProps()).toMatchObject({ allowFontScaling: true, maxFontSizeMultiplier: 1.3 });
+  expect(await textProps()).toMatchObject({ allowFontScaling: true, maxFontSizeMultiplier: 1.3 });
+  expect(await inputProps()).toMatchObject({ allowFontScaling: true, maxFontSizeMultiplier: 1.3 });
 
   // Loading the iOS extension bundle's entry is the whole mechanism. Android's
   // share activity rides `index.js` in the app's own process and never gets
@@ -44,6 +45,6 @@ test('the iOS share-extension entry is what turns font scaling off', () => {
 
   require('../../index.share');
 
-  expect(textProps().allowFontScaling).toBe(false);
-  expect(inputProps().allowFontScaling).toBe(false);
+  expect((await textProps()).allowFontScaling).toBe(false);
+  expect((await inputProps()).allowFontScaling).toBe(false);
 });

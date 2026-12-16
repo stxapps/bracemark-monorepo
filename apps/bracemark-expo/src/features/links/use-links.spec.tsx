@@ -57,7 +57,7 @@ afterEach(() => jest.useRealTimers());
 
 async function mount() {
   const commits: ReturnType<typeof useLinks>[] = [];
-  const view = renderHook(() => {
+  const view = await renderHook(() => {
     const value = useLinks();
     useEffect(() => {
       commits.push(value);
@@ -74,15 +74,15 @@ it.each([2100, 60_000])(
     const { result, rerender, commits } = await mount();
     mockNonce++;
     mockRows = rows('Edited');
-    rerender(undefined);
-    act(() => jest.advanceTimersByTime(delay));
+    await rerender(undefined);
+    await act(() => jest.advanceTimersByTime(delay));
     const before = commits.length;
     await act(async () => mockRefresh());
     expect(result.current.links[0].customTitle).toBe('Edited');
     expect(commits.slice(before).some((value) => value.hasPending)).toBe(false);
 
     // Acknowledging that edit must not disable staging for subsequent remote changes.
-    act(() => jest.advanceTimersByTime(3000));
+    await act(() => jest.advanceTimersByTime(3000));
     mockRows = [{ ...mockRows[0], customTitle: 'Remote', updatedAt: 99 }];
     await act(async () => mockRefresh());
     expect(result.current.links[0].customTitle).toBe('Edited');
@@ -99,8 +99,8 @@ it('does not acknowledge an edit with a read that started before it', async () =
   const stale = mockRefresh();
   mockNonce++;
   mockRows = rows('Edited');
-  rerender(undefined);
-  act(() => jest.advanceTimersByTime(3000));
+  await rerender(undefined);
+  await act(() => jest.advanceTimersByTime(3000));
   await act(async () => {
     finish();
     await stale;
@@ -118,7 +118,7 @@ it('does not acknowledge an edit with a read that started before it', async () =
 // snapshot rule_). `engaged` is true throughout this file.
 it('applies a preview that lands while engaged, without the pill', async () => {
   const { result, commits } = await mount();
-  act(() => jest.advanceTimersByTime(3000)); // past any grace window
+  await act(() => jest.advanceTimersByTime(3000)); // past any grace window
   mockRows = [{ ...mockRows[0], title: 'Extracted title', imageId: 'img' } as LinkItem];
   const before = commits.length;
   await act(async () => mockRefresh());
@@ -149,7 +149,7 @@ describe('viewId', () => {
     });
     mockQuery = emptyQuery();
     mockRows = rows('Next view');
-    rerender(undefined);
+    await rerender(undefined);
     await act(async () => undefined);
     expect(result.current.links[0].customTitle).toBe('Original');
     expect(result.current.viewId).toBe(before);
@@ -180,7 +180,7 @@ describe('viewId', () => {
 
     mockLocked = new Set(['seed-list-00']);
     mockRows = rows('Fewer rows');
-    rerender(undefined);
+    await rerender(undefined);
     await act(async () => undefined);
     expect(result.current.links[0].customTitle).toBe('Fewer rows');
     expect(result.current.viewId).toBe(before);
@@ -203,7 +203,7 @@ it('drops a list’s rows the moment it locks, before the new read lands', async
   mockBlockRead = new Promise<void>(() => undefined);
   mockLocked = new Set(['secret']);
   const before = commits.length;
-  rerender(undefined);
+  await rerender(undefined);
   await act(async () => undefined);
 
   expect(commits.length).toBeGreaterThan(before);

@@ -39,22 +39,22 @@ function Harness({ onClose }: { onClose?: () => void }) {
 }
 
 describe('DialogCloseButton', () => {
-  it('is one control, not the primitive wrapped around the kit Button', () => {
-    render(<Harness />);
+  it('is one control, not the primitive wrapped around the kit Button', async () => {
+    await render(<Harness />);
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('closes through the primitive when given no onClose', () => {
-    render(<Harness />);
+  it('closes through the primitive when given no onClose', async () => {
+    await render(<Harness />);
     expect(screen.getByText('Edit tags')).toBeTruthy();
-    fireEvent.press(screen.getByText('Close'));
+    await fireEvent.press(screen.getByText('Close'));
     expect(screen.queryByText('Edit tags')).toBeNull();
   });
 
-  it('calls onClose and leaves the Root alone when given one', () => {
+  it('calls onClose and leaves the Root alone when given one', async () => {
     const onClose = jest.fn();
-    render(<Harness onClose={onClose} />);
-    fireEvent.press(screen.getByText('Close'));
+    await render(<Harness onClose={onClose} />);
+    await fireEvent.press(screen.getByText('Close'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Edit tags')).toBeTruthy();
   });

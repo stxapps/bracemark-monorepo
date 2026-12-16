@@ -350,8 +350,7 @@ silently no longer matches `app.config.ts`, until the next `--clean` destroys
 it. The bare (committed-native) workflow is for native code you author by
 hand — and every line of that here already lives in tracked directories
 prebuild never touches (`packages/expo-crypto/{ios,android}`,
-`apps/bracemark-expo/modules/bracemark-share/{ios,android}`,
-`apps/bracemark-expo/modules/bracemark-input/android`). Nothing under
+and `apps/bracemark-expo/modules/bracemark-share/{ios,android}`). Nothing under
 `apps/bracemark-expo/ios|android` is authored. When you do want the diff, take it
 on demand instead of carrying it forever:
 
@@ -1032,9 +1031,19 @@ knowing about because neither is signing and both fail confusingly:
   find method useManagedAndroidSdkVersions()_ and then the misleading follow-on
   _project ':bracemark-share' does not specify `compileSdk`_. Both now call the real
   helper. The Android side of these modules had never been compiled — iOS was
-  unaffected, which is why it went unnoticed. If you hand-write another native
-  module, copy the four-call preamble from one of these two rather than from an
-  older SDK's template.
+  unaffected, which is why it went unnoticed.
+- ⚠ **From Expo SDK 58 that preamble is gone too.** Both modules now open with
+  `plugins { id 'com.android.library'; id 'expo-module-gradle-plugin' }`, the
+  form every SDK 58 Expo module uses, which sets the SDK versions, the
+  dependencies and publishing itself. The old
+  `apply from: ExpoModulesCorePlugin.gradle` preamble still COMPILES on SDK 58,
+  but it leaves out the Kotlin compiler plugin that `expo-module-gradle-plugin`
+  applies, and the app then died at launch, before any JS ran, inside
+  `BracemarkShareMemoryModule.definition()`: _"This function has a reified type
+  parameter and thus can only be inlined at compilation time"_ (2026-12-16, the
+  first SDK 58 Android run). `assembleDebug` reports nothing. If you hand-write
+  another native module, copy the `plugins` block from one of these two, and
+  launch the debug build before trusting it.
 
 #### ios release — the `asc` Claude Code plugin
 

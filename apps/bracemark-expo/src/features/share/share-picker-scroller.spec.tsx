@@ -30,8 +30,8 @@ const tags: ShareTaxonomyTag[] = Array.from({ length: COUNT }, (_, i) => ({
   rank: `a${i}`,
 }));
 
-test('the list picker mounts a window of a 300-list library, not every row', () => {
-  const { queryAllByTestId } = render(
+test('the list picker mounts a window of a 300-list library, not every row', async () => {
+  const { queryAllByTestId } = await render(
     <ShareListPicker
       lists={lists}
       newList={null}
@@ -46,8 +46,8 @@ test('the list picker mounts a window of a 300-list library, not every row', () 
   expect(mounted).toBeLessThan(WINDOW_MAX);
 });
 
-test('the tags picker mounts a window of a 300-tag library, not every row', () => {
-  const { queryAllByTestId } = render(
+test('the tags picker mounts a window of a 300-tag library, not every row', async () => {
+  const { queryAllByTestId } = await render(
     <ShareTagsPicker
       tags={tags}
       selectedTagIds={[]}

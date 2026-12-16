@@ -24,15 +24,19 @@ license: MIT
   `BracemarkShareSwipeGuardModule` to the share extension's process. All of it
   hand-written — `expo-module.config.json`, `package.json`,
   `android/build.gradle`, `ios/BracemarkShare.podspec`. Read it before writing another
-  one; `docs/share-sheet.md` is canonical for why it exists and what it must do.
-  `modules/bracemark-input` beside it is the smallest complete specimen — one
-  Kotlin module, one main-queue function, an optional lookup on the JS side
-  (`src/lib/placeholder-ellipsis.ts`) and a spec holding the two halves' names
-  to each other. `modules/bracemark-window` is the native-VIEW specimen: one
-  iOS-only `ExpoView` with an event, looked up optionally
-  (`src/lib/window-corner.tsx`) and kept out of the share extension through
-  `excludedExpoModules` in `app.config.ts`. Do the same for any new app-only
-  module: every Expo module the share extension links is instantiated at its
+  one. ⚠ Its `build.gradle` opens with `plugins { … id 'expo-module-gradle-plugin' }`.
+  An older template's `apply from: ExpoModulesCorePlugin.gradle` preamble compiles
+  on SDK 58 and then crashes the app at launch (`docs/expo-build.md`, _android
+  release signing_, the last bullet); `docs/share-sheet.md` is canonical for why it exists and what it must do.
+  Two smaller specimens lived beside it until the Expo SDK 58 bump, when React
+  Native and react-native-safe-area-context took over what they did:
+  `modules/bracemark-input` (one Kotlin module, one main-queue function, an
+  optional lookup on the JS side, a spec holding the two halves' names to each
+  other) and `modules/bracemark-window` (one iOS-only `ExpoView` with an event,
+  looked up optionally, kept out of the share extension through
+  `excludedExpoModules` in `app.config.ts`) — `git log --
+  apps/bracemark-expo/modules` finds both. Keep any new app-only module out of
+  the share extension the same way: every Expo module the share extension links is instantiated at its
   start, against its memory cap (`docs/share-sheet.md`).
 - **Qualify the word "extension", always.** Two unrelated things carry the name:
   the **browser extension** (`bracemark-extension`, a separate app) and the iOS

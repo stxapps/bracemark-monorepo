@@ -4,10 +4,17 @@
 # would have gone back to compose with the sheet intact.
 #
 # Parameters: PICKER_INPUT.
+#
+# A wait, not an instant assert: on iOS 27 the sheet is still bouncing back from
+# the flick when the first snapshot is taken, and that snapshot holds none of the
+# extension's tree (a second later it holds all of it — iPhone 18 Pro simulator,
+# iOS 27.2, 2026-12-16).
 appId: com.bracemark.app
 ---
-- assertVisible:
-    id: 'share-back'
+- extendedWaitUntil:
+    visible:
+      id: 'share-back'
+    timeout: 10000
 - assertVisible:
     id: ${PICKER_INPUT}
 - takeScreenshot: share-picker-held

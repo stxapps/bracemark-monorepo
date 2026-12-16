@@ -449,7 +449,7 @@ export async function previewFileFromBytes(bytes: Uint8Array): Promise<File | un
 
   let temp: File | undefined = newTempFile();
   try {
-    temp.write(bytes);
+    temp.writeSync(bytes);
     const size = await probeImageSize(temp.uri);
     if (!size) return undefined; // decoder refused it — not an image we can show.
 

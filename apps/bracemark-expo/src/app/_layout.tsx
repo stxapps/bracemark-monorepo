@@ -1,10 +1,9 @@
 import { useMemo } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import { PortalHost } from '@rn-primitives/portal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCSSVariable } from 'uniwind';
@@ -20,7 +19,6 @@ import { ApiClientProvider } from '@stxapps/react';
 import { SplashHold } from '../components/splash-hold';
 import { ThemeProvider } from '../contexts/theme-provider';
 import { apiClient } from '../lib/api-client';
-import { WindowCornerProvider } from '../lib/window-corner';
 
 import '../../global.css';
 
@@ -157,22 +155,20 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <WindowCornerProvider>
-        <KeyboardProvider>
-          <QueryClientProvider client={queryClient}>
-            <ApiClientProvider client={apiClient}>
-              <AuthProvider>
-                <SplashHold />
-                <ThemeProvider>
-                  <StatusBar style="auto" />
-                  <RootNavigator />
-                  <PortalHost />
-                </ThemeProvider>
-              </AuthProvider>
-            </ApiClientProvider>
-          </QueryClientProvider>
-        </KeyboardProvider>
-      </WindowCornerProvider>
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <ApiClientProvider client={apiClient}>
+            <AuthProvider>
+              <SplashHold />
+              <ThemeProvider>
+                <StatusBar style="auto" />
+                <RootNavigator />
+                <PortalHost />
+              </ThemeProvider>
+            </AuthProvider>
+          </ApiClientProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

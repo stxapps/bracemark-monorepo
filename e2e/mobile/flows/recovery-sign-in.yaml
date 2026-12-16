@@ -54,7 +54,10 @@ tags: [NATIVE-ACCOUNT-002, full, online, ios, android]
 - assertVisible:
     id: 'sign-in-recovery-username'
     text: ${USERNAME}
-- hideKeyboard
+- runFlow:
+    file: subflows/dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title
 - tapOn:
     id: 'sign-in-recovery-submit'
 
@@ -85,6 +88,16 @@ tags: [NATIVE-ACCOUNT-002, full, online, ios, android]
 - assertVisible:
     id: 'sign-in-username'
     text: ${USERNAME}
+# The swap focuses the password field (sign-in-form.tsx, `swapped`), and the
+# keyboard it raises reaches over the recovery link below it: the aware scroller
+# keeps the focused FIELD clear, nothing under it. Measured on the iPhone 17 Pro,
+# SDK 58: the link at y 527–564 under a keyboard from y 539, and the tap at its
+# centre landed on the keyboard's Passwords bar. So the keyboard goes first, as
+# a person would put it away.
+- runFlow:
+    file: subflows/dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title
 - tapOn:
     id: 'sign-in-use-recovery'
 - assertVisible:
@@ -99,7 +112,10 @@ tags: [NATIVE-ACCOUNT-002, full, online, ios, android]
 - assertVisible:
     id: 'sign-in-recovery-username'
     text: ${USERNAME}
-- hideKeyboard
+- runFlow:
+    file: subflows/dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title
 - tapOn:
     id: 'sign-in-recovery-submit'
 

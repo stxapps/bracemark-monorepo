@@ -115,7 +115,7 @@ export async function streamBodyTo(
   if (!reader) {
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.byteLength > limit) return undefined;
-    file.write(bytes);
+    file.writeSync(bytes);
     return { head: bytes.subarray(0, HEAD_BYTES), size: bytes.byteLength };
   }
   // Created first: iOS opens a handle only on a file that exists.
@@ -139,7 +139,7 @@ export async function streamBodyTo(
         headParts.push(part.slice());
         headLength += part.byteLength;
       }
-      handle.writeBytes(value);
+      handle.writeBytesSync(value);
     }
   } finally {
     handle.close();
@@ -322,7 +322,7 @@ export async function readerImageFromPage(
   let temp: File | undefined;
   try {
     temp = newScratchFile(`reader-image-${newId()}`);
-    temp.write(bytes);
+    temp.writeSync(bytes);
     const size = await probeImageSize(temp.uri);
     if (!size || isReaderImageTooSmall(size.width, size.height)) return undefined;
     if (Math.max(size.width, size.height) > READER_IMAGE_MAX_DIMENSION) return undefined;

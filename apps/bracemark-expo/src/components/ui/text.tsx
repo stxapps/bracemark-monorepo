@@ -17,11 +17,15 @@ import { cn } from '../../lib/utils';
 //     carries the rationale). Set BEFORE the `{...props}` spread so a call site
 //     can still opt out or choose its own ceiling.
 //   • the ref type corrected from `RefAttributes<typeof RNText>` (upstream) to
-//     `RefAttributes<RNText>`. The upstream spelling asks for a ref to the Text
-//     *component* rather than to a rendered instance, which is not a thing React
-//     hands anyone; it went unnoticed while nothing passed a ref, and it blocks
-//     the `asChild` + `<Text>` composition the dialog primitives now use (their
-//     props carry the correct `Ref<Text>`, which the wrong one rejects).
+//     `RefAttributes<ComponentRef<typeof RNText>>`. The upstream spelling asks
+//     for a ref to the Text *component* rather than to a rendered instance,
+//     which is not a thing React hands anyone; it went unnoticed while nothing
+//     passed a ref, and it blocks the `asChild` + `<Text>` composition the
+//     dialog primitives now use (their props carry a ref to the rendered text,
+//     which the wrong one rejects). `ComponentRef` rather than the bare `RNText`
+//     this said before React Native 0.88: from 0.88 `Text` is a function
+//     component, so `RNText` in a type position names the function itself —
+//     the same mistake as upstream's, reached from the other side.
 //   • `leading-none` dropped from the `small` variant. Any leading tighter than
 //     Inter's natural 1.21 ratio is uncentrable on iOS — RN compensates a line
 //     box LARGER than the font and returns early otherwise — so the glyphs ride
@@ -102,7 +106,7 @@ function Text({
   variant = 'default',
   ...props
 }: React.ComponentProps<typeof RNText> &
-  React.RefAttributes<RNText> &
+  React.RefAttributes<React.ComponentRef<typeof RNText>> &
   TextVariantProps & {
     asChild?: boolean;
   }) {

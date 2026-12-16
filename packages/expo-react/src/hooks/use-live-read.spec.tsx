@@ -83,16 +83,24 @@ afterEach(() => {
 
 describe('the first read', () => {
   it('is undefined until the read resolves, then the value', async () => {
-    const { result } = renderHook(() => useLiveRead(async () => 'rows', [], ['items']));
+    // Held open: an awaited render flushes a read that has already resolved, so
+    // the state before it lands is only observable while it is still in flight.
+    let release: (() => void) | undefined;
+    const read = () =>
+      new Promise<string>((resolve) => {
+        release = () => resolve('rows');
+      });
+    const { result } = await renderHook(() => useLiveRead(read, [], ['items']));
 
     expect(result.current).toBeUndefined();
+    await act(async () => release?.());
     await waitFor(() => expect(result.current).toBe('rows'));
   });
 
   it('runs once on mount, with no change event needed', async () => {
     const read = jest.fn(async () => 1);
 
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
 
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   });
@@ -104,10 +112,10 @@ describe('change events', () => {
   // leaves all live reads stale until remount/relaunch.
   it('re-runs the read for the native main-schema event from the data database', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(2);
@@ -117,10 +125,10 @@ describe('change events', () => {
   // re-fired on it would re-run for every queued op of a cycle it doesn't depend on.
   it('ignores a table the caller did not name', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('pending_ops'));
+    await act(() => emit('pending_ops'));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -131,10 +139,10 @@ describe('change events', () => {
   // a re-tag with nothing to indicate it.
   it('re-runs for any of the tables the caller named', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items', 'item_tag_ids']));
+    await renderHook(() => useLiveRead(read, [], ['items', 'item_tag_ids']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('item_tag_ids'));
+    await act(() => emit('item_tag_ids'));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(2);
@@ -145,10 +153,10 @@ describe('change events', () => {
   // isn't in.
   it('ignores changes to another database', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('items', '/data/user/0/com.bracemark.app/databases/some-other.db'));
+    await act(() => emit('items', '/data/user/0/com.bracemark.app/databases/some-other.db'));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -159,10 +167,10 @@ describe('change events', () => {
   // explicit table channel rather than making a large wipe delete row by row.
   it('re-runs for an explicit invalidation of a named table', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => invalidateLiveReads(['locks', 'items']));
+    await act(() => invalidateLiveReads(['locks', 'items']));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(2);
@@ -170,10 +178,10 @@ describe('change events', () => {
 
   it('ignores an explicit invalidation of unrelated tables', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => invalidateLiveReads(['locks', 'favicons']));
+    await act(() => invalidateLiveReads(['locks', 'favicons']));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -183,10 +191,10 @@ describe('change events', () => {
   // ONE trailing read, or a 200-row pull runs the read 200 times.
   it('collapses a burst of per-row events into a single re-run', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => {
+    await act(() => {
       for (let i = 0; i < 50; i += 1) emit('items');
     });
     await flush();
@@ -206,10 +214,10 @@ describe('change events', () => {
         }),
     );
 
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
     await act(async () => {
       release?.();
@@ -224,18 +232,18 @@ describe('change events', () => {
 describe('the bulk-write hold', () => {
   it('notes a change while held and re-runs once when the hold is released', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     releaseHold = holdLiveReads();
-    act(() => {
+    await act(() => {
       for (let i = 0; i < 5; i += 1) emit('items');
       invalidateLiveReads(['items']);
     });
     await flush();
     expect(read).toHaveBeenCalledTimes(1);
 
-    act(() => releaseHold?.());
+    await act(() => releaseHold?.());
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -245,14 +253,14 @@ describe('the bulk-write hold', () => {
   it('re-runs on the periodic flush while the hold is still taken', async () => {
     jest.useFakeTimers();
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await act(async () => {
       await jest.advanceTimersByTimeAsync(0);
     });
     expect(read).toHaveBeenCalledTimes(1);
 
     releaseHold = holdLiveReads();
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await act(async () => {
       await jest.advanceTimersByTimeAsync(HELD_FLUSH_MS - 1);
     });
@@ -270,12 +278,12 @@ describe('the bulk-write hold', () => {
   // flushes don't re-run the reads that don't depend on what it writes.
   it('does not re-run a read that missed nothing', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['pending_ops']));
+    await renderHook(() => useLiveRead(read, [], ['pending_ops']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     releaseHold = holdLiveReads();
-    act(() => emit('items'));
-    act(() => releaseHold?.());
+    await act(() => emit('items'));
+    await act(() => releaseHold?.());
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -285,7 +293,7 @@ describe('the bulk-write hold', () => {
   it('never holds the first read', async () => {
     releaseHold = holdLiveReads();
 
-    const { result } = renderHook(() => useLiveRead(async () => 'rows', [], ['items']));
+    const { result } = await renderHook(() => useLiveRead(async () => 'rows', [], ['items']));
 
     await waitFor(() => expect(result.current).toBe('rows'));
   });
@@ -294,34 +302,34 @@ describe('the bulk-write hold', () => {
   // and releasing the same hold twice must not release someone else's.
   it('flushes on the last release only, and each release counts once', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']));
+    await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     const outer = holdLiveReads();
     const inner = holdLiveReads();
     releaseHold = outer;
-    act(() => emit('items'));
-    act(() => {
+    await act(() => emit('items'));
+    await act(() => {
       inner();
       inner();
     });
     await flush();
     expect(read).toHaveBeenCalledTimes(1);
 
-    act(() => outer());
+    await act(() => outer());
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('stops listening for flushes on unmount', async () => {
     const read = jest.fn(async () => 1);
-    const { unmount } = renderHook(() => useLiveRead(read, [], ['items']));
+    const { unmount } = await renderHook(() => useLiveRead(read, [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     releaseHold = holdLiveReads();
-    act(() => emit('items'));
-    unmount();
-    act(() => releaseHold?.());
+    await act(() => emit('items'));
+    await unmount();
+    await act(() => releaseHold?.());
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -342,12 +350,12 @@ describe('the pause', () => {
 
   it('notes a change while paused and re-runs once when it lifts', async () => {
     const read = jest.fn(async () => 1);
-    const { rerender } = renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
+    const { rerender } = await renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     paused = true;
-    rerender(undefined);
-    act(() => {
+    await rerender(undefined);
+    await act(() => {
       emit('items');
       emit('items');
     });
@@ -355,20 +363,20 @@ describe('the pause', () => {
     expect(read).toHaveBeenCalledTimes(1);
 
     paused = false;
-    rerender(undefined);
+    await rerender(undefined);
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('does not re-run on lift when nothing changed', async () => {
     const read = jest.fn(async () => 1);
-    const { rerender } = renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
+    const { rerender } = await renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     paused = true;
-    rerender(undefined);
+    await rerender(undefined);
     paused = false;
-    rerender(undefined);
+    await rerender(undefined);
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -378,19 +386,19 @@ describe('the pause', () => {
   // flush of an import would re-render the screen the pause is hiding.
   it('stays paused through a hold flush, and catches up when the pause lifts', async () => {
     const read = jest.fn(async () => 1);
-    const { rerender } = renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
+    const { rerender } = await renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     paused = true;
-    rerender(undefined);
+    await rerender(undefined);
     releaseHold = holdLiveReads();
-    act(() => emit('items'));
-    act(() => releaseHold?.());
+    await act(() => emit('items'));
+    await act(() => releaseHold?.());
     await flush();
     expect(read).toHaveBeenCalledTimes(1);
 
     paused = false;
-    rerender(undefined);
+    await rerender(undefined);
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -399,15 +407,15 @@ describe('the pause', () => {
   // once rather than waiting out the hold's next flush.
   it('catches up at once when the pause lifts mid-hold', async () => {
     const read = jest.fn(async () => 1);
-    const { rerender } = renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
+    const { rerender } = await renderHook(() => useLiveRead(read, [], ['items']), { wrapper });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     paused = true;
-    rerender(undefined);
+    await rerender(undefined);
     releaseHold = holdLiveReads();
-    act(() => emit('items'));
+    await act(() => emit('items'));
     paused = false;
-    rerender(undefined);
+    await rerender(undefined);
     await flush();
 
     expect(read).toHaveBeenCalledTimes(2);
@@ -418,7 +426,7 @@ describe('the pause', () => {
   it('never pauses the first read', async () => {
     paused = true;
 
-    const { result } = renderHook(() => useLiveRead(async () => 'rows', [], ['items']), {
+    const { result } = await renderHook(() => useLiveRead(async () => 'rows', [], ['items']), {
       wrapper,
     });
 
@@ -427,7 +435,7 @@ describe('the pause', () => {
 
   it('pauses under any paused ancestor', async () => {
     const read = jest.fn(async () => 1);
-    renderHook(() => useLiveRead(read, [], ['items']), {
+    await renderHook(() => useLiveRead(read, [], ['items']), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <LiveReadPause paused>
           <LiveReadPause paused={false}>{children}</LiveReadPause>
@@ -436,7 +444,7 @@ describe('the pause', () => {
     });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -448,7 +456,7 @@ describe('failures', () => {
   // would flash every list empty mid-sync, which reads as data loss.
   it('keeps the last good value when a re-read throws', async () => {
     let shouldFail = false;
-    const { result } = renderHook(() =>
+    const { result } = await renderHook(() =>
       useLiveRead(
         async () => {
           if (shouldFail) throw new Error('database is locked');
@@ -461,7 +469,7 @@ describe('failures', () => {
     await waitFor(() => expect(result.current).toBe('rows'));
 
     shouldFail = true;
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(result.current).toBe('rows');
@@ -471,7 +479,7 @@ describe('failures', () => {
   // screen.
   it('retries on the next change event', async () => {
     let shouldFail = true;
-    const { result } = renderHook(() =>
+    const { result } = await renderHook(() =>
       useLiveRead(
         async () => {
           if (shouldFail) throw new Error('database is locked');
@@ -485,7 +493,7 @@ describe('failures', () => {
     expect(result.current).toBeUndefined();
 
     shouldFail = false;
-    act(() => emit('items'));
+    await act(() => emit('items'));
 
     await waitFor(() => expect(result.current).toBe('rows'));
   });
@@ -497,15 +505,24 @@ describe('deps', () => {
   // change would look tidier and would break paging.
   it('holds the previous value for a beat after the deps change', async () => {
     let query = 'a';
-    const { result, rerender } = renderHook(() =>
-      useLiveRead(async () => `rows for ${query}`, [query], ['items']),
-    );
+    // b's read is held open: an awaited rerender flushes a read that has already
+    // resolved, so the beat is only observable while the new read is in flight.
+    let release: (() => void) | undefined;
+    const read = () => {
+      const q = query;
+      if (q === 'a') return Promise.resolve('rows for a');
+      return new Promise<string>((resolve) => {
+        release = () => resolve(`rows for ${q}`);
+      });
+    };
+    const { result, rerender } = await renderHook(() => useLiveRead(read, [query], ['items']));
     await waitFor(() => expect(result.current).toBe('rows for a'));
 
     query = 'b';
-    rerender(undefined);
+    await rerender(undefined);
 
     expect(result.current).toBe('rows for a');
+    await act(async () => release?.());
     await waitFor(() => expect(result.current).toBe('rows for b'));
   });
 
@@ -514,11 +531,11 @@ describe('deps', () => {
   // tracking them would re-run the read on every single render.
   it('does not re-run for a fresh read function identity alone', async () => {
     const read = jest.fn(async () => 1);
-    const { rerender } = renderHook(() => useLiveRead(() => read(), [], ['items']));
+    const { rerender } = await renderHook(() => useLiveRead(() => read(), [], ['items']));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    rerender(undefined);
-    rerender(undefined);
+    await rerender(undefined);
+    await rerender(undefined);
     await flush();
 
     expect(read).toHaveBeenCalledTimes(1);
@@ -536,7 +553,7 @@ describe('equals', () => {
 
   it('keeps the held value, and renders nothing, when a re-run is equal', async () => {
     let renders = 0;
-    const { result } = renderHook(() => {
+    const { result } = await renderHook(() => {
       renders += 1;
       return useLiveRead(async () => [{ id: 'a' }], [], ['items'], sameJson);
     });
@@ -544,9 +561,9 @@ describe('equals', () => {
     const held = result.current;
     const rendersBefore = renders;
 
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(result.current).toBe(held);
@@ -555,24 +572,26 @@ describe('equals', () => {
 
   it('takes the new value when a re-run differs', async () => {
     let name = 'Work';
-    const { result } = renderHook(() =>
+    const { result } = await renderHook(() =>
       useLiveRead(async () => [{ id: 'a', name }], [], ['items'], sameJson),
     );
     await waitFor(() => expect(result.current).toEqual([{ id: 'a', name: 'Work' }]));
 
     name = 'Play';
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(result.current).toEqual([{ id: 'a', name: 'Play' }]);
   });
 
   it('hands back a fresh value on every re-run without it', async () => {
-    const { result } = renderHook(() => useLiveRead(async () => [{ id: 'a' }], [], ['items']));
+    const { result } = await renderHook(() =>
+      useLiveRead(async () => [{ id: 'a' }], [], ['items']),
+    );
     await waitFor(() => expect(result.current).toEqual([{ id: 'a' }]));
     const held = result.current;
 
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await flush();
 
     expect(result.current).not.toBe(held);
@@ -594,7 +613,7 @@ describe('the keyed read', () => {
           }),
     );
     const seen: { key: string; value: string | undefined }[] = [];
-    const { result, rerender } = renderHook(
+    const { result, rerender } = await renderHook(
       ({ key }: { key: string }) => {
         const value = useKeyedLiveRead(key, read, ['items']);
         seen.push({ key, value });
@@ -604,7 +623,7 @@ describe('the keyed read', () => {
     );
     await waitFor(() => expect(result.current).toBe('value for a'));
 
-    rerender({ key: 'b' });
+    await rerender({ key: 'b' });
     await flush();
     expect(result.current).toBeUndefined();
 
@@ -625,7 +644,7 @@ describe('the keyed read', () => {
   it('holds its value through a re-read for the same key', async () => {
     let version = 1;
     const seen: (string | undefined)[] = [];
-    const { result } = renderHook(() => {
+    const { result } = await renderHook(() => {
       const value = useKeyedLiveRead('a', async (key) => `${key} v${version}`, ['items']);
       seen.push(value);
       return value;
@@ -634,7 +653,7 @@ describe('the keyed read', () => {
     const settled = seen.length;
 
     version = 2;
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await waitFor(() => expect(result.current).toBe('a v2'));
 
     expect(seen.slice(settled)).not.toContain(undefined);
@@ -646,7 +665,7 @@ describe('the keyed read', () => {
   // change event is what retries it.
   it("stays in flight when the new key's read fails, and recovers on the next change", async () => {
     let failing = false;
-    const { result, rerender } = renderHook(
+    const { result, rerender } = await renderHook(
       ({ key }: { key: string }) =>
         useKeyedLiveRead(
           key,
@@ -661,12 +680,12 @@ describe('the keyed read', () => {
     await waitFor(() => expect(result.current).toBe('value for a'));
 
     failing = true;
-    rerender({ key: 'b' });
+    await rerender({ key: 'b' });
     await flush();
     expect(result.current).toBeUndefined();
 
     failing = false;
-    act(() => emit('items'));
+    await act(() => emit('items'));
     await waitFor(() => expect(result.current).toBe('value for b'));
   });
 });
@@ -675,10 +694,10 @@ describe('teardown', () => {
   // The listener is process-wide; a screen that unmounts without removing its subscription
   // leaks a read per event, forever, against a component that is gone.
   it('unsubscribes on unmount', async () => {
-    const { unmount } = renderHook(() => useLiveRead(async () => 1, [], ['items']));
+    const { unmount } = await renderHook(() => useLiveRead(async () => 1, [], ['items']));
     await flush();
 
-    unmount();
+    await unmount();
 
     expect(mockRemove).toHaveBeenCalledTimes(1);
   });
@@ -688,12 +707,12 @@ describe('teardown', () => {
   // the read can outlive the screen by seconds during a sync.
   it('does not apply a read that resolves after unmount', async () => {
     let release: ((value: number) => void) | undefined;
-    const { unmount } = renderHook(() =>
+    const { unmount } = await renderHook(() =>
       useLiveRead(() => new Promise<number>((resolve) => void (release = resolve)), [], ['items']),
     );
     const noise = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    unmount();
+    await unmount();
     await act(async () => {
       release?.(1);
       await Promise.resolve();

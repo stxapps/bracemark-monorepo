@@ -28,6 +28,12 @@ import { useWideWindow } from '../../../lib/window-class';
 // give.
 const SETTINGS_RAIL_WIDTH = 240;
 
+// ⚠ EVERY ROUTE IS DECLARED, or it renders nothing. From SDK 58 (expo-router 58)
+// a Drawer or Tabs navigator shows only the routes its layout names as
+// `<Drawer.Screen>`; an undeclared one is registered and never drawn. A Drawer
+// with no children — which this was through SDK 57 — paints a blank pane, with
+// only a dev-mode console warning ("No screens are declared in …"). A new route
+// file in this folder needs its line here. The links layout has the same rule.
 export default function SettingsLayout() {
   const wide = useWideWindow();
   return (
@@ -38,6 +44,9 @@ export default function SettingsLayout() {
         drawerType: wide ? 'permanent' : 'front',
         drawerStyle: wide ? { width: SETTINGS_RAIL_WIDTH, borderRightWidth: 0 } : undefined,
       }}
-    />
+    >
+      <Drawer.Screen name="index" />
+      <Drawer.Screen name="[section]" />
+    </Drawer>
   );
 }

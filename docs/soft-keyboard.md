@@ -796,8 +796,8 @@ Its backdrop closes on a tap — web's outside-click, and swallowed by the same
 rule while the optional section holds work (`link-add-panel.tsx`). Everything
 that reaches the panel's own chrome instead is claimed by the panel and drops
 the keyboard, so 2 and 3 keep working inside it. Note what this does to a
-driver: Maestro's `hideKeyboard` puts the keyboard away on iOS by tapping a
-blank area, and on this surface the blank area is that backdrop — the flows that
+driver: Maestro's `hideKeyboard` puts the keyboard away on iOS by pressing on the
+middle of the screen, and on this surface that is the backdrop — the flows that
 used it mid-form now close the panel instead, which is why `flows/add-link.yaml`
 and `contract/add-link.yaml` no longer carry the step.
 
@@ -1126,12 +1126,20 @@ measured on iOS except where noted:
   `tapOn: "Longreads"` resolved to the suggestion strip floating over the row.
   Prefer a filter term the keyboard won't offer a correction for, or tap the row
   by coordinate below the bubble.
-- **`hideKeyboard` is a TAP on iOS and a BACK PRESS on Android**, and it
-  misleads on both. On iOS it puts the keyboard away by pressing a blank area, so
+- **`hideKeyboard` is a FLICK on iOS and a BACK PRESS on Android**, and it
+  misleads on both. On iOS (Maestro 2.8.0) it is a 27pt, 50ms drag from the
+  middle of the screen, then a sideways one if a keyboard is still reported. So
   on any surface with a tap-to-close backdrop it closes the surface — the add
   flows lost their Save button to it mid-run, reported as a missing element
-  rather than as a dismissal. On Android it is `input keyevent 4`, sent
-  **unconditionally**: Maestro never checks whether a keyboard is up (2.8.0,
+  rather than as a dismissal. And where the middle is a text field it can
+  refocus that field: from SDK 58 the flick trips `on-drag` AND reaches the
+  field as a press, and the keyboard is back ~70ms later. That is why the auth
+  screen's flows use `e2e/mobile/flows/subflows/dismiss-keyboard.yaml` instead.
+  A slow drag does not, and neither does a flick that starts on blank space
+  (measured with Maestro's swipes on the iPhone 17 Pro simulator, iOS 26.5,
+  2026-12-15). Whether a finger's flick does the same is not yet checked on a
+  phone. It is an app regression if it does, and still open. On Android it is
+  `input keyevent 4`, sent **unconditionally**: Maestro never checks whether a keyboard is up (2.8.0,
   `AndroidDriver.hideKeyboard` — one `shell`, a 300 ms sleep, a settle). So the
   moment the field has already dismissed its own IME, the press is a plain back
   press delivered to the app, and whatever `BackHandler` is mounted answers it.

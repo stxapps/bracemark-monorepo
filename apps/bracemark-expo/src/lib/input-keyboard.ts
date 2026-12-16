@@ -20,7 +20,7 @@ import { Platform, type TextInput } from 'react-native';
 // which docs/soft-keyboard.md (_dismissal_, 1) requires another path for. Every
 // host today is a KeyboardAwareScrollView that persists taps and dismisses on
 // drag (auth-screen.tsx, settings/scroll-host.tsx); check that before adding one.
-export function advanceTo(next: React.RefObject<TextInput | null>) {
+export function advanceTo(next: React.RefObject<React.ComponentRef<typeof TextInput> | null>) {
   return {
     returnKeyType: 'next',
     submitBehavior: 'submit',

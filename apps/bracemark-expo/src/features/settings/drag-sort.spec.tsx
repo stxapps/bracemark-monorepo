@@ -78,10 +78,10 @@ const HOP_MS = 20;
 
 // Pick `id` up, carry it `slots` rows down and let go — the four callbacks a real
 // pan fires, in the order it fires them — and let the drop reach the JS side.
-function dragAndDrop(id: string, slots: number) {
+async function dragAndDrop(id: string, slots: number) {
   const pan = pans.get(id);
   if (!pan) throw new Error(`no row ${id}`);
-  act(() => {
+  await act(() => {
     pan.onStart();
     pan.onUpdate({ translationY: slots * ROW, translationX: 0, absoluteY: 0 });
     jest.advanceTimersByTime(HOP_MS);
@@ -104,38 +104,38 @@ afterEach(() => {
 
 const pending = () => new Promise<void>(() => undefined);
 
-test('a drop that writes is held until the rows re-render in the new order', () => {
+test('a drop that writes is held until the rows re-render in the new order', async () => {
   const onDrop = jest.fn(() => pending());
   const onRelease = jest.fn();
-  const { rerender } = render(
+  const { rerender } = await render(
     <Table ids={['a', 'b', 'c']} onDrop={onDrop} onRelease={onRelease} />,
   );
 
-  dragAndDrop('a', 1);
+  await dragAndDrop('a', 1);
   expect(onDrop).toHaveBeenCalledWith(0, 1, 0);
 
   // The landing is long over and the store hasn't answered: releasing here is
   // the snap-back — every row back at identity over the OLD order.
-  advance(LANDED_MS);
+  await advance(LANDED_MS);
   expect(onRelease).not.toHaveBeenCalled();
 
-  rerender(<Table ids={['b', 'a', 'c']} onDrop={onDrop} onRelease={onRelease} />);
+  await rerender(<Table ids={['b', 'a', 'c']} onDrop={onDrop} onRelease={onRelease} />);
   expect(onRelease).toHaveBeenCalledTimes(1);
 });
 
-test('a drop that changes nothing goes home without waiting for a re-render', () => {
+test('a drop that changes nothing goes home without waiting for a re-render', async () => {
   const onRelease = jest.fn();
-  render(<Table ids={['a', 'b', 'c']} onDrop={() => undefined} onRelease={onRelease} />);
+  await render(<Table ids={['a', 'b', 'c']} onDrop={() => undefined} onRelease={onRelease} />);
 
-  dragAndDrop('a', 1);
-  advance(LANDED_MS);
+  await dragAndDrop('a', 1);
+  await advance(LANDED_MS);
 
   expect(onRelease).toHaveBeenCalledTimes(1);
 });
 
 test('a refused write sends the row home', async () => {
   const onRelease = jest.fn();
-  render(
+  await render(
     <Table
       ids={['a', 'b', 'c']}
       onDrop={() => Promise.reject(new Error('store failed'))}
@@ -143,45 +143,47 @@ test('a refused write sends the row home', async () => {
     />,
   );
 
-  dragAndDrop('a', 1);
+  await dragAndDrop('a', 1);
   // The rejection is a microtask; the trip home is timers.
   await act(async () => undefined);
-  advance(LANDED_MS);
+  await advance(LANDED_MS);
 
   expect(onRelease).toHaveBeenCalledTimes(1);
 });
 
-test('a write that lands and moves nothing is given up on, not held forever', () => {
+test('a write that lands and moves nothing is given up on, not held forever', async () => {
   const onRelease = jest.fn();
-  render(<Table ids={['a', 'b', 'c']} onDrop={() => pending()} onRelease={onRelease} />);
+  await render(<Table ids={['a', 'b', 'c']} onDrop={() => pending()} onRelease={onRelease} />);
 
-  dragAndDrop('a', 1);
-  advance(LANDED_MS);
+  await dragAndDrop('a', 1);
+  await advance(LANDED_MS);
   expect(onRelease).not.toHaveBeenCalled();
 
-  advance(PAST_TIMEOUT_MS);
+  await advance(PAST_TIMEOUT_MS);
   expect(onRelease).toHaveBeenCalledTimes(1);
 });
 
-test('a row cannot be picked up while the previous drop is still held', () => {
+test('a row cannot be picked up while the previous drop is still held', async () => {
   const onPickUp = jest.fn();
   const onDrop = jest.fn(() => pending());
-  const { rerender } = render(<Table ids={['a', 'b', 'c']} onDrop={onDrop} onPickUp={onPickUp} />);
+  const { rerender } = await render(
+    <Table ids={['a', 'b', 'c']} onDrop={onDrop} onPickUp={onPickUp} />,
+  );
 
-  dragAndDrop('a', 1);
-  advance(LANDED_MS);
+  await dragAndDrop('a', 1);
+  await advance(LANDED_MS);
   expect(onPickUp).toHaveBeenCalledTimes(1);
 
   // Held: these indices are about to change under any drag that starts now.
-  dragAndDrop('c', -1);
-  advance(LANDED_MS);
+  await dragAndDrop('c', -1);
+  await advance(LANDED_MS);
   expect(onPickUp).toHaveBeenCalledTimes(1);
   expect(onDrop).toHaveBeenCalledTimes(1);
 
   // The positive control — once the order has rendered, the same press lifts.
-  rerender(<Table ids={['b', 'a', 'c']} onDrop={onDrop} onPickUp={onPickUp} />);
-  advance(HOP_MS);
-  dragAndDrop('c', -1);
+  await rerender(<Table ids={['b', 'a', 'c']} onDrop={onDrop} onPickUp={onPickUp} />);
+  await advance(HOP_MS);
+  await dragAndDrop('c', -1);
   expect(onPickUp).toHaveBeenCalledTimes(2);
   expect(onPickUp).toHaveBeenLastCalledWith(2);
   expect(onDrop).toHaveBeenLastCalledWith(2, 1, 0);

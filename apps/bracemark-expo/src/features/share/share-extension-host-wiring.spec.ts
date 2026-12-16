@@ -153,7 +153,7 @@ test('React Native starts from viewDidLoad, before the share is read', () => {
 
   const boot = body(source, /private func startReactNative\(\)/);
   expect(boot).toContain('ExpoReactNativeFactory(delegate: delegate)');
-  expect(boot).toContain('rootViewFactory.initializeReactHost(launchOptions: nil)');
+  expect(boot).toMatch(/rootViewFactory\.initializeReactHost\(\s*launchOptions: nil,/);
 
   // The completion mounts on the factory that is already there, and on nothing
   // if the sheet was dismissed while the providers were loading.
@@ -162,6 +162,21 @@ test('React Native starts from viewDidLoad, before the share is read', () => {
   expect(mount).toMatch(
     /guard let self = self, !self\.isCleanedUp, let factory = self\.reactNativeFactory/,
   );
+});
+
+// React Native's `RCTDevMenuConfiguration.defaultConfiguration` is nil in a
+// Release build, and Swift force-unwraps it into a nonnull parameter: passed
+// straight through, the Release share extension crashed on every open while
+// every (Debug) e2e run passed. Only the guarded helper may call it.
+test('the dev-menu configuration is never passed through unguarded', () => {
+  const source = controller();
+  const calls = source.match(/RCTDevMenuConfiguration\.default\(\)/g) ?? [];
+  const helper = body(source, /private static func devMenuConfiguration\(\)/);
+  expect(helper).toMatch(/: RCTDevMenuConfiguration\? = RCTDevMenuConfiguration\.default\(\)/);
+  expect(helper).toContain('?? RCTDevMenuConfiguration()');
+  // `swiftCode` drops comments, so this is the helper's call and nothing else.
+  expect(calls).toHaveLength(1);
+  expect(source).not.toMatch(/devMenuConfiguration: RCTDevMenuConfiguration\.default\(\)/);
 });
 
 // The boot tracks the SDK template's AppDelegate.swift: Expo's factory and
@@ -173,7 +188,9 @@ test('React Native starts from viewDidLoad, before the share is read', () => {
 // yet — which it does, by the test above — so the root comes from `superView`.
 test('the controller boots the way the app does, and mounts past ExpoReactDelegate', () => {
   const source = controller();
-  expect(source).toMatch(/^import Expo$/m);
+  // `internal`, as the SDK 58 template and this target's generated provider both
+  // write it: a plain `import Expo` beside theirs no longer compiles.
+  expect(source).toMatch(/^internal import Expo$/m);
   expect(source).not.toMatch(/^import React_RCTAppDelegate$/m);
   expect(source).toMatch(/class ShareReactNativeDelegate: ExpoReactNativeFactoryDelegate/);
 

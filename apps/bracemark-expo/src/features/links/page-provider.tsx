@@ -21,8 +21,7 @@
 // convention — every file under the app root becomes a route.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useIsFocused } from '@react-navigation/native';
-import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, useIsFocused, usePathname, useRouter } from 'expo-router';
 
 import { useLists, useSettings, useTagsOrUndefined } from '@stxapps/expo-react';
 import {

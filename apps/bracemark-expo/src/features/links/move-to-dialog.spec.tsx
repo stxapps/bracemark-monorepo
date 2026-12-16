@@ -66,7 +66,7 @@ const typeName = (value: string) =>
   fireEvent.changeText(screen.getByTestId('list-picker-search'), value);
 const pressCreate = () =>
   act(async () => {
-    fireEvent.press(screen.getByTestId('list-picker-create'));
+    await fireEvent.press(screen.getByTestId('list-picker-create'));
   });
 
 beforeEach(() => {
@@ -77,11 +77,11 @@ beforeEach(() => {
     .mockReturnValue(buildTree([WORK, PERSONAL]));
 });
 
-test('reports a picked list', () => {
+test('reports a picked list', async () => {
   const onSelect = jest.fn();
-  mount(onSelect);
+  await mount(onSelect);
 
-  fireEvent.press(screen.getByText('Personal'));
+  await fireEvent.press(screen.getByText('Personal'));
 
   expect(onSelect).toHaveBeenCalledWith('personal');
   expect(mockCreate).not.toHaveBeenCalled();
@@ -89,9 +89,9 @@ test('reports a picked list', () => {
 
 test('creates a top-level list and reports it as the destination', async () => {
   const onSelect = jest.fn();
-  mount(onSelect);
+  await mount(onSelect);
 
-  typeName('Groceries');
+  await typeName('Groceries');
   await pressCreate();
 
   // `createTopLevel`, the one create every surface shares — so a list made here
@@ -105,9 +105,9 @@ test('creates a top-level list and reports it as the destination', async () => {
 test('reports nothing when the create comes back empty', async () => {
   const onSelect = jest.fn();
   mockCreate.mockResolvedValue(null);
-  mount(onSelect);
+  await mount(onSelect);
 
-  typeName('Groceries');
+  await typeName('Groceries');
   await pressCreate();
 
   expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -123,9 +123,9 @@ test('creates once when Create is pressed again while the first is landing', asy
   let land!: (created: { id: string }) => void;
   mockCreate.mockReturnValue(new Promise((resolve) => (land = resolve)));
   const onSelect = jest.fn();
-  mount(onSelect);
+  await mount(onSelect);
 
-  typeName('Groceries');
+  await typeName('Groceries');
   await pressCreate();
   await pressCreate();
 
@@ -147,11 +147,11 @@ test('reports only the created list when a row is pressed while the create is la
   let land!: (created: { id: string }) => void;
   mockCreate.mockReturnValue(new Promise((resolve) => (land = resolve)));
   const onSelect = jest.fn();
-  mount(onSelect);
+  await mount(onSelect);
 
-  typeName('Person');
+  await typeName('Person');
   await pressCreate();
-  fireEvent.press(screen.getByText('Personal'));
+  await fireEvent.press(screen.getByText('Personal'));
 
   expect(onSelect).not.toHaveBeenCalled();
 
@@ -166,17 +166,17 @@ test('reports only the created list when a row is pressed while the create is la
 // confirming it files the selection there. Web-ui's list-command.spec.tsx is
 // canonical; this is the drift guard for the native copy, on a RENAMED Trash so
 // that a check against the literal word cannot pass it.
-test('offers no create for the name of the Trash it hides', () => {
+test('offers no create for the name of the Trash it hides', async () => {
   jest.mocked(useLists).mockReturnValue(buildTree([WORK, PERSONAL, list(TRASH_ID, 'Bin', 'a2')]));
-  mount(jest.fn());
+  await mount(jest.fn());
 
-  typeName('bin');
+  await typeName('bin');
 
   expect(screen.queryByTestId('list-picker-create')).toBeNull();
   expect(screen.getByText('No lists found.')).toBeTruthy();
 
   // The control: a name no list has still gets its Create row.
-  typeName('Bins');
+  await typeName('Bins');
   expect(screen.getByTestId('list-picker-create')).toBeTruthy();
 });
 
@@ -184,11 +184,11 @@ test('offers no create for the name of the Trash it hides', () => {
 // picker's scroller, so ListCommand claims them first from inside. Without that,
 // a drag starting on the empty text or the root's divider does not scroll on iOS
 // (components/ui/scroll-claim.tsx).
-test('claims a touch on non-row content inside the picker scroller', () => {
+test('claims a touch on non-row content inside the picker scroller', async () => {
   jest.mocked(useLists).mockReturnValue(buildTree([WORK, PERSONAL, list(TRASH_ID, 'Bin', 'a2')]));
-  mount(jest.fn());
+  await mount(jest.fn());
 
-  typeName('bin');
+  await typeName('bin');
 
   expect(touchClaim(screen.getByText('No lists found.'))).toBe('inside');
 });
@@ -199,8 +199,8 @@ test('claims a touch on non-row content inside the picker scroller', () => {
 // <SyncProvider>" from both hosts, while a spec that mounts everything under one
 // tree stays green. Opening and rendering rows is the whole assertion: the
 // content has to come up outside the provider.
-test('opens with its content rendered outside the sync provider', () => {
-  mount(jest.fn());
+test('opens with its content rendered outside the sync provider', async () => {
+  await mount(jest.fn());
 
   expect(screen.getByTestId('list-picker-search')).toBeTruthy();
   expect(screen.getByText('Personal')).toBeTruthy();

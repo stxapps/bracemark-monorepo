@@ -37,6 +37,7 @@
 // arrangement as web, where both hosts render one SidebarBody.
 
 import {
+  type ComponentRef,
   createContext,
   type ReactNode,
   useCallback,
@@ -174,14 +175,14 @@ export function useSidebarRail(): SidebarRail {
 // object ref satisfies, and the host it receives is the Pressable's View.
 function useFocusOnMount(target: FocusTarget) {
   const { takeFocus } = useSidebarRail();
-  const host = useRef<View | null>(null);
+  const host = useRef<ComponentRef<typeof View> | null>(null);
   useEffect(() => {
     if (takeFocus(target) && host.current) {
       AccessibilityInfo.sendAccessibilityEvent(host.current, 'focus');
     }
   }, [takeFocus, target]);
   return useCallback((node: unknown) => {
-    host.current = node as View | null;
+    host.current = node as ComponentRef<typeof View> | null;
   }, []);
 }
 

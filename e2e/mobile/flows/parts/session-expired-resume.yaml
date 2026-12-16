@@ -20,7 +20,10 @@ appId: com.bracemark.app
 - tapOn:
     id: 'sign-in-password'
 - inputText: ${RESUME_PASSWORD}
-- hideKeyboard
+- runFlow:
+    file: ../subflows/dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title
 - tapOn:
     id: 'sign-in-submit'
 # Argon2id on the device, and iOS's password sheet racing it — the same poll as

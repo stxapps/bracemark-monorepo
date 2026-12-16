@@ -49,7 +49,7 @@ beforeEach(() => {
 // Materialize a blob the way the engine does: make sure the directory exists, then write.
 function materialize(path: string, contents = 'plaintext'): void {
   ensureDataFilesDir();
-  dataFileFor(path).write(contents);
+  dataFileFor(path).writeSync(contents);
 }
 
 describe('dataFileFor', () => {
@@ -130,7 +130,7 @@ describe('ensureDataFilesDir', () => {
   // so this is the assertion that a materialize which forgets the ensure fails HERE rather
   // than on a device.
   it('is required before a blob can be written', () => {
-    expect(() => dataFileFor(PATH).write('plaintext')).toThrow();
+    expect(() => dataFileFor(PATH).writeSync('plaintext')).toThrow();
   });
 });
 
@@ -184,7 +184,7 @@ describe('newTempEncFile', () => {
   // sign-out with the rest (cache-files.ts).
   it('is taken by the sign-out sweep when a killed transfer left it', () => {
     const temp = newTempEncFile();
-    temp.write('ciphertext');
+    temp.writeSync('ciphertext');
 
     clearCacheFiles();
 
@@ -230,7 +230,7 @@ describe('clearDataFiles', () => {
   // ciphertext is not part of the decrypted-blob wipe.
   it('leaves the transfer scratch space alone', () => {
     const temp = new File(newTempEncFile().uri);
-    temp.write('ciphertext');
+    temp.writeSync('ciphertext');
     materialize(PATH);
 
     clearDataFiles();

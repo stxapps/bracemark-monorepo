@@ -82,6 +82,9 @@ export default function LinksLayout() {
   );
 }
 
+// ⚠ `index` is DECLARED, or the links screen renders nothing: from SDK 58 a
+// Drawer shows only the routes its layout names (the settings layout has the
+// reasoning). A new route file in this folder needs its own `<Drawer.Screen>`.
 function LinksDrawer() {
   const { docked, width, dragTarget } = useSidebarRail();
   return (
@@ -100,7 +103,9 @@ function LinksDrawer() {
             ? { width, borderRightWidth: 0, opacity: dragTarget === 'collapse' ? 0.5 : 1 }
             : undefined,
         }}
-      />
+      >
+        <Drawer.Screen name="index" />
+      </Drawer>
       {docked && <RailWidthHandle />}
     </>
   );

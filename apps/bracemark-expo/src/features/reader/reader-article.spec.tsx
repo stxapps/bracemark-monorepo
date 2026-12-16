@@ -21,17 +21,17 @@ const doc = (blocks: ReaderDoc['blocks'], extra: Partial<ReaderDoc> = {}): Reade
 const mount = (d: ReaderDoc) => render(<ReaderArticle doc={d} title="A post" />);
 
 beforeEach(() => {
-  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 });
 afterEach(() => jest.restoreAllMocks());
 
-test('prints markup in a copy as text', () => {
-  mount(doc([{ id: 'b0', kind: 'paragraph', runs: [{ text: '<b>not bold</b>' }] }]));
+test('prints markup in a copy as text', async () => {
+  await mount(doc([{ id: 'b0', kind: 'paragraph', runs: [{ text: '<b>not bold</b>' }] }]));
   expect(screen.getByText('<b>not bold</b>')).toBeTruthy();
 });
 
-test('opens an http(s) link, and makes nothing of any other target', () => {
-  mount(
+test('opens an http(s) link, and makes nothing of any other target', async () => {
+  await mount(
     doc([
       {
         id: 'b0',
@@ -44,13 +44,13 @@ test('opens an http(s) link, and makes nothing of any other target', () => {
     ]),
   );
 
-  fireEvent.press(screen.getByText('good'));
+  await fireEvent.press(screen.getByText('good'));
   expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/a');
   expect(screen.getByText('bad').props.onPress).toBeUndefined();
 });
 
-test('numbers each run of ordered items from 1', () => {
-  mount(
+test('numbers each run of ordered items from 1', async () => {
+  await mount(
     doc([
       { id: 'b0', kind: 'listItem', ordered: true, level: 0, runs: [{ text: 'one' }] },
       { id: 'b1', kind: 'listItem', ordered: true, level: 0, runs: [{ text: 'two' }] },
@@ -64,8 +64,8 @@ test('numbers each run of ordered items from 1', () => {
   expect(markers.map((n) => n.props.children)).toEqual(['1.', '2.', '1.']);
 });
 
-test('a block kind from a newer version is skipped, and the rest still renders', () => {
-  mount(
+test('a block kind from a newer version is skipped, and the rest still renders', async () => {
+  await mount(
     doc([
       { id: 'b0', kind: 'poll', options: [['x']] },
       { id: 'b1', kind: 'paragraph', runs: [{ text: 'still here' }] },
@@ -74,8 +74,8 @@ test('a block kind from a newer version is skipped, and the rest still renders',
   expect(screen.getByText('still here')).toBeTruthy();
 });
 
-test('a table is rows of cells in a sideways scroller, its markup printed as text', () => {
-  mount(
+test('a table is rows of cells in a sideways scroller, its markup printed as text', async () => {
+  await mount(
     doc([
       {
         id: 'b0',
@@ -97,8 +97,8 @@ test('a table is rows of cells in a sideways scroller, its markup printed as tex
   expect(screen.getByText('The rest of this table wasn’t kept.')).toBeTruthy();
 });
 
-test('a table whose stored rows are not the shape the capture writes renders nothing', () => {
-  mount(
+test('a table whose stored rows are not the shape the capture writes renders nothing', async () => {
+  await mount(
     doc([
       { id: 'b0', kind: 'table', rows: [['x'], null, { cells: 'no' }] } as never,
       { id: 'b1', kind: 'paragraph', runs: [{ text: 'still here' }] },
@@ -108,12 +108,12 @@ test('a table whose stored rows are not the shape the capture writes renders not
   expect(screen.getByText('still here')).toBeTruthy();
 });
 
-test('a kept image is drawn from the caller’s map; with none, the figure is its words', () => {
+test('a kept image is drawn from the caller’s map; with none, the figure is its words', async () => {
   const figure = doc([
     { id: 'b0', kind: 'figure', text: 'A chart', image: 'i0', width: 800, height: 400 },
   ]);
 
-  const kept = render(
+  const kept = await render(
     <ReaderArticle
       doc={figure}
       title="A post"
@@ -124,24 +124,24 @@ test('a kept image is drawn from the caller’s map; with none, the figure is it
   expect(screen.getByTestId('reader-figure-image').props.source).toEqual([
     { uri: 'data:image/jpeg;base64,AAAA' },
   ]);
-  kept.unmount();
+  await kept.unmount();
 
   // Still on its way: the space is held, and neither a picture nor the words show.
-  const waiting = render(
+  const waiting = await render(
     <ReaderArticle doc={figure} title="A post" images={new Map()} imagesSettled={false} />,
   );
   expect(screen.queryByTestId('reader-figure-image')).toBeNull();
   expect(screen.queryByText('A chart')).toBeNull();
-  waiting.unmount();
+  await waiting.unmount();
 
   // Settled without it: the placeholder.
-  render(<ReaderArticle doc={figure} title="A post" images={new Map()} />);
+  await render(<ReaderArticle doc={figure} title="A post" images={new Map()} />);
   expect(screen.queryByTestId('reader-figure-image')).toBeNull();
   expect(screen.getByText('A chart')).toBeTruthy();
 });
 
-test('a figure is its words, not an image', () => {
-  mount(doc([{ id: 'b0', kind: 'figure', text: 'A chart', runs: [{ text: 'Figure 1' }] }]));
+test('a figure is its words, not an image', async () => {
+  await mount(doc([{ id: 'b0', kind: 'figure', text: 'A chart', runs: [{ text: 'Figure 1' }] }]));
   expect(screen.getByText('A chart')).toBeTruthy();
   expect(screen.getByText('Figure 1')).toBeTruthy();
   expect(screen.queryByRole('image')).toBeNull();

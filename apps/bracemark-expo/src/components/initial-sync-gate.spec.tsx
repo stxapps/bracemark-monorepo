@@ -25,8 +25,8 @@ jest.mock('@stxapps/expo-react', () => ({
 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 
-function mount() {
-  const view = render(
+async function mount() {
+  const view = await render(
     <InitialSyncGate>
       <Text>The app</Text>
     </InitialSyncGate>,
@@ -58,8 +58,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('renders the app once the local store is ready', () => {
-  mount();
+test('renders the app once the local store is ready', async () => {
+  await mount();
 
   expect(appIsShowing()).toBe(true);
 });
@@ -67,12 +67,12 @@ test('renders the app once the local store is ready', () => {
 // An EXPIRED session caught this device's first sync mid-way (docs/sessions.md): not
 // the "Couldn’t sync" error — nothing failed, and a retry would only earn the same
 // answer — but the resume.
-test('offers a sign-in, not a retry, when an expired session holds up the first sync', () => {
+test('offers a sign-in, not a retry, when an expired session holds up the first sync', async () => {
   mockStoreStatus = 'error';
   mockSessionState = 'expired';
   mockLastError = 'Signing in again will finish setting up this device.';
 
-  mount();
+  await mount();
 
   expect(appIsShowing()).toBe(false);
   expect(screen.getByText('Sync is paused')).toBeTruthy();
@@ -81,66 +81,66 @@ test('offers a sign-in, not a retry, when an expired session holds up the first 
   expect(screen.queryByText('Couldn’t sync your links.')).toBeNull();
 });
 
-test('shows neither the app nor a loading screen while checking the local flag', () => {
+test('shows neither the app nor a loading screen while checking the local flag', async () => {
   mockStoreStatus = 'checking';
-  mount();
+  await mount();
 
   expect(appIsShowing()).toBe(false);
   expect(decryptingIsShowing()).toBe(false);
 });
 
-test('a returning visit goes directly from checking to the app', () => {
+test('a returning visit goes directly from checking to the app', async () => {
   mockStoreStatus = 'checking';
-  const { advance } = mount();
+  const { advance } = await mount();
 
   mockStoreStatus = 'ready';
-  act(advance);
+  await act(advance);
 
   expect(decryptingIsShowing()).toBe(false);
   expect(appIsShowing()).toBe(true);
 });
 
-test('holds a first-sync screen for its minimum once it has appeared', () => {
+test('holds a first-sync screen for its minimum once it has appeared', async () => {
   mockStoreStatus = 'checking';
-  const { advance } = mount();
+  const { advance } = await mount();
 
   mockStoreStatus = 'syncing-initial';
-  act(advance);
+  await act(advance);
   mockStoreStatus = 'ready';
-  act(advance);
+  await act(advance);
 
   expect(decryptingIsShowing()).toBe(true);
   expect(appIsShowing()).toBe(false);
 
-  act(() => jest.advanceTimersByTime(500));
+  await act(() => jest.advanceTimersByTime(500));
   expect(appIsShowing()).toBe(true);
 });
 
-test('releases immediately when the first pull already outlasted the floor', () => {
+test('releases immediately when the first pull already outlasted the floor', async () => {
   mockStoreStatus = 'checking';
-  const { advance } = mount();
+  const { advance } = await mount();
 
   mockStoreStatus = 'syncing-initial';
-  act(advance);
-  act(() => jest.advanceTimersByTime(5_000));
+  await act(advance);
+  await act(() => jest.advanceTimersByTime(5_000));
   mockStoreStatus = 'ready';
-  act(advance);
+  await act(advance);
 
   expect(appIsShowing()).toBe(true);
 });
 
-test('uses an indeterminate wait while the initial pull has no total yet', () => {
+test('uses an indeterminate wait while the initial pull has no total yet', async () => {
   mockStoreStatus = 'syncing-initial';
-  mount();
+  await mount();
 
   expect(decryptingIsShowing()).toBe(true);
   expect(screen.queryByLabelText('Decrypting your links')).toBeNull();
 });
 
-test('exposes determinate progress as one non-live progressbar', () => {
+test('exposes determinate progress as one non-live progressbar', async () => {
   mockStoreStatus = 'syncing-initial';
   mockProgress = { done: 40, total: 200 };
-  mount();
+  await mount();
 
   const bar = screen.getByLabelText('Decrypting your links');
   expect(bar.props.role).toBe('progressbar');
@@ -150,17 +150,18 @@ test('exposes determinate progress as one non-live progressbar', () => {
   expect(bar.props['aria-valuetext']).toBe('40 of 200 items');
   expect(bar.props['aria-live']).toBeUndefined();
 
+  // On screen, and hidden from a screen reader: the bar's value text says it once.
   expect(screen.getByText('40 of 200 items', { includeHiddenElements: true })).toBeTruthy();
-  expect(screen.UNSAFE_getByProps({ 'aria-hidden': true })).toBeTruthy();
+  expect(screen.queryByText('40 of 200 items')).toBeNull();
 });
 
 // The engine only reports a positive total, but the meter is a package boundary
 // away from that guarantee and the failure mode is a NaN fill: a zero total
 // draws an empty track that claims no value.
-test('turns a zero total into an empty track that claims no value', () => {
+test('turns a zero total into an empty track that claims no value', async () => {
   mockStoreStatus = 'syncing-initial';
   mockProgress = { done: 0, total: 0 };
-  mount();
+  await mount();
 
   const bar = screen.getByLabelText('Decrypting your links');
   expect(bar.props['aria-valuenow']).toBeUndefined();
@@ -168,36 +169,36 @@ test('turns a zero total into an empty track that claims no value', () => {
   expect(screen.queryByText(/NaN/, { includeHiddenElements: true })).toBeNull();
 });
 
-test('announces a first-sync failure, reassures, and retries without leaking the app', () => {
+test('announces a first-sync failure, reassures, and retries without leaking the app', async () => {
   mockStoreStatus = 'error';
-  mount();
+  await mount();
 
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t sync your links.');
   expect(screen.getByText(/picks up where it left off/)).toBeTruthy();
   expect(appIsShowing()).toBe(false);
 
-  fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(mockRetryInitialSync).toHaveBeenCalledTimes(1);
 });
 
-test('a retry gets a fresh minimum-visible floor', () => {
+test('a retry gets a fresh minimum-visible floor', async () => {
   mockStoreStatus = 'checking';
-  const { advance } = mount();
+  const { advance } = await mount();
 
   mockStoreStatus = 'syncing-initial';
-  act(advance);
-  act(() => jest.advanceTimersByTime(5_000));
+  await act(advance);
+  await act(() => jest.advanceTimersByTime(5_000));
   mockStoreStatus = 'error';
-  act(advance);
+  await act(advance);
 
   mockStoreStatus = 'checking';
-  act(advance);
+  await act(advance);
   mockStoreStatus = 'syncing-initial';
-  act(advance);
+  await act(advance);
   mockStoreStatus = 'ready';
-  act(advance);
+  await act(advance);
 
   expect(appIsShowing()).toBe(false);
-  act(() => jest.advanceTimersByTime(500));
+  await act(() => jest.advanceTimersByTime(500));
   expect(appIsShowing()).toBe(true);
 });

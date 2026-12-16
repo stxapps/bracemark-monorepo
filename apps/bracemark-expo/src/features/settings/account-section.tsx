@@ -5,7 +5,7 @@
 // links ⋯ menu owns it on this platform). Sub-views are in-section VIEW STATE
 // (a local `view` swap), not routes, exactly like web.
 
-import { useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { Keyboard, Pressable, type TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -259,7 +259,7 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
     currentPassword: useRecovery ? undefined : currentPassword,
   });
   // Return on the proof field goes on to the new password (lib/input-keyboard.ts).
-  const newPasswordRef = useRef<TextInput>(null);
+  const newPasswordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const advance = advanceTo(newPasswordRef);
 
   const proofReady = useRecovery ? recoveryCode !== '' : currentPassword !== '';

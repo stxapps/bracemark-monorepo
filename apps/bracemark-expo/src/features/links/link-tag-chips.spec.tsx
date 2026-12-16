@@ -33,8 +33,8 @@ const link: LinkView = {
   updatedAt: 0,
 };
 
-test('starts conservatively, then expands from its own measured width', () => {
-  const { UNSAFE_root, getByText, queryByText } = render(
+test('starts conservatively, then expands from its own measured width', async () => {
+  const { container, getByText, queryByText } = await render(
     <LinkTagChips
       link={link}
       tagsById={
@@ -52,17 +52,17 @@ test('starts conservatively, then expands from its own measured width', () => {
   expect(getByText('+2')).toBeTruthy();
   expect(queryByText('Beta')).toBeNull();
 
-  const layoutNode = UNSAFE_root.findAll(
+  const layoutNode = container.queryAll(
     (node: TestNode) => typeof node.props.onLayout === 'function',
   )[0];
-  fireEvent(layoutNode, 'layout', {
+  await fireEvent(layoutNode, 'layout', {
     nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 24 } },
   });
 
   expect(getByText('Beta')).toBeTruthy();
   expect(getByText('Gamma')).toBeTruthy();
   expect(queryByText('+2')).toBeNull();
-  const enlargedTargets = UNSAFE_root.findAll((node: TestNode) => node.props.hitSlop !== undefined);
+  const enlargedTargets = container.queryAll((node: TestNode) => node.props.hitSlop !== undefined);
   expect(enlargedTargets.length).toBeGreaterThanOrEqual(3);
   expect(enlargedTargets.every((node: TestNode) => node.props.hitSlop?.top === 10)).toBe(true);
   expect(enlargedTargets.every((node: TestNode) => node.props.hitSlop?.bottom === 10)).toBe(true);

@@ -51,26 +51,26 @@ const mount = () =>
     </>,
   );
 
-test('renders nothing until a delete is requested', () => {
-  mount();
+test('renders nothing until a delete is requested', async () => {
+  await mount();
   expect(screen.queryByText('Delete permanently?')).toBeNull();
 });
 
-test('claims a touch on the message inside its scroller, not at the overlay', () => {
+test('claims a touch on the message inside its scroller, not at the overlay', async () => {
   mockDestroying = [doomed('a', 'A very long title '.repeat(40))];
-  mount();
+  await mount();
 
   expect(touchClaim(screen.getByText(/will be removed from all your devices/))).toBe('inside');
   expect(touchClaim(screen.getByText('Delete permanently?'))).toBe('inside');
 });
 
-test('names one link by its title, falling back to its host, and counts several', () => {
+test('names one link by its title, falling back to its host, and counts several', async () => {
   mockDestroying = [doomed('a', 'Reading')];
-  const view = mount();
+  const view = await mount();
   expect(screen.getByText(/“Reading” and its saved content/)).toBeTruthy();
 
   mockDestroying = [doomed('b', '')];
-  view.rerender(
+  await view.rerender(
     <>
       <LinkDestroyConfirm />
       <PortalHost />
@@ -79,7 +79,7 @@ test('names one link by its title, falling back to its host, and counts several'
   expect(screen.getByText(/“b\.example\.com” and its saved content/)).toBeTruthy();
 
   mockDestroying = [doomed('a', 'Reading'), doomed('b', 'Other')];
-  view.rerender(
+  await view.rerender(
     <>
       <LinkDestroyConfirm />
       <PortalHost />
@@ -90,10 +90,10 @@ test('names one link by its title, falling back to its host, and counts several'
 
 test('deletes the whole selection in one call, then closes and leaves bulk edit', async () => {
   mockDestroying = [doomed('a', 'Reading'), doomed('b', 'Other')];
-  mount();
+  await mount();
 
   await act(async () => {
-    fireEvent.press(screen.getByTestId('link-destroy-submit'));
+    await fireEvent.press(screen.getByTestId('link-destroy-submit'));
   });
 
   expect(mockDestroyMany).toHaveBeenCalledTimes(1);

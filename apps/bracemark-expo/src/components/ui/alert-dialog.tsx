@@ -29,9 +29,9 @@ import { Text, TextClassContext } from './text';
 // default `<PortalHost />` it lands in. It renders
 // nothing while a relock covers the app (contexts/app-cover.tsx).
 
-const AlertDialog = AlertDialogPrimitive.Root;
+const AlertDialog: typeof AlertDialogPrimitive.Root = AlertDialogPrimitive.Root;
 
-const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
+const AlertDialogTrigger: typeof AlertDialogPrimitive.Trigger = AlertDialogPrimitive.Trigger;
 
 const AlertDialogPortal = AlertDialogPrimitive.Portal;
 

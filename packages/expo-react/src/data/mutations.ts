@@ -206,7 +206,7 @@ export async function bulkWriteEntities(
         deleteDataFile(path);
         const file = dataFileFor(path);
         file.create({ intermediates: true, overwrite: true });
-        file.write(data);
+        file.writeSync(data);
         contentPaths.push(path);
       }
       const baseUpdatedAt = stamps.get(path) ?? 0;
@@ -744,7 +744,7 @@ export async function writeFile(username: string, fileId: string, source: File):
     assertAccountOwnsStoreTx(tx, username);
     ensureDataFilesDir();
     deleteDataFile(path);
-    source.copy(dataFileFor(path));
+    source.copySync(dataFileFor(path));
     const existing = tx.select().from(items).where(eq(items.path, path)).get();
     const baseUpdatedAt = existing?.updatedAt ?? 0;
     putItemsTx(tx, [toItemRecord(path, baseUpdatedAt)]);

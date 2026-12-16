@@ -33,6 +33,7 @@
 // must treat the handle as optional.
 
 import {
+  type ComponentRef,
   createContext,
   type ReactNode,
   useCallback,
@@ -42,8 +43,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from 'react-native-keyboard-controller';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 import { withUniwind } from 'uniwind';
 
@@ -72,7 +76,7 @@ export interface SettingsScrollHandle {
   // unlike `scrollBy`: that one runs per frame inside a drag loop, this one
   // runs once and the movement is the point — a page that jumps has not told
   // the user anything.
-  scrollIntoView: (node: View | null) => void;
+  scrollIntoView: (node: ComponentRef<typeof View> | null) => void;
   // Jump to the top, unanimated — "this is different content now". The section
   // switch below uses it, and so does a section's own in-place view swap
   // (SettingsPane's `viewKey`), which this host can't see.
@@ -121,8 +125,8 @@ export function SettingsScrollHost({
   resetKey: string;
   children: ReactNode;
 }) {
-  const wrapperRef = useRef<View>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const wrapperRef = useRef<ComponentRef<typeof View>>(null);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
 
   const scrollY = useSharedValue(0);
   // Real state, not setNativeProps: on the new architecture setNativeProps is a

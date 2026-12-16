@@ -356,13 +356,29 @@ configured" while the phone was paired over Wi-Fi only.)
   What decides it is the SDK the app is built with and the iOS it runs on
   (the deployment target is iOS 26, so nothing older):
 
-  | built with            | runs on | the key                                        | the sheet                                                    |
-  | --------------------- | ------- | ---------------------------------------------- | ------------------------------------------------------------ |
-  | Xcode 26 (iOS 26 SDK) | iOS 26  | honoured                                       | clear, as shipped                                            |
-  | Xcode 26              | iOS 27  | honoured                                       | **clear — checked 2026-12-09** on the iOS 27.2 simulator     |
-  | Xcode 27 (iOS 27 SDK) | iOS 27  | ignored (Apple's docs)                         | the opaque card, until the controller clears it              |
-  | Xcode 27              | iOS 26  | unclear — iOS 26's own UIKit may still read it | to test; one unconfirmed forum report of a crash with it set |
-  | Xcode 27              | iOS 28+ | assume ignored                                 | as iOS 27                                                    |
+  | built with            | runs on | the key                           | the sheet                                                                                     |
+  | --------------------- | ------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+  | Xcode 26 (iOS 26 SDK) | iOS 26  | honoured                          | clear, as shipped                                                                             |
+  | Xcode 26              | iOS 27  | honoured                          | **clear — checked 2026-12-09** on the iOS 27.2 simulator                                      |
+  | Xcode 27 (iOS 27 SDK) | iOS 27  | ignored (Apple's docs)            | **the card — checked 2026-12-16**, iOS 27.2 simulator; the controller cannot clear it (below) |
+  | Xcode 27              | iOS 26  | **honoured — checked 2026-12-16** | **clear, no crash**, iOS 26.5 simulator, SDK 58 Release                                       |
+  | Xcode 27              | iOS 28+ | assume ignored                    | as iOS 27                                                                                     |
+
+  **The controller cannot clear it (2026-12-16, SDK 58 Release, Xcode 27.2,
+  iOS 27.2 simulator).** The card is drawn by the host, outside the
+  extension's views: five attempts left it pixel for pixel the same, each
+  confirmed running by a log line —
+  `presentationController.backgroundEffect = UIColorEffect(color: .clear)`
+  (iOS 26.1); clearing `presentedView`, which for this form sheet is the
+  controller's own view; clearing every wrapper between that view and the
+  `containerView` and hiding the shadow; `modalPresentationStyle =
+.overFullScreen`; and `preferredContentSize` at 420 pt. The extension's own
+  hierarchy does hold a `UIDropShadowView` painting `systemBackgroundColor`
+  (a `_UIFormSheetPresentationController`), but clearing it changes nothing
+  on screen. So on iOS 27 the share sheet is a full-height card with the panel
+  at its foot. Living with that, or redrawing `share-kit.tsx` to fill the card
+  on iOS 27, is a design decision, open. Keep the key: Xcode 27 builds still
+  honour it on iOS 26, which is where users are until they update.
 
   The second row is today's users on iOS 27: the shipped build, built by
   Xcode 26.6 against the 26.5 SDK, drew the signed-out sheet over Safari's
@@ -687,27 +703,225 @@ than riding along with it. The done items stay below as the record.
   and the side-by-side SDK 54 build (**2026-12-09**: it ships with a pod
   deployment-target floor and a scene delegate, both not yet in config plugins;
   _Xcode 27 and macOS 27_, above).
-- **1. Next 16.1 → 16.5, now, alone** (`16.5.1` is `latest` as of 2026-12-15;
-  `@nx/next@24` accepts `<17`). Both Next apps pin `~16.1.6`
-  ([architecture.md](./architecture.md), _the web side is different_), and 16.1
-  has had no patch since 16.1.7 (2026-03-16). That is not a security hole here —
-  both are `output: 'export'`, so Next's server-side advisories have nothing to
-  reach — but it changes the build output, so it goes alone, and it goes
-  **before** [reproducible-builds.md](./reproducible-builds.md)'s first step, so
-  that the determinism measurement is of the Next that ships.
-  `@next/eslint-plugin-next` moves with it.
-- **2. SDK 58 (phase 3), straight after.** `expo` `58.1.3` as of 2026-12-15
-  (RN `0.88.2`, React `19.3.0`, `jest-expo ~58.0.16`). Proved on Xcode 26.6 if
-  that is quicker — SDK 58 accepts it — then built with Xcode 27. The checklist
-  is _the target window_, above.
+- **1. Next 16.1 → 16.5 — done 2026-12-15.** Both apps `~16.5.1`, root
+  `@next/eslint-plugin-next ^16.5.1`; the lockfile moved only `next`, `@next/*`
+  and its optional `sharp`. 16.1 had had no patch since 16.1.7 (2026-03-16) —
+  not a security hole here (both apps are `output: 'export'`, so Next's
+  server-side advisories have nothing to reach), but it changes the build
+  output, so it went alone and **before** [reproducible-builds.md](./reproducible-builds.md)'s
+  first step. What moved:
+  - **Fewer RSC payloads.** 16.5 no longer writes `__next._head.txt`,
+    `__next._full.txt` and some per-layout segment files: bracemark-web's export
+    went from 250 files to 183, its `.txt` payloads from 143 to 83, and the
+    marketing site's from 653 files to 414. The worker precaches by glob, so
+    nothing had to change, and `e2e-pwa` (13 of 13, including the offline
+    in-app hops of `PWA-003`/`004` and the cold query URL of `PWA-006`) and
+    `e2e-web` (83 of 83, no failed load from the web origin) passed on it
+    ([offline-mode.md](./offline-mode.md), _the precache carries the RSC
+    payloads_).
+  - ⚠ **`next dev` writes an `AGENTS.md`** beside each app's `next.config.js`
+    from 16.2 on, re-adding it if deleted, and `experimental.agentUpgrade`
+    (default `'security'`) adds instructions to follow the CLI's upgrade
+    reminders. Both apps now set `agentRules: false` and
+    `experimental: { agentUpgrade: false }`; with them, `next dev` removes the
+    blocks it wrote. If an `AGENTS.md` ever shows up untracked in an app, one of
+    the two keys was lost.
+- **2. SDK 58 (phase 3) — in 2026-12-15/16, on Xcode 26.6; two gates still
+  open (below).** `expo ~58.1.3`, RN `0.88.2`, React `19.3.0`, `jest-expo
+~58.0.16`, moved by hand (not `nx migrate`). The majors that came with it:
+  react-native-gesture-handler 2 → 3, react-native-webview 13 → 14, netinfo
+  11 → 12, datetimepicker 8 → 9, RNTL 13 → 14 (`test-renderer` in place of
+  `react-test-renderer`), Reanimated 4.1 → 4.7 with Worklets 0.5 → 0.13, and
+  FlashList 2.0 → 2.3, keyboard-controller 1.18 → 1.22, screens 4.16 → 4.31,
+  safe-area-context 5.6 → 5.11. What each break was, and the rule it left, is
+  in the doc that owns the area — this is the index:
+  - **The links screen painted blank**: expo-router 58 renders only the
+    routes a Drawer declares, and React Navigation now comes from
+    expo-router alone ([expo-dependencies.md](./expo-dependencies.md)).
+  - **Every iPhone sign-in failed**: from SDK 58 Maestro's `hideKeyboard`
+    flick refocuses the field under it; the auth flows tap the heading
+    instead ([e2e.md](./e2e.md), [soft-keyboard.md](./soft-keyboard.md)).
+  - **The specs** — RNTL 14 is async throughout, the tree is host-only,
+    expo-file-system 58 made `write`/`copy`/`move` async
+    ([testing.md](./testing.md), _the expo specs on React Native Testing
+    Library 14_).
+  - **The share extension links Worklets now**, and a Metro alias keeps it
+    out of the share bundle ([share-sheet.md](./share-sheet.md)); its
+    controller follows RN 0.88's `initializeReactHost` and SDK 58's
+    `internal import`.
+  - **Metro hoisting and the `@expo/metro` override**
+    ([architecture.md](./architecture.md), _dependency versions_).
+  - **Two local modules retired**: `bracemark-input`, as RN 0.88 ellipsizes
+    placeholders itself ([theme.md](./theme.md)), and `bracemark-window`, as
+    safe-area-context 5.11 reads the window-control corner
+    ([ipad-window.md](./ipad-window.md)).
+  - **Android did not build, then did not start** (2026-12-16). AGP 9 no
+    longer generates a library's `BuildConfig` unless it asks, and expo-iap
+    4.x reads its own without asking (`compileDebugKotlin`: _Unresolved
+    reference 'BuildConfig'_): `plugins/with-android-library-buildconfig.js`
+    asks on its behalf. No 4.x release fixes it; 6.x declares it itself, so
+    the plugin goes with the expo-iap 6 move — a change of its own, since the
+    purchase API moved and only the store's by-hand checks prove a purchase
+    ([iap.md](./iap.md)). Then the app died at launch in
+    `BracemarkShareMemoryModule.definition()` ("reified type parameter"): both
+    hand-written modules still used the pre-58 Gradle preamble, which compiles
+    but leaves out the module DSL's compiler plugin
+    ([expo-build.md](./expo-build.md), the last bullet of _android release
+    signing_).
+
+  **The proof, a selected slice rather than the full suites** (1.5 h + 2 h on
+  this M1; chosen for what the bump moved):
+  - **iPhone 17 Pro simulator, iOS 26.5** — 27 of 51 cases: the 16 in suite
+    order up to `BULK-ACTIONS-001` (sign-in, recovery, create account,
+    delete account, the editors, taxonomy and drag, filters, both searches,
+    bulk selection), then `BULK-ACTIONS-001`, `LOCK-APP-002`, `SHARE-IOS-001`
+    /`003`/`004`, `SYNC-REFRESH-PILL-IOS-001`, `VIEWPORT-BULK-001`,
+    `OFFLINE-IOS-001`, `SIGN-OUT-RESIDUE-NATIVE-001`, `VIEWPORT-KEYBOARD-001`
+    and `CAPTURE-NATIVE-001` — all passed, no retry. `SHARE-IOS-004`: one
+    process, `controller` 21.6 → 53.4 → 54.5 → 55.1 → 55.6 MB, 2.2 MB above
+    the second sheet at most (the bar is 10).
+  - **`bracemark-pixel8` AVD** — 14 cases: `NATIVE-ACCOUNT-003`,
+    `NATIVE-LINK-001`, `LINK-EDITOR-002`, `TAXONOMY-DND-002`, `LOCK-APP-002`,
+    `DATA-IMPORT-NATIVE-002`, `SHARE-ANDROID-001`/`002`,
+    `SYNC-REFRESH-PILL-ANDROID-001`, `EXTRACT-NATIVE-001`,
+    `VIEWPORT-BULK-001`, `OFFLINE-ANDROID-001`, `SIGN-OUT-RESIDUE-NATIVE-001`,
+    `VIEWPORT-KEYBOARD-001`. All passed, but **two only on a second run**:
+    `DATA-IMPORT-NATIVE-002` and `EXTRACT-NATIVE-001` each failed once at
+    the wait after their cold start. Their own steps had passed; the debug
+    build's first JS ran 23–33 s after launch, against a 30 s wait, with
+    the Mac ~10 GB into swap (an iPhone simulator, Metro, the dev stack and
+    a Gradle daemon beside the emulator). With the simulator and the daemon
+    stopped both passed, and every Android case ran ~1.8× its SDK 54 time
+    throughout. Not counted as clean greens then; re-read on a quiet machine
+    the same day (only the dev stack, Metro and the AVD up), both passed first
+    time, in 110 s and 89 s.
+  - **The purchase path** after the bump: `IAP-NATIVE-001` (the App Store
+    product and StoreKit's sheet, iOS) and `IAP-ENTITLEMENT-001` on both
+    platforms, all passed — expo-iap 4.7.0 on SDK 58.
+  - **Contracts**, both platforms: vectors, web → mobile, mobile → web, 3 of 3
+    each — BraceCrypto against `expo-modules-core` 58, quick-crypto 1.1.11
+    and nitro 0.37 all agree with the web.
+  - **By hand on the AVD**: the text-size fix (_the bump also fixes a bug_,
+    above) — signed in, the system text size raised 1.0 → 1.5 with the app
+    open re-measured every row (titles wrapped, nothing clipped), and back
+    to 1.0 re-measured again, no cold start; and the placeholder ellipsis —
+    a link whose extracted title overflows the Title field keeps it on one
+    line with "…", before and after a character is typed and cleared.
+
+  **Still open before a release built from it**: `WINDOW-CONTROLS-IOS-001`
+  by hand on the iPad (A16) simulator — only it shows that safe-area-context
+  reports the corner the deleted module did; and `SHARE-IOS-MEMORY-RELEASE-001`
+  on the iPhone 12, which wants a Release build (step 3's) and a person at
+  the phone. Not run here: the iPad and tablet suites, Android 17's
+  target-37 rules (they bite at ≥ 600 dp, so the tablet), `VISUAL-FONT-001`'s
+  new checkpoint, and `ACCESS_LOCAL_NETWORK` on a real phone (the AVD
+  reaches Metro and the api through `adb reverse`, which is not the LAN).
+
+- **expo-iap 4 → 6, its own change, in the release AFTER the SDK 58 one**
+  (re-decided 2026-12-16: that release already carries SDK 58, the Xcode 27
+  build, two crash fixes and the iOS 27 sheet, and a payment-library major on
+  top would break one-change-at-a-time on the path where a break costs money;
+  4.7.0 passes the purchase cases on SDK 58 with the plugin below). 4.x has
+  had no release since 4.7.2 (2026-07-27); 6.7.3 is current (2026-12-10) and
+  declares its own `buildConfig`, so `with-android-library-buildconfig.js`
+  goes with it. Every name `lib/iap.ts` imports still exists in 6.x, but the
+  OpenIAP Android layer under it moved two majors (2.5 → 4.4), so the call
+  shapes and the double-reported cancel ([iap.md](./iap.md)) need re-reading.
+  Both use Play Billing 9.1.0, so no store deadline drives it. Proof:
+  `IAP-NATIVE-001`, `IAP-ENTITLEMENT-001`, and the by-hand
+  `IAP-APPLE-RELEASE-001` / `IAP-PLAY-RELEASE-001` in that release's
+  qualification.
+- **3, built 2026-12-16 — not shipped.** SDK 58's Release built clean with
+  Xcode 27.2 (simulator, ad hoc signed, its own derived data): none of the
+  SDK 54 fallback's three patches was needed (_Xcode 27 and macOS 27_, above).
+  The prebuild's scene delegate launches it on iOS 27.2, and the pod floor no
+  longer trips. What it found:
+  - ⚠ **The Release share extension crashed on every open, on any Xcode** —
+    `RCTDevMenuConfiguration.default()` is nil in Release and Swift
+    force-unwrapped it (the controller's `devMenuConfiguration()` says how).
+    Every e2e run is Debug, so none of them could see it; the wiring spec pins
+    the guard now. This alone would have shipped a dead sheet.
+  - **The iOS 27 card is the host's**, and the controller cannot clear it
+    (_the app-side blocker_, the `UIDesignRequiresCompatibility` bullet). So on
+    iOS 27 the panel fills the card — a top bar with Close, the lockup and Save,
+    the body top-aligned, the pickers' lists to the floor — and the sheet takes
+    the OS appearance from the controller, since React Native's said light on a
+    dark phone there ([share-sheet.md](./share-sheet.md), _the sheet on iOS
+    27_; 2026-12-16).
+  - **Safari 27's Share** is `Page Menu` → `Share`, not `More` → `Share`;
+    `subflows/open-system-share.yaml` now takes either.
+  - **A Debug build works on Xcode 27**: the dev launcher and SDK 58's scene
+    delegate launched and signed in on iOS 27.2 (the `keyWindow` crash was
+    SDK 54's).
+
+  - **Archive, 2026-12-16**: `asc xcode archive` under Xcode 27.2, Release,
+    generic iOS, automatic signing — succeeded (1.5.1 (2)), and
+    `check-native-bundle.mjs` passed on it: both bundles name the production
+    api and nothing else. The share extension's Info.plist carries
+    `DTPlatformVersion` 27.2, so `systemCard` is on for its iOS 27 users and
+    off for its iOS 26 ones.
+  - **The iPad on iOS 27**: the share sheet fills the host's form sheet (top
+    bar, top-aligned body, the list picker to its floor). `WINDOW-CONTROLS-IOS-001`
+    in part — [ipad-window.md](./ipad-window.md), _on SDK 58 and iPadOS 27_.
+
+  Still to do before it ships: the rest of `WINDOW-CONTROLS-IOS-001` by hand;
+  `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 with this build; the iPhone
+  Duo (its runtime is a ~7.8 GB download); and the upload. The original plan follows.
+
 - **3. An iOS release built with Xcode 27, as soon as SDK 58 passes its gates**
   — and a `bracemark-macos` one, if the rule turns out to cover macOS. Before
   it ships, run it on the iPhone Duo simulator, both screens (_Xcode 27 and
   macOS 27_, above). The end of March 2027 is the deadline, not the plan.
+- **4. Nx 23.1.1 → 24.1.1 — done 2026-12-16.** `npx nx migrate latest
+--include=required --multiMajorMode=direct --no-agentic`: `package.json`
+  moved only the nine Nx pins (_running `nx migrate`_, below, for the
+  ERESOLVE and its fix). 24 migrations ran; one wrote: `nx.json` gained
+  `"affected": { "legacy": true }`, which keeps `nx affected` as it was on 23.
+  No tsconfig moved (diffed against a copy of the tree taken before the run).
+  The six prompt migrations it wrote to `tools/ai-migrations/` were no-ops
+  here and were deleted with `migrations.json`: no target uses a removed
+  `@nx/{expo,next,jest,eslint}` executor, neither Next app wraps its config in
+  `withNx`/`composePlugins`, and no executor declares a custom hasher.
+  `withNxMetro` still exists in `@nx/expo@24`, and Metro served the Android
+  dev bundle at 24,211,715 bytes, against 24,211,925 bytes before. The
+  lockfile dropped Nx's webpack/svgr/dev-server tree; Metro (0.88.2), ESLint
+  (9.39.4), TypeScript (5.9.3) and Expo (58.1.3) did not move. Proof: lint
+  and typecheck 14 of 14, and the tests of 13 projects. Two timing specs
+  failed while Metro was bundling beside them (`scan-meta`'s 50 ms walk at 280
+  ms, an export spec past 5 s) and passed alone and on a quiet re-run.
+  The original plan follows.
 - **4. Nx 24, straight after SDK 58**, by _running `nx migrate`_ below, with
   `--include=required`. It carries nothing the SDK bump needs (`@nx/expo@24.1.1`'s
   newest lane is still `~56.0.0`), and Nx 24.1 brings an ESLint 10 move that has
   to be kept out (the ESLint bullet below).
+- **5a. vitest 4.1.12 → 5.1.2 — done 2026-12-16.** Both workers:
+  `vitest ^5.1.2`, `@cloudflare/vitest-plugin ^1.11.3`, installed with
+  `npm install -D -w … -w …` (the lockfile moved only vitest's own packages
+  and the plugin's). Vite stays the hoisted 8.1.4, which satisfies the new
+  peer. Neither suite used anything the guide removes (`.sequential`,
+  `toThrow('')`, `expect.poll`, nested `vi.mock`, the dropped entry points),
+  and `clearMocks` now defaulting to `true` changed no result: api 459 of 459,
+  extractor 184 of 184, the counts they had on 4, plus lint and typecheck.
+  ⚠ **Plugin 1.11.3 pins a newer miniflare/workerd than wrangler's**
+  (`5.20261208.1` / `1.20261208.1` against wrangler 4.171.1's `…1203`), so npm
+  nests its own pair under the plugin: the specs run on a workerd five days
+  newer than `wrangler dev` and deploy. Test-only, and it closes again with the
+  next wrangler bump. Every test file now also prints `Fallback service failed
+to fetch module … node:inspector` once (43 lines a run): vitest 5's inspector
+  chunk asking workerd for a Node module it does not have. It fails nothing.
+- **5b. hono 4.13.24 → 5.0.3 — done 2026-12-16**, after 5a. Both workers
+  `hono ^5.0.3`; the lockfile moved hono alone. Nothing to rewrite: the
+  workers import only `hono`, `hono/cors`, `hono/factory` and
+  `hono/http-exception`, resolve with `moduleResolution: bundler`, read
+  `c.req.json()` into `unknown` already (`routes/iap.ts`), call `query()` only
+  with a key, and type `onError`'s argument `unknown`, so v5 routing a
+  non-`Error` throw there (instead of out of `app.fetch`) lands in
+  `errorHandler`'s 500. `@hono/zod-validator` stays `^0.8.0`, whose peer
+  (`>=4.10.0`) admits 5. Proof: both suites (459, 184) with lint and typecheck;
+  `wrangler deploy --dry-run` of all six environments (api 214.43 KiB gzipped,
+  extractor 382.62 KiB); and, with `npm run dev` on hono 5, the web smoke
+  suite (4 of 4) and the iPhone smoke suite (2 of 2). The original plan
+  follows.
 - **5. vitest 5, then hono 5 — two changes, any gap.** Both touch only
   `bracemark-api` and `bracemark-extractor`, so either can land while SDK 58
   waits on a device. Checked 2026-12-15:
@@ -771,12 +985,22 @@ ESLint 10 that removes `eslint-plugin-react` and `eslint-plugin-jsx-a11y` (_the
 order_, above, ⚠ ESLint 10). Run it as `npx nx migrate latest
 --include=required`: per `nx migrate --help`, `required` processes "only the
 target package and the related packages it ships with", and Nx's own ESLint 10
-notes name it as the way to stay on ESLint 9. Whether it also keeps `@nx/expo`'s
-lane off `package.json` is unverified, so the checkout below stays the check.
+notes name it as the way to stay on ESLint 9. **Verified on the Nx 24 run
+(2026-12-16): it does keep `@nx/expo`'s lane off `package.json`** — the only
+lines it changed were `nx` and the eight `@nx/*` pins, with expo, react-native,
+typescript and eslint where they were, and no ESLint 10 migration in the list.
+Diff `package.json` anyway.
 
-So: after `nx migrate`, `git checkout package.json` and re-apply **only** the
-`@nx/*` + `nx` version bumps, then `npm install`. On that run the three
-`update-23-1-0-*-expo-56` migrations carried `requires: { expo: ">= 56.0.0" }`
+So: after `nx migrate`, diff `package.json` and keep **only** the `@nx/*` +
+`nx` version bumps, then `npm install`. ⚠ Restore from a copy taken before the
+run, not with `git checkout package.json`, unless the tree is clean: on the
+Nx 24 run the whole SDK 58 bump was still uncommitted, and a checkout would
+have thrown it away. If `npm install` then fails with ERESOLVE on a nested
+`@nx/*` still at the old version (`@nx/detox`, `@nx/vitest`, `@nx/web` — the
+optional peers `@nx/expo` and the rest pull in), delete only the `nx` and
+`@nx/*` entries from `package-lock.json` and install again; nothing else moves.
+
+On the Nx 23.1 run the three `update-23-1-0-*-expo-56` migrations carried `requires: { expo: ">= 56.0.0" }`
 and correctly no-opped once expo stayed at 54 — `metro.config.js` and the root
 `metro-config`/`metro-resolver` deps were left untouched.
 

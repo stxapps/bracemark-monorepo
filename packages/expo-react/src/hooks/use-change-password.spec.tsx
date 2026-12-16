@@ -73,15 +73,15 @@ const proof = { kind: 'password', currentPassword: 'old' } as const;
 const FLOWS = [
   {
     name: 'change password',
-    run: () => {
-      const { result } = renderWithClient(() => useChangePassword());
+    run: async () => {
+      const { result } = await renderWithClient(() => useChangePassword());
       return { result, mutate: () => result.current.mutateAsync({ newPassword: 'new', proof }) };
     },
   },
   {
     name: 'a new recovery code',
-    run: () => {
-      const { result } = renderWithClient(() => useRecoveryCode());
+    run: async () => {
+      const { result } = await renderWithClient(() => useRecoveryCode());
       return { result, mutate: () => result.current.mutateAsync({ proof }) };
     },
   },
@@ -97,7 +97,7 @@ function renderWithClient<T>(hook: () => T) {
 }
 
 async function failureOf(flow: (typeof FLOWS)[number]): Promise<unknown> {
-  const { result, mutate } = flow.run();
+  const { result, mutate } = await flow.run();
   let failure: unknown;
   await act(async () => {
     await mutate().catch((err: unknown) => {

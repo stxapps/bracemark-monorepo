@@ -114,9 +114,9 @@ const CASES = [
   [APP, '/links.txt', '', 'pass:/links.txt'],
   [
     APP,
-    '/settings/__next.!KGFwcCk.settings.txt',
+    '/settings/__next.!KGFwcCk.settings.__PAGE__.txt',
     '',
-    'pass:/settings/__next.!KGFwcCk.settings.txt',
+    'pass:/settings/__next.!KGFwcCk.settings.__PAGE__.txt',
   ],
   [SITE, '/robots.txt', '', 'pass:/robots.txt'],
   [SITE, '/sitemap.xml', '', 'pass:/sitemap.xml'],

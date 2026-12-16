@@ -119,7 +119,9 @@ jest.mock('expo-file-system', () => {
       if (text === undefined) throw new Error(`MockFile: no such file ${this.uri}`);
       return text;
     }
-    write(text: string): void {
+    // SDK 58's sync names; the store calls only these (`write`/`move` are the
+    // async ones there now).
+    writeSync(text: string): void {
       mockFiles.set(this.uri, text);
     }
     create(): void {
@@ -128,7 +130,7 @@ jest.mock('expo-file-system', () => {
     delete(): void {
       mockFiles.delete(this.uri);
     }
-    move(destination: { uri: string }): void {
+    moveSync(destination: { uri: string }): void {
       const name = this.name;
       const text = mockFiles.get(this.uri) ?? '';
       mockFiles.delete(this.uri);
@@ -1303,7 +1305,7 @@ describe('the Android handoff', () => {
   // fetch, and the link is not hostage to it.
   it('saves the link even when the marker cannot be written', async () => {
     const { File } = jest.requireMock<typeof import('expo-file-system')>('expo-file-system');
-    const fileWrite = jest.spyOn(File.prototype, 'write').mockImplementationOnce(() => {
+    const fileWrite = jest.spyOn(File.prototype, 'writeSync').mockImplementationOnce(() => {
       throw new Error('ENOSPC');
     });
 

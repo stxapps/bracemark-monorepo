@@ -15,8 +15,8 @@
 # flow reads them off the screen with `copyTextFrom` and types them back from
 # `maestro.copiedText`, Maestro's own clipboard, not the device's (bulk-copy.yaml).
 # Not `pasteText`: into a secure field on iOS it left the field empty. A keyboard left
-# up swallows the next tap, so a typed field is followed by `hideKeyboard` as in
-# subflows/sign-in-fields.yaml — except a field that focuses itself, whose keyboard
+# up swallows the next tap, so a typed field is followed by `hideKeyboard` — on the
+# sign-in screen, subflows/dismiss-keyboard.yaml, as in sign-in-fields.yaml — except a field that focuses itself, whose keyboard
 # `hideKeyboard` could not find: Return puts that one away.
 #
 #   maestro test mobile/flows/create-account.yaml -e NEW_USERNAME=…
@@ -309,7 +309,10 @@ tags: [NATIVE-ACCOUNT-003, full, online, destructive, ios, android]
 - tapOn:
     id: 'sign-in-password'
 - inputText: ${maestro.copiedText}
-- hideKeyboard
+- runFlow:
+    file: subflows/dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title
 - tapOn:
     id: 'sign-in-submit'
 - repeat:

@@ -297,6 +297,28 @@ then move each to `*` in the app and pin the real version in the root
 was already present. `expo install` also appends the `expo-router` config
 plugin to the app config. Wiring (already done):
 
+- ⚠ **React Navigation comes from expo-router, never from `@react-navigation/*`
+  (SDK 58+).** expo-router 58 vendors React Navigation inside its own build and
+  no longer depends on the npm packages. Hooks read React contexts, so a hook
+  from a second copy finds no navigator under expo-router's — and nothing fails
+  until the screen runs. Import `useIsFocused`, `DefaultTheme` and
+  `ThemeProvider` from `expo-router`; `DrawerActions` and the routers from
+  `expo-router/react-navigation`; `useDrawerStatus` from `expo-router/drawer`.
+  The npm `@react-navigation/*` packages were removed from both manifests with
+  the bump, so a stray import fails to resolve rather than silently splitting
+  the contexts. Jest mocks follow the import (`jest.mock('expo-router', …)`).
+- ⚠ **A Drawer or Tabs layout declares every route (SDK 58+), or that route
+  renders nothing.** expo-router 58 still registers every file in the folder,
+  but it shows only the routes named as `<Drawer.Screen name="…" />` (or
+  `Tabs.Screen` / `NativeTabs.Trigger`). Stack is unaffected. Both drawers here,
+  `(app)/links/_layout.tsx` and `(app)/settings/_layout.tsx`, had no children
+  through SDK 57. On 58 the links screen painted a blank white pane after
+  sign-in, which the first iPhone e2e run caught as a `links-screen` that never
+  came (2026-12-15); settings was declared in the same change. Typecheck and
+  lint pass either way. The only sign is a dev-mode Metro warning, "No screens
+  are declared in ./(app)/links/\_layout.tsx, so the navigator renders
+  nothing". A new route file under either folder needs its own line in the
+  layout.
 - **entry point**: `package.json` `"main": "expo-router/entry"` — this
   **replaces the old `index.js` + `registerRootComponent(App)`**, which were
   deleted. expo-router's entry sets up the route context itself; there is no

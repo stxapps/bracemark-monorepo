@@ -18,6 +18,13 @@
 // `readFileText`/`writeFileText` are the UTF-8 views onto it — the spec-facing
 // convenience they always were, now derived rather than stored.
 //
+// Writes, copies and moves come in SDK 58's two shapes. `writeSync`/`copySync`/
+// `moveSync`/`writeBytesSync` act at once; `write`/`copy`/`move`/`writeBytes`
+// return a promise and act only after a microtask, as the native ones finish
+// later. That gap is the point: in SDK 54 `write()` was the sync one, and a call
+// left un-awaited after the rename passes typecheck and races on a device — here
+// it leaves nothing written by the next line, so the spec fails instead.
+//
 // Two faithful strictnesses are deliberate, because both catch real bugs:
 //  - `delete()` on a missing entry THROWS, as the native API does — so an
 //    unguarded delete fails here rather than passing silently.
@@ -134,11 +141,15 @@ export class File extends FileSystemNode {
     writeFileBytes(this.uri, new Uint8Array());
   }
 
-  // The one write the real `File` surface offers that a store above this layer
-  // uses directly (data/favicon-store.ts writes an icon's bytes;
-  // data/export-all-data.ts writes the backup zip).
-  write(contents: string | Uint8Array): void {
+  // The write the stores above this layer use directly (data/favicon-store.ts
+  // writes an icon's bytes; data/export-all-data.ts writes the backup zip).
+  writeSync(contents: string | Uint8Array): void {
     writeFileBytes(this.uri, typeof contents === 'string' ? encoder.encode(contents) : contents);
+  }
+
+  async write(contents: string | Uint8Array): Promise<void> {
+    await Promise.resolve();
+    this.writeSync(contents);
   }
 
   // A handle for writing a file a piece at a time (lib/reader-images.ts streams a
@@ -168,13 +179,32 @@ export class File extends FileSystemNode {
     return decoder.decode(readFileBytes(this.uri));
   }
 
-  copy(destination: File | Directory): void {
-    const target =
-      destination instanceof Directory
-        ? `${destination.uri}/${this.uri.slice(this.uri.lastIndexOf('/') + 1)}`
-        : destination.uri;
-    writeFileBytes(target, readFileBytes(this.uri));
+  copySync(destination: File | Directory): void {
+    writeFileBytes(targetOf(this.uri, destination), readFileBytes(this.uri));
   }
+
+  async copy(destination: File | Directory): Promise<void> {
+    await Promise.resolve();
+    this.copySync(destination);
+  }
+
+  moveSync(destination: File | Directory): void {
+    writeFileBytes(targetOf(this.uri, destination), readFileBytes(this.uri));
+    files.delete(this.uri);
+  }
+
+  async move(destination: File | Directory): Promise<void> {
+    await Promise.resolve();
+    this.moveSync(destination);
+  }
+}
+
+// Where a copy or move of `uri` lands: into a directory under its own name, or
+// onto a file.
+function targetOf(uri: string, destination: File | Directory): string {
+  return destination instanceof Directory
+    ? `${destination.uri}/${uri.slice(uri.lastIndexOf('/') + 1)}`
+    : destination.uri;
 }
 
 // Writes at the handle's offset, which starts at 0 and moves past each write — the
@@ -185,7 +215,12 @@ export class FileHandle {
 
   constructor(private readonly uri: string) {}
 
-  writeBytes(bytes: Uint8Array): void {
+  async writeBytes(bytes: Uint8Array): Promise<void> {
+    await Promise.resolve();
+    this.writeBytesSync(bytes);
+  }
+
+  writeBytesSync(bytes: Uint8Array): void {
     if (!this.open) throw new Error('file handle is closed');
     const current = readFileBytes(this.uri);
     const next = new Uint8Array(Math.max(current.byteLength, this.offset + bytes.byteLength));

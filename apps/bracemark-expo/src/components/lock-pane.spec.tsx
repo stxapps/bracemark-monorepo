@@ -36,7 +36,7 @@ const pane = (props: Partial<React.ComponentProps<typeof LockPane>> = {}) => (
 // `await act` because the auto-prompt starts async work in a mount effect
 // (docs/testing.md, _an update that lands after `act()` returns_).
 async function mount(props: Partial<React.ComponentProps<typeof LockPane>> = {}) {
-  const view = render(pane(props));
+  const view = await render(pane(props));
   await act(() => Promise.resolve());
   return view;
 }
@@ -47,7 +47,7 @@ test('a pane arrived at asks: the field takes focus, or the sensor is prompted',
   await mount();
   expect(field().props.autoFocus).toBe(true);
 
-  screen.unmount();
+  await screen.unmount();
   const offered = biometric();
   await mount({ biometric: offered });
 
@@ -68,14 +68,14 @@ test.each(['refused', 'throws'])(
         }),
     );
     await mount({ onUnlock });
-    fireEvent.changeText(field(), 'old-password');
-    fireEvent.press(screen.getByTestId('lock-pane-unlock'));
-    fireEvent.changeText(field(), 'corrected-password');
+    await fireEvent.changeText(field(), 'old-password');
+    await fireEvent.press(screen.getByTestId('lock-pane-unlock'));
+    await fireEvent.changeText(field(), 'corrected-password');
     await act(async () => (outcome === 'refused' ? finish(false) : fail(new Error('failed'))));
 
     expect(screen.queryByTestId('lock-pane-error')).toBeNull();
     expect(screen.getByTestId('lock-pane-unlock')).not.toBeDisabled();
-    fireEvent.press(screen.getByTestId('lock-pane-unlock'));
+    await fireEvent.press(screen.getByTestId('lock-pane-unlock'));
     expect(onUnlock).toHaveBeenLastCalledWith('corrected-password');
     await act(async () => finish(false));
     expect(screen.getByTestId('lock-pane-error')).toBeTruthy();
@@ -89,10 +89,10 @@ test('a refusal still shows when the field was edited and put back meanwhile', a
   let finish!: (ok: boolean) => void;
   const onUnlock = jest.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
   await mount({ onUnlock });
-  fireEvent.changeText(field(), 'not-the-password');
-  fireEvent.press(screen.getByTestId('lock-pane-unlock'));
-  fireEvent.changeText(field(), 'not-the-passwordx');
-  fireEvent.changeText(field(), 'not-the-password');
+  await fireEvent.changeText(field(), 'not-the-password');
+  await fireEvent.press(screen.getByTestId('lock-pane-unlock'));
+  await fireEvent.changeText(field(), 'not-the-passwordx');
+  await fireEvent.changeText(field(), 'not-the-password');
   await act(async () => finish(false));
 
   expect(screen.getByTestId('lock-pane-error')).toBeTruthy();
@@ -112,7 +112,7 @@ test('a pane told not to solicit runs no biometric prompt, and still offers the 
   expect(field().props.autoFocus).toBe(false);
   expect(screen.getByText('Unlock with Face ID')).toBeTruthy();
 
-  fireEvent.press(screen.getByText('Unlock with Face ID'));
+  await fireEvent.press(screen.getByText('Unlock with Face ID'));
   await act(() => Promise.resolve());
   expect(offered.onUnlock).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('lock-pane-unlock')).not.toBeDisabled();
@@ -126,7 +126,7 @@ test('a quiet pane stays quiet: the answer is read once, on the way up', async (
   const view = await mount({ solicit: false });
   const offered = biometric();
 
-  view.rerender(pane({ solicit: true, biometric: offered }));
+  await view.rerender(pane({ solicit: true, biometric: offered }));
   await act(() => Promise.resolve());
 
   expect(offered.onUnlock).not.toHaveBeenCalled();
@@ -146,15 +146,15 @@ test('the field stays editable while a password is being verified, and after it 
   const onUnlock = jest.fn(() => new Promise<boolean>((resolve) => (refuse = resolve)));
   await mount({ onUnlock });
 
-  fireEvent.changeText(field(), 'not-the-password');
-  fireEvent.press(screen.getByTestId('lock-pane-unlock'));
+  await fireEvent.changeText(field(), 'not-the-password');
+  await fireEvent.press(screen.getByTestId('lock-pane-unlock'));
   await act(() => Promise.resolve());
 
   expect(screen.getByTestId('lock-pane-unlock')).toBeDisabled();
   expect(field().props.editable).not.toBe(false);
 
   // ...and the press that cannot get through is how re-entry is stopped.
-  fireEvent.press(screen.getByTestId('lock-pane-unlock'));
+  await fireEvent.press(screen.getByTestId('lock-pane-unlock'));
   expect(onUnlock).toHaveBeenCalledTimes(1);
 
   await act(async () => refuse(false));

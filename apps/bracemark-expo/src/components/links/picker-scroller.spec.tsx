@@ -24,18 +24,18 @@ function Picker({ resetKey }: { resetKey: string }) {
 
 afterEach(() => jest.restoreAllMocks());
 
-test('a changed query scrolls back to the top; an unchanged one does not', () => {
+test('a changed query scrolls back to the top; an unchanged one does not', async () => {
   const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
-  const { rerender } = render(<Picker resetKey="" />);
+  const { rerender } = await render(<Picker resetKey="" />);
   expect(scrollToOffset).not.toHaveBeenCalled();
 
-  rerender(<Picker resetKey="" />);
+  await rerender(<Picker resetKey="" />);
   expect(scrollToOffset).not.toHaveBeenCalled();
 
-  rerender(<Picker resetKey="wo" />);
+  await rerender(<Picker resetKey="wo" />);
   expect(scrollToOffset).toHaveBeenCalledTimes(1);
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
 
-  rerender(<Picker resetKey="" />);
+  await rerender(<Picker resetKey="" />);
   expect(scrollToOffset).toHaveBeenCalledTimes(2);
 });

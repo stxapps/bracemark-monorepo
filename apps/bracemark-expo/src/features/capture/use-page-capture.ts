@@ -104,7 +104,16 @@ function imageBytesOf(message: Message): Uint8Array | undefined {
   }
 }
 
-export function usePageCapture(webview: RefObject<WebView | null>): PageCapture {
+// The capture WebView's instance type, with its props generic spelled out.
+// react-native-webview 14 changed `class WebView<P = {}>` to `<P = undefined>`
+// in its index.d.ts, and `WebViewProps & undefined` is `never` under strict null
+// checks — so a bare `<WebView …>` rejects every prop and a bare `WebView` ref
+// type no longer matches the element. Nothing changed at runtime. Pass this
+// generic at the JSX site too (capture-screen.tsx); drop both once upstream's
+// default is `{}` again.
+export type CaptureWebView = WebView<Record<never, never>>;
+
+export function usePageCapture(webview: RefObject<CaptureWebView | null>): PageCapture {
   const pending = useRef<Pending | null>(null);
   // A screen that closes mid-request settles it, so nothing waits on a page that is gone.
   useEffect(() => () => pending.current?.abandon(), []);

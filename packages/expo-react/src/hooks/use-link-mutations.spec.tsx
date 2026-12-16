@@ -53,7 +53,7 @@ beforeEach(() => {
 
 it('deletes the image the write replaced, read off the stored record, not the snapshot', async () => {
   mockStored = link('f_other_device');
-  const { result } = renderHook(() => useLinkMutations());
+  const { result } = await renderHook(() => useLinkMutations());
 
   await act(() => result.current.update(link('f_snapshot'), { customImageId: 'f_new' }));
 
@@ -62,7 +62,7 @@ it('deletes the image the write replaced, read off the stored record, not the sn
 
 it('deletes the image a clear removed', async () => {
   mockStored = link('f_old');
-  const { result } = renderHook(() => useLinkMutations());
+  const { result } = await renderHook(() => useLinkMutations());
 
   await act(() => result.current.update(link('f_old'), { customImageId: undefined }));
 
@@ -71,7 +71,7 @@ it('deletes the image a clear removed', async () => {
 
 it('deletes nothing when the patch leaves the image alone, or names the one it has', async () => {
   mockStored = link('f_kept');
-  const { result } = renderHook(() => useLinkMutations());
+  const { result } = await renderHook(() => useLinkMutations());
 
   await act(() => result.current.update(link('f_kept'), { note: 'hi' }));
   await act(() => result.current.update(link('f_kept'), { customImageId: 'f_kept' }));
@@ -86,7 +86,7 @@ it('deletes nothing when the patch leaves the image alone, or names the one it h
 it('asks for a sync even when the reclaim throws', async () => {
   mockStored = link('f_old');
   mockDeleteFile.mockRejectedValueOnce(new Error('store closed'));
-  const { result } = renderHook(() => useLinkMutations());
+  const { result } = await renderHook(() => useLinkMutations());
 
   // `rejects` inside `act`, not around it (docs/testing.md, _an `act()` that a
   // matcher can't await_).

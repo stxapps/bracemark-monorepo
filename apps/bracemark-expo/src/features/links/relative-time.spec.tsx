@@ -20,14 +20,14 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('names the verb and spells out the unit the visible text abbreviates', () => {
-  render(<RelativeTime epochMs={NOW - 3 * DAY} verb="Added" />);
+it('names the verb and spells out the unit the visible text abbreviates', async () => {
+  await render(<RelativeTime epochMs={NOW - 3 * DAY} verb="Added" />);
 
   expect(screen.getByLabelText('Added 3 days ago')).toHaveTextContent('3d');
 });
 
-it('says a single unit in the singular, and under a minute as just now', () => {
-  render(
+it('says a single unit in the singular, and under a minute as just now', async () => {
+  await render(
     <>
       <RelativeTime epochMs={NOW - DAY} verb="Updated" />
       <RelativeTime epochMs={NOW - 1000} verb="Updated" />
@@ -38,8 +38,8 @@ it('says a single unit in the singular, and under a minute as just now', () => {
   expect(screen.getByLabelText('Updated just now')).toHaveTextContent('now');
 });
 
-it('names the month past a year, either way', () => {
-  render(
+it('names the month past a year, either way', async () => {
+  await render(
     <>
       <RelativeTime epochMs={Date.UTC(2009, 2, 14, 12)} verb="Added" />
       <RelativeTime epochMs={NOW + 400 * DAY} verb="Added" />
@@ -51,10 +51,10 @@ it('names the month past a year, either way', () => {
   expect(screen.getByLabelText('Added November 2027')).toHaveTextContent('Nov 2027');
 });
 
-it('counts forward for a date in the future instead of saying now', () => {
+it('counts forward for a date in the future instead of saying now', async () => {
   // Another device's clock ran fast. Every unit used to test `diff >= ms`
   // against a negative diff and fall through to "now".
-  render(<RelativeTime epochMs={NOW + 3 * DAY} verb="Added" />);
+  await render(<RelativeTime epochMs={NOW + 3 * DAY} verb="Added" />);
 
   expect(screen.getByLabelText('Added in 3 days')).toHaveTextContent('in 3d');
 });
@@ -64,8 +64,8 @@ it('counts forward for a date in the future instead of saying now', () => {
 // future) that reads as a real date.
 it.each([LAST_INSTANT + 1, -LAST_INSTANT - 1, Number.MAX_SAFE_INTEGER])(
   'says %d is an unknown date instead of inventing one',
-  (epochMs) => {
-    render(<RelativeTime epochMs={epochMs} verb="Updated" />);
+  async (epochMs) => {
+    await render(<RelativeTime epochMs={epochMs} verb="Updated" />);
 
     expect(screen.getByLabelText('Updated date unknown')).toHaveTextContent('—');
   },

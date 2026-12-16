@@ -46,8 +46,8 @@ import { Text } from './text';
 
 const noop = () => undefined;
 
-function violations(ui: React.ReactElement, where: string): Violation[] {
-  return checkRendered(render(ui).toJSON(), where);
+async function violations(ui: React.ReactElement, where: string): Promise<Violation[]> {
+  return checkRendered((await render(ui)).toJSON(), where);
 }
 
 function expectClean(found: Violation[]) {
@@ -70,9 +70,9 @@ const BUTTON_SIZES: Record<NonNullable<ButtonProps['size']>, true> = {
 
 test.each(Object.keys(BUTTON_SIZES) as NonNullable<ButtonProps['size']>[])(
   'Button size=%s holds its label at the cap',
-  (size) => {
+  async (size) => {
     expectClean(
-      violations(
+      await violations(
         <Button size={size}>
           <Text>Label</Text>
         </Button>,
@@ -82,13 +82,13 @@ test.each(Object.keys(BUTTON_SIZES) as NonNullable<ButtonProps['size']>[])(
   },
 );
 
-test('Input holds its text at the cap', () => {
-  expectClean(violations(<Input value="Typography" />, 'Input'));
+test('Input holds its text at the cap', async () => {
+  expectClean(await violations(<Input value="Typography" />, 'Input'));
 });
 
-test('Tabs hold their labels at the cap', () => {
+test('Tabs hold their labels at the cap', async () => {
   expectClean(
-    violations(
+    await violations(
       <Tabs value="a" onValueChange={noop}>
         <TabsList>
           <TabsTrigger value="a">
@@ -104,13 +104,13 @@ test('Tabs hold their labels at the cap', () => {
 // The three clips this exists for, spelled as they shipped: the check has to
 // FAIL on each, or a green run above means nothing.
 describe('the specimens it was built on still fail', () => {
-  test('the filter box: `h-8 text-sm` against Input’s `py-1`', () => {
-    expect(violations(<Input className="h-8 py-1 text-sm" />, 'filter box')).toHaveLength(1);
+  test('the filter box: `h-8 text-sm` against Input’s `py-1`', async () => {
+    expect(await violations(<Input className="h-8 py-1 text-sm" />, 'filter box')).toHaveLength(1);
   });
 
-  test('the tab strip: a pinned `h-9` over the trigger’s `border py-1`', () => {
+  test('the tab strip: a pinned `h-9` over the trigger’s `border py-1`', async () => {
     expect(
-      violations(
+      await violations(
         <Tabs value="a" onValueChange={noop}>
           <TabsList className="h-9">
             <TabsTrigger value="a">
@@ -123,9 +123,9 @@ describe('the specimens it was built on still fail', () => {
     ).toHaveLength(1);
   });
 
-  test('the button: `py-2` inside `h-10`', () => {
+  test('the button: `py-2` inside `h-10`', async () => {
     expect(
-      violations(
+      await violations(
         <Button className="py-2">
           <Text>Label</Text>
         </Button>,
@@ -303,14 +303,16 @@ function renderCallSite(el: Element): React.ReactElement | undefined {
   }
 }
 
-test('every kit control call site holds its text at the cap', () => {
+test('every kit control call site holds its text at the cap', async () => {
   const sites = ELEMENTS.flatMap((el) => {
     const ui = renderCallSite(el);
     return ui ? [{ el, ui }] : [];
   });
   // A scan that silently matched nothing would pass forever.
   expect(sites.length).toBeGreaterThan(50);
-  expectClean(sites.flatMap(({ el, ui }) => violations(ui, el.where)));
+  const found: Violation[] = [];
+  for (const { el, ui } of sites) found.push(...(await violations(ui, el.where)));
+  expectClean(found);
 });
 
 // ─── 3. every same-file pinned box ───────────────────────────────────────────

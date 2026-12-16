@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 it('sweeps after the first cycle, not after every one', async () => {
-  render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
+  await render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
 
   await expect(mockAfterCycle?.('alice')).resolves.toBe(false);
   await expect(mockAfterCycle?.('alice')).resolves.toBe(false);
@@ -53,7 +53,7 @@ it('sweeps after the first cycle, not after every one', async () => {
 });
 
 it('sweeps again once the interval has passed in the same mount', async () => {
-  render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
+  await render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
   await mockAfterCycle?.('alice');
 
   now = NOW + SWEEP_EVERY_MS - 1;
@@ -67,7 +67,7 @@ it('sweeps again once the interval has passed in the same mount', async () => {
 
 it('asks for one more cycle when either sweep removed something, to push the deletes', async () => {
   mockOrphanSweep.mockResolvedValue(3);
-  render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
+  await render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
 
   await expect(mockAfterCycle?.('alice')).resolves.toBe(true);
 });
@@ -76,7 +76,7 @@ it('asks for one more cycle when either sweep removed something, to push the del
 // rather than running on every cycle.
 it('does not retry a failed sweep on the next cycle', async () => {
   mockSweep.mockRejectedValueOnce(new Error('sweep failed'));
-  render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
+  await render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
 
   await expect(mockAfterCycle?.('alice')).rejects.toThrow('sweep failed');
   await expect(mockAfterCycle?.('alice')).resolves.toBe(false);
@@ -85,7 +85,7 @@ it('does not retry a failed sweep on the next cycle', async () => {
 });
 
 it('sweeps again for another account in the same mount', async () => {
-  render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
+  await render(<SyncProviderWithSweep>{null}</SyncProviderWithSweep>);
 
   await mockAfterCycle?.('alice');
   await mockAfterCycle?.('bob');

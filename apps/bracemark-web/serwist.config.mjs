@@ -25,7 +25,10 @@ import { serwist } from '@serwist/next/config';
 // query the worker ignores — sw.ts). The route HTML alone brings back a cold
 // launch, but an in-app hop to a section never opened online — the menu's
 // Settings, then Data — needs the payload, and without it the click went nowhere
-// offline (PWA-004). 118 files, ~40 KB gzipped. `manifestTransforms` maps their
+// offline (PWA-004). 83 files, ~27 KB gzipped, on Next 16.5 (it was 143 and
+// ~53 KB on 16.1, which also wrote `__next._head.txt`, `__next._full.txt` and
+// more per-layout segments; PWA-001–013 pass on the smaller set). They move
+// with every Next minor, which is why this is a glob. `manifestTransforms` maps their
 // `out/…` paths to the URLs they are served at; serwist's own transform leaves
 // them alone.
 //

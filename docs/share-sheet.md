@@ -19,7 +19,12 @@ One RN share screen, written once, hosted by two very different native shells:
   on 2026-11-09 ([dependency-upgrades.md](./dependency-upgrades.md), _the
   app-side blocker_). It boots a **separate RN instance in a separate process**
   with its own JS entry (`index.share.js`, registered as `bracemarkShare`),
-  floating over Safari.
+  floating over Safari. ⚠ **Only a Release build proves the controller boots.**
+  On SDK 58 the Release extension crashed on every open, while every Debug
+  e2e run passed: React Native's dev-menu configuration is nil in Release, and
+  Swift force-unwrapped it (`ShareViewController.swift`,
+  `devMenuConfiguration()`; the wiring spec pins the guard). After any change
+  to the boot code, open the sheet from a Release build.
 - **Android** — a translucent native `ShareActivity` in the **same app
   process** (local Expo module `modules/bracemark-share`, injected by manifest
   merge — no config plugin needed), hosting the same registered RN root
@@ -68,6 +73,72 @@ On Android the intent payload is read in `ShareActivity`'s delegate
 payload (plus `preprocessing.js`'s `{ title, url, readMode }`) arrives the same way,
 through the extension bundle. So the divergent native wiring converges before a
 single pixel is drawn.
+
+### the sheet on iOS 27
+
+⚠ **Built with the iOS 27 SDK and run on iOS 27, the host draws an opaque,
+full-height card behind the share extension, and nothing in the extension can
+clear it.** Five attempts left it pixel for pixel the same
+([dependency-upgrades.md](./dependency-upgrades.md), _the app-side blocker_, the
+`UIDesignRequiresCompatibility` bullet). Below either half of that condition the
+extension's `UIDesignRequiresCompatibility` key is still honoured and the sheet
+is clear: an Xcode 26 build on iOS 27, and an Xcode 27 build on iOS 26 (both
+checked on the simulator, 2026-12-09 and 2026-12-16). So the key stays.
+
+**So on iOS 27 the panel fills the card instead of floating at its foot**
+(decided 2026-12-16). A panel at the bottom of an empty card is the broken sheet
+_the root must not paint_ describes; fighting the system for the old look means
+private UIKit, which breaks on some later iOS without a word. What changes,
+all of it keyed on one flag, `systemCard`:
+
+- **The flag** is a constant of the `BracemarkShareKeyboard` module (already
+  loaded in the extension, so it costs no memory): iOS 27 or later at run time
+  AND `DTPlatformVersion` 27 or later in the extension's Info.plist, the SDK
+  Xcode built it against. `share-keyboard.ts` exports it; it is false on
+  Android, under jest, and wherever the module did not resolve.
+- **The frame** (`share-kit.tsx`) fills the card edge to edge: no gap above, no
+  rounded corners or border of its own, and no centring on an iPad. It still
+  paints `bg-popover`, because the sheet follows the APP's theme and the card
+  follows the system's; the card clips that fill to its own corners (checked
+  in light and dark).
+- **The header** is a top bar: Close left, the lockup centred, and on the
+  compose screen Save on the right (`trailing`), `sm` to fit the `h-9` header
+  — the iOS place for a full-screen sheet's action, as in Mail's and Notes'
+  compose sheets. The compose screen drops its bottom Save there, so there is
+  still exactly one. Its body is top-aligned, and the rest of the card is
+  background. The tag row's chip cap doubles (6 → 12), since the space it
+  protected is now a screen's worth.
+- **The pickers' lists** are `flex-1` instead of `max-h-72`, so a list runs
+  from the field to Done on the card's floor and a picker has no dead space;
+  the keyboard lift still shrinks it.
+
+Android and every iOS below the condition keep the floating panel unchanged.
+`share-system-card.spec.tsx` pins the card shape in jest; the e2e flows find
+Save and Close by id, so they need no branch.
+
+**Driving it on iOS 27 (2026-12-16, Xcode 27 Debug build, iPhone 18 Pro
+simulator, Maestro 2.8.0).** `SHARE-IOS-001` passes: Safari 27's path, the card
+layout, the pickers, Save by id. `SHARE-IOS-003` passes every held swipe — the
+list pull, the list flick, the tags pull — once its check after each flick
+waits instead of asserting at once: the first snapshot after a flick, taken
+while the sheet is still bouncing back, held none of the extension's tree, and
+one a second later held all of it. So the tree does not leave the
+accessibility hierarchy (the earlier fear for VoiceOver); Maestro looked too
+soon. What still fails, in `003` and `004` alike, is the last check of
+`share-swipe-dismissed.yaml`: after the swipe cancels the extension, Safari
+27's share sheet is back on screen with its Bracemark row in view, and Maestro
+sees none of its labels for the whole wait. That is Maestro and Safari 27's
+sheet, not this one; the e2e simulators stay on iOS 26.5, where all four iOS
+share cases pass.
+
+**The theme had to come from the controller too.** In the iOS 27 extension,
+React Native's Appearance module reported light on a phone in dark (it reads
+`RCTKeyWindow()`, nil in an extension, and its fallback trait collection was
+the wrong one), so a sheet in the `system` theme drew light over a dark app. The
+controller now passes its view's own appearance as the initial prop
+`systemColorScheme`, and `share-theme.ts` pins it when the app's theme is
+`system` (docs/theme.md, _the share sheet_). iOS 26.5 had followed the phone
+without it.
 
 ### what an app-extension process breaks in React Native itself
 
@@ -897,7 +968,16 @@ systemCrashLogs`), so an empty Analytics Data is not evidence it survived.
      Save loads react-native-quick-crypto, whose react-native-nitro-modules runs
      `installWorkletsSupport()` on import, and with react-native-worklets linked
      that optional require builds Worklets' UI runtime — a second Hermes runtime
-     — in this process. As of 2026-10-28 the extension links 26 libraries where
+     — in this process. ⚠ **From SDK 58 Worklets is linked anyway**, and the
+     guard is in the bundle instead: Reanimated 4.7 registers a Fabric component
+     (`REASharedTransitionBoundary`), so it cannot be excluded (the ⚠ below), and
+     its pod depends on Worklets'. `metro.config.js` resolves
+     `react-native-worklets` to an empty module in the share bundle only — a
+     Release build's share bundle by its `ENTRY_FILE`, a dev server's by the
+     `resolver.shareBundle=1` its rewrite adds — so nitro's require is caught
+     and the native module is never asked for. Drop that guard and nothing
+     fails until a phone runs out of memory; `share-dev-bundle.spec.ts` pins it.
+     As of 2026-10-28 the extension links 26 libraries where
      the app links 55 (`Pods-BracemarkShareExtension.debug.xcconfig`'s
      `OTHER_LDFLAGS`); before this rule it linked 41. Before excluding one more,
      grep both share bundles (_keep `index.share.js` lean_, below, has the URLs)
@@ -1843,6 +1923,12 @@ sees this extension's own tree once it is running, which is exactly how _text
 renders at zero point_ above was diagnosed. Taps **inside** the sheet route
 correctly too. It is the one gesture that crosses from Safari's process into
 this one that fails silently.
+
+**Safari 27 moved Share** behind the address bar's ≡ button, labelled `Page
+Menu`, and has no `More`; the Bracemark entry then sits at `83%,74%` on the
+iPhone 18 Pro rather than Safari 26's `61%,74%`.
+`flows/subflows/open-system-share.yaml` takes whichever path the page shows,
+keyed on `More`, since Safari 26 has a `Page Menu` too.
 
 `agent-device` is no help here. Bound to its session app, it reports Safari's
 nodes as `[covered]` and nothing behind them — `snapshot --raw` included — so it

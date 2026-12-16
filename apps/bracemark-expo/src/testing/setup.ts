@@ -17,6 +17,9 @@ jest.mock(
 jest.mock('react-native-keyboard-controller', () =>
   require('react-native-keyboard-controller/jest'),
 );
+// Reanimated's own test setup (its testing guide), the other half of
+// testing/jest-resolver.js.
+require('react-native-reanimated').setUpTests();
 
 // A real gesture needs a native runtime (RNGestureHandlerModule), so the stub
 // keeps only the shape the settings tables' drag layer, the links rail's width
@@ -27,11 +30,11 @@ jest.mock('react-native-keyboard-controller', () =>
 //
 // Note: gesture-handler also reaches React Native's legacy Paper renderer
 // (`RNRenderer` → `Renderer/shims/ReactNative`), which throws unless `react`
-// matches the version RN bundles its renderer for **exactly** (RN 0.81.5 →
-// 19.1.0; Fabric's renderer has no such assertion). That's why the root
-// `package.json` pins `react`/`react-dom`/`react-test-renderer` to an exact
-// `19.1.0` rather than a `^` range — a caret silently floats to 19.2.x and
-// breaks the drag surface on device, not just here.
+// matches the version RN bundles its renderer for **exactly** (RN 0.88.2 →
+// 19.3.0; Fabric's renderer has no such assertion). That's why the root
+// `package.json` pins `react`/`react-dom` to an exact `19.3.0` rather than a
+// `^` range — a caret silently floats to the next minor and breaks the drag
+// surface on device, not just here.
 jest.mock('react-native-gesture-handler', () => {
   const gesture = new Proxy({}, { get: (_target, _prop) => () => gesture }) as Record<
     string,

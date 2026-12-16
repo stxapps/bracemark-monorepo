@@ -63,8 +63,8 @@
 
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, View } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
+import { useIsFocused } from 'expo-router';
 import {
   Archive,
   ArchiveRestore,

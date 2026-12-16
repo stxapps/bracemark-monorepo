@@ -41,38 +41,44 @@ function fakeCache(initial: Record<string, string>) {
   return { cache, write, watching };
 }
 
-it("hands a recycled row the next key's entry, or nothing — never the previous key's", () => {
+it("hands a recycled row the next key's entry, or nothing — never the previous key's", async () => {
   const { cache } = fakeCache({ a: 'A' });
-  const { result, rerender } = renderHook(({ key }) => useKeyedLiveCache(cache, key), {
-    initialProps: { key: 'a' as string | undefined },
-  });
+  const { result, rerender } = await renderHook(
+    ({ key }: { key: string | undefined }) => useKeyedLiveCache(cache, key),
+    {
+      initialProps: { key: 'a' as string | undefined },
+    },
+  );
   expect(result.current?.value).toBe('A');
 
-  rerender({ key: 'b' });
+  await rerender({ key: 'b' });
   expect(result.current).toBeUndefined();
 });
 
-it('re-renders with a changed entry', () => {
+it('re-renders with a changed entry', async () => {
   const { cache, write } = fakeCache({ a: 'A' });
-  const { result } = renderHook(() => useKeyedLiveCache(cache, 'a'));
+  const { result } = await renderHook(() => useKeyedLiveCache(cache, 'a'));
 
-  act(() => write('a', 'A2'));
+  await act(() => write('a', 'A2'));
   expect(result.current?.value).toBe('A2');
 });
 
-it('subscribes to nothing without a key, and moves its subscription with the key', () => {
+it('subscribes to nothing without a key, and moves its subscription with the key', async () => {
   const { cache, watching } = fakeCache({ a: 'A' });
-  const { rerender, unmount } = renderHook(({ key }) => useKeyedLiveCache(cache, key), {
-    initialProps: { key: undefined as string | undefined },
-  });
+  const { rerender, unmount } = await renderHook(
+    ({ key }: { key: string | undefined }) => useKeyedLiveCache(cache, key),
+    {
+      initialProps: { key: undefined as string | undefined },
+    },
+  );
   expect(watching('a')).toBe(0);
 
-  rerender({ key: 'a' });
+  await rerender({ key: 'a' });
   expect(watching('a')).toBe(1);
-  rerender({ key: 'b' });
+  await rerender({ key: 'b' });
   expect(watching('a')).toBe(0);
   expect(watching('b')).toBe(1);
-  unmount();
+  await unmount();
   expect(watching('b')).toBe(0);
 });
 
@@ -86,10 +92,10 @@ describe('under a LiveReadPause', () => {
     paused = false;
   });
 
-  it('does not re-render for a change, and shows it once the pause lifts', () => {
+  it('does not re-render for a change, and shows it once the pause lifts', async () => {
     const { cache, write } = fakeCache({ a: 'A' });
     let renders = 0;
-    const { result, rerender } = renderHook(
+    const { result, rerender } = await renderHook(
       () => {
         renders += 1;
         return useKeyedLiveCache(cache, 'a');
@@ -97,14 +103,14 @@ describe('under a LiveReadPause', () => {
       { wrapper },
     );
     paused = true;
-    rerender({});
+    await rerender({});
     const before = renders;
 
-    act(() => write('a', 'A2'));
+    await act(() => write('a', 'A2'));
     expect(renders).toBe(before);
 
     paused = false;
-    rerender({});
+    await rerender({});
     expect(result.current?.value).toBe('A2');
   });
 });

@@ -28,8 +28,8 @@ jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: () => mockPreventAutoHideAsync(),
 }));
 
-function mount() {
-  const view = render(<SplashHold />);
+async function mount() {
+  const view = await render(<SplashHold />);
   return { ...view, advance: () => view.rerender(<SplashHold />) };
 }
 
@@ -43,58 +43,58 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('holds the splash while the session is still reading', () => {
-  const { advance } = mount();
+test('holds the splash while the session is still reading', async () => {
+  const { advance } = await mount();
 
-  advance();
-  act(() => jest.advanceTimersByTime(1_000));
+  await advance();
+  await act(() => jest.advanceTimersByTime(1_000));
 
   expect(mockHideAsync).not.toHaveBeenCalled();
 });
 
 test.each(['authenticated', 'unauthenticated'])(
   'hides once the session resolves to %s',
-  (status) => {
-    const { advance } = mount();
+  async (status) => {
+    const { advance } = await mount();
 
     mockStatus = status;
-    advance();
+    await advance();
 
     expect(mockHideAsync).toHaveBeenCalledTimes(1);
   },
 );
 
-test('hides exactly once, however many renders follow', () => {
-  const { advance } = mount();
+test('hides exactly once, however many renders follow', async () => {
+  const { advance } = await mount();
 
   mockStatus = 'authenticated';
-  advance();
-  advance();
+  await advance();
+  await advance();
   // The sign-out teardown reaches this component like any other status change;
   // the latch is what keeps it from re-hiding a splash that is long gone.
   mockStatus = 'ending';
-  advance();
-  act(() => jest.advanceTimersByTime(10_000));
+  await advance();
+  await act(() => jest.advanceTimersByTime(10_000));
 
   expect(mockHideAsync).toHaveBeenCalledTimes(1);
 });
 
-test('hides anyway if the session read never settles', () => {
-  const { advance } = mount();
+test('hides anyway if the session read never settles', async () => {
+  const { advance } = await mount();
 
-  act(() => jest.advanceTimersByTime(5_000));
+  await act(() => jest.advanceTimersByTime(5_000));
 
   expect(mockHideAsync).toHaveBeenCalledTimes(1);
 
   // And the status arriving late does not hide a second time.
   mockStatus = 'authenticated';
-  advance();
+  await advance();
 
   expect(mockHideAsync).toHaveBeenCalledTimes(1);
 });
 
-test('renders nothing', () => {
-  const { toJSON } = mount();
+test('renders nothing', async () => {
+  const { toJSON } = await mount();
 
   expect(toJSON()).toBeNull();
 });

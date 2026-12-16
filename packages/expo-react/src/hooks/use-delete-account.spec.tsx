@@ -77,9 +77,9 @@ beforeEach(() => {
 });
 
 it('ends the deleted account, even after this context moved to another one', async () => {
-  const { result, rerender } = renderDeleteAccount();
+  const { result, rerender } = await renderDeleteAccount();
   let deleted!: Promise<unknown>;
-  act(() => {
+  await act(() => {
     deleted = result.current.mutateAsync({ password: 'pw' });
   });
   await act(async () => {
@@ -87,7 +87,7 @@ it('ends the deleted account, even after this context moved to another one', asy
   });
 
   mockUsername = 'bob'; // adopted while the request was in flight
-  rerender(undefined);
+  await rerender(undefined);
   await act(async () => {
     releaseDelete?.();
     await deleted;
@@ -112,7 +112,7 @@ it('ends the deleted account, even after this context moved to another one', asy
 
 it('ends nothing when the server refuses the deletion', async () => {
   mockDeleteFailure = new ApiError(409, '{"error":"subscription_active"}');
-  const { result } = renderDeleteAccount();
+  const { result } = await renderDeleteAccount();
 
   await act(async () => {
     await expect(result.current.mutateAsync({ password: 'pw' })).rejects.toBeInstanceOf(

@@ -34,14 +34,14 @@
 // moves.
 
 import { Text } from 'react-native';
+import { router, Stack, withLayoutContext } from 'expo-router';
 import {
   createNavigatorFactory,
   type DrawerNavigationState,
   DrawerRouter,
   type ParamListBase,
   useNavigationBuilder,
-} from '@react-navigation/native';
-import { router, Stack, withLayoutContext } from 'expo-router';
+} from 'expo-router/react-navigation';
 import { act, renderRouter, screen } from 'expo-router/testing-library';
 
 import { useLists } from '@stxapps/expo-react';
@@ -83,7 +83,7 @@ function MiniDrawerNavigator(props: Parameters<typeof useNavigationBuilder>[1]) 
     <NavigationContent>{descriptors[state.routes[state.index].key].render()}</NavigationContent>
   );
 }
-// `EventMapBase` itself isn't re-exported from @react-navigation/native, so the
+// `EventMapBase` itself isn't re-exported from expo-router/react-navigation, so the
 // event map is spelled out; this navigator emits nothing of its own anyway.
 type MiniDrawerEvents = Record<string, { data?: unknown; canPreventDefault?: boolean }>;
 const MiniDrawer = withLayoutContext<
@@ -119,10 +119,10 @@ function LinksLayout() {
   );
 }
 
-function mountLinks() {
+async function mountLinks() {
   renders.length = 0;
   mockLists = [];
-  const routed = renderRouter(
+  const routed = await renderRouter(
     {
       '(app)/_layout': () => <Stack screenOptions={{ headerShown: false }} />,
       '(app)/links/_layout': LinksLayout,
@@ -142,72 +142,72 @@ const current = () => renders[renders.length - 1];
 const go = (href: string) => act(() => router.push(href));
 
 describe('LinksPageProvider', () => {
-  it('starts on the default inbox when the URL carries no filter', () => {
-    mountLinks();
+  it('starts on the default inbox when the URL carries no filter', async () => {
+    await mountLinks();
     expect(current().query.lists.any).toEqual([DEFAULT_LIST_ID]);
     expect(current().selection).toEqual({ kind: 'list', id: DEFAULT_LIST_ID });
   });
 
-  it('follows a drawer pick, and a later pick REPLACES the earlier filter', () => {
-    mountLinks();
+  it('follows a drawer pick, and a later pick REPLACES the earlier filter', async () => {
+    await mountLinks();
 
-    go('/links?list=list-abc');
+    await go('/links?list=list-abc');
     expect(current().query.lists.any).toEqual(['list-abc']);
     expect(current().selection).toEqual({ kind: 'list', id: 'list-abc' });
 
     // Not `{list, tag}`: the whole params bag is rewritten, so the previous
     // axis is gone rather than ANDed onto this one.
-    go('/links?tag=tag-zzz');
+    await go('/links?tag=tag-zzz');
     expect(current().query.lists.any).toEqual([]);
     expect(current().query.tags.any).toEqual(['tag-zzz']);
     expect(current().selection).toEqual({ kind: 'tag', id: 'tag-zzz' });
 
     // …and back to the bare href, which is the default inbox again — the case a
     // merge would strand on the old tag forever.
-    go('/links');
+    await go('/links');
     expect(current().query.lists.any).toEqual([DEFAULT_LIST_ID]);
     expect(current().query.tags.any).toEqual([]);
   });
 
-  it('follows a committed search, words normalized and repeated keys ANDed', () => {
-    mountLinks();
+  it('follows a committed search, words normalized and repeated keys ANDed', async () => {
+    await mountLinks();
 
-    go('/links?text=Alpha&text=Beta');
+    await go('/links?text=Alpha&text=Beta');
     expect(current().query.text.all).toEqual(['alpha', 'beta']);
     // A text query has no single-axis surface — what force-shows the search bar.
     expect(current().selection).toEqual({ kind: 'none' });
 
-    go('/links?list=list-abc&tag=tag-zzz');
+    await go('/links?list=list-abc&tag=tag-zzz');
     expect(current().query.text.all).toEqual([]);
     expect(current().query.lists.any).toEqual(['list-abc']);
     expect(current().query.tags.any).toEqual(['tag-zzz']);
   });
 
-  it('holds one query identity per view — a re-render is not a new page', () => {
-    mountLinks();
-    go('/links?list=list-abc');
+  it('holds one query identity per view — a re-render is not a new page', async () => {
+    await mountLinks();
+    await go('/links?list=list-abc');
     const settled = current().query;
 
     // Same href again: the params bag is identical, so the view didn't change.
-    go('/links?list=list-abc');
+    await go('/links?list=list-abc');
     expect(current().query).toBe(settled);
   });
 
-  it('freezes the view while another screen is focused, and restores it', () => {
-    mountLinks();
-    go('/links?text=Alpha');
+  it('freezes the view while another screen is focused, and restores it', async () => {
+    await mountLinks();
+    await go('/links?text=Alpha');
     const settled = current().query;
 
     // Settings is a sibling card in the `(app)` stack: this provider stays
     // MOUNTED under it, so an ungated global read would swing onto settings'
     // own params here, parse the no-filter default out of them, and drop the
     // search the user is coming back to.
-    go('/settings/general');
+    await go('/settings/general');
     expect(current().query).toBe(settled);
 
     // Coming back is the same object, not merely the same view: nothing in
     // use-links re-runs, so the list is still scrolled where it was left.
-    act(() => router.dismiss());
+    await act(() => router.dismiss());
     expect(current().query).toBe(settled);
   });
 
@@ -223,15 +223,15 @@ describe('LinksPageProvider', () => {
     const after = [node(DEFAULT_LIST_ID)];
     const home: Selection = { kind: 'list', id: DEFAULT_LIST_ID };
 
-    it('is home in the render that learns of it, and the URL follows', () => {
-      const routed = mountLinks();
-      setLists(before);
-      go('/links?list=list-abc');
+    it('is home in the render that learns of it, and the URL follows', async () => {
+      const routed = await mountLinks();
+      await setLists(before);
+      await go('/links?list=list-abc');
       // A list the tree still holds is left exactly where the URL put it.
       expect(current().selection).toEqual({ kind: 'list', id: 'list-abc' });
 
       const mark = renders.length;
-      setLists(after);
+      await setLists(after);
       const since = renders.slice(mark);
       expect(since.length).toBeGreaterThan(0);
 
@@ -247,19 +247,19 @@ describe('LinksPageProvider', () => {
       expect(routed.getPathnameWithParams()).toBe('/links');
     });
 
-    it('shows home at once under Settings, but navigates only when it closes', () => {
-      const routed = mountLinks();
-      setLists(before);
-      go('/links?list=list-abc');
-      go('/settings/lists');
+    it('shows home at once under Settings, but navigates only when it closes', async () => {
+      const routed = await mountLinks();
+      await setLists(before);
+      await go('/links?list=list-abc');
+      await go('/settings/lists');
 
-      setLists(after);
+      await setLists(after);
       expect(current().selection).toEqual(home);
       // `replace` acts on the focused card. Ungated, it would have swapped
       // Settings out from under the user who just pressed Delete in it.
       expect(routed.getPathname()).toBe('/settings/lists');
 
-      act(() => router.dismiss());
+      await act(() => router.dismiss());
       expect(routed.getPathnameWithParams()).toBe('/links');
       expect(current().selection).toEqual(home);
     });

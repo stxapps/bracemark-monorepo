@@ -35,8 +35,8 @@ import { Sheet, SheetCovered, SheetHost, useSheetOpen } from './sheet';
 // Whether the links route is the one on screen — false once another route
 // (Subscription, Settings) is pushed over it with the sheet still mounted.
 let mockFocused = true;
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
   useIsFocused: () => mockFocused,
 }));
 
@@ -51,7 +51,10 @@ const reveal = {
   onContentLayout: jest.fn(),
 } as unknown as FocusedFieldReveal;
 
-let backListeners: (() => boolean | null | undefined)[] = [];
+// React Native 0.88 hands a back handler its event; this one is all a sheet sees.
+type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
+const BACK_PRESS: Parameters<BackListener>[0] = { type: 'hardwareBackPress', timeStamp: 0 };
+let backListeners: BackListener[] = [];
 
 beforeEach(() => {
   mockFocused = true;
@@ -64,7 +67,7 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-function renderSheet(open: boolean, onClose = jest.fn(), onDismiss = jest.fn()) {
+async function renderSheet(open: boolean, onClose = jest.fn(), onDismiss = jest.fn()) {
   const tree = (isOpen: boolean) => (
     <SheetHost>
       <SheetCovered>
@@ -83,7 +86,7 @@ function renderSheet(open: boolean, onClose = jest.fn(), onDismiss = jest.fn()) 
       )}
     </SheetHost>
   );
-  const utils = render(tree(open));
+  const utils = await render(tree(open));
   return {
     ...utils,
     rerenderOpen: (isOpen: boolean) => utils.rerender(tree(isOpen)),
@@ -92,21 +95,21 @@ function renderSheet(open: boolean, onClose = jest.fn(), onDismiss = jest.fn()) 
   };
 }
 
-it('sends the ✕ to onClose and Android back to onDismiss, and consumes the back press', () => {
-  const { onClose, onDismiss } = renderSheet(true);
+it('sends the ✕ to onClose and Android back to onDismiss, and consumes the back press', async () => {
+  const { onClose, onDismiss } = await renderSheet(true);
 
-  fireEvent.press(screen.getByLabelText('Close edit link'));
+  await fireEvent.press(screen.getByLabelText('Close edit link'));
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(onDismiss).not.toHaveBeenCalled();
 
   // Consumed whatever the caller does with it, so it never falls through to
   // the navigator and pops the links screen out from under the sheet.
-  expect(backListeners.at(-1)?.()).toBe(true);
+  expect(backListeners.at(-1)?.(BACK_PRESS)).toBe(true);
   expect(onDismiss).toHaveBeenCalledTimes(1);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it('keeps a picker opened over it answering back first, across body re-renders', () => {
+it('keeps a picker opened over it answering back first, across body re-renders', async () => {
   const tree = (onDismiss: () => void) => (
     <SheetHost>
       <Sheet
@@ -121,7 +124,7 @@ it('keeps a picker opened over it answering back first, across body re-renders',
     </SheetHost>
   );
   const first = jest.fn();
-  const { rerender } = render(tree(first));
+  const { rerender } = await render(tree(first));
   // A kit Dialog opened from the body registers after the sheet (BackHandler
   // runs listeners newest-first) and closes itself on back.
   const picker = jest.fn(() => true);
@@ -130,18 +133,18 @@ it('keeps a picker opened over it answering back first, across body re-renders',
   // A tag toggled in the picker re-renders the body, and the callers' onDismiss
   // is a fresh closure every render.
   const latest = jest.fn();
-  rerender(tree(latest));
+  await rerender(tree(latest));
 
   expect(backListeners).toHaveLength(2);
   expect(backListeners.at(-1)).toBe(picker);
   // Once the picker has closed, back reaches the sheet — and its CURRENT
   // onDismiss, the one that knows the draft as it is now.
-  expect(backListeners[0]()).toBe(true);
+  expect(backListeners[0](BACK_PRESS)).toBe(true);
   expect(latest).toHaveBeenCalledTimes(1);
   expect(first).not.toHaveBeenCalled();
 });
 
-it('lets back fall through while another route covers it or a relock hides it', () => {
+it('lets back fall through while another route covers it or a relock hides it', async () => {
   const onDismiss = jest.fn();
   const tree = (covered: boolean) => (
     <AppCover covered={covered}>
@@ -158,20 +161,20 @@ it('lets back fall through while another route covers it or a relock hides it', 
       </SheetHost>
     </AppCover>
   );
-  const { rerender } = render(tree(false));
+  const { rerender } = await render(tree(false));
 
   // Upgrade pushed Subscription over the links section; the sheet stays mounted.
   mockFocused = false;
-  rerender(tree(false));
-  expect(backListeners[0]()).toBe(false);
+  await rerender(tree(false));
+  expect(backListeners[0](BACK_PRESS)).toBe(false);
 
   mockFocused = true;
-  rerender(tree(true));
-  expect(backListeners[0]()).toBe(false);
+  await rerender(tree(true));
+  expect(backListeners[0](BACK_PRESS)).toBe(false);
   expect(onDismiss).not.toHaveBeenCalled();
 
-  rerender(tree(false));
-  expect(backListeners[0]()).toBe(true);
+  await rerender(tree(false));
+  expect(backListeners[0](BACK_PRESS)).toBe(true);
   expect(onDismiss).toHaveBeenCalledTimes(1);
   // One registration throughout — the gates never re-order it.
   expect(BackHandler.addEventListener).toHaveBeenCalledTimes(1);
@@ -180,7 +183,7 @@ it('lets back fall through while another route covers it or a relock hides it', 
 // The other half of the ordering: the topbar's search handler re-registers on
 // regaining focus, which put it ahead of an open sheet's, so the covered
 // content reads this and stands down instead.
-it('tells the covered content whether a sheet is open', () => {
+it('tells the covered content whether a sheet is open', async () => {
   function Probe() {
     return <Text testID="probe">{String(useSheetOpen())}</Text>;
   }
@@ -202,30 +205,30 @@ it('tells the covered content whether a sheet is open', () => {
       )}
     </SheetHost>
   );
-  const { rerender } = render(tree(false));
+  const { rerender } = await render(tree(false));
   const probe = () => screen.getByTestId('probe', { includeHiddenElements: true });
   expect(probe()).toHaveTextContent('false');
 
-  rerender(tree(true));
+  await rerender(tree(true));
   expect(probe()).toHaveTextContent('true');
 
-  rerender(tree(false));
+  await rerender(tree(false));
   expect(probe()).toHaveTextContent('false');
 });
 
-it('renders its body', () => {
-  renderSheet(true);
+it('renders its body', async () => {
+  await renderSheet(true);
 
   expect(screen.getByText('body')).toBeTruthy();
 });
 
-it('claims a touch on body text inside the scroller, not around it', () => {
-  renderSheet(true);
+it('claims a touch on body text inside the scroller, not around it', async () => {
+  await renderSheet(true);
   expect(touchClaim(screen.getByText('body'))).toBe('inside');
 });
 
-it('hides the covered subtree from a screen reader while open, and only then', () => {
-  const { rerenderOpen } = renderSheet(false);
+it('hides the covered subtree from a screen reader while open, and only then', async () => {
+  const { rerenderOpen } = await renderSheet(false);
   // The nearest ancestor of the covered content that says anything about it.
   const hidden = () => {
     let node = screen.getByTestId('covered', { includeHiddenElements: true }).parent;
@@ -235,18 +238,18 @@ it('hides the covered subtree from a screen reader while open, and only then', (
 
   expect(hidden()).toBe('auto');
 
-  rerenderOpen(true);
+  await rerenderOpen(true);
   expect(hidden()).toBe('no-hide-descendants');
 
-  rerenderOpen(false);
+  await rerenderOpen(false);
   expect(hidden()).toBe('auto');
   expect(backListeners).toHaveLength(0);
 });
 
-it('throws outside a SheetHost rather than covering nothing', () => {
+it('throws outside a SheetHost rather than covering nothing', async () => {
   jest.spyOn(console, 'error').mockImplementation(jest.fn());
 
-  expect(() =>
+  await expect(
     render(
       <Sheet
         title="Orphan"
@@ -258,5 +261,5 @@ it('throws outside a SheetHost rather than covering nothing', () => {
         <Text>body</Text>
       </Sheet>,
     ),
-  ).toThrow('Sheet must be rendered inside a SheetHost');
+  ).rejects.toThrow('Sheet must be rendered inside a SheetHost');
 });

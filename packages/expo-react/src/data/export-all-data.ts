@@ -425,7 +425,7 @@ async function assembleBracemarkZip(
 function writeExportFile(username: string, file: File, content: string | Uint8Array): void {
   getDb().transaction((tx) => assertAccountOwnsStoreTx(tx, username));
   file.create({ intermediates: true, overwrite: true });
-  file.write(content);
+  file.writeSync(content);
   finishExportFile(file);
 }
 

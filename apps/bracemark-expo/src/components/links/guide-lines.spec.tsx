@@ -21,8 +21,8 @@ const LEVELS = TREE_INDENT_MAX_LEVELS_NARROW;
 
 // The lines are the group's bordered children; the level marker, when there is
 // one, is the one child that holds text.
-const lineCount = (depth: number) => {
-  const tree = render(<GuideLines depth={depth} />).toJSON();
+const lineCount = async (depth: number) => {
+  const tree = (await render(<GuideLines depth={depth} />)).toJSON();
   if (tree === null || Array.isArray(tree)) throw new Error('expected one host view');
   const children: ReadonlyArray<string | { children: unknown[] | null }> = tree.children ?? [];
   return children.filter((child) => typeof child !== 'string' && !child.children?.length).length;
@@ -30,18 +30,18 @@ const lineCount = (depth: number) => {
 
 // The control first: under the bound the indent IS the lines, one per level —
 // a component that drew a fixed handful would pass the case below.
-test('draws one line per level, and no number, within the ceiling', () => {
-  expect(lineCount(1)).toBe(1);
-  expect(lineCount(3)).toBe(3);
-  expect(lineCount(LEVELS)).toBe(LEVELS);
-  render(<GuideLines depth={LEVELS} />);
+test('draws one line per level, and no number, within the ceiling', async () => {
+  expect(await lineCount(1)).toBe(1);
+  expect(await lineCount(3)).toBe(3);
+  expect(await lineCount(LEVELS)).toBe(LEVELS);
+  await render(<GuideLines depth={LEVELS} />);
   expect(screen.queryByText(String(LEVELS + 1), { includeHiddenElements: true })).toBeNull();
 });
 
-test('stops at the ceiling however deep the row is, and numbers its level', () => {
-  expect(lineCount(LEVELS + 1)).toBe(LEVELS);
-  expect(lineCount(50_000)).toBe(LEVELS);
+test('stops at the ceiling however deep the row is, and numbers its level', async () => {
+  expect(await lineCount(LEVELS + 1)).toBe(LEVELS);
+  expect(await lineCount(50_000)).toBe(LEVELS);
   // `depth + 1`: the user-facing level, counted from 1 at the top.
-  render(<GuideLines depth={LEVELS + 1} />);
+  await render(<GuideLines depth={LEVELS + 1} />);
   expect(screen.getByText(String(LEVELS + 2), { includeHiddenElements: true })).toBeTruthy();
 });

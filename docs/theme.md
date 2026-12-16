@@ -316,6 +316,15 @@ dark` token sets (the native mirror of web-ui's `:root`/`.dark`).
   OS flip and a `custom` crossover cannot land inside the three seconds the sheet
   exists.
 
+  ⚠ **Except on iOS 27, where that `Appearance` is wrong in the extension.** It
+  reported light on a phone in dark (iPhone 18 Pro simulator, iOS 27.2), so a
+  `system`-theme sheet drew light over a dark app. The iOS controller now hands
+  its view's own appearance in as the initial prop `systemColorScheme`, and the
+  apply step pins that for `system` instead of handing `'system'` to Uniwind —
+  right on every iOS, at the cost of not following an OS flip during the
+  sheet's three seconds. Android passes nothing and keeps `'system'`
+  ([share-sheet.md](./share-sheet.md), _the sheet on iOS 27_).
+
   What it does carry is the **apply step, once, during its first render**
   (`features/share/share-theme.ts`). It reads the preference from a **file
   mirror** the app writes as it applies its own theme (`@stxapps/expo-react`
@@ -1142,13 +1151,12 @@ same role the kit's menu items have).
   does not help (it caps the typed text's layout, not the hint's), and there is
   no JS route to a measure pass. The lever is an ellipsize mode on the native
   `EditText`, which makes both paths truncate to one line and leaves typed text
-  alone. React Native sets it itself from **0.88**; on 0.81 it has no prop, so
-  `ui/input.tsx` reaches it through a local module
-  (`apps/bracemark-expo/modules/bracemark-input`, Android only) off the field's
-  first `onLayout`. Every field gets it from the chokepoint; a call site does
-  nothing. iOS needs none of this — `UITextField` truncates its placeholder on
-  its own, checked on the simulator. Retiring the module is a line in
-  [dependency-upgrades.md](./dependency-upgrades.md), _the target window_.
+  alone. React Native sets it itself from **0.88**
+  (`ReactEditText.updatePlaceholderEllipsize`, multiline fields excluded), so
+  every field has it with nothing at a call site; on 0.81 it had no prop, and a
+  local module set it from `ui/input.tsx` until the SDK 58 bump retired it. iOS
+  needs none of this — `UITextField` truncates its placeholder on its own,
+  checked on the simulator.
 - **A `leading-*` tighter than the font is not centred on iOS**, and nothing
   about the class is broken. Uniwind resolves a unitless line-height against the
   element's own font-size at style time (`core/native/store.js`, `lineHeight < 6`

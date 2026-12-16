@@ -21,6 +21,10 @@ export interface ShareInitialProps {
   text?: string;
   subject?: string;
   preprocessingResults?: unknown;
+  // iOS only: the OS appearance as the controller's view sees it, for the
+  // theme's `system` mode (share-theme.ts says why it can't come from React
+  // Native's Appearance there).
+  systemColorScheme?: 'light' | 'dark';
 }
 
 export interface SharePayload {

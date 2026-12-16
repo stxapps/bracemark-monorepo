@@ -23,7 +23,7 @@
 // `SortDir`) is neither platform's business and lives in `@stxapps/shared`
 // (sync/sort.ts), one copy for all four tables.
 
-import { useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type RefObject, useMemo, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { ArrowDownAZ, ArrowDownZA, ArrowUpDown, Check, Plus, X } from 'lucide-react-native';
 
@@ -222,7 +222,7 @@ export function CreateRow({
   const [value, setValue] = useState('');
   const [focused, setFocused] = useState(false);
   const active = focused || value !== '';
-  const inputRef = useRef<TextInput | null>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
 
   // Blur as well as clear, which also drops the keyboard: the settings ScrollView
   // is keyboardShouldPersistTaps="handled" (scroll-host.tsx), so a tap on the
@@ -331,7 +331,7 @@ export function RenameField({
   // Resolves when the rename is stored, rejects when it isn't — the field reads
   // the rejection, never the message (the notice's job).
   onRename: (name: string) => Promise<unknown>;
-  inputRef?: React.RefObject<TextInput | null>;
+  inputRef?: React.RefObject<ComponentRef<typeof TextInput> | null>;
 }) {
   const [revision, setRevision] = useState(0);
   const revert = () => setRevision((r) => r + 1);
@@ -377,8 +377,11 @@ export function useStableActions<T extends { [K in keyof T]: (...args: never[]) 
 // Deferred by a beat: the menu closes on select, and focusing inside that
 // teardown loses the focus to it. (Web's peer has the same problem and solves it
 // with Radix's onCloseAutoFocus, which RN has no equivalent of.)
-export function useRenameFocus() {
-  const nameRef = useRef<TextInput | null>(null);
+export function useRenameFocus(): {
+  nameRef: RefObject<ComponentRef<typeof TextInput> | null>;
+  focusName: () => void;
+} {
+  const nameRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const focusName = () => {
     setTimeout(() => nameRef.current?.focus(), 50);
   };

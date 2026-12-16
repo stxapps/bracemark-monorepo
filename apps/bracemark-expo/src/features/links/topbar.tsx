@@ -15,8 +15,8 @@
 
 import { useCallback, useEffect } from 'react';
 import { BackHandler, View } from 'react-native';
-import { DrawerActions, useIsFocused } from '@react-navigation/native';
-import { useNavigation } from 'expo-router';
+import { useIsFocused, useNavigation } from 'expo-router';
+import { DrawerActions } from 'expo-router/react-navigation';
 import { Menu, Search } from 'lucide-react-native';
 
 import { useLists, useTags } from '@stxapps/expo-react';

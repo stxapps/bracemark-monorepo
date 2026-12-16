@@ -54,7 +54,7 @@ it('ends the generation whose token it sent, not one a resume minted meanwhile',
     mockGeneration = 'gen-2'; // a resume lands while the request is in flight
     return Promise.resolve({});
   });
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
 
   await act(() => result.current.mutateAsync());
   // TanStack hands the hook its settled state on a timer, which can land after
@@ -68,7 +68,7 @@ it('ends the generation whose token it sent, not one a resume minted meanwhile',
 // signed in — the local end still runs, for the same generation.
 it('still ends the session locally when the request fails', async () => {
   mockCall.mockRejectedValue(new Error('offline'));
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
 
   await act(() => result.current.mutateAsync());
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -77,7 +77,7 @@ it('still ends the session locally when the request fails', async () => {
 });
 
 it('does not revoke or wipe a session replaced before the mutation starts', async () => {
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
   mockGeneration = 'gen-2';
 
   await act(() => result.current.mutateAsync({ generation: 'gen-1' }));
@@ -89,7 +89,7 @@ it('does not revoke or wipe a session replaced before the mutation starts', asyn
 
 it('revokes and ends an explicitly targeted session that is still current', async () => {
   mockCall.mockResolvedValue({});
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
 
   await act(() => result.current.mutateAsync({ generation: 'gen-1' }));
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -112,7 +112,7 @@ it('holds the sign-out window open from before the request until the local end',
     mockWindow.push('end');
     return Promise.resolve();
   });
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
 
   await act(() => result.current.mutateAsync());
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -123,7 +123,7 @@ it('holds the sign-out window open from before the request until the local end',
 it('closes the sign-out window when the local end fails', async () => {
   mockCall.mockResolvedValue({});
   mockEndSession.mockImplementationOnce(() => Promise.reject(new Error('storage')));
-  const { result } = renderSignOut();
+  const { result } = await renderSignOut();
 
   await act(() => result.current.mutateAsync().catch(() => undefined));
   await waitFor(() => expect(result.current.isError).toBe(true));

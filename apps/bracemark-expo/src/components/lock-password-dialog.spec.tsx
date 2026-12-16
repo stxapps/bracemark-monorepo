@@ -36,11 +36,11 @@ const field = () => screen.getByTestId('lock-dialog-password');
 test('the field stays editable while a password is being verified, and after it is refused', async () => {
   let refuse: (reason: Error) => void = () => undefined;
   const onSubmit = jest.fn(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
-  render(tree(onSubmit));
+  await render(tree(onSubmit));
   await act(() => Promise.resolve());
 
-  fireEvent.changeText(field(), 'not-the-password');
-  fireEvent.press(screen.getByTestId('lock-dialog-submit'));
+  await fireEvent.changeText(field(), 'not-the-password');
+  await fireEvent.press(screen.getByTestId('lock-dialog-submit'));
   await act(() => Promise.resolve());
 
   expect(screen.getByTestId('lock-dialog-submit')).toBeDisabled();
@@ -55,19 +55,19 @@ test('the field stays editable while a password is being verified, and after it 
 test('creating a lock freezes the password and hide option until the write settles', async () => {
   let refuse!: (reason: Error) => void;
   const onSubmit = jest.fn(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
-  render(tree(onSubmit, { mode: 'create', checkboxLabel: 'Hide while locked' }));
+  await render(tree(onSubmit, { mode: 'create', checkboxLabel: 'Hide while locked' }));
 
-  fireEvent.changeText(field(), 'the-new-password');
-  fireEvent.press(screen.getByTestId('lock-dialog-checkbox'));
-  fireEvent.press(screen.getByTestId('lock-dialog-submit'));
+  await fireEvent.changeText(field(), 'the-new-password');
+  await fireEvent.press(screen.getByTestId('lock-dialog-checkbox'));
+  await fireEvent.press(screen.getByTestId('lock-dialog-submit'));
 
   expect(field().props.editable).toBe(false);
   // Two pressables, each disabled for itself: the row, and the box inside it.
   const [row, box] = screen.getAllByRole('checkbox');
   expect(row).toBe(screen.getByTestId('lock-dialog-checkbox'));
-  fireEvent.press(row);
+  await fireEvent.press(row);
   expect(row).toBeChecked();
-  fireEvent.press(box);
+  await fireEvent.press(box);
   expect(row).toBeChecked();
   expect(onSubmit).toHaveBeenCalledWith('the-new-password', true);
 
@@ -79,12 +79,12 @@ test('creating a lock freezes the password and hide option until the write settl
 // The reuse warning (docs/locks.md, _the verifier_): shown only when a new lock
 // password is being set; a password being checked has nothing to choose.
 test('setting a lock password warns against the sign-in password; checking one does not', async () => {
-  const { unmount } = render(tree(jest.fn(), { mode: 'create' }));
+  const { unmount } = await render(tree(jest.fn(), { mode: 'create' }));
   await act(() => Promise.resolve());
   expect(screen.getByTestId('lock-dialog-hint')).toHaveTextContent(LOCK_COPY.createHint);
-  unmount();
+  await unmount();
 
-  render(tree(jest.fn()));
+  await render(tree(jest.fn()));
   await act(() => Promise.resolve());
   expect(screen.queryByTestId('lock-dialog-hint')).toBeNull();
 });
@@ -92,15 +92,15 @@ test('setting a lock password warns against the sign-in password; checking one d
 test('a failed verification does not label a password edited during the attempt as wrong', async () => {
   let refuse!: (reason: Error) => void;
   const onSubmit = jest.fn(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
-  render(tree(onSubmit));
-  fireEvent.changeText(field(), 'old-password');
-  fireEvent.press(screen.getByTestId('lock-dialog-submit'));
-  fireEvent.changeText(field(), 'corrected-password');
+  await render(tree(onSubmit));
+  await fireEvent.changeText(field(), 'old-password');
+  await fireEvent.press(screen.getByTestId('lock-dialog-submit'));
+  await fireEvent.changeText(field(), 'corrected-password');
   await act(async () => refuse(new Error('Password is not correct')));
 
   expect(screen.queryByTestId('lock-dialog-error')).toBeNull();
   expect(screen.getByTestId('lock-dialog-submit')).not.toBeDisabled();
-  fireEvent.press(screen.getByTestId('lock-dialog-submit'));
+  await fireEvent.press(screen.getByTestId('lock-dialog-submit'));
   expect(onSubmit).toHaveBeenLastCalledWith('corrected-password', false);
   await act(async () => refuse(new Error('Password is not correct')));
   // The same result belongs on screen when that attempt's input stayed put.
@@ -112,11 +112,11 @@ test('a failed verification does not label a password edited during the attempt 
 test('a failed verification still shows when the field was edited and put back meanwhile', async () => {
   let refuse!: (reason: Error) => void;
   const onSubmit = jest.fn(() => new Promise<void>((_resolve, reject) => (refuse = reject)));
-  render(tree(onSubmit));
-  fireEvent.changeText(field(), 'not-the-password');
-  fireEvent.press(screen.getByTestId('lock-dialog-submit'));
-  fireEvent.changeText(field(), 'not-the-passwordx');
-  fireEvent.changeText(field(), 'not-the-password');
+  await render(tree(onSubmit));
+  await fireEvent.changeText(field(), 'not-the-password');
+  await fireEvent.press(screen.getByTestId('lock-dialog-submit'));
+  await fireEvent.changeText(field(), 'not-the-passwordx');
+  await fireEvent.changeText(field(), 'not-the-password');
   await act(async () => refuse(new Error('Password is not correct')));
 
   expect(screen.getByTestId('lock-dialog-error')).toBeTruthy();
@@ -125,8 +125,8 @@ test('a failed verification still shows when the field was edited and put back m
 // Not this app's login — lock-pane.spec.tsx has the reasoning. Here it was the
 // save prompt: setting a lock had iOS offer to replace the saved sign-in
 // password with the lock's.
-test('the field tells the OS it is not the login', () => {
-  render(tree(jest.fn()));
+test('the field tells the OS it is not the login', async () => {
+  await render(tree(jest.fn()));
 
   expect(field().props.textContentType).toBe('oneTimeCode');
   expect(field().props.autoComplete).toBe('off');

@@ -18,6 +18,7 @@
 // `Peek`, below).
 
 import {
+  type ComponentRef,
   Fragment,
   memo,
   type ReactNode,
@@ -29,9 +30,9 @@ import {
 } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useDrawerStatus } from '@react-navigation/drawer';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
+import { useDrawerStatus } from 'expo-router/drawer';
 import {
   Archive,
   ChevronDown,
@@ -199,7 +200,12 @@ function navTestID(selection: Selection): string {
 type NavKind = 'list' | 'tag' | 'all';
 
 // A row's long-press: what it is, its full label, and its view to measure.
-type PeekHandler = (kind: NavKind, id: string | undefined, label: string, row: View | null) => void;
+type PeekHandler = (
+  kind: NavKind,
+  id: string | undefined,
+  label: string,
+  row: ComponentRef<typeof View> | null,
+) => void;
 
 // How many ancestors a peek names before it elides the rest — a chain can run as
 // deep as a restored backup made it (@stxapps/shared sync/tree.ts), and the
@@ -298,7 +304,7 @@ const NavItem = memo(function NavItem({
   spaced?: boolean;
 }) {
   const selection = selectionOf(kind, id);
-  const rowRef = useRef<View>(null);
+  const rowRef = useRef<ComponentRef<typeof View>>(null);
 
   // No `gap` on the row: the 4px that used to sit BETWEEN the chevron slot and
   // the row is an `ml-1` BEFORE the slot instead (web twin, same move). The icon

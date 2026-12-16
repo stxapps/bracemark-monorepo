@@ -82,7 +82,7 @@ const tree = () => (
 // Press, and let the flow run as far as it can: the count, and with something pending
 // the sync and the count after it.
 async function press() {
-  fireEvent.press(screen.getByText('Menu item'));
+  await fireEvent.press(screen.getByText('Menu item'));
   await act(async () => undefined);
 }
 
@@ -116,7 +116,7 @@ describe('with nothing unsynced', () => {
   // The library is on the server, so the erase costs a sign-in. A question here is a
   // question on every sign-out, which is how the one that matters gets pressed through.
   it('signs out at the press, without asking', async () => {
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -128,7 +128,7 @@ describe('with nothing unsynced', () => {
   // The cover: named, and with no way out. Nothing behind it may be reachable while the
   // request is out, so there is no button to press and nothing for a dismissal to do.
   it('covers the app with the wait, and offers no way out of it', async () => {
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -148,7 +148,7 @@ describe('with changes that have not synced yet', () => {
 
   it('syncs before it asks anything, and says that is the wait', async () => {
     const sync = heldSync();
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -168,7 +168,7 @@ describe('with changes that have not synced yet', () => {
       mockPendingOps = 0;
       return Promise.resolve();
     };
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -184,7 +184,7 @@ describe('with changes that have not synced yet', () => {
       mockPendingOps = 1;
       return Promise.reject(new Error('offline'));
     };
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -199,10 +199,10 @@ describe('with changes that have not synced yet', () => {
   // a user who has gone back to the app.
   it('can be cancelled mid-sync, and stays cancelled when the sync lands', async () => {
     const sync = heldSync();
-    render(tree());
+    await render(tree());
     await press();
 
-    fireEvent.press(screen.getByText(COPY.cancel));
+    await fireEvent.press(screen.getByText(COPY.cancel));
 
     expect(screen.queryByTestId('sign-out-dialog')).toBeNull();
 
@@ -215,9 +215,9 @@ describe('with changes that have not synced yet', () => {
 
   it('starts afresh after a cancel mid-sync', async () => {
     const sync = heldSync();
-    render(tree());
+    await render(tree());
     await press();
-    fireEvent.press(screen.getByText(COPY.cancel));
+    await fireEvent.press(screen.getByText(COPY.cancel));
     await sync.release();
     mockSync = () => {
       mockPendingOps = 0;
@@ -237,7 +237,7 @@ describe('with changes a sync could not save', () => {
   });
 
   it('asks, with the count, and signs nothing out yet', async () => {
-    render(tree());
+    await render(tree());
 
     await press();
 
@@ -248,19 +248,19 @@ describe('with changes a sync could not save', () => {
   });
 
   it('signs out on the confirm', async () => {
-    render(tree());
+    await render(tree());
     await press();
 
-    fireEvent.press(screen.getByTestId('sign-out-confirm'));
+    await fireEvent.press(screen.getByTestId('sign-out-confirm'));
 
     expect(mockMutate).toHaveBeenCalledTimes(1);
   });
 
   it('cancels back to the app with nothing signed out', async () => {
-    render(tree());
+    await render(tree());
     await press();
 
-    fireEvent.press(screen.getByText(COPY.cancel));
+    await fireEvent.press(screen.getByText(COPY.cancel));
 
     expect(mockMutate).not.toHaveBeenCalled();
     expect(screen.queryByText(COPY.title)).toBeNull();
@@ -269,10 +269,10 @@ describe('with changes a sync could not save', () => {
   // "Try again later" is the dialog's advice, so a cancelled flow has to be able to
   // start again — and read again, since the queue may have emptied meanwhile.
   it('reads the count afresh the next time', async () => {
-    render(tree());
+    await render(tree());
     await press();
     const read = mockCountPendingOps.mock.calls.length;
-    fireEvent.press(screen.getByText(COPY.cancel));
+    await fireEvent.press(screen.getByText(COPY.cancel));
     mockPendingOps = 0;
 
     await press();
@@ -284,14 +284,15 @@ describe('with changes a sync could not save', () => {
   // Once confirmed there is no cancelling half a sign-out. The pending state rides in the
   // LABEL (docs/accessibility.md): a button that only dims says nothing to a screen reader.
   it('says so in the button while it runs, and can no longer be cancelled', async () => {
-    const view = render(tree());
+    const view = await render(tree());
     await press();
     mockIsPending = true;
-    view.rerender(tree());
+    await view.rerender(tree());
 
     expect(screen.getByTestId('sign-out-confirm')).toBeDisabled();
     expect(screen.getByText(COPY.progress)).toBeTruthy();
-    expect(screen.getByText(COPY.cancel)).toBeDisabled();
+    // The button, not its label: as in React Native, a label inherits no disabled state.
+    expect(screen.getByRole('button', { name: COPY.cancel })).toBeDisabled();
   });
 
   it('copes with a count of one', () => {
@@ -308,10 +309,10 @@ describe('with changes a sync could not save', () => {
 // double tap lands twice. The count is read asynchronously, so both would get in before
 // the flow's state existed.
 it('starts one sign-out for a double press', async () => {
-  render(tree());
+  await render(tree());
 
-  fireEvent.press(screen.getByText('Menu item'));
-  fireEvent.press(screen.getByText('Menu item'));
+  await fireEvent.press(screen.getByText('Menu item'));
+  await fireEvent.press(screen.getByText('Menu item'));
   await act(async () => undefined);
 
   expect(mockMutate).toHaveBeenCalledTimes(1);
@@ -321,15 +322,15 @@ it('starts one sign-out for a double press', async () => {
 // reject into nothing — a press that did nothing at all.
 describe('a sign-out that failed', () => {
   it('says so, and offers the retry and the way back', async () => {
-    const view = render(tree());
+    const view = await render(tree());
     await press();
     mockIsError = true;
-    view.rerender(tree());
+    await view.rerender(tree());
 
     expect(screen.getByTestId('sign-out-error')).toHaveTextContent(COPY.failed);
     expect(screen.getByText(COPY.retry)).toBeTruthy();
 
-    fireEvent.press(screen.getByText(COPY.cancel));
+    await fireEvent.press(screen.getByText(COPY.cancel));
 
     expect(mockReset).toHaveBeenCalled();
     expect(screen.queryByTestId('sign-out-error')).toBeNull();
@@ -341,12 +342,12 @@ describe('a sign-out that failed', () => {
 // whatever is queued, pushing it can only help.
 it('asks before signing out when the count cannot be read', async () => {
   mockCountPendingOps.mockImplementation(() => Promise.reject(new Error('storage')));
-  render(tree());
+  await render(tree());
   await press();
   expect(mockSyncAndWait).toHaveBeenCalledTimes(1);
   expect(mockMutate).not.toHaveBeenCalled();
   expect(screen.getByText(COPY.descriptionUnknown)).toBeTruthy();
-  fireEvent.press(screen.getByTestId('sign-out-confirm'));
+  await fireEvent.press(screen.getByTestId('sign-out-confirm'));
   expect(mockMutate).toHaveBeenCalledTimes(1);
 });
 
@@ -355,25 +356,25 @@ it('asks before signing out when the count cannot be read', async () => {
 // Both of expo-image's caches: the memory one holds the previews that were on screen,
 // and the disk one what builds before 2026-11-18 wrote there for the reader's figures
 // and screenshots — plaintext JPEGs in a directory the data wipe doesn't know about.
-it('drops expo-image’s memory and disk caches when the signed-in tree unmounts, however it ended', () => {
-  const view = render(tree());
+it('drops expo-image’s memory and disk caches when the signed-in tree unmounts, however it ended', async () => {
+  const view = await render(tree());
   expect(mockClearMemoryCache).not.toHaveBeenCalled();
   expect(mockClearDiskCache).not.toHaveBeenCalled();
 
-  view.unmount();
+  await view.unmount();
 
   expect(mockClearMemoryCache).toHaveBeenCalledTimes(1);
   expect(mockClearDiskCache).toHaveBeenCalledTimes(1);
 });
 
-it('refuses reads outside its provider', () => {
+it('refuses reads outside its provider', async () => {
   function OutsideProbe() {
     useSignOutFlow();
     return null;
   }
   const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-  expect(() => render(<OutsideProbe />)).toThrow(/must be used within <SignOutProvider>/);
+  await expect(render(<OutsideProbe />)).rejects.toThrow(/must be used within <SignOutProvider>/);
   errorSpy.mockRestore();
 });
 
@@ -387,10 +388,10 @@ it('drops a pending count after unmount, even when a replacement is mounted', as
         resolve = done;
       }),
   );
-  const old = render(tree());
-  fireEvent.press(screen.getByText('Menu item'));
-  old.unmount();
-  render(tree());
+  const old = await render(tree());
+  await fireEvent.press(screen.getByText('Menu item'));
+  await old.unmount();
+  await render(tree());
 
   await act(async () => resolve(0));
 
@@ -401,15 +402,15 @@ it('drops a pending count after unmount, even when a replacement is mounted', as
 // endSession deliberately does nothing when another tab resumed the session.
 // That is still a successful mutation, but this provider stays mounted.
 it('releases the cover when sign-out settles without unmounting the tree', async () => {
-  const view = render(tree());
+  const view = await render(tree());
   await press();
   mockIsSuccess = true;
-  view.rerender(tree());
+  await view.rerender(tree());
 
   expect(screen.queryByTestId('sign-out-dialog')).toBeNull();
   expect(mockReset).toHaveBeenCalled();
   mockIsSuccess = false;
-  view.rerender(tree());
+  await view.rerender(tree());
   await press();
   expect(mockMutate).toHaveBeenCalledTimes(2);
 });
@@ -419,7 +420,7 @@ it('releases the cover when sign-out settles without unmounting the tree', async
 it('abandons a sync wait when the same account resumes, and allows a fresh request', async () => {
   mockPendingOps = 3;
   const sync = heldSync();
-  render(tree());
+  await render(tree());
   await press();
   mockGeneration = 'resumed';
   mockPendingOps = 0;
@@ -433,11 +434,11 @@ it('abandons a sync wait when the same account resumes, and allows a fresh reque
 
 it('does not confirm a warning belonging to a replaced session', async () => {
   mockPendingOps = 3;
-  render(tree());
+  await render(tree());
   await press();
   mockGeneration = 'resumed';
 
-  fireEvent.press(screen.getByTestId('sign-out-confirm'));
+  await fireEvent.press(screen.getByTestId('sign-out-confirm'));
 
   expect(mockMutate).not.toHaveBeenCalled();
   expect(screen.queryByTestId('sign-out-dialog')).toBeNull();
@@ -446,9 +447,9 @@ it('does not confirm a warning belonging to a replaced session', async () => {
 it('drops a sync completion after unmount', async () => {
   mockPendingOps = 3;
   const sync = heldSync();
-  const view = render(tree());
+  const view = await render(tree());
   await press();
-  view.unmount();
+  await view.unmount();
   mockPendingOps = 0;
   await sync.release();
   expect(mockMutate).not.toHaveBeenCalled();
@@ -457,9 +458,9 @@ it('drops a sync completion after unmount', async () => {
 it('keeps a cancelled sync separate from a second request already waiting', async () => {
   mockPendingOps = 3;
   const first = heldSync();
-  render(tree());
+  await render(tree());
   await press();
-  fireEvent.press(screen.getByText(COPY.cancel));
+  await fireEvent.press(screen.getByText(COPY.cancel));
   const second = heldSync();
   await press();
   mockPendingOps = 0;

@@ -104,7 +104,7 @@ it.each(NOT_READY)(
   'leaves the outbox alone while the store is %s, then drains what waited',
   async (status) => {
     mockStoreStatus = status;
-    const view = render(<ShareBridge />);
+    const view = await render(<ShareBridge />);
     await settle();
     await foreground();
 
@@ -119,7 +119,7 @@ it.each(NOT_READY)(
 
     // The gate opens. No foreground, no remount: the pass that was skipped runs.
     mockStoreStatus = 'ready';
-    view.rerender(<ShareBridge />);
+    await view.rerender(<ShareBridge />);
     await settle();
 
     expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
@@ -132,7 +132,7 @@ it('gives what the Android share activity handed off the same two kicks', async 
   // No outbox on Android, so the drain has nothing; the marker is all there is.
   mockDrainShareOutbox.mockResolvedValue([]);
   mockTakeShareHandoffs.mockReturnValue([HANDOFF_PATH]);
-  render(<ShareBridge />);
+  await render(<ShareBridge />);
   await settle();
 
   expect(mockRequestSync).toHaveBeenCalledTimes(1);
@@ -140,7 +140,7 @@ it('gives what the Android share activity handed off the same two kicks', async 
 });
 
 it('drains on mount and on each return to the foreground once the store is ready', async () => {
-  render(<ShareBridge />);
+  await render(<ShareBridge />);
   await settle();
   expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
 
@@ -151,7 +151,7 @@ it('drains on mount and on each return to the foreground once the store is ready
 
 it('kicks nothing when the outbox was empty and nothing was handed off', async () => {
   mockDrainShareOutbox.mockResolvedValue([]);
-  render(<ShareBridge />);
+  await render(<ShareBridge />);
   await settle();
 
   expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
@@ -167,7 +167,7 @@ describe('the read-mode copy a Safari draft carries', () => {
 
   test('kept on a plan with copies when the setting is at its default', async () => {
     mockKeptCopies = true;
-    render(<ShareBridge />);
+    await render(<ShareBridge />);
     await settle();
     expect(keepAsked()).toBe(true);
   });
@@ -179,7 +179,7 @@ describe('the read-mode copy a Safari draft carries', () => {
       createdAt: 1,
       updatedAt: 1,
     });
-    render(<ShareBridge />);
+    await render(<ShareBridge />);
     await settle();
     expect(keepAsked()).toBe(false);
   });
@@ -193,13 +193,13 @@ describe('the read-mode copy a Safari draft carries', () => {
       createdAt: 1,
       updatedAt: 1,
     });
-    render(<ShareBridge />);
+    await render(<ShareBridge />);
     await settle();
     expect(keepAsked()).toBe(true);
   });
 
   test('not kept without the plan, and the setting is not even read', async () => {
-    render(<ShareBridge />);
+    await render(<ShareBridge />);
     await settle();
     expect(keepAsked()).toBe(false);
     expect(mockReadSettingsGeneral).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('the read-mode copy a Safari draft carries', () => {
 
     test('waits while the first answer is in flight, then keeps on a Plus answer', async () => {
       mockPlanFetching = true;
-      const view = render(<ShareBridge />);
+      const view = await render(<ShareBridge />);
       await settle();
       await foreground();
 
@@ -229,7 +229,7 @@ describe('the read-mode copy a Safari draft carries', () => {
       mockPlanKnown = true;
       mockPlanFetching = false;
       mockKeptCopies = true;
-      view.rerender(<ShareBridge />);
+      await view.rerender(<ShareBridge />);
       await settle();
 
       expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
@@ -238,12 +238,12 @@ describe('the read-mode copy a Safari draft carries', () => {
 
     test('drops it once the answer says free', async () => {
       mockPlanFetching = true;
-      const view = render(<ShareBridge />);
+      const view = await render(<ShareBridge />);
       await settle();
 
       mockPlanKnown = true;
       mockPlanFetching = false;
-      view.rerender(<ShareBridge />);
+      await view.rerender(<ShareBridge />);
       await settle();
 
       expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
@@ -254,7 +254,7 @@ describe('the read-mode copy a Safari draft carries', () => {
     // waiting on "loading" would hold every share until the network came back.
     test('drains at once and keeps the copy when no answer is coming', async () => {
       mockPlanFetching = false;
-      render(<ShareBridge />);
+      await render(<ShareBridge />);
       await settle();
 
       expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
@@ -267,7 +267,7 @@ describe('the read-mode copy a Safari draft carries', () => {
         createdAt: 1,
         updatedAt: 1,
       });
-      render(<ShareBridge />);
+      await render(<ShareBridge />);
       await settle();
 
       expect(keepAsked()).toBe(false);

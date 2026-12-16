@@ -49,11 +49,11 @@ const at = (hours: number, minutes: number) => {
   return date;
 };
 
-const setup = (value = '06:00') => {
+const setup = async (value = '06:00') => {
   const onChange = jest.fn();
   // The Dialog portals to the default host, which the root `_layout.tsx` mounts
   // in the app — stand it up here or the picker renders nowhere.
-  const utils = render(
+  const utils = await render(
     <>
       <TimeField label="Light starts" value={value} onChange={onChange} />
       <PortalHost />
@@ -64,27 +64,27 @@ const setup = (value = '06:00') => {
 
 // Opening the picker is not itself an edit — web's `type="time"` doesn't fire
 // change on focus either.
-test('does not write while the picker is merely open', () => {
-  const { getByLabelText, onChange } = setup();
+test('does not write while the picker is merely open', async () => {
+  const { getByLabelText, onChange } = await setup();
 
-  fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByLabelText(/Light starts/));
 
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test('commits once, as "HH:mm", on Done', () => {
-  const { getByLabelText, getByText, getByTestId, onChange } = setup('06:00');
+test('commits once, as "HH:mm", on Done', async () => {
+  const { getByLabelText, getByText, getByTestId, onChange } = await setup('06:00');
 
-  fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByLabelText(/Light starts/));
 
   // Two spins before confirming — the draft absorbs them, the store sees none.
   mockNextPick = at(18, 45);
-  fireEvent.press(getByTestId('spin'));
+  await fireEvent.press(getByTestId('spin'));
   mockNextPick = at(7, 5);
-  fireEvent.press(getByTestId('spin'));
+  await fireEvent.press(getByTestId('spin'));
   expect(onChange).not.toHaveBeenCalled();
 
-  fireEvent.press(getByText('Done'));
+  await fireEvent.press(getByText('Done'));
 
   expect(onChange).toHaveBeenCalledTimes(1);
   // Zero-padded on both halves — `coerceThemeState`'s regex demands it, and
@@ -92,40 +92,40 @@ test('commits once, as "HH:mm", on Done', () => {
   expect(onChange).toHaveBeenCalledWith('07:05');
 });
 
-test('discards the draft on Cancel', () => {
-  const { getByLabelText, getByText, getByTestId, onChange } = setup('06:00');
+test('discards the draft on Cancel', async () => {
+  const { getByLabelText, getByText, getByTestId, onChange } = await setup('06:00');
 
-  fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByLabelText(/Light starts/));
   mockNextPick = at(23, 30);
-  fireEvent.press(getByTestId('spin'));
-  fireEvent.press(getByText('Cancel'));
+  await fireEvent.press(getByTestId('spin'));
+  await fireEvent.press(getByText('Cancel'));
 
   expect(onChange).not.toHaveBeenCalled();
 });
 
 // Reopening must start from the STORED value, not the abandoned draft.
-test('reopens on the stored value after a cancel', () => {
-  const { getByLabelText, getByText, getByTestId, onChange } = setup('06:00');
+test('reopens on the stored value after a cancel', async () => {
+  const { getByLabelText, getByText, getByTestId, onChange } = await setup('06:00');
 
-  fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByLabelText(/Light starts/));
   mockNextPick = at(23, 30);
-  fireEvent.press(getByTestId('spin'));
-  fireEvent.press(getByText('Cancel'));
+  await fireEvent.press(getByTestId('spin'));
+  await fireEvent.press(getByText('Cancel'));
 
-  fireEvent.press(getByLabelText(/Light starts/));
-  fireEvent.press(getByText('Done'));
+  await fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByText('Done'));
 
   expect(onChange).toHaveBeenCalledWith('06:00');
 });
 
 // Midnight is the one value where a sloppy format ("0:0") still looks plausible.
-test('pads a midnight pick', () => {
-  const { getByLabelText, getByText, getByTestId, onChange } = setup('06:00');
+test('pads a midnight pick', async () => {
+  const { getByLabelText, getByText, getByTestId, onChange } = await setup('06:00');
 
-  fireEvent.press(getByLabelText(/Light starts/));
+  await fireEvent.press(getByLabelText(/Light starts/));
   mockNextPick = at(0, 0);
-  fireEvent.press(getByTestId('spin'));
-  fireEvent.press(getByText('Done'));
+  await fireEvent.press(getByTestId('spin'));
+  await fireEvent.press(getByText('Done'));
 
   expect(onChange).toHaveBeenCalledWith('00:00');
 });

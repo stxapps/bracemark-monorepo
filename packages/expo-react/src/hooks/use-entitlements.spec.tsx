@@ -66,24 +66,24 @@ beforeEach(() => {
   };
 });
 
-it('is not known while nothing is cached and nothing has answered, and an answer is coming', () => {
-  const { result } = renderHook(() => useEntitlements());
+it('is not known while nothing is cached and nothing has answered, and an answer is coming', async () => {
+  const { result } = await renderHook(() => useEntitlements());
 
   expect(result.current.isKnown).toBe(false);
   expect(result.current.isFetching).toBe(true);
   expect(result.current.entitlements.keptCopies).toBe(false);
 });
 
-it('is known from the device’s cached copy, however pending the query', () => {
+it('is known from the device’s cached copy, however pending the query', async () => {
   mockCached = PLUS;
 
-  const { result } = renderHook(() => useEntitlements());
+  const { result } = await renderHook(() => useEntitlements());
 
   expect(result.current.isKnown).toBe(true);
   expect(result.current.entitlements.keptCopies).toBe(true);
 });
 
-it('is known from a free answer: free is then the answer, not the fallback', () => {
+it('is known from a free answer: free is then the answer, not the fallback', async () => {
   mockQuery = {
     data: FREE,
     isSuccess: true,
@@ -92,17 +92,17 @@ it('is known from a free answer: free is then the answer, not the fallback', () 
     fetchStatus: 'idle',
   };
 
-  const { result } = renderHook(() => useEntitlements());
+  const { result } = await renderHook(() => useEntitlements());
 
   expect(result.current.isKnown).toBe(true);
   expect(result.current.isFetching).toBe(false);
 });
 
 // Offline, react-query holds the query pending with nothing in flight: no answer is coming.
-it('is not fetching while the query is paused offline, though still loading', () => {
+it('is not fetching while the query is paused offline, though still loading', async () => {
   mockQuery = { ...mockQuery, fetchStatus: 'paused' };
 
-  const { result } = renderHook(() => useEntitlements());
+  const { result } = await renderHook(() => useEntitlements());
 
   expect(result.current.isLoading).toBe(true);
   expect(result.current.isFetching).toBe(false);
@@ -110,10 +110,10 @@ it('is not fetching while the query is paused offline, though still loading', ()
 });
 
 // A failed query with nothing cached: settled, nothing in flight, and still not an answer.
-it('is neither known nor fetching after the query failed with nothing cached', () => {
+it('is neither known nor fetching after the query failed with nothing cached', async () => {
   mockQuery = { ...mockQuery, isPending: false, fetchStatus: 'idle' };
 
-  const { result } = renderHook(() => useEntitlements());
+  const { result } = await renderHook(() => useEntitlements());
 
   expect(result.current.isKnown).toBe(false);
   expect(result.current.isFetching).toBe(false);

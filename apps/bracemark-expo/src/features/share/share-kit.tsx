@@ -38,7 +38,7 @@ import { Text } from '../../components/ui/text';
 import { cn } from '../../lib/utils';
 import { useWideWindow, WIDE_MIN_WIDTH } from '../../lib/window-class';
 import { closeShareSheet } from './share-host';
-import { ShareKeyboardFrame, useShareKeyboard } from './share-keyboard';
+import { ShareKeyboardFrame, systemCard, useShareKeyboard } from './share-keyboard';
 import { markShareMemory } from './share-memory';
 import { ShareSwipeGuard } from './share-swipe-guard';
 
@@ -266,6 +266,53 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   // would only pad Save off the card's own bottom edge. A sheet keeps it inside,
   // flush with the screen.
   const insetBelow = Math.max(insets.bottom - lift, 0);
+
+  // ⚠ ON iOS 27 THE SYSTEM DRAWS THE CARD, and the panel FILLS it rather than
+  // floating at its foot (`systemCard`, share-keyboard.ts). Built with the iOS 27
+  // SDK, the host paints an opaque card behind the extension — full height, from
+  // just under the status bar down — and the extension cannot clear it
+  // (docs/share-sheet.md, _the sheet on iOS 27_). A panel floating at the foot
+  // of that card is the broken sheet this file's header warns about: a slab of
+  // dead card above the panel. So the panel becomes the card's content instead:
+  //
+  //   - It fills the frame, edge to edge and top to bottom — no gap above, no
+  //     rounded corners or border of its own (the card has the system's), and
+  //     no centring on an iPad: there too the host's form sheet is the card.
+  //   - It still paints `bg-popover`, because the sheet follows the APP'S
+  //     light/dark preference (share-theme.ts) and the system's card follows
+  //     the system's: an app in dark on a phone in light would put light text
+  //     on a white card. The card clips it to its own corners.
+  //   - The tap layer is `flex-1`, so a screen's last flexible child (the
+  //     pickers' scroller) takes the card's height and the button under it sits
+  //     on the card's floor. The compose screen moves Save into the header
+  //     (ShareHeader's `trailing`) and leaves the rest as background.
+  //
+  // The keyboard and the home indicator are handled as below: the lift pads the
+  // frame, and `insetBelow` keeps the panel's last control off the indicator.
+  if (systemCard) {
+    return (
+      <ShareKeyboardFrame style={{ flex: 1 }} onLayout={onFrameLayout}>
+        <View style={{ paddingBottom: lift }} className="flex-1">
+          {holdSwipe && <ShareSwipeGuard />}
+          <View
+            style={{ paddingBottom: SHEET_PAD + insetBelow }}
+            className="min-h-0 flex-1 bg-popover px-4 pt-4"
+          >
+            {/* The same tap-anywhere-dead layer as the floating panel's, below —
+                and the same caveat: only a hand on a phone can re-check it. */}
+            <Pressable
+              accessible={false}
+              onPress={Keyboard.dismiss}
+              className="min-h-0 flex-1 gap-4"
+            >
+              {children}
+            </Pressable>
+          </View>
+        </View>
+      </ShareKeyboardFrame>
+    );
+  }
+
   const panel = (
     <View
       style={{
@@ -421,12 +468,21 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
 // same word, and the reason the X exists at all is that the compose screen has
 // no other way out. The lockup stays on every one of them: a sheet telling you
 // to go and sign in is precisely a sheet that has to say whose it is.
+//
+// `trailing` is the compose screen's Save, and only when the system draws the
+// card (`systemCard`): there the header is a TOP BAR — close on the left, the
+// lockup in the middle, the action on the right — the iOS shape for a sheet
+// that fills the screen (Mail's and Notes' compose sheets), and the screen's
+// body is top-aligned under it. Anywhere else it is ignored and the screen
+// keeps its own bottom Save (share-screen.tsx).
 export function ShareHeader({
   back,
   dismissible = true,
+  trailing,
 }: {
   back?: { title: string; onPress: () => void };
   dismissible?: boolean;
+  trailing?: ReactNode;
 }) {
   if (back) {
     return (
@@ -447,6 +503,48 @@ export function ShareHeader({
     );
   }
 
+  const close = dismissible ? (
+    <Button
+      testID="share-close"
+      variant="ghost"
+      size="icon-sm"
+      onPress={closeShareSheet}
+      aria-label="Close"
+      // 48x48 effective, the topbars' value for the topbars' reason: the
+      // box is 36, under both platform floors, and `hitSlop` is the
+      // lever rather than a bigger box (docs/accessibility.md, _a 36dp
+      // box is not a 44pt target_). The full 6 on every side because
+      // nothing pressable is beside it — the lockup it trails is an icon
+      // and a Text, and `ml-auto` leaves the whole middle of the header
+      // empty. Slop reaching past the header's bounds is fine: the
+      // tap-to-dismiss Pressable above is this button's PARENT, so
+      // child-first negotiation gives the slop the press, and the next
+      // sibling down the panel is a `gap-4` away.
+      //
+      // It matters more here than anywhere else in the app. On iOS this
+      // is the only VISIBLE way out of the compose screen — the swipe
+      // and the backdrop announce nothing (docs/share-sheet.md) — so a
+      // near-miss on it is a user stuck in somebody else's app.
+      hitSlop={6}
+      className={systemCard ? '-ml-2' : '-mr-2'}
+    >
+      <Icon as={X} className="size-5 text-muted-foreground" />
+    </Button>
+  ) : undefined;
+
+  // The top bar (above). Three columns, the outer two `flex-1` so the lockup
+  // sits on the card's centre line whatever is on either side of it — or
+  // nothing, on the notices, which have no close (`dismissible`) and no action.
+  if (systemCard) {
+    return (
+      <View className="h-9 flex-row items-center">
+        <View className="flex-1 flex-row justify-start">{close}</View>
+        <BrandLockup />
+        <View className="flex-1 flex-row justify-end">{trailing}</View>
+      </View>
+    );
+  }
+
   // A COLUMN, not a row — the two rails that render the same lockup with a
   // trailing control put it in one too (features/{links,settings}/sidebar.tsx,
   // `h-14 justify-center`), and this is why: `BrandLockup` pushes its `action`
@@ -457,38 +555,7 @@ export function ShareHeader({
   // the row gave it.
   return (
     <View className="h-9 justify-center">
-      <BrandLockup
-        action={
-          dismissible ? (
-            <Button
-              testID="share-close"
-              variant="ghost"
-              size="icon-sm"
-              onPress={closeShareSheet}
-              aria-label="Close"
-              // 48x48 effective, the topbars' value for the topbars' reason: the
-              // box is 36, under both platform floors, and `hitSlop` is the
-              // lever rather than a bigger box (docs/accessibility.md, _a 36dp
-              // box is not a 44pt target_). The full 6 on every side because
-              // nothing pressable is beside it — the lockup it trails is an icon
-              // and a Text, and `ml-auto` leaves the whole middle of the header
-              // empty. Slop reaching past the header's bounds is fine: the
-              // tap-to-dismiss Pressable above is this button's PARENT, so
-              // child-first negotiation gives the slop the press, and the next
-              // sibling down the panel is a `gap-4` away.
-              //
-              // It matters more here than anywhere else in the app. On iOS this
-              // is the only VISIBLE way out of the compose screen — the swipe
-              // and the backdrop announce nothing (docs/share-sheet.md) — so a
-              // near-miss on it is a user stuck in somebody else's app.
-              hitSlop={6}
-              className="-mr-2"
-            >
-              <Icon as={X} className="size-5 text-muted-foreground" />
-            </Button>
-          ) : undefined
-        }
-      />
+      <BrandLockup action={close} />
     </View>
   );
 }

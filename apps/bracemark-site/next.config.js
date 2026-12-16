@@ -12,7 +12,11 @@ const nextConfig = {
     unoptimized: true,
   },
   devIndicators: false,
+  // OFF: `next dev`'s generated AGENTS.md — see bracemark-web's next.config.js
+  // for why. `agentUpgrade` below is the other half of the same switch.
+  agentRules: false,
   experimental: {
+    agentUpgrade: false,
     // OFF, because with it on `next dev` can serve a stylesheet that is one
     // edit behind the file and stay there. It takes two caches agreeing to be
     // wrong. Turbopack persists its dev build under `.next/dev/cache/turbopack`

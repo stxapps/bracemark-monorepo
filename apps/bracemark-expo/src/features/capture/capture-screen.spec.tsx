@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Linking, View } from 'react-native';
+import { type HostInstance, Linking, View } from 'react-native';
 import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -109,14 +109,14 @@ async function onPage(url = URL_) {
   // The bar's menu portals out (reader-screen.spec.tsx has the same harness). A View,
   // not a fragment: pressing a disabled button walks up for a handler, and RNTL's walk
   // fails on a fragment root.
-  render(
+  await render(
     <View>
       <CaptureScreen linkId="l1" />
       <PortalHost />
     </View>,
   );
   await screen.findByTestId('capture-webview');
-  act(() => webviewProps.onNavigationStateChange({ url, loading: false }));
+  await act(() => webviewProps.onNavigationStateChange({ url, loading: false }));
 }
 
 // The last request the screen injected.
@@ -135,7 +135,7 @@ afterEach(() => jest.restoreAllMocks());
 beforeEach(() => {
   // The menu is placed only once its trigger is measured; the jest View never calls back.
   jest
-    .spyOn(View.prototype, 'measure')
+    .spyOn(View.prototype as Pick<HostInstance, 'measure'>, 'measure')
     .mockImplementation((callback) => callback(0, 0, 36, 36, 300, 10));
   mockLink = LINK;
   mockLocked = false;
@@ -156,7 +156,7 @@ test('free: the page loads, no Update preview, and Keep a copy is the upgrade', 
   // Both actions are Plus. A free account sets its own title and image in the editor.
   expect(screen.queryByTestId('capture-update-preview')).toBeNull();
   expect(screen.queryByTestId('capture-include-images')).toBeNull();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   expect(mockShowPaywall).toHaveBeenCalledWith('keptCopies');
   expect(mockInject).not.toHaveBeenCalled();
 });
@@ -164,7 +164,7 @@ test('free: the page loads, no Update preview, and Keep a copy is the upgrade', 
 test('a link in a locked list: the unlock pane, and no page loaded', async () => {
   mockLocked = true;
   mockExtraction = { readModeId: 'r1', facets: {} };
-  render(<CaptureScreen linkId="l1" />);
+  await render(<CaptureScreen linkId="l1" />);
   await waitFor(() => expect(screen.getByTestId('lock-pane')).toBeTruthy());
   expect(screen.queryByTestId('capture-webview')).toBeNull();
   // The host is the list's contents; the exits name it too, so they hide with it.
@@ -175,33 +175,33 @@ test('a link in a locked list: the unlock pane, and no page loaded', async () =>
 
 test('Read is there only while the link has a copy, and takes this screen’s place', async () => {
   await onPage();
-  openMenu();
+  await openMenu();
   // The positive control: the menu is open, without Read.
   expect(screen.getByTestId('capture-wayback')).toBeTruthy();
   expect(screen.queryByTestId('capture-reader')).toBeNull();
 
   mockExtraction = { readModeId: 'r1', facets: {} };
-  screen.unmount();
+  await screen.unmount();
   await onPage();
-  openMenu();
-  fireEvent.press(await screen.findByTestId('capture-reader'));
+  await openMenu();
+  await fireEvent.press(await screen.findByTestId('capture-reader'));
   expect(mockReplace).toHaveBeenCalledWith('/read?link=l1');
 });
 
 test('the Wayback Machine opens the capture nearest the day the link was saved', async () => {
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   await onPage();
   // Built on the device; nothing is opened, or asked, before the press.
   expect(openURL).not.toHaveBeenCalled();
-  openMenu();
-  fireEvent.press(screen.getByTestId('capture-wayback'));
+  await openMenu();
+  await fireEvent.press(screen.getByTestId('capture-wayback'));
   expect(openURL).toHaveBeenCalledWith(WAYBACK);
 });
 
 test('on the link’s page, keeping asks the page and stores what comes back', async () => {
   // http vs https and a trailing slash are still the same page.
   await onPage('http://example.com/post/');
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   const request = lastRequest();
   expect(request.kind).toBe('readMode');
 
@@ -225,7 +225,7 @@ test('the copy’s images are asked of the page that was captured', async () => 
     return true;
   });
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({ type: 'bracemark-read-mode', nonce: lastRequest().nonce, href: URL_, doc: CAPTURE });
 
   const request = lastRequest();
@@ -246,7 +246,7 @@ test('on a page the link redirected to, both buttons take that page', async () =
   expect(screen.getByTestId('capture-title')).toHaveTextContent('youtube.com');
   expect(keep().props.accessibilityState?.disabled).toBeFalsy();
   expect(preview().props.accessibilityState?.disabled).toBeFalsy();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({
     type: 'bracemark-read-mode',
     nonce: lastRequest().nonce,
@@ -259,13 +259,13 @@ test('on a page the link redirected to, both buttons take that page', async () =
 
 test('moving to another page re-arms what was done on the last one', async () => {
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({ type: 'bracemark-read-mode', nonce: lastRequest().nonce, href: URL_, doc: CAPTURE });
   expect(await screen.findByTestId('capture-read')).toBeTruthy();
   // The same page again (the https twin, a trailing slash) is not another page.
-  act(() => webviewProps.onNavigationStateChange({ url: `${URL_}/`, loading: false }));
+  await act(() => webviewProps.onNavigationStateChange({ url: `${URL_}/`, loading: false }));
   expect(screen.getByTestId('capture-read')).toBeTruthy();
-  act(() =>
+  await act(() =>
     webviewProps.onNavigationStateChange({ url: 'https://example.com/next', loading: false }),
   );
   expect(screen.queryByTestId('capture-read')).toBeNull();
@@ -276,7 +276,7 @@ test('moving to another page re-arms what was done on the last one', async () =>
 // is of a page the user never saw, filed under this link at the tier nothing outranks.
 test('an answer from a page other than the one shown at the tap is refused', async () => {
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({
     type: 'bracemark-read-mode',
     nonce: lastRequest().nonce,
@@ -293,7 +293,7 @@ test('an answer from a page other than the one shown at the tap is refused', asy
 
 test('_Update preview_ refuses an answer from a page other than the one shown at the tap', async () => {
   await onPage();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   await post({
     type: 'bracemark-page-meta',
     nonce: lastRequest().nonce,
@@ -320,7 +320,7 @@ test('a message nobody asked for is ignored', async () => {
 
 test('while a request waits, only a message with its nonce counts', async () => {
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   const { nonce } = lastRequest();
   await post({ type: 'bracemark-read-mode', nonce: 'someone-else', href: URL_, doc: CAPTURE });
   expect(mockKeepReadMode).not.toHaveBeenCalled();
@@ -334,7 +334,7 @@ test('a message longer than any honest capture sends is dropped unread, even wit
   // 3M characters by the page's own script and an image message is the base64 of one image of at
   // most 8 MB, so a string past ~11M characters is not one of ours and is not even parsed.
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   const { nonce } = lastRequest();
   const parse = jest.spyOn(JSON, 'parse');
 
@@ -378,7 +378,7 @@ test('the page cannot send the user to another app: every origin passes the libr
 
 test('a page with no article says so and stores nothing', async () => {
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({ type: 'bracemark-read-mode', nonce: lastRequest().nonce, href: URL_, doc: null });
   expect(mockKeepReadMode).not.toHaveBeenCalled();
   expect(screen.getByRole('alert')).toHaveTextContent('No article on this page to keep as text.');
@@ -386,7 +386,7 @@ test('a page with no article says so and stores nothing', async () => {
 
 test('Update preview reads the page’s candidates and hands over only their strings', async () => {
   await onPage();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   const request = lastRequest();
   expect(request.kind).toBe('meta');
 
@@ -406,14 +406,14 @@ test('Update preview reads the page’s candidates and hands over only their str
   expect(await screen.findByText('Preview updated')).toBeTruthy();
   expect(preview().props.accessibilityState?.disabled).toBe(true);
   expect(screen.queryByRole('alert')).toBeNull();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   expect(mockInject).toHaveBeenCalledTimes(1);
 });
 
 test('Update preview says, in words, what it couldn’t fetch', async () => {
   mockUpdatePreview.mockResolvedValueOnce({ title: true, image: false });
   await onPage();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   await post({
     type: 'bracemark-page-meta',
     nonce: lastRequest().nonce,
@@ -429,7 +429,7 @@ test('Update preview says, in words, what it couldn’t fetch', async () => {
 test('Update preview finding nothing is an alert, and the button stays to try again', async () => {
   mockUpdatePreview.mockResolvedValueOnce({ title: false, image: false });
   await onPage();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   await post({
     type: 'bracemark-page-meta',
     nonce: lastRequest().nonce,
@@ -446,7 +446,7 @@ test('Update preview finding nothing is an alert, and the button stays to try ag
 test('Update preview says when the title the user set still wins', async () => {
   mockLink = { ...LINK, customTitle: 'Mine' };
   await onPage();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   await post({
     type: 'bracemark-page-meta',
     nonce: lastRequest().nonce,
@@ -462,11 +462,11 @@ test('Update preview says when the title the user set still wins', async () => {
 // (docs/link-extraction.md, _plain-HTTP links on a phone_).
 test('loads a plain-HTTP link over https first, and the saved address after a load error', async () => {
   mockLink = { ...LINK, url: 'http://example.com/post' };
-  render(<CaptureScreen linkId="l1" />);
+  await render(<CaptureScreen linkId="l1" />);
   await screen.findByTestId('capture-webview');
   expect(webviewProps.source.uri).toBe('https://example.com/post');
 
-  act(() => webviewProps.onError());
+  await act(() => webviewProps.onError());
   expect(webviewProps.source.uri).toBe('http://example.com/post');
 });
 
@@ -475,19 +475,19 @@ test('loads a plain-HTTP link over https first, and the saved address after a lo
 // plain-HTTP-only site answered both taps with an alert.
 test('a page that didn’t load: both buttons off, and the line says why', async () => {
   await onPage();
-  act(() => webviewProps.onError());
+  await act(() => webviewProps.onError());
   expect(keep().props.accessibilityState?.disabled).toBe(true);
   expect(preview().props.accessibilityState?.disabled).toBe(true);
   expect(
     screen.getByText('This page didn’t load, so there’s nothing to update or keep from it.'),
   ).toBeTruthy();
-  fireEvent.press(preview());
+  await fireEvent.press(preview());
   expect(mockInject).not.toHaveBeenCalled();
   // The moment the Wayback Machine is for, so it is offered in words.
   expect(screen.getByTestId('capture-wayback-load-failed')).toBeTruthy();
 
   // A new load clears it — the positive control.
-  act(() => webviewProps.onLoadStart());
+  await act(() => webviewProps.onLoadStart());
   expect(preview().props.accessibilityState?.disabled).toBeFalsy();
   expect(screen.queryByTestId('capture-wayback-load-failed')).toBeNull();
 });
@@ -496,18 +496,18 @@ test('Include images, under Keep a copy, is the account’s synced setting', asy
   await onPage();
   const box = screen.getByTestId('capture-include-images');
   expect(box).not.toBeChecked();
-  fireEvent.press(box);
+  await fireEvent.press(box);
   expect(mockSetKeepOnSave).toHaveBeenCalledWith({ readModeImages: true });
 });
 
 test('Include images stays, off, once the keep is done — the footer keeps its height', async () => {
   await onPage();
-  fireEvent.press(keep());
+  await fireEvent.press(keep());
   await post({ type: 'bracemark-read-mode', nonce: lastRequest().nonce, href: URL_, doc: CAPTURE });
   expect(await screen.findByTestId('capture-read')).toBeTruthy();
   const box = screen.getByTestId('capture-include-images');
   expect(box).toBeDisabled();
-  fireEvent.press(box);
+  await fireEvent.press(box);
   expect(mockSetKeepOnSave).not.toHaveBeenCalled();
 });
 

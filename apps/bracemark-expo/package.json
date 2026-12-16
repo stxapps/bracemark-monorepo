@@ -50,8 +50,6 @@
     "@hookform/resolvers": "*",
     "@react-native-community/datetimepicker": "*",
     "@react-native-community/netinfo": "*",
-    "@react-navigation/drawer": "*",
-    "@react-navigation/native": "*",
     "@rn-primitives/alert-dialog": "*",
     "@rn-primitives/checkbox": "*",
     "@rn-primitives/dialog": "*",

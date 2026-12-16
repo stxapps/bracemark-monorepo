@@ -20,7 +20,7 @@ import { NewPasswordField, useNewPassword } from './new-password-field';
 const LABEL = 'New password';
 const SHOWN = 'Your new password';
 
-function probe(username: string | undefined = 'wit_e2e', currentPassword?: string) {
+async function probe(username: string | undefined = 'wit_e2e', currentPassword?: string) {
   const result = { current: null as ReturnType<typeof useNewPassword> | null };
   const renders: string[] = [];
   function Probe() {
@@ -29,7 +29,7 @@ function probe(username: string | undefined = 'wit_e2e', currentPassword?: strin
     renders.push(control.password);
     return <NewPasswordField control={control} label={LABEL} shownLabel={SHOWN} />;
   }
-  render(<Probe />);
+  await render(<Probe />);
   return {
     renders,
     get current() {
@@ -41,12 +41,12 @@ function probe(username: string | undefined = 'wit_e2e', currentPassword?: strin
 
 const field = () => screen.getByLabelText(LABEL);
 const type = (value: string) => fireEvent.changeText(field(), value);
-const settle = (view: ReturnType<typeof probe>) =>
+const settle = (view: Awaited<ReturnType<typeof probe>>) =>
   waitFor(() => expect(view.current.message.tone).not.toBe('muted'), { timeout: 30_000 });
 
 describe('useNewPassword (native) — the generated default', () => {
-  it('holds generated words from the very first render, with the gate open', () => {
-    const view = probe();
+  it('holds generated words from the very first render, with the gate open', async () => {
+    const view = await probe();
 
     // Web generates in an effect (hydration), so its first frame is empty. Native has
     // no SSR, and an empty first frame would flash the "empty" rung under the field.
@@ -60,18 +60,18 @@ describe('useNewPassword (native) — the generated default', () => {
 
   // The field iOS and Android read. Masked, and a NEW password, so neither offers
   // the saved login to fill it.
-  it('is a masked new-password field', () => {
-    probe();
+  it('is a masked new-password field', async () => {
+    await probe();
 
     expect(field().props.secureTextEntry).toBe(true);
     expect(field().props.autoComplete).toBe('new-password');
   });
 
-  it('replaces the words on Regenerate, and the gate stays open', () => {
-    const view = probe();
+  it('replaces the words on Regenerate, and the gate stays open', async () => {
+    const view = await probe();
     const first = view.current.password;
 
-    fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
+    await fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
 
     expect(view.current.password).not.toBe(first);
     expect(view.current.generated).toBe(true);
@@ -81,9 +81,9 @@ describe('useNewPassword (native) — the generated default', () => {
 
 describe('useNewPassword (native) — editing is choosing your own', () => {
   it('shuts the gate the moment the words are edited, and says so under the field', async () => {
-    const view = probe();
+    const view = await probe();
 
-    type('short');
+    await type('short');
 
     expect(view.current.generated).toBe(false);
     expect(view.current.ok).toBe(false);
@@ -93,9 +93,9 @@ describe('useNewPassword (native) — editing is choosing your own', () => {
   }, 30_000);
 
   it('holds an edit to the entropy floor, however long it is', async () => {
-    const view = probe();
+    const view = await probe();
 
-    type('password password password');
+    await type('password password password');
     await settle(view);
 
     expect(view.current.message.tone).toBe('error');
@@ -104,32 +104,32 @@ describe('useNewPassword (native) — editing is choosing your own', () => {
 
   // The penalty term, which Settings once omitted on this platform as on web.
   it('penalises a password built out of the username', async () => {
-    const view = probe('correcthorsebatterystaple');
+    const view = await probe('correcthorsebatterystaple');
 
-    type('correcthorsebatterystaple');
+    await type('correcthorsebatterystaple');
     await settle(view);
 
     expect(view.current.message.tone).toBe('error');
   }, 30_000);
 
   it('scores the canonical password, so trailing spaces buy no entropy', async () => {
-    const view = probe();
+    const view = await probe();
 
-    type('ilovemydogsomuchyess  ');
+    await type('ilovemydogsomuchyess  ');
     await settle(view);
 
     expect(view.current.ok).toBe(false);
   }, 30_000);
 
   it('opens for one that clears both floors, submits it verbatim, and Regenerate gets back', async () => {
-    const view = probe();
+    const view = await probe();
 
-    type('  Qx7-vT2m_pR9wLd4Zk1B-nH6  ');
+    await type('  Qx7-vT2m_pR9wLd4Zk1B-nH6  ');
     await settle(view);
     expect(view.current.ok).toBe(true);
     expect(view.current.password).toBe('  Qx7-vT2m_pR9wLd4Zk1B-nH6  ');
 
-    fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
+    await fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
     expect(view.current.generated).toBe(true);
     expect(view.current.ok).toBe(true);
   }, 30_000);
@@ -137,17 +137,17 @@ describe('useNewPassword (native) — editing is choosing your own', () => {
 
 describe('useNewPassword (native) — the current password', () => {
   it('stays shut for the current password, compared canonical', async () => {
-    const view = probe(undefined, 'Qx7-vT2m_pR9wLd4Zk1B-nH6');
+    const view = await probe(undefined, 'Qx7-vT2m_pR9wLd4Zk1B-nH6');
 
-    type(' Qx7-vT2m_pR9wLd4Zk1B-nH6 ');
+    await type(' Qx7-vT2m_pR9wLd4Zk1B-nH6 ');
     await settle(view);
 
     expect(view.current.message.text).toBe('That’s your current password.');
     expect(view.current.ok).toBe(false);
   }, 30_000);
 
-  it('passes the generated words, which are not the current password', () => {
-    const view = probe(undefined, 'Qx7-vT2m_pR9wLd4Zk1B-nH6');
+  it('passes the generated words, which are not the current password', async () => {
+    const view = await probe(undefined, 'Qx7-vT2m_pR9wLd4Zk1B-nH6');
 
     expect(view.current.ok).toBe(true);
   });
@@ -158,11 +158,11 @@ describe('NewPasswordField (native) — showing the words', () => {
   // filled secure field going away as a submission and raised Save Password? before
   // any account existed. Same element, `secureTextEntry` flipped, the whole value in
   // a box beside it.
-  it('reveals in place and shows the whole password in a box, then hides it', () => {
-    const view = probe();
+  it('reveals in place and shows the whole password in a box, then hides it', async () => {
+    const view = await probe();
     const before = field();
 
-    fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
 
     expect(field()).toBe(before);
     expect(field().props.secureTextEntry).toBe(false);
@@ -170,15 +170,15 @@ describe('NewPasswordField (native) — showing the words', () => {
     expect(screen.getByLabelText(SHOWN)).toBeTruthy();
     expect(screen.getByText(view.current.password)).toBeTruthy();
 
-    fireEvent.press(screen.getByRole('button', { name: 'Hide password' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Hide password' }));
     expect(screen.queryByLabelText(SHOWN)).toBeNull();
   });
 
-  it('keeps the box on the password as it changes', () => {
-    probe();
-    fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
+  it('keeps the box on the password as it changes', async () => {
+    await probe();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
 
-    type('my-own-edited-password');
+    await type('my-own-edited-password');
 
     expect(screen.getByText('my-own-edited-password')).toBeTruthy();
   });
@@ -188,11 +188,11 @@ describe('NewPasswordField (native) — Copy beside Regenerate', () => {
   it('copies the password in the field, not the words an edit replaced', async () => {
     const Clipboard = jest.requireMock<{ setStringAsync: jest.Mock }>('expo-clipboard');
     Clipboard.setStringAsync.mockClear();
-    probe();
+    await probe();
 
-    type('my-own-edited-password');
+    await type('my-own-edited-password');
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Copy' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Copy' }));
     });
 
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith('my-own-edited-password');
@@ -202,14 +202,14 @@ describe('NewPasswordField (native) — Copy beside Regenerate', () => {
   // Regenerate is the way back to generated words, and a "Copied" that outlived it
   // would claim the NEW words were copied.
   it('takes "Copied" back when Regenerate replaces the password', async () => {
-    probe();
+    await probe();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Copy' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Copy' }));
     });
     expect(screen.getByText('Copied')).toBeTruthy();
 
-    fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
+    await fireEvent.press(screen.getByRole('button', { name: NEW_PASSWORD_COPY.regenerate }));
     expect(screen.queryByText('Copied')).toBeNull();
   });
 });

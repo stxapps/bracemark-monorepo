@@ -163,8 +163,12 @@ needs the route's HTML; an in-app hop needs the route's RSC payload (the
 take `.next/static/` and `public/` only, so an offline tab could open `/links`
 cold and then go nowhere on a click to a section it had never visited online —
 `PWA-004` caught exactly that. `serwist.config.mjs` restates the defaults and
-adds `out/**/*.txt` (118 files, ~40 KB gzipped together), with a manifest
-transform mapping their `out/…` paths to the URLs they're served at.
+adds `out/**/*.txt` (83 files, ~27 KB gzipped together, on Next 16.5), with a
+manifest transform mapping their `out/…` paths to the URLs they're served at.
+Which files Next writes moves with its minors: 16.5 stopped writing
+`__next._head.txt`, `__next._full.txt` and some per-layout segments (143 files,
+~53 KB on 16.1), and the whole `PWA-*` suite passed on the smaller set
+(2026-12-15). Hence a glob, not a list — and re-run `e2e-pwa` on any Next bump.
 
 **The offline guarantee starts when the install finishes, not when the user
 signs in.** Sign-in needs the network, so the first session is always online,

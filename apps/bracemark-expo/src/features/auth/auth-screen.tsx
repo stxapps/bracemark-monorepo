@@ -84,10 +84,13 @@ export function AuthScreen({
                 where this card is the entire screen. Same step the settings
                 sections and the browser extension's options page use — and the
                 step create-account's StepHeader matches when it renders the
-                heading itself. */}
+                heading itself. Its testID is where the iOS e2e flows tap to put
+                the keyboard away: plain text, so the scroller's "handled" drops
+                the keyboard (e2e/mobile/flows/subflows/dismiss-keyboard.yaml). */}
             {title ? (
               <View className="gap-1.5">
                 <Text
+                  testID="auth-screen-title"
                   role="heading"
                   aria-level="1"
                   className="text-xl font-semibold tracking-tight text-card-foreground"

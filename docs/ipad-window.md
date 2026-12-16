@@ -59,25 +59,22 @@ would cost about 44pt of a window that can be under 500 tall.
 `UIView.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))` is the safe
 area with its leading edge moved past whatever holds the corner: the display's
 rounding full screen, the controls in a window. Plain `safeAreaInsets` does not
-move for the controls. That is all react-native-safe-area-context 5.6 reads, so
-`useSafeAreaInsets()` reported a left inset of 0 under them.
+move for the controls. That is all react-native-safe-area-context 5.6 read, so
+`useSafeAreaInsets()` reported a left inset of 0 under them. From 5.11 (Expo
+SDK 58) it reads the adapted region too, as
+`useSafeAreaInsets({ cornerAdaptation: 'horizontal' })`.
 
 The pieces:
 
-- **`modules/bracemark-window`**, iOS only. One sizeless native view
-  (`BracemarkWindowCorner`), mounted once in `src/app/_layout.tsx` so it fills
-  the window. It reads the plain, `.horizontal` and `.vertical` insets in
-  `safeAreaInsetsDidChange`, `layoutSubviews` and `didMoveToWindow`, with the
-  window and screen sizes, and sends JS a report only when one changes. A view,
-  not a module function, because the values belong to a view and UIKit tells a
-  view when they change. No notification for the controls exists; apps on
-  Apple's forums read the region in `layoutSubviews` too, as
-  react-native-safe-area-context 5.11 does.
-- **It is never linked into the share extension**: `app.config.ts`,
-  `excludedExpoModules`. The share sheet is a form sheet, never a window with
-  controls, and an Expo native view costs about 14MB in that process
-  ([share-sheet.md](./share-sheet.md)).
-- **`src/lib/window-corner.tsx`**: the provider, and
+- **react-native-safe-area-context's provider**, the one expo-router's
+  navigation container mounts at the root. Its native view reads the plain,
+  `.horizontal` and `.vertical` insets in `layoutSubviews` and hands JS all
+  three. No notification for the controls exists; apps on Apple's forums read
+  the region in `layoutSubviews` too. Until SDK 58 a local module,
+  `modules/bracemark-window` (one sizeless native view mounted at the root),
+  read the same three; it went with the 5.11 bump, and so did its
+  `excludedExpoModules` entry.
+- **`src/lib/window-corner.tsx`**:
   `useCornerPadding(base, contentOffset)`, the leading padding for a bar at the
   window's left edge. It is the larger of the bar's own padding and the corner,
   measured past the plain safe area that the screen's `SafeAreaView` already
@@ -104,14 +101,16 @@ measurement so far follows, Stage Manager's maximised window included. The cost
 is a screen-sized window that does show controls, if one exists. None has been
 seen.
 
-**On Expo SDK 58 the module goes.** react-native-safe-area-context added
-`useSafeAreaInsets({ cornerAdaptation: 'horizontal' })` in **5.11.0**
-(2026-10-27), on the same UIKit call. Expo SDK 54 pins `~5.6.0`, 55 `~5.6.2`,
-56 and 57 `~5.7.0`, and **58 `~5.11.1`**. Moving it ahead of the SDK's pin would
-break the rule in [architecture.md](./architecture.md), _dependency versions_.
-At the SDK 58 bump, read the corner from that hook, keep the window-size guard
-above unless it has been re-measured, and delete the module
-([dependency-upgrades.md](./dependency-upgrades.md), _the target window_).
+**On Expo SDK 58 the module went (2026-12-15).** react-native-safe-area-context
+added `useSafeAreaInsets({ cornerAdaptation: 'horizontal' })` in **5.11.0**
+(2026-10-27), on the same UIKit call, and SDK 58 pins `~5.11.1`.
+`useCornerPadding` now reads the corner from that hook and the window and screen
+from `useWindowDimensions()` and `Dimensions.get('screen')` (the key window's and
+UIScreen's bounds, as the module read them), and keeps the window-size guard
+above, which nothing has re-measured. `window-corner.spec.ts` still holds the
+measured reports. ⚠ `WINDOW-CONTROLS-IOS-001` has to pass on the SDK 58 build
+before a release, since only it shows that the library reports the same numbers
+the module did.
 
 ### measured
 
@@ -144,6 +143,28 @@ The iPad (A16) simulator, iOS 26.5, a Debug build, 2026-12-08. Insets are
 - **Full screen, nothing moved**: the corner bars' rows in a full-screen
   screenshot after the change matched one from before it, 0 pixels differing,
   in the state that reports the stale 66 as well.
+
+### on SDK 58 and iPadOS 27 (2026-12-16)
+
+With the module gone and the corner read from react-native-safe-area-context
+5.11, `WINDOW-CONTROLS-IOS-001` was run in part on the iPad (A16) simulator,
+iOS 27.2, from an Xcode 27 Debug build, in Windowed Apps:
+
+- **Narrow, upright** (dragged to about 375 × 486): the links topbar's drawer
+  button and the list name start right of the controls, about 14 pt clear.
+  Pressing the drawer glyph opened the drawer — the press landed, the
+  controls did not expand — and its lockup sits right of the controls, about
+  3 pt clear: the adapted inset with no margin of its own, as designed, and
+  tight.
+- **Not reached**: a window 768 or wider with the rails docked, Stage
+  Manager, and the switch back to Full Screen Apps. After a turn Maestro's
+  taps and drags stopped landing, and later stopped altogether. The window
+  manager, not the app (_driving a window_, below, already warns that boxes
+  and coordinates go wrong in a window).
+
+So the SDK 58 corner is right where it was checked, and the rest of the case is
+still by hand before a release: on an iPad, or on this simulator with the
+pointer.
 
 ### open questions
 

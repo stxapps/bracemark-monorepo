@@ -1,7 +1,8 @@
-import { type ComponentProps, useRef } from 'react';
+import { type ComponentProps, type ComponentRef, type RefObject, useRef } from 'react';
 import type { LayoutChangeEvent, NativeSyntheticEvent, TextInput, View } from 'react-native';
 import { useKeyboardHandler } from 'react-native-keyboard-controller';
 import Animated, {
+  type AnimatedRef,
   measure,
   scrollTo,
   useAnimatedReaction,
@@ -41,7 +42,18 @@ export type FieldFocusHandler = NonNullable<ComponentProps<typeof TextInput>['on
 type FocusEvent = Parameters<FieldFocusHandler>[0];
 type FieldHost = FocusEvent['currentTarget'];
 
-export function useFocusedFieldReveal() {
+// Spelled out because the content ref's inferred type points into React
+// Native's private `ReactNativeElement` module, which declaration emit can't name.
+export type FocusedFieldReveal = {
+  scrollRef: AnimatedRef<Animated.ScrollView>;
+  onScroll: ReturnType<typeof useAnimatedScrollHandler>;
+  content: RefObject<ComponentRef<typeof View> | null>;
+  onFieldFocus: FieldFocusHandler;
+  onFieldBlur: (e: NativeSyntheticEvent<unknown>) => void;
+  onContentLayout: (e: LayoutChangeEvent) => void;
+};
+
+export function useFocusedFieldReveal(): FocusedFieldReveal {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   // The offset off the scroller's own events (`onScroll`, returned below), not
   // `useScrollOffset`: that hook checks its ref once, at mount — and the
@@ -52,7 +64,7 @@ export function useFocusedFieldReveal() {
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollOffset.set(e.contentOffset.y);
   });
-  const content = useRef<View>(null);
+  const content = useRef<ComponentRef<typeof View>>(null);
   const focused = useRef<FieldHost | null>(null);
   const focusedTag = useSharedValue(-1);
   const focusedBottom = useSharedValue(-1);
@@ -96,7 +108,10 @@ export function useFocusedFieldReveal() {
   const measureFocused = () => {
     const field = focused.current;
     const host = content.current;
-    if (field === null || host === null) return;
+    // React Native 0.88 types an event's `currentTarget` as `number | element`;
+    // the number is the legacy renderer's tag, and this app is Fabric-only, so
+    // it is always the element. The check is the narrowing, not a fallback.
+    if (field === null || typeof field === 'number' || host === null) return;
     field.measureLayout(host, (_x, y, _width, height) => focusedBottom.set(y + height));
   };
 
@@ -122,5 +137,3 @@ export function useFocusedFieldReveal() {
 
   return { scrollRef, onScroll, content, onFieldFocus, onFieldBlur, onContentLayout };
 }
-
-export type FocusedFieldReveal = ReturnType<typeof useFocusedFieldReveal>;

@@ -49,12 +49,12 @@ afterEach(() => {
   Platform.OS = realOS;
 });
 
-test('on Android the un-masking arrives a commit before the keyboard type, never with it', () => {
+test('on Android the un-masking arrives a commit before the keyboard type, never with it', async () => {
   Platform.OS = 'android';
-  render(<PasswordInput aria-label="Password" />);
+  await render(<PasswordInput aria-label="Password" />);
 
-  fireEvent.press(screen.getByLabelText('Show password'));
-  fireEvent.press(screen.getByLabelText('Hide password'));
+  await fireEvent.press(screen.getByLabelText('Show password'));
+  await fireEvent.press(screen.getByLabelText('Hide password'));
 
   expect(mockHanded).toEqual([
     [true, undefined],
@@ -66,11 +66,11 @@ test('on Android the un-masking arrives a commit before the keyboard type, never
 });
 
 // iOS has no such keyboard type, and must not be handed one.
-test('on iOS a reveal changes the masking and nothing else', () => {
+test('on iOS a reveal changes the masking and nothing else', async () => {
   Platform.OS = 'ios';
-  render(<PasswordInput aria-label="Password" />);
+  await render(<PasswordInput aria-label="Password" />);
 
-  fireEvent.press(screen.getByLabelText('Show password'));
+  await fireEvent.press(screen.getByLabelText('Show password'));
 
   expect(mockHanded).toEqual([
     [true, undefined],
@@ -82,16 +82,16 @@ test('on iOS a reveal changes the masking and nothing else', () => {
 // a filled secure field going away as a submission: the eye raised "Save Password?"
 // before any account existed. Only an iPhone shows that prompt, so this pins the prop
 // that causes it, and the callback a host uses to show a long value elsewhere.
-test('stays one single-line field through a reveal, and reports it instead', () => {
+test('stays one single-line field through a reveal, and reports it instead', async () => {
   const shown = jest.fn();
-  render(<PasswordInput aria-label="Password" onShownChange={shown} />);
+  await render(<PasswordInput aria-label="Password" onShownChange={shown} />);
 
-  fireEvent.press(screen.getByLabelText('Show password'));
+  await fireEvent.press(screen.getByLabelText('Show password'));
 
   expect(screen.getByLabelText('Password').props.multiline).toBeFalsy();
   expect(shown).toHaveBeenLastCalledWith(true);
 
-  fireEvent.press(screen.getByLabelText('Hide password'));
+  await fireEvent.press(screen.getByLabelText('Hide password'));
 
   expect(shown).toHaveBeenLastCalledWith(false);
 });

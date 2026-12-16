@@ -36,10 +36,13 @@
 // existing hosts pin the structure in their specs through
 // `testing/scroll-claim.ts`'s `touchClaim`; a new host should too.
 
-import type { Ref } from 'react';
+import type { ComponentRef, Ref } from 'react';
 import { Keyboard, Pressable, type PressableProps, type View } from 'react-native';
 
-export function ScrollClaim({ ref, ...props }: PressableProps & { ref?: Ref<View> }) {
+export function ScrollClaim({
+  ref,
+  ...props
+}: PressableProps & { ref?: Ref<ComponentRef<typeof View>> }) {
   return (
     <Pressable
       ref={ref}

@@ -75,7 +75,8 @@ const config: ExpoConfig = {
       foregroundImage: './assets/images/adaptive-icon.png',
       backgroundColor: '#ffffff',
     },
-    edgeToEdgeEnabled: true,
+    // No `edgeToEdgeEnabled`: from SDK 58 (targetSdk 37, Android 16+) edge-to-edge
+    // is mandatory and the key is ignored, with a prebuild warning.
     package: 'com.bracemark.app',
     versionCode: 9,
     // The local store holds decrypted data. The manifest-policy plugin also
@@ -132,6 +133,22 @@ const config: ExpoConfig = {
       },
     ],
     'expo-router',
+    // The dev client's menu does NOT open itself at launch — SDK 54's behaviour.
+    // From SDK 58 a `showsAtLaunch` preference defaults to true, and every
+    // cleared state (an e2e `clearState`, a fresh install) restores it, so the
+    // dev-menu sheet slid up over the app on every cold launch and covered the
+    // screen each e2e flow starts on. The cold-launch link's
+    // `disableOnboarding=1` (e2e/mobile/flows/subflows/cold-launch.yaml) only
+    // answers the onboarding half. Debug builds only: release has no dev menu.
+    //
+    // Nor does it float its TOOLS BUTTON (`toolsButton`), the gear SDK 58 adds in
+    // the top-right corner on both platforms. It lives in a window of its own
+    // above the app, so a tap on whatever of ours sits under it opens the dev
+    // menu instead, and every screenshot — the visual checkpoints, the store
+    // shots — carries it. The written key is `EXDevMenuShowFloatingActionButton`
+    // (Info.plist; AndroidManifest meta-data). The dev menu is still a shake,
+    // ⌃⌘Z in the iOS Simulator, or ⌘M in the Android emulator.
+    ['expo-dev-client', { showMenuAtLaunch: false, toolsButton: false }],
     'expo-iap',
     [
       'expo-local-authentication',
@@ -197,11 +214,6 @@ const config: ExpoConfig = {
           // is unaffected — only an install-action build flattens them — which
           // is why the e2e Release builds never saw it. docs/share-sheet.md.
           'expo-image-manipulator',
-          // The app root's window-corner view (src/lib/window-corner.tsx): the
-          // share sheet is a form sheet, never a window with controls, and an
-          // Expo native view is exactly the ~14MB this target cannot spend
-          // (BracemarkShareSwipeGuardModule.swift).
-          'bracemark-window',
           // NEVER CALLED FROM THE SHEET, and linking one is not free: every
           // Expo module this target links is instantiated when the share
           // extension starts, against a hard 120MB cap the sheet runs close to
@@ -233,18 +245,24 @@ const config: ExpoConfig = {
           'expo-local-authentication',
           'expo-font',
           'expo-system-ui',
+          // New with SDK 58, both reaching the target through `expo` itself
+          // (@expo/dom-webview) and expo-router (expo-glass-effect): neither
+          // share bundle names their native modules (grepped 2026-12-15, 0 hits
+          // in the production share bundle), and no pod the target keeps
+          // depends on either.
+          '@expo/dom-webview',
+          'expo-glass-effect',
         ],
         // Linked into the share extension and never called from it. Only a
         // library that registers NO Fabric component can go here: codegen's
         // shared RCTThirdPartyComponentsProvider crashes the extension at start
         // on an unlinked component class (plugins/with-share-extension/podfile.js,
-        // its ⚠). Worklets is the one that matters — Nitro's optional require
-        // would otherwise build a second Hermes runtime in this process.
-        excludedCommunityModules: [
-          'react-native-reanimated',
-          'react-native-worklets',
-          '@react-native-community/netinfo',
-        ],
+        // its ⚠). Reanimated and Worklets were here until SDK 58: Reanimated 4.7
+        // registers one (REASharedTransitionBoundary), and its pod brings
+        // Worklets' with it. What excluding Worklets bought — no second Hermes
+        // runtime from Nitro's optional require — is now metro.config.js's job:
+        // the share bundle resolves react-native-worklets empty.
+        excludedCommunityModules: ['@react-native-community/netinfo'],
         preprocessingFile: './share-extension/preprocessing.js',
       },
     ],
@@ -295,6 +313,10 @@ const config: ExpoConfig = {
     // activities nothing in release starts. See the plugin, and
     // docs/expo-build.md.
     './plugins/with-android-release-trim',
+    // AGP 9 (SDK 58) no longer generates a library's BuildConfig unless the
+    // library asks, and expo-iap 4.x reads its own without asking — the debug
+    // build failed to compile. This asks on its behalf. See the plugin.
+    './plugins/with-android-library-buildconfig',
   ],
 };
 

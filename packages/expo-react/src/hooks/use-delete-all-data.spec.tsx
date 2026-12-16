@@ -33,9 +33,9 @@ beforeEach(() => {
 
 it('marks a successful wipe as a local write so mounted link results promote immediately', async () => {
   mockDeleteAllData.mockResolvedValue({ deletedCount: 4 });
-  const { result } = renderHook(() => useDeleteAllData());
+  const { result } = await renderHook(() => useDeleteAllData());
 
-  act(() => result.current.run());
+  await act(() => result.current.run());
 
   await waitFor(() => expect(result.current.state.phase).toBe('done'));
   expect(mockRequestSync).toHaveBeenCalledTimes(1);
@@ -43,15 +43,15 @@ it('marks a successful wipe as a local write so mounted link results promote imm
 
 it('does not mark a failed wipe as a local write', async () => {
   mockDeleteAllData.mockRejectedValue(new Error('offline'));
-  const { result } = renderHook(() => useDeleteAllData());
+  const { result } = await renderHook(() => useDeleteAllData());
 
-  act(() => result.current.run());
+  await act(() => result.current.run());
 
   await waitFor(() => expect(result.current.state.phase).toBe('error'));
   expect(mockRequestSync).not.toHaveBeenCalled();
 });
 
-it('exposes whether the running wipe is waiting for sync or deleting', () => {
+it('exposes whether the running wipe is waiting for sync or deleting', async () => {
   let reportStep: ((step: 'waiting-for-sync' | 'deleting') => void) | undefined;
   mockDeleteAllData.mockImplementation(
     (args: { onStep: (step: 'waiting-for-sync' | 'deleting') => void }) => {
@@ -59,15 +59,15 @@ it('exposes whether the running wipe is waiting for sync or deleting', () => {
       return new Promise<never>(() => undefined);
     },
   );
-  const { result } = renderHook(() => useDeleteAllData());
+  const { result } = await renderHook(() => useDeleteAllData());
 
-  act(() => result.current.run());
+  await act(() => result.current.run());
   expect(result.current.state).toEqual({ phase: 'running', step: 'deleting' });
 
-  act(() => reportStep?.('waiting-for-sync'));
+  await act(() => reportStep?.('waiting-for-sync'));
   expect(result.current.state).toEqual({ phase: 'running', step: 'waiting-for-sync' });
 
-  act(() => reportStep?.('deleting'));
+  await act(() => reportStep?.('deleting'));
   expect(result.current.state).toEqual({ phase: 'running', step: 'deleting' });
 });
 
@@ -77,21 +77,21 @@ it('exposes whether the running wipe is waiting for sync or deleting', () => {
 // case). Here a teardown unmounts the view first, so these pin the state machine the two
 // hooks share rather than a path expo reaches.
 describe('when the account changes under the view', () => {
-  it('runs for the account the view was opened for', () => {
+  it('runs for the account the view was opened for', async () => {
     mockDeleteAllData.mockReturnValue(new Promise<never>(() => undefined));
-    const { result } = renderHook(() => useDeleteAllData());
+    const { result } = await renderHook(() => useDeleteAllData());
 
-    act(() => result.current.run());
+    await act(() => result.current.run());
 
     expect(mockDeleteAllData).toHaveBeenCalledWith(expect.objectContaining({ username: 'alice' }));
   });
 
-  it('refuses a run for another account, and starts nothing', () => {
-    const { result, rerender } = renderHook(() => useDeleteAllData());
+  it('refuses a run for another account, and starts nothing', async () => {
+    const { result, rerender } = await renderHook(() => useDeleteAllData());
     mockUsername = 'bob';
-    rerender(undefined);
+    await rerender(undefined);
 
-    act(() => result.current.run());
+    await act(() => result.current.run());
 
     expect(mockDeleteAllData).not.toHaveBeenCalled();
     expect(result.current.state).toEqual({ phase: 'account-changed', serverWiped: false });
@@ -101,13 +101,13 @@ describe('when the account changes under the view', () => {
   // button is live.
   it('refuses the retry after a failed run, once the account is another', async () => {
     mockDeleteAllData.mockRejectedValue(new Error('offline'));
-    const { result, rerender } = renderHook(() => useDeleteAllData());
-    act(() => result.current.run());
+    const { result, rerender } = await renderHook(() => useDeleteAllData());
+    await act(() => result.current.run());
     await waitFor(() => expect(result.current.state.phase).toBe('error'));
 
     mockUsername = 'bob';
-    rerender(undefined);
-    act(() => result.current.run());
+    await rerender(undefined);
+    await act(() => result.current.run());
 
     expect(mockDeleteAllData).toHaveBeenCalledTimes(1);
     expect(result.current.state).toEqual({ phase: 'account-changed', serverWiped: false });
@@ -119,9 +119,9 @@ describe('when the account changes under the view', () => {
     'reports the flow’s refusal as an account change (server wiped: %s), not a failure',
     async (serverWiped) => {
       mockDeleteAllData.mockRejectedValue(new DeleteAllAccountChangedError(serverWiped));
-      const { result } = renderHook(() => useDeleteAllData());
+      const { result } = await renderHook(() => useDeleteAllData());
 
-      act(() => result.current.run());
+      await act(() => result.current.run());
 
       await waitFor(() =>
         expect(result.current.state).toEqual({ phase: 'account-changed', serverWiped }),

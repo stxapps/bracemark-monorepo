@@ -179,7 +179,15 @@ test('the generated Ruby drops exactly the excluded packages', async () => {
     throw error;
   }
 
-  expect(linked).toEqual(['react-native-screens', 'react-native-gesture-handler']);
+  // Only netinfo is dropped. Reanimated registers a Fabric component from 4.7, so
+  // it — and Worklets, which its pod depends on — stays linked; the share bundle
+  // keeps Worklets' runtime out instead (metro.config.js).
+  expect(linked).toEqual([
+    'react-native-reanimated',
+    'react-native-worklets',
+    'react-native-screens',
+    'react-native-gesture-handler',
+  ]);
 });
 
 // podfile.js's ⚠: a library dropped from the extension must register no Fabric

@@ -34,8 +34,8 @@ beforeEach(() => {
 });
 
 describe('AuthGuard', () => {
-  test('renders protected content only for an authenticated user', () => {
-    render(
+  test('renders protected content only for an authenticated user', async () => {
+    await render(
       <AuthGuard>
         <Text>Protected content</Text>
       </AuthGuard>,
@@ -45,12 +45,12 @@ describe('AuthGuard', () => {
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  test('returns an expired or direct session to sign-in with its intended path', () => {
+  test('returns an expired or direct session to sign-in with its intended path', async () => {
     mockStatus = 'unauthenticated';
     mockReason = 'revoked';
     mockPathname = '/settings/subscription';
 
-    render(
+    await render(
       <AuthGuard>
         <Text>Protected content</Text>
       </AuthGuard>,
@@ -62,11 +62,11 @@ describe('AuthGuard', () => {
     expect(screen.queryByText('Protected content')).toBeNull();
   });
 
-  test('sends a deliberate sign-out home without offering a return path', () => {
+  test('sends a deliberate sign-out home without offering a return path', async () => {
     mockStatus = 'unauthenticated';
     mockReason = 'signed-out';
 
-    render(
+    await render(
       <AuthGuard>
         <Text>Protected content</Text>
       </AuthGuard>,
@@ -75,25 +75,28 @@ describe('AuthGuard', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/');
   });
 
-  test.each(['loading', 'ending'])('renders nothing and does not navigate while %s', (next) => {
-    mockStatus = next;
+  test.each(['loading', 'ending'])(
+    'renders nothing and does not navigate while %s',
+    async (next) => {
+      mockStatus = next;
 
-    render(
-      <AuthGuard>
-        <Text>Protected content</Text>
-      </AuthGuard>,
-    );
+      await render(
+        <AuthGuard>
+          <Text>Protected content</Text>
+        </AuthGuard>,
+      );
 
-    expect(screen.queryByText('Protected content')).toBeNull();
-    expect(mockRedirect).not.toHaveBeenCalled();
-  });
+      expect(screen.queryByText('Protected content')).toBeNull();
+      expect(mockRedirect).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('GuestGuard', () => {
-  test('renders the auth form for a signed-out visitor', () => {
+  test('renders the auth form for a signed-out visitor', async () => {
     mockStatus = 'unauthenticated';
 
-    render(
+    await render(
       <GuestGuard>
         <Text>Sign-in form</Text>
       </GuestGuard>,
@@ -103,10 +106,10 @@ describe('GuestGuard', () => {
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  test('returns an authenticated visitor to the in-app path AuthGuard saved', () => {
+  test('returns an authenticated visitor to the in-app path AuthGuard saved', async () => {
     mockParams = { next: '/settings/data?from=share' };
 
-    render(
+    await render(
       <GuestGuard>
         <Text>Sign-in form</Text>
       </GuestGuard>,
@@ -123,10 +126,10 @@ describe('GuestGuard', () => {
     ['a scheme-bearing value', 'mailto:evil@example.com'],
     ['a bare relative path', 'links'],
     ['an empty value', ''],
-  ])('rejects %s as a return path', (_label, next) => {
+  ])('rejects %s as a return path', async (_label, next) => {
     mockParams = { next };
 
-    render(
+    await render(
       <GuestGuard>
         <Text>Sign-in form</Text>
       </GuestGuard>,
@@ -135,10 +138,10 @@ describe('GuestGuard', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/links');
   });
 
-  test('rejects a repeated next parameter instead of choosing one', () => {
+  test('rejects a repeated next parameter instead of choosing one', async () => {
     mockParams = { next: ['/settings/data', '//evil.example'] };
 
-    render(
+    await render(
       <GuestGuard>
         <Text>Sign-in form</Text>
       </GuestGuard>,
@@ -147,18 +150,21 @@ describe('GuestGuard', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/links');
   });
 
-  test.each(['loading', 'ending'])('renders nothing and does not navigate while %s', (next) => {
-    mockStatus = next;
+  test.each(['loading', 'ending'])(
+    'renders nothing and does not navigate while %s',
+    async (next) => {
+      mockStatus = next;
 
-    render(
-      <GuestGuard>
-        <Text>Sign-in form</Text>
-      </GuestGuard>,
-    );
+      await render(
+        <GuestGuard>
+          <Text>Sign-in form</Text>
+        </GuestGuard>,
+      );
 
-    expect(screen.queryByText('Sign-in form')).toBeNull();
-    expect(mockRedirect).not.toHaveBeenCalled();
-  });
+      expect(screen.queryByText('Sign-in form')).toBeNull();
+      expect(mockRedirect).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // The third route-level gate, on `/`. It differs from the two above in having
@@ -168,10 +174,10 @@ describe('GuestGuard', () => {
 // the redirect, and an ungated hero would flash the signed-out CTAs at them each
 // time.
 describe('HomeGuard', () => {
-  test('shows the landing to a signed-out visitor', () => {
+  test('shows the landing to a signed-out visitor', async () => {
     mockStatus = 'unauthenticated';
 
-    render(
+    await render(
       <HomeGuard>
         <Text>Landing hero</Text>
       </HomeGuard>,
@@ -181,8 +187,8 @@ describe('HomeGuard', () => {
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  test('sends an authenticated visitor into the app instead of the landing', () => {
-    render(
+  test('sends an authenticated visitor into the app instead of the landing', async () => {
+    await render(
       <HomeGuard>
         <Text>Landing hero</Text>
       </HomeGuard>,
@@ -194,10 +200,10 @@ describe('HomeGuard', () => {
 
   test.each(['loading', 'ending'])(
     'withholds the landing and does not navigate while %s',
-    (next) => {
+    async (next) => {
       mockStatus = next;
 
-      render(
+      await render(
         <HomeGuard>
           <Text>Landing hero</Text>
         </HomeGuard>,

@@ -41,11 +41,20 @@ export function claimAppTheme(): void {
   appOwnsTheme = true;
 }
 
-export function applyShareTheme(): void {
+// `systemColorScheme` is the OS appearance as the iOS controller's view sees it
+// (ShareViewController.swift, an initial prop). ⚠ In the iOS 27 extension React
+// Native's Appearance module said light on a phone in dark — it reads the key
+// window, which an extension does not have, and its fallback trait collection
+// was the wrong one — so `'system'` handed to Uniwind drew a light sheet over a
+// dark app (iPhone 18 Pro simulator, iOS 27.2; iOS 26.5 was right). Where the
+// controller says, the sheet pins what it says: it is right on every iOS, and an
+// OS flip inside the three seconds the sheet is up is the only thing given up.
+// Android passes nothing and keeps `'system'`: the activity is a real window.
+export function applyShareTheme(systemColorScheme?: 'light' | 'dark'): void {
   if (appOwnsTheme) return;
   const state = readShareTheme();
   if (state.mode === 'system') {
-    Uniwind.setTheme('system');
+    Uniwind.setTheme(systemColorScheme ?? 'system');
     return;
   }
   // light / dark / custom — none reads systemPrefersDark (the provider's note),

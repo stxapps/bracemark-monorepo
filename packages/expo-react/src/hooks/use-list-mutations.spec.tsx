@@ -59,7 +59,7 @@ beforeEach(() => {
 });
 
 it('lands a new list top-level, at the head of the root group', async () => {
-  const { result } = renderHook(() => useListMutations());
+  const { result } = await renderHook(() => useListMutations());
 
   const created = await act(() => result.current.createTopLevel('Groceries'));
 
@@ -71,7 +71,7 @@ it('lands a new list top-level, at the head of the root group', async () => {
 // group captured at render would hand both creates the same head, and so the
 // same rank — two lists tied for one slot, ordered by their ids.
 it('reads the root group when it is called, not when it rendered', async () => {
-  const { result } = renderHook(() => useListMutations());
+  const { result } = await renderHook(() => useListMutations());
   const { createTopLevel } = result.current;
 
   const first = await act(() => createTopLevel('First'));
@@ -90,7 +90,7 @@ it.each([
   ['Trash as its parent', [...LIST_NO_CHILDREN_IDS][0]],
 ])('lands ahead of a head list that has %s', async (_case, parentId) => {
   mockLists = [list('stray', 'a0', parentId), list('work', 'a1')];
-  const { result } = renderHook(() => useListMutations());
+  const { result } = await renderHook(() => useListMutations());
 
   const created = await act(() => result.current.createTopLevel('Groceries'));
 
@@ -99,7 +99,7 @@ it.each([
 });
 
 it('creates nothing from a blank name', async () => {
-  const { result } = renderHook(() => useListMutations());
+  const { result } = await renderHook(() => useListMutations());
 
   const created = await act(() => result.current.createTopLevel('   '));
 
@@ -118,7 +118,7 @@ it('refuses a move that would take a list past the depth limit, and writes nothi
     list(`z${i}`, 'a0', i === 0 ? 'a' : `z${i - 1}`),
   );
   mockLists = [list('m1', 'a0', 'm2'), list('m2', 'a0', 'm1'), list('a', 'a1', 'm2'), ...chain];
-  const { result } = renderHook(() => useListMutations());
+  const { result } = await renderHook(() => useListMutations());
 
   // `rejects` inside `act`, not around it: `act` returns a bare thenable whose
   // `then` returns nothing, so an outer `await expect(act(…)).rejects` settles at

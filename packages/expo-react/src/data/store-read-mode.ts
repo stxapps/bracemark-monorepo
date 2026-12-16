@@ -158,10 +158,10 @@ export async function storeReadModeCopy(
     if (packed.length > 0) {
       readModeImagesId = newId();
       packTemp = tempFileFor(readModeImagesId, 'pack');
-      packTemp.write(encodeReaderImages(packed));
+      packTemp.writeSync(encodeReaderImages(packed));
       await writeFile(username, readModeImagesId, packTemp);
     }
-    temp.write(gzipSync(utf8(JSON.stringify(doc))));
+    temp.writeSync(gzipSync(utf8(JSON.stringify(doc))));
     await writeFile(username, fileId, temp);
     await writeExtraction(username, linkId, {
       fields: { readModeId: fileId, readModeImagesId },

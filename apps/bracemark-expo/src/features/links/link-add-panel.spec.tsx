@@ -37,11 +37,10 @@ jest.mock('@stxapps/expo-react', () => ({
 jest.mock('./page-provider', () => ({
   useLinksPage: () => ({ selection: { kind: 'all' } }),
 }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
-// The sheet gates Android's back on its route being the focused one
-// (components/ui/sheet.tsx); there is no navigator here.
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  // The sheet gates Android's back on its route being the focused one
+  // (components/ui/sheet.tsx); there is no navigator here.
   useIsFocused: () => true,
 }));
 jest.mock('../../lib/review-prompt', () => ({ noteReviewMoment: jest.fn() }));
@@ -64,13 +63,13 @@ const saved = (listId: string): LinkItem => ({
 });
 
 async function submit(url = URL) {
-  fireEvent.changeText(screen.getByTestId('add-link-url'), url);
+  await fireEvent.changeText(screen.getByTestId('add-link-url'), url);
   await act(async () => {
-    fireEvent.press(screen.getByTestId('add-link-save'));
+    await fireEvent.press(screen.getByTestId('add-link-save'));
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   mockCreate.mockReset().mockResolvedValue(saved('my-list'));
   mockUpdate.mockReset().mockResolvedValue(undefined);
   mockExtractNow.mockReset();
@@ -79,7 +78,7 @@ beforeEach(() => {
   onClose.mockClear();
   // The panel is a sheet, which needs the host it covers
   // (components/ui/sheet.tsx) — without one it throws.
-  render(
+  await render(
     <SheetHost>
       <LinkAddPanel onClose={onClose} />
     </SheetHost>,
@@ -115,7 +114,7 @@ it('notes one moment when the duplicate is confirmed', async () => {
   expect(noted).not.toHaveBeenCalled();
 
   await act(async () => {
-    fireEvent.press(screen.getByTestId('add-link-save'));
+    await fireEvent.press(screen.getByTestId('add-link-save'));
   });
 
   await waitFor(() => expect(noted).toHaveBeenCalledTimes(1));
@@ -126,7 +125,7 @@ it('notes nothing for a restore from Trash', async () => {
   await submit();
 
   await act(async () => {
-    fireEvent.press(screen.getByText('Restore'));
+    await fireEvent.press(screen.getByText('Restore'));
   });
 
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

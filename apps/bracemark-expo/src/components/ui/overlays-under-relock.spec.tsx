@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { type HostInstance, View } from 'react-native';
 import { PortalHost } from '@rn-primitives/portal';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -34,7 +34,7 @@ import { Text } from './text';
 beforeEach(() => {
   // The dropdown measures its trigger before it will place the content.
   jest
-    .spyOn(View.prototype, 'measure')
+    .spyOn(View.prototype as Pick<HostInstance, 'measure'>, 'measure')
     .mockImplementation((callback) => callback(0, 0, 32, 32, 300, 400));
 });
 
@@ -42,7 +42,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-type Surface = { name: string; content: string; open?: () => void; tree: React.ReactNode };
+type Surface = { name: string; content: string; open?: () => Promise<void>; tree: React.ReactNode };
 
 const SURFACES: Surface[] = [
   {
@@ -107,15 +107,15 @@ const all = { includeHiddenElements: true };
 
 test.each(SURFACES)(
   "$name's content leaves while a relock covers the app, and returns on unlock",
-  ({ content, open, tree }) => {
-    const view = render(withCover(false, tree));
-    open?.();
+  async ({ content, open, tree }) => {
+    const view = await render(withCover(false, tree));
+    await open?.();
     expect(screen.getByText(content, all)).toBeTruthy();
 
-    view.rerender(withCover(true, tree));
+    await view.rerender(withCover(true, tree));
     expect(screen.queryByText(content, all)).toBeNull();
 
-    view.rerender(withCover(false, tree));
+    await view.rerender(withCover(false, tree));
     expect(screen.getByText(content, all)).toBeTruthy();
   },
 );

@@ -80,7 +80,7 @@ beforeEach(() => {
 it('moves down past the visible neighbour, not a hidden pin from another list', async () => {
   // `h` is pinned but lives in another list, so this view shows [a, b].
   seed(['a', 'h', 'b']);
-  const { result } = renderHook(() => usePinMutations());
+  const { result } = await renderHook(() => usePinMutations());
 
   await act(() => result.current.moveDown(link('a'), link('b')));
 
@@ -89,7 +89,7 @@ it('moves down past the visible neighbour, not a hidden pin from another list', 
 
 it('moves up past the visible neighbour, not a hidden pin from another list', async () => {
   seed(['a', 'h', 'b']);
-  const { result } = renderHook(() => usePinMutations());
+  const { result } = await renderHook(() => usePinMutations());
 
   await act(() => result.current.moveUp(link('b'), link('a')));
 
@@ -98,7 +98,7 @@ it('moves up past the visible neighbour, not a hidden pin from another list', as
 
 it('keeps the rest of the visible section in order', async () => {
   seed(['a', 'b', 'h', 'c', 'd']);
-  const { result } = renderHook(() => usePinMutations());
+  const { result } = await renderHook(() => usePinMutations());
 
   await act(() => result.current.moveDown(link('b'), link('c')));
 
@@ -113,7 +113,7 @@ it('moves into the slot between two pins whose ranks tie', async () => {
   // a single-key mint threw fractional-indexing's bare " >= " at the user.
   seed(['a', 'b', 'c']);
   mockPins = mockPins.map((p) => (p.id === 'b' ? { ...p, rank: 'a0' } : p));
-  const { result } = renderHook(() => usePinMutations());
+  const { result } = await renderHook(() => usePinMutations());
 
   await act(() => result.current.moveUp(link('c'), link('b')));
 
@@ -123,7 +123,7 @@ it('moves into the slot between two pins whose ranks tie', async () => {
 
 it('writes nothing when the neighbour has since been unpinned', async () => {
   seed(['a', 'b']);
-  const { result } = renderHook(() => usePinMutations());
+  const { result } = await renderHook(() => usePinMutations());
 
   await act(() => result.current.moveDown(link('a'), link('gone')));
 
@@ -136,7 +136,7 @@ it('writes nothing when the neighbour has since been unpinned', async () => {
 describe('pinMany', () => {
   it('puts the run on top, first link topmost, in one write', async () => {
     seed(['x', 'y']);
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.pinMany([link('a'), link('b'), link('c')]));
 
@@ -148,7 +148,7 @@ describe('pinMany', () => {
   it('moves a pin already in the run to its place in the run', async () => {
     // `b` is pinned below `x`; pinning it again re-keys it, as `pin` would.
     seed(['x', 'b']);
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.pinMany([link('b'), link('a')]));
 
@@ -158,7 +158,7 @@ describe('pinMany', () => {
   it('goes above a head pair whose ranks tie', async () => {
     seed(['x', 'y']);
     mockPins = mockPins.map((p) => ({ ...p, rank: 'a0' }));
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.pinMany([link('a'), link('b')]));
 
@@ -167,7 +167,7 @@ describe('pinMany', () => {
 
   it('writes a link named twice once, and nothing for an empty run', async () => {
     seed([]);
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.pinMany([]));
     expect(mockBulkWritePins).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe('pinMany', () => {
 describe('unpinMany', () => {
   it('unpins the run in one write and leaves the rest in order', async () => {
     seed(['a', 'b', 'c', 'd']);
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.unpinMany([link('b'), link('d'), link('b')]));
 
@@ -191,7 +191,7 @@ describe('unpinMany', () => {
 
   it('writes nothing for an empty run', async () => {
     seed(['a']);
-    const { result } = renderHook(() => usePinMutations());
+    const { result } = await renderHook(() => usePinMutations());
 
     await act(() => result.current.unpinMany([]));
 

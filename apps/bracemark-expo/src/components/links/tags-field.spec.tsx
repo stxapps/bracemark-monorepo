@@ -37,8 +37,8 @@ beforeEach(() => {
     .mockReturnValue({ findOrCreate: jest.fn() } as unknown as ReturnType<typeof useTagMutations>);
 });
 
-test('keeps two independently truncating names and a remainder in one combobox row', () => {
-  const { getByRole, getByText, queryByLabelText, queryByText } = render(
+test('keeps two independently truncating names and a remainder in one combobox row', async () => {
+  const { getByRole, getByText, queryByLabelText, queryByText } = await render(
     <TagsField value={['reading', 'work', 'recipes', 'travel']} onChange={jest.fn()} />,
   );
 

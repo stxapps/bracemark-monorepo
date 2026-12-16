@@ -104,15 +104,15 @@ export function PickerScroller<T>({
       initialNumToRender={12}
       maxToRenderPerBatch={12}
       windowSize={5}
-      ListHeaderComponent={header ?? null}
+      ListHeaderComponent={header ?? undefined}
       ListEmptyComponent={
-        emptyText === undefined ? null : (
+        emptyText === undefined ? undefined : (
           <ScrollClaim>
             <Text className="py-6 text-center text-sm text-muted-foreground">{emptyText}</Text>
           </ScrollClaim>
         )
       }
-      ListFooterComponent={footer ?? null}
+      ListFooterComponent={footer ?? undefined}
     />
   );
 }

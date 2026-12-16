@@ -61,22 +61,22 @@ beforeEach(() => {
 // children leave; TagsCommand has to claim them first from inside, or a drag
 // starting on the empty text does not scroll on iOS
 // (components/ui/scroll-claim.tsx).
-test('claims a touch on non-row content inside the picker scroller', () => {
+test('claims a touch on non-row content inside the picker scroller', async () => {
   mockTags = [];
-  mount();
+  await mount();
 
   expect(touchClaim(screen.getByText('No tags found.'))).toBe('inside');
 });
 
-test('renders nothing when no bulk tag request is open', () => {
+test('renders nothing when no bulk tag request is open', async () => {
   mockRetagging = null;
-  mount();
+  await mount();
 
   expect(screen.queryByText('Edit tags')).toBeNull();
 });
 
-test('starts with only tags shared by every selected link checked', () => {
-  mount();
+test('starts with only tags shared by every selected link checked', async () => {
+  await mount();
 
   expect(screen.getByLabelText('Only A').props.accessibilityState.checked).toBe(false);
   expect(screen.getByLabelText('Common').props.accessibilityState.checked).toBe(true);
@@ -84,13 +84,13 @@ test('starts with only tags shared by every selected link checked', () => {
 });
 
 test('applies the visible diff per link without stripping partial tags', async () => {
-  mount();
+  await mount();
 
   // Remove the shared tag and add a tag that only A carried before the edit.
-  fireEvent.press(screen.getByLabelText('Common'));
-  fireEvent.press(screen.getByLabelText('Only A'));
+  await fireEvent.press(screen.getByLabelText('Common'));
+  await fireEvent.press(screen.getByLabelText('Only A'));
   await act(async () => {
-    fireEvent.press(screen.getByText('Save'));
+    await fireEvent.press(screen.getByText('Save'));
   });
 
   expect(mockUpdateMany).toHaveBeenCalledWith([
@@ -108,10 +108,10 @@ test('waits for the batch write before closing the dialog and bulk mode', async 
       finish = resolve;
     }),
   );
-  mount();
+  await mount();
 
-  fireEvent.press(screen.getByLabelText('Only B'));
-  fireEvent.press(screen.getByText('Save'));
+  await fireEvent.press(screen.getByLabelText('Only B'));
+  await fireEvent.press(screen.getByText('Save'));
 
   expect(screen.getByText('Saving…')).toBeTruthy();
   expect(mockCloseRetag).not.toHaveBeenCalled();
@@ -125,10 +125,10 @@ test('waits for the batch write before closing the dialog and bulk mode', async 
 
 test('does not write unchanged links when the diff already matches them', async () => {
   mockRetagging = [link('same-a', ['common']), link('same-b', ['common'])];
-  mount();
+  await mount();
 
   await act(async () => {
-    fireEvent.press(screen.getByText('Save'));
+    await fireEvent.press(screen.getByText('Save'));
   });
 
   expect(mockUpdateMany).toHaveBeenCalledWith([]);

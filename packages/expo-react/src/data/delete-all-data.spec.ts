@@ -151,7 +151,7 @@ async function seedSignedInAccountWithData(): Promise<void> {
     willRenew: true,
   });
   ensureDataFilesDir();
-  dataFileFor('files/f_1.enc').write('decrypted preview bytes');
+  dataFileFor('files/f_1.enc').writeSync('decrypted preview bytes');
 }
 
 const countOf = (table: string): number =>
@@ -472,7 +472,7 @@ describe('deleteAllData', () => {
         await putLock({ id: 'app', kind: 'app', salt: 'cc', hash: 'dd' });
         await putFavicon(NEXT_USER, 'next.example', new Uint8Array([4, 5, 6]));
         ensureDataFilesDir();
-        dataFileFor('files/f_2.enc').write('the next account’s preview bytes');
+        dataFileFor('files/f_2.enc').writeSync('the next account’s preview bytes');
         return { deletedCount: 1 };
       });
 

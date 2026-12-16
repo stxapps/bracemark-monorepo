@@ -65,7 +65,7 @@ export function ShareRoot(props: ShareInitialProps) {
   const themed = useRef(false);
   if (!themed.current) {
     themed.current = true;
-    applyShareTheme();
+    applyShareTheme(props.systemColorScheme);
   }
 
   const payload = useMemo(() => payloadFromInitialProps(props), [props]);

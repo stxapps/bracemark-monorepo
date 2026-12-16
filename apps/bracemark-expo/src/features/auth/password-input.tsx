@@ -33,7 +33,9 @@ export function PasswordInput({
   onShownChange,
   ...props
 }: React.ComponentProps<typeof Input> &
-  React.RefAttributes<TextInput> & { onShownChange?: (shown: boolean) => void }) {
+  React.RefAttributes<React.ComponentRef<typeof TextInput>> & {
+    onShownChange?: (shown: boolean) => void;
+  }) {
   const [show, setShow] = React.useState(false);
   // THE KEYBOARD TYPE TRAILS THE REVEAL BY ONE COMMIT, and it has to. On Android
   // `secureTextEntry={false}` and `keyboardType="visible-password"` write the

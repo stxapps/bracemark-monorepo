@@ -78,26 +78,26 @@ afterEach(() => {
 
 // The positive control for the two negatives below: without it, a component that
 // never rendered anything under any condition would pass them both.
-test('offers to cover links the drain will never reach, once the count settles', () => {
+test('offers to cover links the drain will never reach, once the count settles', async () => {
   pending = 3;
 
-  const { queryByText, getByText } = render(<PreviewsPrompt />);
+  const { queryByText, getByText } = await render(<PreviewsPrompt />);
   expect(queryByText(headline(3))).toBeNull();
 
-  act(() => {
+  await act(() => {
     jest.advanceTimersByTime(PAST_SETTLE_MS);
   });
   expect(getByText(headline(3))).toBeTruthy();
 });
 
-test('stays hidden while the save path is fetching everything that is pending', () => {
+test('stays hidden while the save path is fetching everything that is pending', async () => {
   // One link, saved on this device a moment ago: pending because its own fetch
   // hasn't landed, and owned by the gesture that made it.
   pending = 1;
   gesturedInFlightCount = 1;
 
-  const { queryByText } = render(<PreviewsPrompt />);
-  act(() => {
+  const { queryByText } = await render(<PreviewsPrompt />);
+  await act(() => {
     jest.advanceTimersByTime(PAST_SETTLE_MS);
   });
 
@@ -105,36 +105,36 @@ test('stays hidden while the save path is fetching everything that is pending', 
   expect(queryByText(headline(0))).toBeNull();
 });
 
-test('counts only the links the save path does not own', () => {
+test('counts only the links the save path does not own', async () => {
   // A real backlog of two, plus a save in flight on top of it. The offer is
   // about the two; quoting three would promise to cover a link that is already
   // being covered.
   pending = 3;
   gesturedInFlightCount = 1;
 
-  const { getByText } = render(<PreviewsPrompt />);
-  act(() => {
+  const { getByText } = await render(<PreviewsPrompt />);
+  await act(() => {
     jest.advanceTimersByTime(PAST_SETTLE_MS);
   });
 
   expect(getByText(headline(2))).toBeTruthy();
 });
 
-test('a link arriving mid-wait does not restart the wait', () => {
+test('a link arriving mid-wait does not restart the wait', async () => {
   // The settle window is there to absorb the ORDER two independent updates land
   // in, not to make the banner wait out every later arrival — keying it on the
   // count itself would push the offer back a full window on each synced link,
   // which on a phone syncing an existing library is indefinitely.
   pending = 1;
 
-  const { getByText, rerender } = render(<PreviewsPrompt />);
-  act(() => {
+  const { getByText, rerender } = await render(<PreviewsPrompt />);
+  await act(() => {
     jest.advanceTimersByTime(1_500);
   });
 
   pending = 2;
-  rerender(<PreviewsPrompt />);
-  act(() => {
+  await rerender(<PreviewsPrompt />);
+  await act(() => {
     jest.advanceTimersByTime(600);
   });
 

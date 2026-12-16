@@ -104,7 +104,7 @@ export function NewPasswordField({
   disabled?: boolean;
   onEdit?: () => void;
   // For a host whose previous field hands Return on to this one (lib/input-keyboard.ts).
-  inputRef?: React.Ref<TextInput>;
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
   // The field's, for the e2e flows (docs/e2e.md, _the testID contract_); the box that
   // shows the whole password takes it with `-shown`.
   testID?: string;

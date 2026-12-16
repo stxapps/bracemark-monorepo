@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Linking, View } from 'react-native';
+import { type HostInstance, Linking, View } from 'react-native';
 import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -91,7 +91,7 @@ afterEach(() => jest.restoreAllMocks());
 
 beforeEach(() => {
   jest
-    .spyOn(View.prototype, 'measure')
+    .spyOn(View.prototype as Pick<HostInstance, 'measure'>, 'measure')
     .mockImplementation((callback) => callback(0, 0, 36, 36, 300, 10));
   mockLink = LINK;
   mockExtraction = null;
@@ -105,7 +105,7 @@ test('a link in a locked list shows the unlock pane and none of the copy', async
   mockExtraction = { readModeId: 'r1', facets: {} };
   mockLocked = true;
 
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
 
   await waitFor(() => expect(screen.getByTestId('lock-pane')).toBeTruthy());
   expect(screen.queryByText('The kept words.')).toBeNull();
@@ -117,11 +117,11 @@ test('a link in a locked list shows the unlock pane and none of the copy', async
 
 test('the bar names the host, and its menu holds the ways out and the way across', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
-  renderReader();
+  await renderReader();
   await screen.findByText('The kept words.');
   expect(screen.getByTestId('reader-title')).toHaveTextContent('example.com');
 
-  openMenu();
+  await openMenu();
   expect(screen.getByText('Open page')).toBeTruthy();
   expect(screen.getByText('Update from the page')).toBeTruthy();
   expect(screen.getByText('Open in Wayback Machine')).toBeTruthy();
@@ -129,21 +129,21 @@ test('the bar names the host, and its menu holds the ways out and the way across
 
 test('a paid plan crosses to the capture screen in place of the reader', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
-  renderReader();
+  await renderReader();
   await screen.findByText('The kept words.');
 
-  openMenu();
-  fireEvent.press(screen.getByTestId('reader-capture'));
+  await openMenu();
+  await fireEvent.press(screen.getByTestId('reader-capture'));
   expect(mockReplace).toHaveBeenCalledWith('/capture?link=l1');
 });
 
 test('free: the copy reads, and there is no way to take another', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
   mockKeptCopies = false;
-  renderReader();
+  await renderReader();
   // Reading is never gated — a copy kept on an earlier plan stays the user's.
   expect(await screen.findByText('The kept words.')).toBeTruthy();
-  openMenu();
+  await openMenu();
   // The positive control: the menu is open, without the way across.
   expect(screen.getByTestId('reader-open-page')).toBeTruthy();
   expect(screen.queryByTestId('reader-capture')).toBeNull();
@@ -151,15 +151,15 @@ test('free: the copy reads, and there is no way to take another', async () => {
 
 test('the Wayback Machine opens the capture nearest the day the link was saved', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 
-  renderReader();
+  await renderReader();
   await screen.findByText('The kept words.');
   // Built on the device; nothing is opened, or asked, before the press.
   expect(openURL).not.toHaveBeenCalled();
 
-  openMenu();
-  fireEvent.press(screen.getByTestId('reader-wayback'));
+  await openMenu();
+  await fireEvent.press(screen.getByTestId('reader-wayback'));
   expect(openURL).toHaveBeenCalledWith(
     'https://web.archive.org/web/20261109080706/https://example.com/post',
   );
@@ -167,21 +167,21 @@ test('the Wayback Machine opens the capture nearest the day the link was saved',
 
 test('reads a copy the link has', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
   expect(await screen.findByText('The kept words.')).toBeTruthy();
   expect(screen.getByText('A post')).toBeTruthy();
 });
 
 test('a tab per copy when the link has both', async () => {
   mockExtraction = { readModeId: 'r1', screenshotId: 's1', facets: {} };
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
   expect(await screen.findByText('Read mode')).toBeTruthy();
   expect(screen.getByText('Screenshot')).toBeTruthy();
 });
 
 test('a screenshot alone, on a paid plan: both tabs, opening on the screenshot', async () => {
   mockExtraction = { screenshotId: 's1', facets: {} };
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
   expect(await screen.findByText('Read mode')).toBeTruthy();
   expect(screen.getByText('Screenshot')).toBeTruthy();
   // Opens on the copy that exists, not on the empty tab.
@@ -191,18 +191,18 @@ test('a screenshot alone, on a paid plan: both tabs, opening on the screenshot',
 
 test('its Read mode tab sends the phone to the capture screen, in place of the reader', async () => {
   mockExtraction = { screenshotId: 's1', facets: {} };
-  render(<ReaderScreen linkId="l1" />);
-  fireEvent.press(await screen.findByText('Read mode'));
+  await render(<ReaderScreen linkId="l1" />);
+  await fireEvent.press(await screen.findByText('Read mode'));
 
   expect(screen.getByText('No read-mode copy yet')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('reader-keep-read-mode'));
+  await fireEvent.press(screen.getByTestId('reader-keep-read-mode'));
   expect(mockReplace).toHaveBeenCalledWith('/capture?link=l1');
 });
 
 test('a screenshot alone, free: the bare screenshot — that tab would lead only to Plus', async () => {
   mockExtraction = { screenshotId: 's1', facets: {} };
   mockKeptCopies = false;
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
   expect(await screen.findByLabelText(/Screenshot of A post/)).toBeTruthy();
   expect(screen.queryByText('Read mode')).toBeNull();
 });
@@ -210,8 +210,8 @@ test('a screenshot alone, free: the bare screenshot — that tab would lead only
 test('a tap on the screenshot opens it full screen, and the ✕ closes it', async () => {
   mockExtraction = { screenshotId: 's1', facets: {} };
   mockKeptCopies = false;
-  render(<ReaderScreen linkId="l1" />);
-  fireEvent.press(await screen.findByTestId('reader-screenshot'));
+  await render(<ReaderScreen linkId="l1" />);
+  await fireEvent.press(await screen.findByTestId('reader-screenshot'));
 
   expect(screen.getByTestId('reader-screenshot-close')).toBeTruthy();
   // The picture to zoom, named as the inline one is — and the screen-reader zoom.
@@ -219,13 +219,13 @@ test('a tap on the screenshot opens it full screen, and the ✕ closes it', asyn
   expect(zoomable.props.accessibilityLabel).toMatch(/Screenshot of A post/);
   expect(zoomable.props.accessibilityValue).toEqual({ text: '100%' });
 
-  fireEvent.press(screen.getByTestId('reader-screenshot-close'));
+  await fireEvent.press(screen.getByTestId('reader-screenshot-close'));
   expect(screen.queryByTestId('reader-screenshot-close')).toBeNull();
 });
 
 test('a read-mode copy alone has no tabs — the phone takes no screenshot', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
   await screen.findByText('The kept words.');
   expect(screen.queryByText('Screenshot')).toBeNull();
 });
@@ -233,41 +233,41 @@ test('a read-mode copy alone has no tabs — the phone takes no screenshot', asy
 test('deleting a copy asks first, then removes that copy of this link', async () => {
   mockExtraction = { readModeId: 'r1', facets: {} };
   // The dialog portals out; the app root mounts this host, the spec has to.
-  render(
+  await render(
     <>
       <ReaderScreen linkId="l1" />
       <PortalHost />
     </>,
   );
 
-  fireEvent.press(await screen.findByTestId('reader-delete-readMode'));
+  await fireEvent.press(await screen.findByTestId('reader-delete-readMode'));
   expect(mockRemoveCopy).not.toHaveBeenCalled();
 
   await act(async () => {
-    fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(screen.getByText('Delete'));
   });
   expect(mockRemoveCopy).toHaveBeenCalledWith(LINK, 'readMode');
 });
 
 test('a link that is not in the library says so', async () => {
   mockLink = null;
-  render(<ReaderScreen linkId="gone" />);
+  await render(<ReaderScreen linkId="gone" />);
   expect(await screen.findByText(/isn’t in your library/)).toBeTruthy();
 });
 
 test('no copy left, on a paid plan: the way to keep one, and the Wayback Machine in words', async () => {
   // The last copy deleted while the screen was open.
   mockExtraction = { facets: {} };
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-  render(<ReaderScreen linkId="l1" />);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await render(<ReaderScreen linkId="l1" />);
 
   expect(await screen.findByText('No read-mode copy yet')).toBeTruthy();
   // Nothing moves to the capture screen, which loads the page, before the press.
   expect(mockReplace).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByTestId('reader-keep-read-mode'));
+  await fireEvent.press(screen.getByTestId('reader-keep-read-mode'));
   expect(mockReplace).toHaveBeenCalledWith('/capture?link=l1');
 
-  fireEvent.press(screen.getByTestId('reader-wayback-empty'));
+  await fireEvent.press(screen.getByTestId('reader-wayback-empty'));
   expect(openURL).toHaveBeenCalledWith(
     'https://web.archive.org/web/20261109080706/https://example.com/post',
   );
@@ -276,7 +276,7 @@ test('no copy left, on a paid plan: the way to keep one, and the Wayback Machine
 test('no copy left, free: the notice and the Wayback Machine, no way to take one', async () => {
   mockExtraction = { facets: {} };
   mockKeptCopies = false;
-  render(<ReaderScreen linkId="l1" />);
+  await render(<ReaderScreen linkId="l1" />);
 
   expect(await screen.findByText('No copy of this page')).toBeTruthy();
   expect(screen.queryByTestId('reader-keep-read-mode')).toBeNull();

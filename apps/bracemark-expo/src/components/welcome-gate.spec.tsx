@@ -48,16 +48,16 @@ jest.mock('../features/auth/auth-screen', () => {
 const USERNAME = 'wit_e2e';
 const PASSWORD = 'mango-tunnel-violin-orbit-shy-lemon-quest';
 
-beforeEach(() => {
+beforeEach(async () => {
   mockUsername = USERNAME;
   mockPush.mockReset();
   mockSetQueryData.mockReset();
   mockMintRecovery.mockReset().mockResolvedValue({ recoveryCode: 'ABCDE-FGHIJ-KLMNO' });
-  act(() => beginWelcome({ username: USERNAME, password: PASSWORD }));
+  await act(() => beginWelcome({ username: USERNAME, password: PASSWORD }));
 });
 
-afterEach(() => {
-  act(() => endWelcome());
+afterEach(async () => {
+  await act(() => endWelcome());
 });
 
 function renderGate() {
@@ -72,22 +72,22 @@ const tap = (testID: string) => fireEvent.press(screen.getByTestId(testID));
 const heading = () => screen.getByRole('heading').props.children;
 
 describe('WelcomeGate (native)', () => {
-  it('covers the app for the account just made, and never another', () => {
-    renderGate();
+  it('covers the app for the account just made, and never another', async () => {
+    await renderGate();
     expect(screen.queryByText('the app')).toBeNull();
     expect(heading()).toBe(WELCOME_COPY.heading.recovery.title);
   });
 
-  it('leaves another account alone', () => {
+  it('leaves another account alone', async () => {
     mockUsername = 'someone_else';
-    renderGate();
+    await renderGate();
     expect(screen.getByText('the app')).toBeTruthy();
   });
 
   it('mints the recovery code with the held password, and records that one exists', async () => {
-    renderGate();
+    await renderGate();
     await act(async () => {
-      tap('welcome-create-recovery');
+      await tap('welcome-create-recovery');
     });
     expect(mockMintRecovery).toHaveBeenCalledWith({
       proof: { kind: 'password', currentPassword: PASSWORD },
@@ -103,55 +103,55 @@ describe('WelcomeGate (native)', () => {
       '@stxapps/expo-react',
     );
     mockMintRecovery.mockRejectedValue(new UnconfirmedSaveError());
-    renderGate();
+    await renderGate();
     await act(async () => {
-      tap('welcome-create-recovery');
+      await tap('welcome-create-recovery');
     });
     expect(screen.getByText(WELCOME_COPY.recoveryUnconfirmed)).toBeTruthy();
   });
 
-  it('mints nothing on Skip', () => {
-    renderGate();
-    tap('welcome-skip-recovery');
+  it('mints nothing on Skip', async () => {
+    await renderGate();
+    await tap('welcome-skip-recovery');
     expect(mockMintRecovery).not.toHaveBeenCalled();
     expect(heading()).toBe(WELCOME_COPY.heading.check.title);
   });
 
-  it('checks canonically: empty is empty, a mismatch says so, a match passes', () => {
-    renderGate();
-    tap('welcome-skip-recovery');
+  it('checks canonically: empty is empty, a mismatch says so, a match passes', async () => {
+    await renderGate();
+    await tap('welcome-skip-recovery');
     const field = () => screen.getByTestId('welcome-check-password');
 
-    tap('welcome-check-submit');
+    await tap('welcome-check-submit');
     expect(screen.getByTestId('welcome-check-error')).toHaveTextContent(WELCOME_COPY.empty);
 
-    fireEvent.changeText(field(), `${PASSWORD}x`);
-    tap('welcome-check-submit');
+    await fireEvent.changeText(field(), `${PASSWORD}x`);
+    await tap('welcome-check-submit');
     expect(screen.getByTestId('welcome-check-error')).toHaveTextContent(WELCOME_COPY.mismatch);
 
-    fireEvent.changeText(field(), ` ${PASSWORD}  `);
-    fireEvent(field(), 'submitEditing');
+    await fireEvent.changeText(field(), ` ${PASSWORD}  `);
+    await fireEvent(field(), 'submitEditing');
     expect(screen.getByText(WELCOME_COPY.passed)).toBeTruthy();
   });
 
-  it('keeps the labels Safari reads as a login, and shows the password again', () => {
-    renderGate();
-    tap('welcome-skip-recovery');
+  it('keeps the labels Safari reads as a login, and shows the password again', async () => {
+    await renderGate();
+    await tap('welcome-skip-recovery');
     expect(screen.getByText(WELCOME_COPY.signIn)).toBeTruthy();
     expect(WELCOME_COPY.signIn).toMatch(/^Sign in/);
     expect(WELCOME_COPY.showPassword).toMatch(/^Forgot your password\?/);
     expect(screen.getByTestId('welcome-check-password').props.autoComplete).toBe(
       'current-password',
     );
-    tap('welcome-show-password');
+    await tap('welcome-show-password');
     expect(screen.getByTestId('welcome-shown-password')).toHaveTextContent(PASSWORD);
   });
 
   // The check is where iOS offers to save a new account's password, as it passes,
   // and only if it can read the username beside it: a disabled field it skips.
-  it('names the account in an enabled, locked username field', () => {
-    renderGate();
-    tap('welcome-skip-recovery');
+  it('names the account in an enabled, locked username field', async () => {
+    await renderGate();
+    await tap('welcome-skip-recovery');
     const { props } = screen.getByTestId('welcome-check-username');
     expect(props.value).toBe(USERNAME);
     expect(props.autoComplete).toBe('username');
@@ -159,27 +159,27 @@ describe('WelcomeGate (native)', () => {
     expect(props.showSoftInputOnFocus).toBe(false);
   });
 
-  it('ends into the app, dropping the held password', () => {
+  it('ends into the app, dropping the held password', async () => {
     let held: ReturnType<typeof useWelcome> = null;
     function Probe() {
       held = useWelcome();
       return null;
     }
-    render(<Probe />);
-    renderGate();
-    tap('welcome-skip-recovery');
-    tap('welcome-skip-check');
-    tap('welcome-start');
+    await render(<Probe />);
+    await renderGate();
+    await tap('welcome-skip-recovery');
+    await tap('welcome-skip-check');
+    await tap('welcome-start');
     expect(screen.getByText('the app')).toBeTruthy();
     expect(held).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('opens Settings → Data for an import once the app is back under it', () => {
-    renderGate();
-    tap('welcome-skip-recovery');
-    tap('welcome-skip-check');
-    tap('welcome-import');
+  it('opens Settings → Data for an import once the app is back under it', async () => {
+    await renderGate();
+    await tap('welcome-skip-recovery');
+    await tap('welcome-skip-check');
+    await tap('welcome-import');
     expect(screen.getByText('the app')).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith('/settings/data');
   });

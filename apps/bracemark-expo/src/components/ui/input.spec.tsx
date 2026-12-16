@@ -13,17 +13,17 @@ import { Textarea } from './textarea';
 // service to notice. React Native reads `off` as "not important for autofill"
 // on Android and `textContentType="none"` on iOS; what is pinned here is that
 // every field asks for it unless it names itself.
-function autoCompleteOf(ui: React.ReactElement, label: string): unknown {
-  return render(ui).getByLabelText(label).props.autoComplete;
+async function autoCompleteOf(ui: React.ReactElement, label: string): Promise<unknown> {
+  return (await render(ui)).getByLabelText(label).props.autoComplete;
 }
 
-test('a field that does not say what it is asks the OS to keep nothing', () => {
-  expect(autoCompleteOf(<Input aria-label="URL" />, 'URL')).toBe('off');
-  expect(autoCompleteOf(<Textarea aria-label="Note" />, 'Note')).toBe('off');
+test('a field that does not say what it is asks the OS to keep nothing', async () => {
+  expect(await autoCompleteOf(<Input aria-label="URL" />, 'URL')).toBe('off');
+  expect(await autoCompleteOf(<Textarea aria-label="Note" />, 'Note')).toBe('off');
 });
 
-test('Textarea restores prose assistance and both controls allow purpose-specific overrides', () => {
-  const { getByLabelText } = render(
+test('Textarea restores prose assistance and both controls allow purpose-specific overrides', async () => {
+  const { getByLabelText } = await render(
     <>
       <Input aria-label="Username" autoComplete="username" />
       <PasswordInput aria-label="Password" />
@@ -69,18 +69,22 @@ test('Textarea restores prose assistance and both controls allow purpose-specifi
 // that lost its hint to the default is one the password manager no longer fills.
 test.each(['username', 'current-password', 'new-password'] as const)(
   'a field that names itself is left alone: %s',
-  (hint) => {
-    expect(autoCompleteOf(<Input aria-label="Field" autoComplete={hint} />, 'Field')).toBe(hint);
+  async (hint) => {
+    expect(await autoCompleteOf(<Input aria-label="Field" autoComplete={hint} />, 'Field')).toBe(
+      hint,
+    );
   },
 );
 
 // PasswordInput is the one wrapper every secret goes through. A lock password is
 // not this app's login, so the default has to reach it; an account password
 // names itself and has to win.
-test('the default reaches a secret field through PasswordInput, and yields to its hint', () => {
-  expect(autoCompleteOf(<PasswordInput aria-label="Lock password" />, 'Lock password')).toBe('off');
+test('the default reaches a secret field through PasswordInput, and yields to its hint', async () => {
+  expect(await autoCompleteOf(<PasswordInput aria-label="Lock password" />, 'Lock password')).toBe(
+    'off',
+  );
   expect(
-    autoCompleteOf(
+    await autoCompleteOf(
       <PasswordInput aria-label="Account password" autoComplete="current-password" />,
       'Account password',
     ),

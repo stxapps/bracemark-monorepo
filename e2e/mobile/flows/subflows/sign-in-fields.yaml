@@ -36,4 +36,7 @@ appId: com.bracemark.app
     id: 'sign-in-username'
     text: ${USERNAME}
 
-- hideKeyboard
+- runFlow:
+    file: dismiss-keyboard.yaml
+    env:
+      TAP: auth-screen-title

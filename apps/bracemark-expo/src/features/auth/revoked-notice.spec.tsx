@@ -14,15 +14,15 @@ jest.mock('@stxapps/expo-react', () => ({
 // role themselves (a wrapping View contributes nothing to announce —
 // docs/accessibility.md, _the iOS asterisk_).
 describe('RevokedNotice', () => {
-  it('says the local copy was erased after a session_revoked wipe', () => {
+  it('says the local copy was erased after a session_revoked wipe', async () => {
     mockReason = 'revoked';
-    render(<RevokedNotice />);
+    await render(<RevokedNotice />);
     expect(screen.getByRole('status')).toHaveTextContent(SESSION_COPY.revoked);
   });
 
-  it.each([['signed-out'], [null]])('renders nothing for reason %s', (reason) => {
+  it.each([['signed-out'], [null]])('renders nothing for reason %s', async (reason) => {
     mockReason = reason;
-    render(<RevokedNotice />);
+    await render(<RevokedNotice />);
     expect(screen.queryByTestId('revoked-notice')).toBeNull();
   });
 });

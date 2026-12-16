@@ -48,9 +48,9 @@ beforeEach(() => {
   mockPush.mockClear();
 });
 
-test('iOS: the on-save switch and the images switch — and no screenshot switch', () => {
+test('iOS: the on-save switch and the images switch — and no screenshot switch', async () => {
   Platform.OS = 'ios';
-  render(<ReadModeSection />);
+  await render(<ReadModeSection />);
   expect(screen.getByTestId('keep-read-mode-on-share')).toBeTruthy();
   expect(screen.getByTestId('keep-read-mode-images')).toBeTruthy();
   expect(screen.queryByText(/screenshot/i)).toBeNull();
@@ -58,38 +58,38 @@ test('iOS: the on-save switch and the images switch — and no screenshot switch
 
 // ⚠ On Android nothing a save does keeps a copy, so the switch would change nothing on
 // the device holding it — while still changing the browser extension's saves.
-test('Android: only the images switch', () => {
+test('Android: only the images switch', async () => {
   Platform.OS = 'android';
-  render(<ReadModeSection />);
+  await render(<ReadModeSection />);
   expect(screen.queryByTestId('keep-read-mode-on-share')).toBeNull();
   expect(screen.getByTestId('keep-read-mode-images')).toBeTruthy();
   expect(screen.queryByText(/Safari/)).toBeNull();
 });
 
-test('a switch writes the synced setting', () => {
+test('a switch writes the synced setting', async () => {
   Platform.OS = 'ios';
-  render(<ReadModeSection />);
-  fireEvent(screen.getByTestId('keep-read-mode-on-share'), 'valueChange', false);
-  fireEvent(screen.getByTestId('keep-read-mode-images'), 'valueChange', false);
+  await render(<ReadModeSection />);
+  await fireEvent(screen.getByTestId('keep-read-mode-on-share'), 'valueChange', false);
+  await fireEvent(screen.getByTestId('keep-read-mode-images'), 'valueChange', false);
   expect(mockSetKeepOnSave).toHaveBeenNthCalledWith(1, { readModeOnShare: false });
   expect(mockSetKeepOnSave).toHaveBeenNthCalledWith(2, { readModeImages: false });
 });
 
-test('free: no switches, only the upgrade, straight to Subscription', () => {
+test('free: no switches, only the upgrade, straight to Subscription', async () => {
   Platform.OS = 'ios';
   mockKeptCopies = false;
-  render(<ReadModeSection />);
+  await render(<ReadModeSection />);
   expect(screen.queryByTestId('keep-read-mode-on-share')).toBeNull();
   expect(screen.queryByTestId('keep-read-mode-images')).toBeNull();
   expect(screen.getByText(PAYWALL_COPY.keptCopies.title)).toBeTruthy();
-  fireEvent.press(screen.getByTestId('kept-copies-upgrade'));
+  await fireEvent.press(screen.getByTestId('kept-copies-upgrade'));
   expect(mockPush).toHaveBeenCalledWith('/settings/subscription');
   expect(mockSetKeepOnSave).not.toHaveBeenCalled();
 });
 
-test('iOS with previews off: says a Safari share keeps its text only', () => {
+test('iOS with previews off: says a Safari share keeps its text only', async () => {
   Platform.OS = 'ios';
   mockMode = 'off';
-  render(<ReadModeSection />);
+  await render(<ReadModeSection />);
   expect(screen.getByText(/share from Safari keeps its text only/)).toBeTruthy();
 });

@@ -147,7 +147,7 @@ function handler(event) {
   // 5. A dot in the last segment means a real file, not a page: /favicon.ico,
   //    /sw.js, /manifest.json, everything under /_next/, and the .txt RSC payloads
   //    Next writes beside every page (/links.txt,
-  //    /settings/__next.!KGFwcCk.settings.txt). The client router fetches those on
+  //    /settings/__next.!KGFwcCk.settings.__PAGE__.txt). The client router fetches those on
   //    in-app navigations, so appending .html here would break navigation itself,
   //    not just one asset.
   if (path.slice(path.lastIndexOf('/') + 1).includes('.')) return request;

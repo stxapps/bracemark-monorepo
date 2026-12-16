@@ -671,6 +671,60 @@ The expo projects render through `@testing-library/react-native`, which has no
 such switch, and `jest.preset.js` is shared with them — hence per-project
 `setupFilesAfterEnv` rather than the preset.
 
+#### the expo specs on React Native Testing Library 14 (SDK 58)
+
+Moved 2026-12-15 with the Expo SDK 58 bump: expo-router 58 asks for RNTL ≥ 14,
+whose `renderRouter` helper is written against it. Each rule below failed
+quietly, or misleadingly, at least once on the way:
+
+- **`render`, `renderHook`, `fireEvent`, `rerender`, `unmount` and `act` are
+  async — await every one, and a helper that wraps one is async too.** A
+  dropped promise is no type error when it lands in a callback typed
+  `() => void`: `overlays-under-relock.spec.tsx` kept `open?: () => void`
+  holding `() => fireEvent.press(…)`, and the menu simply never opened. Type
+  such a slot `() => Promise<void>` and await it.
+- **An awaited render flushes what has already resolved**, so a transient state
+  — still `loading`, `undefined` before a read lands, the previous value "for a
+  beat" — is only observable while its promise is **held open**. Hold it
+  (`deferred()`, a `release` the spec calls, a `mockImplementationOnce` that
+  never settles), assert, then release inside `act`. Specimens:
+  `use-live-read`, `auth-provider` (hydration), `link-previews-provider`,
+  `use-favicon-uri`.
+- **The tree is host elements only.** `UNSAFE_root`, `UNSAFE_getByType` and
+  `UNSAFE_getByProps` are gone, and a composite's props are not on the tree.
+  Read a host's props through a query (`getByRole`, `screen.container
+  .queryAll(…)`) — which often tests more than before: `switch.spec.tsx` now
+  reads the style RN's Switch actually composed. Where a composite's props ARE
+  the subject (the menu's `insets`, its `entering`), wrap that component in its
+  `jest.mock` with one that records its props and renders the real one
+  (`dropdown-menu.spec.tsx`, `mockRecorded`).
+- **`toBeDisabled()` does not inherit from ancestors**, as in React Native. A
+  button's label is never disabled, so assert on the button
+  (`getByRole('button', { name })`) — and a `toBeEnabled()` on a label passes
+  whatever the button does.
+- **`expect(render(…)).rejects` / `.resolves` assert**: `render`, `unmount` and
+  `fireEvent` are real `async` functions (mutation-checked). `act` is still
+  React's thenable, so the tripwire above stands for it.
+- **Refs and spies name instances, not components.** On RN 0.88 `View`,
+  `ScrollView`, `TextInput` and `Text` are function components, so a type
+  position names the function: write `ComponentRef<typeof View>` (app code
+  too), and spy on measure as `View.prototype as Pick<HostInstance, 'measure'>`.
+- **Reanimated 4.7 / react-native-worklets 0.13 need their own jest setup**:
+  `src/testing/jest-resolver.js` (React Native's resolver with Reanimated's
+  chained in front) and `setUpTests()` in `src/testing/setup.ts`.
+- **A Node-environment spec needs `src/testing/node-environment.js`.**
+  jest-expo's setup installs Expo's lazy globals in every environment, and from
+  Jest 30.4 teardown reads every global, running their `require()`s after the
+  test. Jest also refuses `module.register()` from 30.4, which uniwind's
+  `@tailwindcss/node` calls at load (`share-dev-bundle.spec.ts` clears it).
+- **expo-file-system 58 renamed the sync calls.** `write`, `copy`, `move` and a
+  handle's `writeBytes` now return promises; the sync forms are `writeSync`,
+  `copySync`, `moveSync`, `writeBytesSync`. The in-memory stand-in
+  (`expo-react/src/testing/memory-file-system.ts`) acts on the async forms only
+  after a microtask, so an un-awaited one leaves nothing written by the next
+  line and the spec fails — the production code switched to the sync forms at
+  every call site the bump turned into a floating promise.
+
 `watchman: false` appears in two places on purpose. Watchman's watch root here
 is the whole monorepo, so every run made each project `syncToNow` over the full
 tree; once the fsevents queue overflows, that sync never lands and jest burns

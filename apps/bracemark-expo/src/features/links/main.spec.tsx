@@ -161,11 +161,11 @@ const PANES = [
 
 test.each(PANES)(
   'showing $state, the pane is still a scroller that can put the keyboard down',
-  ({ links, selection, testID }) => {
+  async ({ links, selection, testID }) => {
     mockLinks = links;
     mockSelection = selection;
 
-    render(<Main />);
+    await render(<Main />);
 
     const pane = screen.getByTestId(testID);
     expect(pane.props.keyboardShouldPersistTaps).toBe('handled');
@@ -175,11 +175,11 @@ test.each(PANES)(
 
 // The control for the table above: the empty rows of it must be reading the
 // empty state, not a list that rendered with nothing in it.
-test('an empty view shows its message rather than an empty list', () => {
+test('an empty view shows its message rather than an empty list', async () => {
   mockLinks = [];
   mockSelection = { kind: 'none' };
 
-  render(<Main />);
+  await render(<Main />);
 
   expect(screen.getByText('No links match')).toBeTruthy();
   expect(screen.queryByTestId('links-list')).toBeNull();
@@ -200,77 +200,77 @@ const X = { kind: 'list', id: 'list-x' };
 const Y = { kind: 'list', id: 'list-y' };
 const paneSays = () => screen.getByTestId('lock-pane').props.children as string;
 
-test('"Lock now" on the list being shown puts the pane up without asking', () => {
+test('"Lock now" on the list being shown puts the pane up without asking', async () => {
   mockSelection = X;
-  const view = render(<Main />);
+  const view = await render(<Main />);
   expect(screen.queryByTestId('lock-pane')).toBeNull();
 
   mockLocked = new Set([X.id]);
   mockLockedByHand = new Set([X.id]);
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
 
   expect(paneSays()).toBe('quiet');
 });
 
 // The background auto-relock: same pane, same place, and the prompt on return is
 // the point of it.
-test('a list that relocks under the user, not by hand, still asks', () => {
+test('a list that relocks under the user, not by hand, still asks', async () => {
   mockSelection = X;
-  const view = render(<Main />);
+  const view = await render(<Main />);
 
   mockLocked = new Set([X.id]);
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
 
   expect(paneSays()).toBe('asks');
 });
 
 // Locked from the drawer while ANOTHER list was showing, then visited: the mark
 // is still on the lock, and it must not follow the user into an arrival.
-test('a list locked by hand and arrived at later asks like any other', () => {
+test('a list locked by hand and arrived at later asks like any other', async () => {
   mockSelection = Y;
-  const view = render(<Main />);
+  const view = await render(<Main />);
 
   mockLocked = new Set([X.id]);
   mockLockedByHand = new Set([X.id]);
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
   mockSelection = X;
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
 
   expect(paneSays()).toBe('asks');
 });
 
-test('leaving a list locked in place and coming back is an arrival again', () => {
+test('leaving a list locked in place and coming back is an arrival again', async () => {
   mockSelection = X;
-  const view = render(<Main />);
+  const view = await render(<Main />);
   mockLocked = new Set([X.id]);
   mockLockedByHand = new Set([X.id]);
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
   expect(paneSays()).toBe('quiet');
 
   mockSelection = Y;
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
   mockSelection = X;
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
 
   expect(paneSays()).toBe('asks');
 });
 
 // One locked list straight to another: a different lock, so a different pane —
 // not the first one's instance carrying its typed password across.
-test('each locked list gets a pane of its own', () => {
+test('each locked list gets a pane of its own', async () => {
   mockLocked = new Set([X.id, Y.id]);
   mockLockedByHand = new Set([X.id]);
   mockSelection = Y;
-  const view = render(<Main />);
+  const view = await render(<Main />);
   mockLocked = new Set([Y.id]);
   mockSelection = X;
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
   mockLocked = new Set([X.id, Y.id]);
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
   expect(paneSays()).toBe('quiet');
 
   mockSelection = Y;
-  view.rerender(<Main />);
+  await view.rerender(<Main />);
 
   expect(paneSays()).toBe('asks');
 });
@@ -282,21 +282,21 @@ test('each locked list gets a pane of its own', () => {
 // above `keyExtractor`; docs/client-queries.md). The same key across two renders
 // of ONE view is what the refresh pill and a local save rely on, hence both ways.
 describe('the row key', () => {
-  const keyInView = (viewId: number) => {
+  const keyInView = async (viewId: number) => {
     mockViewId = viewId;
     mockLinks = [link];
     mockSelection = { kind: 'none' };
-    render(<Main />);
-    cleanup();
+    await render(<Main />);
+    await cleanup();
     return mockKeyExtractor?.(link);
   };
 
-  it('differs for the same link in another view, so nothing anchors across the change', () => {
-    expect(keyInView(1)).not.toBe(keyInView(2));
+  it('differs for the same link in another view, so nothing anchors across the change', async () => {
+    expect(await keyInView(1)).not.toBe(await keyInView(2));
   });
 
-  it('holds within a view, so a re-read keeps its anchor', () => {
-    expect(keyInView(1)).toBe(keyInView(1));
+  it('holds within a view, so a re-read keeps its anchor', async () => {
+    expect(await keyInView(1)).toBe(await keyInView(1));
   });
 });
 
@@ -318,32 +318,32 @@ describe('a rail toggle on a wide window', () => {
   // Unmount first: RNTL's own cleanup is a top-level afterEach, which jest runs
   // after this one, so the pane would still be subscribed to the window and
   // re-render outside act (docs/testing.md, _an update that lands after act()_).
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     Dimensions.set({ window: phone, screen: phone });
   });
 
-  const toggled = (layout: string) => {
+  const toggled = async (layout: string) => {
     mockLayout = layout;
     mockLinks = [link];
     mockSelection = { kind: 'none' };
     mockDocked = true;
-    const view = render(<Main />);
+    const view = await render(<Main />);
     const docked = mockExtraData.at(-1);
     mockDocked = false;
-    view.rerender(<Main />);
+    await view.rerender(<Main />);
     return { docked, away: mockExtraData.at(-1) };
   };
 
-  test('re-renders no list row whose date column stays put', () => {
-    const { docked, away } = toggled('list');
+  test('re-renders no list row whose date column stays put', async () => {
+    const { docked, away } = await toggled('list');
     expect(docked).toBeDefined();
     expect(away).toBe(docked);
   });
 
   // Wider undocked, and so a column more: each cell narrower, every banner new.
-  test('re-renders the cards, whose banners follow the width', () => {
-    const { docked, away } = toggled('card');
+  test('re-renders the cards, whose banners follow the width', async () => {
+    const { docked, away } = await toggled('card');
     expect(away).not.toBe(docked);
     expect((away as { itemWidth: number }).itemWidth).not.toBe(
       (docked as { itemWidth: number }).itemWidth,
@@ -352,16 +352,16 @@ describe('a rail toggle on a wide window', () => {
   // The pane is the window less the rail's RESOLVED width, not a constant: at
   // 1180 a Wide rail leaves 1180 − 360 − 16 = 804 for two columns of 402, a
   // Narrow one 924 for two of 462. Subtract a fixed 280 and both get 442.
-  test("lays the cards out against the rail's stepped width", () => {
+  test("lays the cards out against the rail's stepped width", async () => {
     mockLayout = 'card';
     mockLinks = [link];
     mockSelection = { kind: 'none' };
     mockDocked = true;
     mockRailWidth = 360;
-    const view = render(<Main />);
+    const view = await render(<Main />);
     const wide = mockExtraData.at(-1) as { itemWidth: number };
     mockRailWidth = 240;
-    view.rerender(<Main />);
+    await view.rerender(<Main />);
     const narrow = mockExtraData.at(-1) as { itemWidth: number };
 
     expect(wide.itemWidth).toBe(402);

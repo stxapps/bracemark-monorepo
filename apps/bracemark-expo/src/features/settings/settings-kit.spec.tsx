@@ -11,7 +11,7 @@ import { SettingsRow } from './settings-kit';
 
 jest.mock('./scroll-host', () => ({ useSettingsScroll: () => null }));
 
-test('the action stays mounted as a footer comes and goes', () => {
+test('the action stays mounted as a footer comes and goes', async () => {
   let mounts = 0;
   function Action() {
     React.useEffect(() => {
@@ -28,9 +28,9 @@ test('the action stays mounted as a footer comes and goes', () => {
     />
   );
 
-  const { rerender } = render(row(false));
-  rerender(row(true));
-  rerender(row(false));
+  const { rerender } = await render(row(false));
+  await rerender(row(true));
+  await rerender(row(false));
 
   expect(mounts).toBe(1);
 });

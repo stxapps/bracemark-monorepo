@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react-native';
 
@@ -362,7 +362,7 @@ export function SettingsNotice({
   testID?: string;
   children: ReactNode;
 }) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ComponentRef<typeof View>>(null);
   const scroll = useSettingsScroll();
   // The message, when it is one, so a SECOND failure with different text scrolls
   // again — this component stays mounted across errors, so mounting alone would

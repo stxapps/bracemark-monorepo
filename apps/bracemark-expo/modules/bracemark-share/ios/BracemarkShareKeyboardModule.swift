@@ -99,6 +99,11 @@ public final class BracemarkShareKeyboardModule: Module {
 
     Events("onKeyboardGeometry")
 
+    // Whether the SYSTEM draws the sheet's card (share-keyboard.ts,
+    // `systemCard`). A constant, not an event: neither half of it changes while
+    // the extension runs.
+    Constant("systemCard") { Self.systemCard }
+
     OnCreate {
       let center = NotificationCenter.default
       // willChangeFrame covers show, hide and every reshape in between (the
@@ -134,6 +139,25 @@ public final class BracemarkShareKeyboardModule: Module {
       }
     }
   }
+
+  // ⚠ ON iOS 27, BUILT WITH THE iOS 27 SDK, THE HOST DRAWS AN OPAQUE CARD behind
+  // the extension — full height, from just under the status bar down — and
+  // nothing in this process can clear it: five attempts left it pixel for pixel
+  // the same (docs/dependency-upgrades.md, _the app-side blocker_, the
+  // `UIDesignRequiresCompatibility` bullet). Below either half of the condition
+  // the extension's `UIDesignRequiresCompatibility` key is honoured and the
+  // sheet is clear, so the panel floats over the dimmed host app as it always
+  // has: an Xcode 26 build on iOS 27, and an Xcode 27 build on iOS 26 (both
+  // checked on the simulator). So the sheet asks both: the OS it runs on, and
+  // the SDK it was built against, which Xcode stamps into every bundle's
+  // Info.plist as `DTPlatformVersion`. When both are 27 or later, the panel
+  // fills the card instead of floating at its foot (share-kit.tsx).
+  static let systemCard: Bool = {
+    guard #available(iOS 27, *) else { return false }
+    let sdk = Bundle.main.object(forInfoDictionaryKey: "DTPlatformVersion") as? String
+    let major = sdk.flatMap { Int($0.split(separator: ".").first ?? "") } ?? 0
+    return major >= 27
+  }()
 
   private func track(_ viewTag: Int, attempts: Int) {
     guard let view = appContext?.findView(withTag: viewTag, ofType: UIView.self) else {

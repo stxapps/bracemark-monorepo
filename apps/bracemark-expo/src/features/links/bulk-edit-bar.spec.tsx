@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { type HostInstance, View } from 'react-native';
 import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -27,7 +27,7 @@ jest.mock('@stxapps/expo-react', () => ({
   useLiveRead: () => mockPinnedIds.map((id) => ({ id })),
   usePinMutations: () => ({ pinMany: mockPinMany, unpinMany: mockUnpinMany }),
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('../../lib/window-class', () => ({ useWideWindow: () => false }));
 // The Move to dialog reads the list tree; nothing here opens it.
@@ -79,7 +79,9 @@ function deferred<T>() {
 beforeEach(() => {
   // The menu is placed from its trigger's measurement, which jest's View never
   // reports (components/ui/dropdown-menu.spec.tsx).
-  jest.spyOn(View.prototype, 'measure').mockImplementation((cb) => cb(0, 0, 32, 32, 300, 700));
+  jest
+    .spyOn(View.prototype as Pick<HostInstance, 'measure'>, 'measure')
+    .mockImplementation((cb) => cb(0, 0, 32, 32, 300, 700));
   mockSelectionId = DEFAULT_LIST_ID;
   mockPinnedIds = [];
   mockSelected = new Map();
@@ -102,9 +104,9 @@ const mount = (links: LinkView[]) =>
 const openMenu = () => fireEvent.press(screen.getByTestId('bulk-more'));
 
 describe('Delete copies', () => {
-  test('is disabled when no selected link keeps a copy', () => {
-    mount(select(link('a'), link('b')));
-    openMenu();
+  test('is disabled when no selected link keeps a copy', async () => {
+    await mount(select(link('a'), link('b')));
+    await openMenu();
 
     expect(screen.getByTestId('bulk-menu-delete-copies')).toBeDisabled();
   });
@@ -115,9 +117,9 @@ describe('Delete copies', () => {
     // with others under an advanced search that names Trash.
     const read = link('read', { readModeId: 'r1' });
     const trashed = link('trashed', { listId: TRASH_ID, screenshotId: 's1' });
-    mount(select(read, link('bare'), trashed));
-    openMenu();
-    fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
+    await mount(select(read, link('bare'), trashed));
+    await openMenu();
+    await fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
 
     expect(screen.getByText('Delete the copies kept with 2 links?')).toBeTruthy();
     expect(mockRemoveAllCopies).not.toHaveBeenCalled();
@@ -133,13 +135,13 @@ describe('Delete copies', () => {
     expect(screen.queryByText('Delete the copies kept with 2 links?')).toBeNull();
   });
 
-  test('"Keep them" closes the dialog and deletes nothing', () => {
-    mount(select(link('read', { readModeId: 'r1' })));
-    openMenu();
-    fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
+  test('"Keep them" closes the dialog and deletes nothing', async () => {
+    await mount(select(link('read', { readModeId: 'r1' })));
+    await openMenu();
+    await fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
     expect(screen.getByText('Delete the copies kept with 1 link?')).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Keep them'));
+    await fireEvent.press(screen.getByText('Keep them'));
 
     expect(screen.queryByText('Delete the copies kept with 1 link?')).toBeNull();
     expect(mockRemoveAllCopies).not.toHaveBeenCalled();
@@ -149,11 +151,11 @@ describe('Delete copies', () => {
   test('stays up, busy, until the removal resolves', async () => {
     const removal = deferred<number>();
     mockRemoveAllCopies.mockReturnValueOnce(removal.promise);
-    mount(select(link('read', { readModeId: 'r1' })));
-    openMenu();
-    fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
+    await mount(select(link('read', { readModeId: 'r1' })));
+    await openMenu();
+    await fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
 
-    fireEvent.press(screen.getByTestId('bulk-delete-copies-submit'));
+    await fireEvent.press(screen.getByTestId('bulk-delete-copies-submit'));
 
     expect(screen.getByText('Deleting…')).toBeTruthy();
     // Disabled, so a second press while busy can't start a second removal.
@@ -171,14 +173,14 @@ describe('Pin and Unpin', () => {
   test('hand the batched mutation every eligible link at once, in selection order', async () => {
     const [a, b, c] = select(link('a'), link('b'), link('c'));
     mockPinnedIds = [linkIdOf(b)];
-    mount([a, b, c]);
+    await mount([a, b, c]);
 
-    openMenu();
+    await openMenu();
     await act(async () => fireEvent.press(screen.getByTestId('bulk-menu-pin')));
     expect(mockPinMany).toHaveBeenCalledTimes(1);
     expect(mockPinMany.mock.calls[0][0].map(linkIdOf)).toEqual([linkIdOf(a), linkIdOf(c)]);
 
-    openMenu();
+    await openMenu();
     await act(async () => fireEvent.press(screen.getByTestId('bulk-menu-unpin')));
     expect(mockUnpinMany).toHaveBeenCalledTimes(1);
     expect(mockUnpinMany.mock.calls[0][0].map(linkIdOf)).toEqual([linkIdOf(b)]);

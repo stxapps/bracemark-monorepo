@@ -117,10 +117,10 @@ async function seedEverything(): Promise<void> {
   });
   // A decrypted `files/` blob on disk — the member no database assertion can see.
   ensureDataFilesDir();
-  dataFileFor('files/f_1.enc').write('decrypted preview bytes');
+  dataFileFor('files/f_1.enc').writeSync('decrypted preview bytes');
   // And the cache dir, which is not even under the app's own directories: an export of
   // the whole library, waiting there for a share sheet that closed long ago.
-  newExportFile('Bracemark backup 2026-01-01.zip').write('the whole library');
+  newExportFile('Bracemark backup 2026-01-01.zip').writeSync('the whole library');
 }
 
 // What is left on this device, table by table plus the filesystem. One snapshot, so a

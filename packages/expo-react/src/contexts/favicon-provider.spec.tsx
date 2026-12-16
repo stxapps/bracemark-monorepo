@@ -123,9 +123,9 @@ async function drain() {
 async function mount(rows: string[], saved: string[] = NONE): Promise<RenderResult> {
   // `render` and `rerender` wrap themselves in `act`; wrapping them again leaves the test
   // renderer looking unmounted (RNTL reads `.root` off the result it just built).
-  const result = render(tree(NONE, NONE));
+  const result = await render(tree(NONE, NONE));
   await settle();
-  result.rerender(tree(rows, saved));
+  await result.rerender(tree(rows, saved));
   await settle();
   return result;
 }
@@ -171,7 +171,7 @@ describe('the favicon queue, and what the gesture exempts', () => {
     expect(burst.length).toBeLessThan(HOSTS.length);
 
     mockMode = 'saves';
-    rerender(tree(HOSTS, NONE));
+    await rerender(tree(HOSTS, NONE));
     await settle();
     await drain();
 
@@ -186,7 +186,7 @@ describe('the favicon queue, and what the gesture exempts', () => {
     expect(fetched().length).toBeLessThan(HOSTS.length);
 
     mockMode = 'saves';
-    rerender(tree(HOSTS, NONE));
+    await rerender(tree(HOSTS, NONE));
     await settle();
     await drain();
 
@@ -204,13 +204,13 @@ describe('the favicon queue, and what the gesture exempts', () => {
     expect(burst.length).toBeLessThan(HOSTS.length);
 
     mockMode = 'saves';
-    rerender(tree(HOSTS, NONE));
+    await rerender(tree(HOSTS, NONE));
     await settle();
     await drain();
     expect(fetched()).toEqual(burst);
 
     mockMode = 'all';
-    rerender(tree(HOSTS, NONE));
+    await rerender(tree(HOSTS, NONE));
     await settle();
     await drain();
 
@@ -235,7 +235,7 @@ describe('the favicon queue, and what the gesture exempts', () => {
     expect(mockReadFavicon).toHaveBeenCalledTimes(1);
 
     mockMode = 'saves';
-    rerender(tree(['example.com'], NONE));
+    await rerender(tree(['example.com'], NONE));
     await act(async () => answerRead(undefined));
     await drain();
 
@@ -244,7 +244,7 @@ describe('the favicon queue, and what the gesture exempts', () => {
 
     // Forgotten, so the mode coming back fills it in.
     mockMode = 'all';
-    rerender(tree(['example.com'], NONE));
+    await rerender(tree(['example.com'], NONE));
     await settle();
     await drain();
 
@@ -265,7 +265,7 @@ describe('the favicon queue, and what the gesture exempts', () => {
     expect(mockReadFavicon).toHaveBeenCalledTimes(1);
 
     mockMode = 'saves';
-    rerender(tree(NONE, ['example.com']));
+    await rerender(tree(NONE, ['example.com']));
     await act(async () => answerRead(undefined));
     await drain();
 
@@ -363,9 +363,9 @@ describe('the drain ends with the provider', () => {
           resolve = done;
         }),
     );
-    const result = render(tree(['example.com'], NONE));
+    const result = await render(tree(['example.com'], NONE));
     expect(mockReadFavicon).toHaveBeenCalledTimes(1);
-    result.unmount();
+    await result.unmount();
     await act(async () => {
       jest.runAllTicks();
       resolve(undefined);
@@ -398,7 +398,7 @@ describe('the drain ends with the provider', () => {
     // The cap held the tail back, or this would assert nothing.
     expect(sentBefore).toBeLessThan(HOSTS.length);
 
-    result.unmount();
+    await result.unmount();
     await drain();
 
     expect(fetched().length).toBe(sentBefore);
@@ -412,7 +412,7 @@ describe('the drain ends with the provider', () => {
     const result = await mount(['example.com']);
     expect(answers).toHaveLength(1);
 
-    result.unmount();
+    await result.unmount();
     answers[0]?.(iconBytes);
     await drain();
 
@@ -427,7 +427,7 @@ describe('the drain ends with the provider', () => {
   // commit and never re-asks, since those hosts stay marked handled. Asked in the
   // FIRST commit here, unlike `mount` above, because that is the ordering at stake.
   it('keeps draining through StrictMode, for rows that asked in the first commit', async () => {
-    render(<StrictMode>{tree(HOSTS, NONE)}</StrictMode>);
+    await render(<StrictMode>{tree(HOSTS, NONE)}</StrictMode>);
     await settle();
     await drain();
 
@@ -493,9 +493,9 @@ describe('a queued host belongs to the account that asked for it', () => {
   ])(
     'neither fetches nor writes the previous account’s queue for the next one — %s',
     async (_entryPoint, asking) => {
-      const result = render(tree(NONE, NONE));
+      const result = await render(tree(NONE, NONE));
       await settle();
-      result.rerender(asking(HOSTS));
+      await result.rerender(asking(HOSTS));
       await settle();
       const burst = fetched();
       // The first burst is answered and written, and the cap held a tail back: still
@@ -507,7 +507,7 @@ describe('a queued host belongs to the account that asked for it', () => {
       // The switch, and in the same commit the new account asks for a host of its own —
       // which pumps before the provider's effect has dropped alice's tail.
       mockUsername = 'bob';
-      result.rerender(asking([...HOSTS, 'bobs.example']));
+      await result.rerender(asking([...HOSTS, 'bobs.example']));
       await drain();
 
       // Not one of alice's queued hosts was contacted after she was gone, and bob's own
@@ -532,7 +532,7 @@ describe('a queued host belongs to the account that asked for it', () => {
     expect(answers).toHaveLength(1);
 
     mockUsername = 'bob';
-    result.rerender(tree(['example.com'], NONE));
+    await result.rerender(tree(['example.com'], NONE));
     answers[0]?.(iconBytes);
     await drain();
 

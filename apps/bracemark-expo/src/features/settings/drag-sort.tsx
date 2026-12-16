@@ -53,7 +53,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, type LayoutChangeEvent, Platform, View } from 'react-native';
-import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, type LegacyPanGesture } from 'react-native-gesture-handler';
 import Animated, {
   clamp,
   type DerivedValue,
@@ -149,7 +149,7 @@ export interface DragSortOptions {
 }
 
 export interface DragSortRow {
-  pan: PanGesture;
+  pan: LegacyPanGesture;
   style: ReturnType<typeof useAnimatedStyle>;
   onLayout: (e: LayoutChangeEvent) => void;
 }
@@ -625,12 +625,12 @@ export function useDragRow(core: DragRowCore, index: number): DragSortRow {
 
 // The wrapper every draggable row renders as. Uniwind styles reanimated
 // components directly, so `className` works exactly as it does on a plain View.
-export const DragRow = Animated.View;
+export const DragRow: typeof Animated.View = Animated.View;
 
 // The grip. Same footprint as the row's other controls, and the ONLY thing
 // carrying the pan — web puts its dnd listeners only on the grip for the same
 // reason: everything else in the row stays immediately tappable.
-export function DragHandle({ pan }: { pan: PanGesture }) {
+export function DragHandle({ pan }: { pan: LegacyPanGesture }) {
   return (
     <GestureDetector gesture={pan}>
       <View

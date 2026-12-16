@@ -71,7 +71,7 @@ jest.mock('../sync/engine', () => ({
 const wrapper = ({ children }: { children: ReactNode }) => <SyncProvider>{children}</SyncProvider>;
 
 async function readySync() {
-  const hook = renderHook(() => useSync(), { wrapper });
+  const hook = await renderHook(() => useSync(), { wrapper });
   // Reaching 'ready' kicks one cycle of its own; start counting after it.
   await waitFor(() => expect(hook.result.current.storeStatus).toBe('ready'));
   await waitFor(() => expect(hook.result.current.bgSyncStatus).toBe('idle'));
@@ -91,7 +91,7 @@ beforeEach(() => {
 it('marks a local write for requestSync', async () => {
   const { result } = await readySync();
   const before = result.current.localWriteNonce;
-  act(() => result.current.requestSync());
+  await act(() => result.current.requestSync());
   expect(result.current.localWriteNonce).toBe(before + 1);
   expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(result.current.bgSyncStatus).toBe('idle'));
@@ -100,7 +100,7 @@ it('marks a local write for requestSync', async () => {
 it('runs the same cycle for syncNow without marking a local write', async () => {
   const { result } = await readySync();
   const before = result.current.localWriteNonce;
-  act(() => result.current.syncNow());
+  await act(() => result.current.syncNow());
   expect(result.current.localWriteNonce).toBe(before);
   expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(result.current.bgSyncStatus).toBe('idle'));
@@ -126,7 +126,7 @@ describe('syncAndWait', () => {
     let settled = false;
 
     let wait!: Promise<void>;
-    act(() => {
+    await act(() => {
       wait = result.current.syncAndWait().then(() => {
         settled = true;
       });
@@ -165,7 +165,7 @@ describe('syncAndWait', () => {
 // pull, and never at startup — where it would wait on the data store.
 it('claims the account before a first sync, and only then', async () => {
   mockFirstSyncDone = false;
-  const { result } = renderHook(() => useSync(), { wrapper });
+  const { result } = await renderHook(() => useSync(), { wrapper });
 
   await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
   expect(mockClaim).toHaveBeenCalledWith('alice');
@@ -189,12 +189,12 @@ describe('while the session is expired', () => {
   });
 
   it('keeps the store open and runs no cycle, not even for a local write', async () => {
-    const { result } = renderHook(() => useSync(), { wrapper });
+    const { result } = await renderHook(() => useSync(), { wrapper });
 
     await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
     expect(result.current.bgSyncStatus).toBe('paused');
-    act(() => result.current.requestSync());
-    act(() => result.current.syncNow());
+    await act(() => result.current.requestSync());
+    await act(() => result.current.syncNow());
 
     expect(mockRunIncrementalSync).not.toHaveBeenCalled();
     // The edit is still marked, so the read edge shows it at once.
@@ -203,7 +203,7 @@ describe('while the session is expired', () => {
 
   // Nothing to wait for: the sign-out flow goes straight on to the question.
   it('settles syncAndWait at once, with no cycle', async () => {
-    const { result } = renderHook(() => useSync(), { wrapper });
+    const { result } = await renderHook(() => useSync(), { wrapper });
     await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
 
     await expect(result.current.syncAndWait()).resolves.toBeUndefined();
@@ -215,7 +215,7 @@ describe('while the session is expired', () => {
   // incomplete, so the gate stays closed and says what will finish it.
   it('holds the gate on a first sync that never finished', async () => {
     mockFirstSyncDone = false;
-    const { result } = renderHook(() => useSync(), { wrapper });
+    const { result } = await renderHook(() => useSync(), { wrapper });
 
     await waitFor(() => expect(result.current.storeStatus).toBe('error'));
     expect(result.current.lastError).toMatch(/sign/i);
@@ -235,11 +235,11 @@ it.each(['resolve', 'reject'] as const)(
           reject = no;
         }),
     );
-    const { result, rerender } = renderHook(() => useSync(), { wrapper });
+    const { result, rerender } = await renderHook(() => useSync(), { wrapper });
     await waitFor(() => expect(result.current.bgSyncStatus).toBe('syncing'));
 
     mockSessionState = 'expired';
-    rerender(undefined);
+    await rerender(undefined);
     await waitFor(() => expect(result.current.bgSyncStatus).toBe('paused'));
     await act(async () => {
       if (settlement === 'resolve') resolve({ blocked: false, blockedCount: 0 });
@@ -259,7 +259,7 @@ it.each(['resolve', 'reject'] as const)(
 describe('one record per cycle', () => {
   it('hands the initial pull the record’s key and a client bound to it', async () => {
     mockFirstSyncDone = false;
-    const { result } = renderHook(() => useSync(), { wrapper });
+    const { result } = await renderHook(() => useSync(), { wrapper });
     await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
 
     expect(mockRunInitialSync).toHaveBeenCalledWith(
@@ -275,7 +275,7 @@ describe('one record per cycle', () => {
     const resumed = { ...ALICE, token: 'tok-2', generation: 'gen-2', encryptionKey: {} };
     mockSession = resumed;
 
-    act(() => result.current.syncNow());
+    await act(() => result.current.syncNow());
 
     expect(mockRunIncrementalSync).toHaveBeenCalledWith(
       expect.objectContaining({ encryptionKey: resumed.encryptionKey, api: { boundTo: resumed } }),
@@ -354,7 +354,7 @@ describe('retrying a failed cycle', () => {
     mockRunIncrementalSync
       .mockImplementationOnce(() => new Promise((_, reject) => void (fail = reject)))
       .mockImplementationOnce(() => new Promise((resolve) => void (land = resolve)));
-    act(() => result.current.syncNow());
+    await act(() => result.current.syncNow());
     await act(async () => {
       backToApp();
     });
@@ -410,7 +410,7 @@ describe('a first sync that failed', () => {
     jest.useFakeTimers();
     mockFirstSyncDone = false;
     mockRunInitialSync.mockImplementationOnce(() => Promise.reject(new ApiError(503, '')));
-    const { result } = renderHook(() => useSync(), { wrapper });
+    const { result } = await renderHook(() => useSync(), { wrapper });
 
     await waitFor(() => expect(result.current.initialSyncRetrying).toBe(true));
     await act(() =>

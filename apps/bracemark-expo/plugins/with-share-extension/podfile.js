@@ -27,13 +27,18 @@ const { shareExtensionNames } = require('./util');
 // would unregister Screens' and Gesture Handler's components from the APP.
 // Filtering the list after it has been written leaves that file the app's.
 //
-// Why filter at all: one of them is worse than dead weight. The sheet's Save
-// path loads react-native-quick-crypto, whose react-native-nitro-modules runs
+// Why filter at all: a linked library costs the extension's binary and, for an
+// Expo module, its instantiation at start, against a 120MB cap
+// (docs/share-sheet.md, _the share extension has almost no memory to spare_,
+// rule 3). Worklets was the one that mattered most: the sheet's Save path loads
+// react-native-quick-crypto, whose react-native-nitro-modules runs
 // `installWorkletsSupport()` on import — a try/catch'd `require` of
-// react-native-worklets. With Worklets linked, that require installs its
-// TurboModule, and `WorkletsModuleProxy`'s constructor builds a whole second
-// Hermes runtime in a process with a 120MB cap (docs/share-sheet.md, _the share
-// extension has almost no memory to spare_, rule 3).
+// react-native-worklets — and with Worklets linked, that require installs its
+// TurboModule and `WorkletsModuleProxy`'s constructor builds a whole second
+// Hermes runtime. From SDK 58 it can't be filtered here (Reanimated 4.7
+// registers a Fabric component — the ⚠ below — and its pod depends on
+// Worklets'), so the share bundle resolves react-native-worklets empty instead
+// (metro.config.js, _the share bundle never loads react-native-worklets_).
 //
 // ⚠ WHICH IS ALSO WHY THAT LIST IS SHORT. Codegen's
 // `RCTThirdPartyComponentsProvider`, which both targets link, is an

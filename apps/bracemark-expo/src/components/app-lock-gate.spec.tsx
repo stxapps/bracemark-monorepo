@@ -59,16 +59,16 @@ beforeEach(() => {
   mockAppLock = { exists: true, unlocked: false, biometric: false, lockedByHand: false };
 });
 
-test('a cold start behind the lock never mounts the app', () => {
-  render(tree());
+test('a cold start behind the lock never mounts the app', async () => {
+  await render(tree());
 
   expect(screen.getByText('Lock pane')).toBeTruthy();
   expect(mounts).toBe(0);
 });
 
-test('checking shows neither the app nor the pane', () => {
+test('checking shows neither the app nor the pane', async () => {
   mockStatus = 'checking';
-  render(tree());
+  await render(tree());
 
   expect(screen.queryByText('Lock pane')).toBeNull();
   expect(mounts).toBe(0);
@@ -76,21 +76,21 @@ test('checking shows neither the app nor the pane', () => {
 
 // The regression: relocking a live app used to unmount the (app) navigator, and
 // remounting it on unlock left a blank screen (LOCK-APP-002).
-test('a relock hides the app without unmounting it, and the unlock shows the same instance', () => {
-  const view = render(tree());
+test('a relock hides the app without unmounting it, and the unlock shows the same instance', async () => {
+  const view = await render(tree());
   mockAppLock = { ...mockAppLock, unlocked: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(mounts).toBe(1);
   expect(screen.queryByText('Lock pane')).toBeNull();
 
   mockAppLock = { ...mockAppLock, unlocked: false };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('Lock pane')).toBeTruthy();
   expect(screen.getByText('The app', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.queryByText('The app')).toBeNull();
 
   mockAppLock = { ...mockAppLock, unlocked: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.queryByText('Lock pane')).toBeNull();
   expect(screen.getByText('The app')).toBeTruthy();
   expect(mounts).toBe(1);
@@ -102,17 +102,17 @@ test('a relock hides the app without unmounting it, and the unlock shows the sam
 // ui/overlays-under-relock.spec.tsx). Drop the provider, or feed it a constant,
 // and a menu left open over a relock stays up over the pane — the gate spec
 // above stays green, since the app itself is still hidden.
-test('a relock tells what the app opened that it is covered, and the unlock that it is not', () => {
+test('a relock tells what the app opened that it is covered, and the unlock that it is not', async () => {
   mockAppLock = { ...mockAppLock, unlocked: true };
-  const view = render(tree());
+  const view = await render(tree());
   expect(screen.getByText('uncovered')).toBeTruthy();
 
   mockAppLock = { ...mockAppLock, unlocked: false };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('covered', { includeHiddenElements: true })).toBeTruthy();
 
   mockAppLock = { ...mockAppLock, unlocked: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('uncovered')).toBeTruthy();
 });
 
@@ -121,23 +121,23 @@ test('a relock tells what the app opened that it is covered, and the unlock that
 // overlay re-presented into that commit came back laid out around a keyboard
 // that then went away (the advanced-search sheet's footer, stranded a
 // keyboard's height up the screen on Android).
-test('an unlock keeps the app covered until the keyboard it was typed on is down', () => {
+test('an unlock keeps the app covered until the keyboard it was typed on is down', async () => {
   let keyboardUp = true;
   (useKeyboardState as jest.Mock).mockImplementation((select: (s: object) => unknown) =>
     select({ isVisible: keyboardUp }),
   );
   mockAppLock = { ...mockAppLock, unlocked: true };
-  const view = render(tree());
+  const view = await render(tree());
   mockAppLock = { ...mockAppLock, unlocked: false };
-  view.rerender(tree());
+  await view.rerender(tree());
 
   mockAppLock = { ...mockAppLock, unlocked: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('The app')).toBeTruthy();
   expect(screen.getByText('covered')).toBeTruthy();
 
   keyboardUp = false;
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('uncovered')).toBeTruthy();
 });
 
@@ -147,19 +147,19 @@ test('an unlock keeps the app covered until the keyboard it was typed on is down
 // (docs/locks.md, _a hand relock does not ask to be undone_). A cold start and
 // the background auto-relock are the other two ways the pane goes up, and both
 // meet someone who wants in. The pane's side is lock-pane.spec.tsx.
-test('the pane asks for the unlock unless the app was locked by hand', () => {
-  const view = render(tree());
+test('the pane asks for the unlock unless the app was locked by hand', async () => {
+  const view = await render(tree());
   expect(screen.getByText('asks')).toBeTruthy();
 
   mockAppLock = { ...mockAppLock, unlocked: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   mockAppLock = { ...mockAppLock, unlocked: false, lockedByHand: true };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('quiet')).toBeTruthy();
 
   mockAppLock = { ...mockAppLock, unlocked: true, lockedByHand: false };
-  view.rerender(tree());
+  await view.rerender(tree());
   mockAppLock = { ...mockAppLock, unlocked: false };
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(screen.getByText('asks')).toBeTruthy();
 });

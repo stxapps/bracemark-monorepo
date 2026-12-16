@@ -12,4 +12,12 @@
 // vitest-based projects (bracemark-api) don't need this — esbuild handles ESM.
 // `lucide-react-native` is bracemark-expo's icon set (the RN sibling of the web
 // apps' `lucide-react`), pulled in by any spec that renders a real screen.
-module.exports = ['fractional-indexing', '@noble/ed25519', 'lucide-react-native'];
+// `standard-navigation` is expo-router's own dependency from SDK 58 (React
+// Navigation's shared navigator API, nested under expo-router), reached by
+// every spec that imports expo-router.
+module.exports = [
+  'fractional-indexing',
+  '@noble/ed25519',
+  'lucide-react-native',
+  'standard-navigation',
+];

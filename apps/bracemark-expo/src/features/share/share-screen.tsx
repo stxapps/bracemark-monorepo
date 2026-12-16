@@ -81,6 +81,7 @@ import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
 import { apiClient } from '../../lib/api-client';
 import { closeShareSheet } from './share-host';
+import { systemCard } from './share-keyboard';
 import { ShareHeader, ShareNotice, ShareRow, ShareRowGroup, ShareSheet } from './share-kit';
 import { ShareListPicker } from './share-list-picker';
 import type { SharePayload } from './share-payload';
@@ -116,7 +117,12 @@ const SAVED_DISMISS_MS = 1200;
 // It also happens to be what the row is FOR (the header's point 2): a row
 // showing twenty chips has stopped being a summary, and the picker behind it is
 // where the full set is seen and changed.
-const MAX_TAG_CHIPS = 6;
+//
+// Where the system draws the card (iOS 27, `systemCard`), the compose screen is
+// top-aligned in a card that runs the screen's height, so the slack the bound
+// protects is a screen's worth, not a few rows': twice the chips, still a
+// summary rather than the picker.
+const MAX_TAG_CHIPS = systemCard ? 12 : 6;
 
 export function ShareScreen({ url, title, readModeFile }: SharePayload) {
   // The link's id, minted ONCE for this sheet rather than per Save attempt.
@@ -453,9 +459,20 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
     );
   }
 
+  // The one Save, in either of its two places: under the rows, where the thumb
+  // is on a sheet anchored to the bottom of the screen; or, where the system
+  // draws a full-height card (`systemCard`), at the right of the header's top
+  // bar — the iOS place for a full-screen sheet's action — `sm` to fit the
+  // header's h-9 (share-kit.tsx, ShareHeader).
+  const save = (size: 'sm' | 'lg') => (
+    <Button testID="share-add" size={size} disabled={phase === 'saving'} onPress={onSave}>
+      <Text>{phase === 'saving' ? 'Saving…' : 'Save'}</Text>
+    </Button>
+  );
+
   return (
     <ShareSheet memoryLabel="compose">
-      <ShareHeader />
+      <ShareHeader trailing={systemCard ? save('sm') : undefined} />
       <ShareSpecimen url={url} title={title} />
 
       <ShareRowGroup>
@@ -527,9 +544,7 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
           take as a class — the previous hardcoded white vanished into the light
           grey this button is in dark mode. "Saving…" is also what the browser
           extension's Save button says. */}
-      <Button testID="share-add" size="lg" disabled={phase === 'saving'} onPress={onSave}>
-        <Text>{phase === 'saving' ? 'Saving…' : 'Save'}</Text>
-      </Button>
+      {!systemCard && save('lg')}
     </ShareSheet>
   );
 }

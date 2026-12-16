@@ -3,9 +3,9 @@ import { fireEvent, render } from '@testing-library/react-native';
 
 import { TagPickerCreateRow, TagPickerItem } from './tag-picker-rows';
 
-test('renders full-width checkbox rows with persistent checked state', () => {
+test('renders full-width checkbox rows with persistent checked state', async () => {
   const onToggle = jest.fn();
-  const { getByTestId } = render(
+  const { getByTestId } = await render(
     <>
       <TagPickerItem
         row={{ id: 'reading', name: 'Reading', selected: true }}
@@ -22,20 +22,20 @@ test('renders full-width checkbox rows with persistent checked state', () => {
 
   expect(getByTestId('tag-reading').props.accessibilityState.checked).toBe(true);
   expect(getByTestId('tag-work').props.accessibilityState.checked).toBe(false);
-  fireEvent.press(getByTestId('tag-work'));
+  await fireEvent.press(getByTestId('tag-work'));
   expect(onToggle).toHaveBeenCalledWith('work');
 });
 
-test('the Create row names what it will create, and holds while a create lands', () => {
+test('the Create row names what it will create, and holds while a create lands', async () => {
   const onCreate = jest.fn();
-  const { getByText, getByRole, rerender } = render(
+  const { getByText, getByRole, rerender } = await render(
     <TagPickerCreateRow name="Reading" onCreate={onCreate} />,
   );
   expect(getByText('Create “Reading”')).toBeTruthy();
-  fireEvent.press(getByRole('button', { name: 'Create tag Reading' }));
+  await fireEvent.press(getByRole('button', { name: 'Create tag Reading' }));
   expect(onCreate).toHaveBeenCalledTimes(1);
 
-  rerender(<TagPickerCreateRow name="Reading" creating onCreate={onCreate} />);
-  fireEvent.press(getByRole('button', { name: 'Create tag Reading' }));
+  await rerender(<TagPickerCreateRow name="Reading" creating onCreate={onCreate} />);
+  await fireEvent.press(getByRole('button', { name: 'Create tag Reading' }));
   expect(onCreate).toHaveBeenCalledTimes(1);
 });

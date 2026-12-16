@@ -39,7 +39,7 @@ import { useCappedFontScale } from '../../lib/font-scale';
 import { openWayback } from '../../lib/open-url';
 import { ReaderTopbar, type ReaderTopbarAction } from '../reader/topbar';
 import { isCaptureNavigationAllowed } from './capture-navigation';
-import { usePageCapture } from './use-page-capture';
+import { type CaptureWebView, usePageCapture } from './use-page-capture';
 
 // The capture screen — the browser extension's popup, rebuilt around a WebView: the
 // saved page, open, with two actions under it. _Keep a copy_ keeps its article as a
@@ -246,7 +246,7 @@ export function CaptureScreen({ linkId }: { linkId: string }) {
     ['items'],
   );
 
-  const webview = useRef<WebView>(null);
+  const webview = useRef<CaptureWebView>(null);
   const page = usePageCapture(webview);
   const keepRowBasis =
     Math.ceil(KEEP_ROW_LABEL_ROOM * useCappedFontScale()) + KEEP_ROW_BUTTON_CHROME;
@@ -401,7 +401,7 @@ export function CaptureScreen({ linkId }: { linkId: string }) {
     const plus = PLAN_LABELS.plus;
     body = (
       <>
-        <WebView
+        <WebView<Record<never, never>>
           ref={webview}
           testID="capture-webview"
           source={{ uri: sourceUri as string }}

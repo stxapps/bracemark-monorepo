@@ -69,9 +69,9 @@ async function release(fileId: string): Promise<void> {
 }
 
 // Every render is recorded, not just the settled one: the defect was a single commit.
-function renderSlot(fileId: string | undefined) {
+async function renderSlot(fileId: string | undefined) {
   const seen: { fileId: string | undefined; uri: string | null | undefined }[] = [];
-  const view = renderHook(
+  const view = await renderHook(
     (props: { fileId: string | undefined }) => {
       const uri = useImageFileUri(props.fileId);
       seen.push({ fileId: props.fileId, uri });
@@ -122,11 +122,11 @@ describe('a recycled row', () => {
   it("reports in flight for the next link, never the previous link's uri", async () => {
     mockLocal.add('f_first');
     mockLocal.add('f_second');
-    const { result, rerender, urisFor } = renderSlot('f_first');
+    const { result, rerender, urisFor } = await renderSlot('f_first');
     await waitFor(() => expect(result.current).toBe(mockUriFor('f_first')));
 
     hold('f_second');
-    rerender({ fileId: 'f_second' });
+    await rerender({ fileId: 'f_second' });
     expect(result.current).toBeUndefined();
     await release('f_second');
 
@@ -140,10 +140,10 @@ describe('a recycled row', () => {
   // the previous photo nor a blank beat in front of it.
   it('reports no image at once for a link without one', async () => {
     mockLocal.add('f_first');
-    const { result, rerender, urisFor } = renderSlot('f_first');
+    const { result, rerender, urisFor } = await renderSlot('f_first');
     await waitFor(() => expect(result.current).toBe(mockUriFor('f_first')));
 
-    rerender({ fileId: undefined });
+    await rerender({ fileId: undefined });
     await settle();
 
     expect(urisFor(undefined)).toEqual(urisFor(undefined).map(() => null));
@@ -156,7 +156,7 @@ describe('the two sentinels', () => {
   // is `null` (fall back and fetch), and it must not be mistaken for still loading.
   it('is undefined while the read is in flight and null once it resolves empty', async () => {
     hold('f_remote');
-    const { result } = renderSlot('f_remote');
+    const { result } = await renderSlot('f_remote');
     expect(result.current).toBeUndefined();
 
     await release('f_remote');
@@ -172,13 +172,13 @@ describe('the request', () => {
   // the provider not caught it. It asks only once its own read resolves empty.
   it('asks for content on its own answer, not while that answer is in flight', async () => {
     jest.useFakeTimers();
-    const { rerender } = renderSlot('f_remote');
+    const { rerender } = await renderSlot('f_remote');
     await passSettleDelay();
     expect(mockRequestFileContent).toHaveBeenCalledWith('f_remote');
     mockRequestFileContent.mockClear();
 
     hold('f_also_remote');
-    rerender({ fileId: 'f_also_remote' });
+    await rerender({ fileId: 'f_also_remote' });
     await passSettleDelay();
     expect(mockRequestFileContent).not.toHaveBeenCalled();
 
@@ -190,9 +190,9 @@ describe('the request', () => {
   it('never asks for a local image, or for a link without one', async () => {
     jest.useFakeTimers();
     mockLocal.add('f_first');
-    const { rerender } = renderSlot('f_first');
+    const { rerender } = await renderSlot('f_first');
     await passSettleDelay();
-    rerender({ fileId: undefined });
+    await rerender({ fileId: undefined });
     await passSettleDelay();
 
     expect(mockRequestFileContent).not.toHaveBeenCalled();

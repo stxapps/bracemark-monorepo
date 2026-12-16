@@ -71,14 +71,14 @@ const typeUsername = (value = USERNAME) =>
   fireEvent.changeText(screen.getByLabelText('Username'), value);
 const press = async () => {
   await act(async () => {
-    fireEvent.press(submitButton());
+    await fireEvent.press(submitButton());
   });
 };
 
 describe('CreateAccountForm (native) — one step', () => {
   it('creates with the generated words, canonical name, and no recovery code', async () => {
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     const words = passwordField().props.value as string;
     expect(words).toMatch(/^[a-z]+(-[a-z]+){6}$/);
 
@@ -89,22 +89,22 @@ describe('CreateAccountForm (native) — one step', () => {
   });
 
   it('creates with a password typed over the words', async () => {
-    render(<CreateAccountForm />);
-    typeUsername();
-    fireEvent.changeText(passwordField(), STRONG);
+    await render(<CreateAccountForm />);
+    await typeUsername();
+    await fireEvent.changeText(passwordField(), STRONG);
 
     await press();
 
     expect(createAccount).toHaveBeenCalledWith({ username: 'wit_e2e', password: STRONG });
   });
 
-  it('holds the button until both lines pass', () => {
-    render(<CreateAccountForm />);
+  it('holds the button until both lines pass', async () => {
+    await render(<CreateAccountForm />);
     expect(submitButton()).toBeDisabled();
-    typeUsername();
+    await typeUsername();
     expect(submitButton()).toBeEnabled();
     mockGuessesLog10 = 10;
-    fireEvent.changeText(passwordField(), 'password password password');
+    await fireEvent.changeText(passwordField(), 'password password password');
     expect(submitButton()).toBeDisabled();
   });
 
@@ -112,8 +112,8 @@ describe('CreateAccountForm (native) — one step', () => {
   // same name would come back as UsernameTakenError on an account just made.
   it('sends nothing while a create is in flight', async () => {
     isPending = true;
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     await press();
     expect(createAccount).not.toHaveBeenCalled();
     expect(screen.getByText(CREATE_ACCOUNT_COPY.creating)).toBeTruthy();
@@ -123,8 +123,8 @@ describe('CreateAccountForm (native) — one step', () => {
 describe('CreateAccountForm (native) — failures', () => {
   it('says a username taken at the last moment under the username', async () => {
     createAccount.mockRejectedValue(new UsernameTakenError());
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     await press();
     expect(screen.getByText(/taken/i)).toBeTruthy();
     expect(submitButton()).toBeDisabled();
@@ -132,8 +132,8 @@ describe('CreateAccountForm (native) — failures', () => {
 
   it('announces any other failure under the button', async () => {
     createAccount.mockRejectedValue(new Error('network'));
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Could not create account. Please try again.',
@@ -143,8 +143,8 @@ describe('CreateAccountForm (native) — failures', () => {
 
   it('says to come back tomorrow when the network has reached its daily cap', async () => {
     createAccount.mockRejectedValue(new SignupLimitedError());
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent(CREATE_ACCOUNT_COPY.signupLimited);
   });
@@ -153,8 +153,8 @@ describe('CreateAccountForm (native) — failures', () => {
   // generated words stay in the field to be saved.
   it('says the account was made and keeps the password when no session came with it', async () => {
     createAccount.mockRejectedValue(new AccountCreatedSignInFailedError());
-    render(<CreateAccountForm />);
-    typeUsername();
+    await render(<CreateAccountForm />);
+    await typeUsername();
     const words = passwordField().props.value;
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent(CREATE_ACCOUNT_COPY.signInFailed);
@@ -163,8 +163,8 @@ describe('CreateAccountForm (native) — failures', () => {
 });
 
 describe('CreateAccountForm (native) — what a password manager reads', () => {
-  it('is a username ahead of a masked new password', () => {
-    render(<CreateAccountForm />);
+  it('is a username ahead of a masked new password', async () => {
+    await render(<CreateAccountForm />);
     const username = screen.getByLabelText('Username');
     expect(username.props.textContentType).toBe('username');
     expect(passwordField().props.autoComplete).toBe('new-password');

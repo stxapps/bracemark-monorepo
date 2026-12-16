@@ -53,9 +53,9 @@ const VIEWS = [
 ] as const;
 
 describe.each(VIEWS)('$open — whose password this is', ({ open, username, password }) => {
-  beforeEach(() => {
-    render(<AccountSection />);
-    fireEvent.press(screen.getByTestId(open));
+  beforeEach(async () => {
+    await render(<AccountSection />);
+    await fireEvent.press(screen.getByTestId(open));
   });
 
   it('names the account in a username field that cannot be typed into', () => {
@@ -81,10 +81,10 @@ describe.each(VIEWS)('$open — whose password this is', ({ open, username, pass
   });
 });
 
-it('change password keeps the username when the proof switches to the recovery code', () => {
-  render(<AccountSection />);
-  fireEvent.press(screen.getByTestId('change-password-open'));
-  fireEvent.press(screen.getByText('I forgot it — use my recovery code'));
+it('change password keeps the username when the proof switches to the recovery code', async () => {
+  await render(<AccountSection />);
+  await fireEvent.press(screen.getByTestId('change-password-open'));
+  await fireEvent.press(screen.getByText('I forgot it — use my recovery code'));
   expect(screen.getByTestId('change-password-username').props.value).toBe('alice-e2e');
 });
 
@@ -94,9 +94,9 @@ it('change password keeps the username when the proof switches to the recovery c
 it.each([
   ['delete-account-open', 'delete-account-password'],
   ['recovery-code-open', 'recovery-code-current'],
-])('%s names no account beside its password', (open, password) => {
-  render(<AccountSection />);
-  fireEvent.press(screen.getByTestId(open));
+])('%s names no account beside its password', async (open, password) => {
+  await render(<AccountSection />);
+  await fireEvent.press(screen.getByTestId(open));
   expect(screen.getByTestId(password).props.autoComplete).toBe('current-password');
   expect(screen.queryByLabelText('Username')).toBeNull();
   expect(screen.queryByText('alice-e2e')).toBeNull();

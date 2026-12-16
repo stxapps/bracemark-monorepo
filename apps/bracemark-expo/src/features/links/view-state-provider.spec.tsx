@@ -36,8 +36,8 @@ function Probe() {
   return null;
 }
 
-function mount() {
-  const view = render(
+async function mount() {
+  const view = await render(
     <LinksViewStateProvider>
       <Probe />
     </LinksViewStateProvider>,
@@ -62,14 +62,14 @@ beforeEach(() => {
 });
 
 describe('engagement', () => {
-  test('starts idle and returns to idle when scrolling returns to the top', () => {
-    mount();
+  test('starts idle and returns to idle when scrolling returns to the top', async () => {
+    await mount();
     expect(api.engaged).toBe(false);
 
-    act(() => api.setScrolled(true));
+    await act(() => api.setScrolled(true));
     expect(api.engaged).toBe(true);
 
-    act(() => api.setScrolled(false));
+    await act(() => api.setScrolled(false));
     expect(api.engaged).toBe(false);
   });
 
@@ -78,31 +78,31 @@ describe('engagement', () => {
     ['a permanent delete is being confirmed', () => api.requestDestroy([A])],
     ['the bulk tags dialog is open', () => api.requestRetag([A])],
     ['bulk edit is active', () => api.enterBulkEdit()],
-  ])('holds background results while %s', (_label, engage) => {
-    mount();
-    act(engage);
+  ])('holds background results while %s', async (_label, engage) => {
+    await mount();
+    await act(engage);
 
     expect(api.engaged).toBe(true);
   });
 
-  test('stays engaged until every open overlay has closed', () => {
-    mount();
-    act(() => api.setMenuOpen(true));
-    act(() => api.setMenuOpen(true));
-    act(() => api.setMenuOpen(false));
+  test('stays engaged until every open overlay has closed', async () => {
+    await mount();
+    await act(() => api.setMenuOpen(true));
+    await act(() => api.setMenuOpen(true));
+    await act(() => api.setMenuOpen(false));
     expect(api.engaged).toBe(true);
 
-    act(() => api.setMenuOpen(false));
+    await act(() => api.setMenuOpen(false));
     expect(api.engaged).toBe(false);
   });
 
-  test('does not bank negative overlay counts from stray closes', () => {
-    mount();
-    act(() => api.setMenuOpen(false));
-    act(() => api.setMenuOpen(false));
+  test('does not bank negative overlay counts from stray closes', async () => {
+    await mount();
+    await act(() => api.setMenuOpen(false));
+    await act(() => api.setMenuOpen(false));
     expect(api.engaged).toBe(false);
 
-    act(() => api.setMenuOpen(true));
+    await act(() => api.setMenuOpen(true));
     expect(api.engaged).toBe(true);
   });
 });
@@ -110,37 +110,37 @@ describe('engagement', () => {
 test.each<[string, () => void, () => unknown]>([
   ['destroy', () => api.requestDestroy([]), () => api.destroying],
   ['retag', () => api.requestRetag([]), () => api.retagging],
-])('ignores an empty %s request', (_label, request, read) => {
-  mount();
-  act(request);
+])('ignores an empty %s request', async (_label, request, read) => {
+  await mount();
+  await act(request);
 
   expect(read()).toBeNull();
   expect(api.engaged).toBe(false);
 });
 
 describe('search visibility', () => {
-  test('shows when explicitly opened', () => {
-    mount();
+  test('shows when explicitly opened', async () => {
+    await mount();
     expect(api.searchVisible).toBe(false);
 
-    act(() => api.setSearchOpen(true));
+    await act(() => api.setSearchOpen(true));
     expect(api.searchVisible).toBe(true);
   });
 
-  test('force-shows for a committed search with no simple selection', () => {
+  test('force-shows for a committed search with no simple selection', async () => {
     mockSelection = { kind: 'none' };
-    mount();
+    await mount();
 
     expect(api.searchOpen).toBe(false);
     expect(api.searchVisible).toBe(true);
   });
 
-  test('stays open when an advanced search still projects to one list', () => {
-    const { rerenderPage } = mount();
-    act(() => api.setSearchOpen(true));
+  test('stays open when an advanced search still projects to one list', async () => {
+    const { rerenderPage } = await mount();
+    await act(() => api.setSearchOpen(true));
 
     mockSelection = { kind: 'list', id: 'reading' };
-    act(rerenderPage);
+    await act(rerenderPage);
 
     expect(api.searchVisible).toBe(true);
   });
@@ -153,17 +153,17 @@ describe('search visibility', () => {
 // re-navigating the drawer (the search is simple again, so the toggle no longer
 // has one to leave).
 describe('leaving a search', () => {
-  const search = (rerenderPage: () => void) => {
+  const search = async (rerenderPage: () => void) => {
     mockSelection = { kind: 'none' };
-    act(rerenderPage);
+    await act(rerenderPage);
   };
 
-  test('returns to the view the search was run from', () => {
+  test('returns to the view the search was run from', async () => {
     mockSelection = { kind: 'tag', id: 'rust' };
-    const { rerenderPage } = mount();
-    search(rerenderPage);
+    const { rerenderPage } = await mount();
+    await search(rerenderPage);
 
-    act(() => api.restorePreSearch());
+    await act(() => api.restorePreSearch());
 
     expect(mockSetSimpleQuery).toHaveBeenCalledWith({ kind: 'tag', id: 'rust' });
   });
@@ -171,101 +171,101 @@ describe('leaving a search', () => {
   // The bar force-shows for a committed search nobody opened it for (a back
   // gesture into a `?text=` URL), so the restore target cannot come from the
   // toggle — it is tracked as the views go by.
-  test('remembers a view the search bar was never opened over', () => {
+  test('remembers a view the search bar was never opened over', async () => {
     mockSelection = { kind: 'list', id: 'reading' };
-    const { rerenderPage } = mount();
-    search(rerenderPage);
+    const { rerenderPage } = await mount();
+    await search(rerenderPage);
 
-    act(() => api.restorePreSearch());
+    await act(() => api.restorePreSearch());
 
     expect(mockSetSimpleQuery).toHaveBeenCalledWith({ kind: 'list', id: 'reading' });
   });
 
-  test('holds the remembered view for the whole search, not just its first frame', () => {
+  test('holds the remembered view for the whole search, not just its first frame', async () => {
     mockSelection = { kind: 'list', id: 'reading' };
-    const { rerenderPage } = mount();
-    search(rerenderPage);
-    act(rerenderPage);
-    act(rerenderPage);
+    const { rerenderPage } = await mount();
+    await search(rerenderPage);
+    await act(rerenderPage);
+    await act(rerenderPage);
 
-    act(() => api.restorePreSearch());
+    await act(() => api.restorePreSearch());
 
     expect(mockSetSimpleQuery).toHaveBeenCalledWith({ kind: 'list', id: 'reading' });
   });
 
   // A cold mount straight into a search URL: there is no earlier view, so the
   // default inbox is the only honest destination.
-  test('falls back to the default inbox with no earlier view to return to', () => {
+  test('falls back to the default inbox with no earlier view to return to', async () => {
     mockSelection = { kind: 'none' };
-    mount();
+    await mount();
 
-    act(() => api.restorePreSearch());
+    await act(() => api.restorePreSearch());
 
     expect(mockSetSimpleQuery).toHaveBeenCalledWith({ kind: 'list', id: DEFAULT_LIST_ID });
   });
 
   // Typing into the box over a plain list view and clearing it again commits
   // nothing — so it must not navigate either.
-  test('does nothing when no search is committed', () => {
+  test('does nothing when no search is committed', async () => {
     mockSelection = { kind: 'list', id: 'reading' };
-    mount();
+    await mount();
 
-    act(() => api.restorePreSearch());
+    await act(() => api.restorePreSearch());
 
     expect(mockSetSimpleQuery).not.toHaveBeenCalled();
   });
 });
 
 describe('bulk edit', () => {
-  test('toggles a link in and back out of the selection', () => {
-    mount();
-    act(() => api.enterBulkEdit());
-    act(() => api.toggleSelected(A));
+  test('toggles a link in and back out of the selection', async () => {
+    await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.toggleSelected(A));
     expect(selectedPaths()).toEqual(['a']);
 
-    act(() => api.toggleSelected(A));
+    await act(() => api.toggleSelected(A));
     expect(selectedPaths()).toEqual([]);
   });
 
-  test('selects and clears the displayed set without exiting the mode', () => {
-    mount();
-    act(() => api.enterBulkEdit());
-    act(() => api.toggleSelected(A));
-    act(() => api.selectAll(ROWS));
+  test('selects and clears the displayed set without exiting the mode', async () => {
+    await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.toggleSelected(A));
+    await act(() => api.selectAll(ROWS));
     expect(selectedPaths()).toEqual(['a', 'b', 'c']);
 
-    act(() => api.clearSelected());
+    await act(() => api.clearSelected());
     expect(selectedPaths()).toEqual([]);
     expect(api.bulkEditing).toBe(true);
   });
 
-  test('clears the selected snapshots when the mode exits', () => {
-    mount();
-    act(() => api.enterBulkEdit());
-    act(() => api.toggleSelected(A));
-    act(() => api.exitBulkEdit());
+  test('clears the selected snapshots when the mode exits', async () => {
+    await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.toggleSelected(A));
+    await act(() => api.exitBulkEdit());
 
     expect(api.bulkEditing).toBe(false);
     expect(selectedPaths()).toEqual([]);
   });
 
-  test('exits and clears when navigation changes the page query', () => {
-    const { rerenderPage } = mount();
-    act(() => api.enterBulkEdit());
-    act(() => api.toggleSelected(A));
+  test('exits and clears when navigation changes the page query', async () => {
+    const { rerenderPage } = await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.toggleSelected(A));
 
     mockQuery = { lists: { any: ['other'], none: [] } } as unknown as LinkQuery;
-    act(rerenderPage);
+    await act(rerenderPage);
 
     expect(api.bulkEditing).toBe(false);
     expect(selectedPaths()).toEqual([]);
   });
 
-  test('survives an ordinary rerender of the same page', () => {
-    const { rerenderPage } = mount();
-    act(() => api.enterBulkEdit());
-    act(() => api.toggleSelected(A));
-    act(rerenderPage);
+  test('survives an ordinary rerender of the same page', async () => {
+    const { rerenderPage } = await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.toggleSelected(A));
+    await act(rerenderPage);
 
     expect(api.bulkEditing).toBe(true);
     expect(selectedPaths()).toEqual(['a']);
@@ -275,14 +275,16 @@ describe('bulk edit', () => {
 test.each([
   ['useLinksViewState', () => useLinksViewState()],
   ['useLinksViewActions', () => useLinksViewActions()],
-])('%s rejects reads outside its provider', (_name, useHook) => {
+])('%s rejects reads outside its provider', async (_name, useHook) => {
   function OutsideProbe() {
     useHook();
     return null;
   }
   const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-  expect(() => render(<OutsideProbe />)).toThrow(/must be used within a LinksViewStateProvider/);
+  await expect(render(<OutsideProbe />)).rejects.toThrow(
+    /must be used within a LinksViewStateProvider/,
+  );
 
   errorSpy.mockRestore();
 });

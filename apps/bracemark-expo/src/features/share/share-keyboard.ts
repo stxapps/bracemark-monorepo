@@ -55,7 +55,7 @@
 // reopened. So the hook below reads the same events and trusts only what is
 // true in them: the height on show, and the fact of a hide.
 
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
   findNodeHandle,
   Keyboard,
@@ -84,6 +84,8 @@ export type KeyboardGeometry = {
 const MIN_TRAVEL_MS = 16;
 
 type ShareKeyboardModule = {
+  // Whether the system draws the sheet's card (`systemCard`, below).
+  systemCard?: boolean;
   track: (viewTag: number) => void;
   addListener: (
     event: 'onKeyboardGeometry',
@@ -101,6 +103,16 @@ type ShareKeyboardModule = {
 // lean_).
 const shareKeyboard = requireOptionalNativeModule<ShareKeyboardModule>('BracemarkShareKeyboard');
 
+// WHETHER THE SYSTEM DRAWS THE SHEET'S CARD — iOS 27 and later, in an extension
+// built with the iOS 27 SDK (BracemarkShareKeyboardModule.swift says why it
+// takes both). Then the host paints an opaque, full-height card behind the
+// extension that nothing in the extension can clear, and the panel FILLS that
+// card instead of floating at its foot (share-kit.tsx). False on Android, under
+// jest, and wherever the module did not resolve: the floating panel is the shape
+// every other host gets. A module constant, read once — neither half of it can
+// change while the extension runs.
+export const systemCard = Platform.OS === 'ios' && shareKeyboard?.systemCard === true;
+
 // The host's last word on `detached`, kept across the sheet's screens (the hook
 // below). Module scope is the sheet's lifetime: the extension's JS runtime is
 // fresh for every share, so one share never inherits another's shape.
@@ -113,7 +125,7 @@ let lastDetached = false;
  * measure its overlap with the keyboard (the header).
  */
 export function ShareKeyboardFrame({ onLayout, ...props }: ViewProps) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ComponentRef<typeof View>>(null);
   const track = useCallback<NonNullable<ViewProps['onLayout']>>(
     (event) => {
       // A number or nothing: `findNodeHandle` answers null for a view that is not

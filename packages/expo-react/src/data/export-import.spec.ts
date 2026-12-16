@@ -254,7 +254,7 @@ async function seedContent(path = IMAGE_PATH, bytes = IMAGE_BYTES): Promise<void
   ensureDataFilesDir();
   const file = dataFileFor(path);
   file.create({ intermediates: true, overwrite: true });
-  file.write(bytes);
+  file.writeSync(bytes);
   await markItemDataFile(path, true);
 }
 
@@ -937,7 +937,7 @@ describe('the output the share sheet is presented over', () => {
     seedEntities();
     const old = await exportBackup();
     const saved = readFileBytes(old.file.uri).slice();
-    const write = jest.spyOn(File.prototype, 'write').mockImplementationOnce(() => {
+    const write = jest.spyOn(File.prototype, 'writeSync').mockImplementationOnce(() => {
       throw new Error('disk full');
     });
     try {

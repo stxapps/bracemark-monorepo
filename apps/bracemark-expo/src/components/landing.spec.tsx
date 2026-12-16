@@ -7,7 +7,7 @@ import { Landing } from './landing';
 // landing UI lives in `src/components/` — outside the expo-router app root —
 // unlike the thin route at `src/app/index.tsx`, which would become a bogus route
 // if a `.spec.tsx` sat next to it.
-test('renders correctly', () => {
-  const { getByTestId } = render(<Landing />);
+test('renders correctly', async () => {
+  const { getByTestId } = await render(<Landing />);
   expect(getByTestId('heading')).toHaveTextContent(/Bracemark/);
 });

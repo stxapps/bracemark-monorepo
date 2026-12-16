@@ -112,7 +112,7 @@ function PasswordSignIn({
   // Return on the username goes to the password instead of dropping the
   // keyboard (lib/input-keyboard.ts). Not wired while the username is locked:
   // that field is not editable, so nothing can press Return in it.
-  const passwordRef = React.useRef<TextInput>(null);
+  const passwordRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // The credential failure is a submit-level `root` error, not tied to a field,
   // so react-hook-form's onChange re-validation never clears it. Drop it as soon
@@ -259,7 +259,7 @@ function RecoverySignIn({
     formState: { errors, isSubmitting },
   } = useRecoverySignInForm(username);
   const signIn = useSignInWithRecovery();
-  const codeRef = React.useRef<TextInput>(null);
+  const codeRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const clearRootError = () => {
     if (errors.root) clearErrors('root');

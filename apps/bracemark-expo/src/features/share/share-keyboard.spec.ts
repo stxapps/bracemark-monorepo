@@ -46,8 +46,8 @@ const SHOWN = { screenX: 0, screenY: 577.9, width: 411.43, height: 312.38 };
 const HIDDEN = { screenX: 0, screenY: 840, width: 411.43, height: 0 };
 const NAV_BAR = 24;
 
-function emit(type: string, endCoordinates: typeof SHOWN): void {
-  act(() => listeners.get(type)?.({ endCoordinates } as KeyboardEvent));
+async function emit(type: string, endCoordinates: typeof SHOWN): Promise<void> {
+  await act(() => listeners.get(type)?.({ endCoordinates } as KeyboardEvent));
 }
 
 beforeEach(() => {
@@ -67,20 +67,20 @@ afterEach(() => jest.restoreAllMocks());
 // RN's `height` stops at the top of the navigation bar and the edge-to-edge
 // frame does not, so a lift of the bare height leaves the panel's last 24dp
 // behind the keys.
-it('lifts by the keyboard height plus the bottom inset the frame runs under', () => {
-  const { result } = renderHook(() => useShareKeyboard(NAV_BAR));
+it('lifts by the keyboard height plus the bottom inset the frame runs under', async () => {
+  const { result } = await renderHook(() => useShareKeyboard(NAV_BAR));
   expect(result.current.lift).toBe(0);
 
-  emit('keyboardDidShow', SHOWN);
+  await emit('keyboardDidShow', SHOWN);
 
   expect(result.current.lift).toBeCloseTo(SHOWN.height + NAV_BAR);
 });
 
-it('falls back to zero on a hide, whatever the hide payload says', () => {
-  const { result } = renderHook(() => useShareKeyboard(NAV_BAR));
-  emit('keyboardDidShow', SHOWN);
+it('falls back to zero on a hide, whatever the hide payload says', async () => {
+  const { result } = await renderHook(() => useShareKeyboard(NAV_BAR));
+  await emit('keyboardDidShow', SHOWN);
 
-  emit('keyboardDidHide', HIDDEN);
+  await emit('keyboardDidHide', HIDDEN);
 
   // Not the inset either: a hidden keyboard covers none of it.
   expect(result.current.lift).toBe(0);
@@ -89,13 +89,16 @@ it('falls back to zero on a hide, whatever the hide payload says', () => {
 // The inset arrives a frame after the sheet mounts (share-kit.tsx seeds zero),
 // and switching between gesture and 3-button navigation changes it under a
 // mounted sheet.
-it('follows an inset that changes while the keyboard is up', () => {
-  const { result, rerender } = renderHook(({ inset }) => useShareKeyboard(inset), {
-    initialProps: { inset: 0 },
-  });
-  emit('keyboardDidShow', SHOWN);
+it('follows an inset that changes while the keyboard is up', async () => {
+  const { result, rerender } = await renderHook(
+    ({ inset }: { inset: number }) => useShareKeyboard(inset),
+    {
+      initialProps: { inset: 0 },
+    },
+  );
+  await emit('keyboardDidShow', SHOWN);
 
-  rerender({ inset: 48 });
+  await rerender({ inset: 48 });
 
   expect(result.current.lift).toBeCloseTo(SHOWN.height + 48);
 });
@@ -103,27 +106,27 @@ it('follows an inset that changes while the keyboard is up', () => {
 describe('iOS', () => {
   beforeEach(() => jest.replaceProperty(Platform, 'OS', 'ios'));
 
-  function emitGeometry(overlap: number, detached: boolean, durationMs = 0, startedAtMs = 0) {
-    act(() => mockNative.geometry?.({ overlap, detached, durationMs, startedAtMs }));
+  async function emitGeometry(overlap: number, detached: boolean, durationMs = 0, startedAtMs = 0) {
+    await act(() => mockNative.geometry?.({ overlap, detached, durationMs, startedAtMs }));
   }
 
   // The landscape iPad specimen: a 640pt form sheet the host has moved to y 52,
   // under a keyboard whose top edge is at 398 — the frame's own overlap, NOT
   // the keyboard's 422pt height, which is what lifted the panel off the keys.
-  it("lifts by the frame's own overlap, not the keyboard's height, and ignores the inset", () => {
-    const { result } = renderHook(() => useShareKeyboard(34));
+  it("lifts by the frame's own overlap, not the keyboard's height, and ignores the inset", async () => {
+    const { result } = await renderHook(() => useShareKeyboard(34));
 
-    emitGeometry(294, true);
+    await emitGeometry(294, true);
 
     expect(result.current.lift).toBe(294);
     expect(result.current.detached).toBe(true);
   });
 
-  it('falls to zero when the keyboard no longer covers the frame', () => {
-    const { result } = renderHook(() => useShareKeyboard(34));
-    emitGeometry(294, true);
+  it('falls to zero when the keyboard no longer covers the frame', async () => {
+    const { result } = await renderHook(() => useShareKeyboard(34));
+    await emitGeometry(294, true);
 
-    emitGeometry(0, true);
+    await emitGeometry(0, true);
 
     expect(result.current.lift).toBe(0);
     expect(result.current.detached).toBe(true);
@@ -132,35 +135,35 @@ describe('iOS', () => {
   // Every screen of the sheet mounts its own hook, and the native measure lands
   // a render after it. Starting each one from `false` drew a frame of the
   // bottom-sheet shape on every screen change on an iPad.
-  it("starts a newly mounted screen in the last screen's shape", () => {
-    const first = renderHook(() => useShareKeyboard(0));
-    emitGeometry(0, true);
-    first.unmount();
+  it("starts a newly mounted screen in the last screen's shape", async () => {
+    const first = await renderHook(() => useShareKeyboard(0));
+    await emitGeometry(0, true);
+    await first.unmount();
 
-    const { result } = renderHook(() => useShareKeyboard(0));
+    const { result } = await renderHook(() => useShareKeyboard(0));
 
     expect(result.current.detached).toBe(true);
   });
 
-  it("rides the keyboard's own duration, and only when there is one", () => {
+  it("rides the keyboard's own duration, and only when there is one", async () => {
     const configureNext = jest.spyOn(LayoutAnimation, 'configureNext').mockImplementation();
-    renderHook(() => useShareKeyboard(0));
+    await renderHook(() => useShareKeyboard(0));
 
-    emitGeometry(0, false);
+    await emitGeometry(0, false);
     expect(configureNext).not.toHaveBeenCalled();
 
-    emitGeometry(300, false, 250);
+    await emitGeometry(300, false, 250);
     expect(configureNext).toHaveBeenCalledWith(expect.objectContaining({ duration: 250 }));
   });
 
   // The event lands a main-queue turn, a JS crossing and a commit after the
   // keys started moving; the whole duration from there finished late.
-  it('animates over what is left of the keyboard motion, on a curve Fabric implements', () => {
+  it('animates over what is left of the keyboard motion, on a curve Fabric implements', async () => {
     const configureNext = jest.spyOn(LayoutAnimation, 'configureNext').mockImplementation();
     jest.spyOn(Date, 'now').mockReturnValue(10_000);
-    renderHook(() => useShareKeyboard(0));
+    await renderHook(() => useShareKeyboard(0));
 
-    emitGeometry(300, false, 250, 10_000 - 90);
+    await emitGeometry(300, false, 250, 10_000 - 90);
 
     expect(configureNext).toHaveBeenCalledWith({
       duration: 160,
@@ -169,12 +172,12 @@ describe('iOS', () => {
     });
   });
 
-  it('jumps instead of animating once the keyboard has finished moving', () => {
+  it('jumps instead of animating once the keyboard has finished moving', async () => {
     const configureNext = jest.spyOn(LayoutAnimation, 'configureNext').mockImplementation();
     jest.spyOn(Date, 'now').mockReturnValue(10_000);
-    const { result } = renderHook(() => useShareKeyboard(0));
+    const { result } = await renderHook(() => useShareKeyboard(0));
 
-    emitGeometry(300, false, 250, 10_000 - 400);
+    await emitGeometry(300, false, 250, 10_000 - 400);
 
     expect(configureNext).not.toHaveBeenCalled();
     expect(result.current.lift).toBe(300);
@@ -182,17 +185,17 @@ describe('iOS', () => {
 
   // RN's own keyboard events are zeroed in the extension process; listening
   // to them is what collapsed the sheet in the first place.
-  it("never listens to RN's keyboard events", () => {
-    renderHook(() => useShareKeyboard(0));
+  it("never listens to RN's keyboard events", async () => {
+    await renderHook(() => useShareKeyboard(0));
 
     expect(Keyboard.addListener).not.toHaveBeenCalled();
   });
 
-  it('stops listening when the frame unmounts', () => {
-    const { unmount } = renderHook(() => useShareKeyboard(0));
+  it('stops listening when the frame unmounts', async () => {
+    const { unmount } = await renderHook(() => useShareKeyboard(0));
     expect(mockNative.geometry).toBeDefined();
 
-    unmount();
+    await unmount();
 
     expect(mockNative.geometry).toBeUndefined();
   });
@@ -203,15 +206,15 @@ describe('iOS', () => {
   // jest's renderer has no native tags, so what is pinned here is the frame's
   // shape and that it never hands the module anything but a number; the tag
   // itself is only real on a device.
-  it('is never flattened, forwards its layouts, and sends the module only real tags', () => {
+  it('is never flattened, forwards its layouts, and sends the module only real tags', async () => {
     mockNative.track.mockClear();
     const onLayout = jest.fn();
-    const screen = render(createElement(ShareKeyboardFrame, { testID: 'frame', onLayout }));
+    const screen = await render(createElement(ShareKeyboardFrame, { testID: 'frame', onLayout }));
     const frame = screen.getByTestId('frame');
     const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } } };
 
-    fireEvent(frame, 'layout', layout);
-    fireEvent(frame, 'layout', layout);
+    await fireEvent(frame, 'layout', layout);
+    await fireEvent(frame, 'layout', layout);
 
     expect(frame.props.collapsable).toBe(false);
     expect(onLayout).toHaveBeenCalledTimes(2);

@@ -41,11 +41,11 @@ beforeEach(() => {
 // The whole contract: held for exactly as long as a picker is on screen. A
 // guard that never lets go would leave the compose screen unswipeable, which is
 // the one screen meant to keep the platform's gesture.
-test('holds the swipe while mounted and gives it back on unmount', () => {
-  const { unmount } = render(<ShareSwipeGuard />);
+test('holds the swipe while mounted and gives it back on unmount', async () => {
+  const { unmount } = await render(<ShareSwipeGuard />);
   expect(mockGuardModule.setHeld).toHaveBeenLastCalledWith(true);
 
-  unmount();
+  await unmount();
   expect(mockGuardModule.setHeld).toHaveBeenLastCalledWith(false);
 });
 
@@ -53,11 +53,11 @@ test('holds the swipe while mounted and gives it back on unmount', () => {
 // name, so a JS reload ahead of the native rebuild reaches this component with
 // nothing to call. A TypeError here unmounts the whole sheet — in a process
 // with no redbox, that reads as the picker closing the share sheet.
-test('does nothing, rather than throwing, on a native build without setHeld', () => {
+test('does nothing, rather than throwing, on a native build without setHeld', async () => {
   delete mockGuardModule.setHeld;
 
-  const { unmount } = render(<ShareSwipeGuard />);
-  expect(() => unmount()).not.toThrow();
+  const { unmount } = await render(<ShareSwipeGuard />);
+  await expect(unmount()).resolves.toBeUndefined();
 });
 
 // The two cases above hold the component to a fake that answers to whatever
@@ -67,7 +67,7 @@ test('does nothing, rather than throwing, on a native build without setHeld', ()
 // lints, passes both cases above, and `requireOptionalNativeModule` + `?.` —
 // there for the reasons the component gives — turn the mismatch into a guard
 // that silently never holds. So this one builds the fake FROM the Swift.
-test('asks for the module, and calls the function, its Swift half declares', () => {
+test('asks for the module, and calls the function, its Swift half declares', async () => {
   const swift = fs
     .readFileSync(
       path.join(
@@ -91,7 +91,7 @@ test('asks for the module, and calls the function, its Swift half declares', () 
 
   delete mockGuardModule.setHeld;
   const declared = (mockGuardModule[functions[0]] = jest.fn());
-  render(<ShareSwipeGuard />);
+  await render(<ShareSwipeGuard />);
   expect(declared).toHaveBeenLastCalledWith(true);
 });
 
@@ -101,7 +101,7 @@ test('asks for the module, and calls the function, its Swift half declares', () 
 // exists — and share-screen.spec.tsx mocks this whole component, so dropping
 // the first `?.` passes everything while every Android share that opens a
 // picker throws.
-test('does nothing where there is no module at all', () => {
+test('does nothing where there is no module at all', async () => {
   mockLookup.absent = true;
   // The lookup happens at import, so the component is required again.
   let Guard = ShareSwipeGuard;
@@ -117,7 +117,7 @@ test('does nothing where there is no module at all', () => {
   });
   expect(Guard).not.toBe(ShareSwipeGuard);
 
-  const { unmount } = render(<Guard />);
-  expect(() => unmount()).not.toThrow();
+  const { unmount } = await render(<Guard />);
+  await expect(unmount()).resolves.toBeUndefined();
   expect(mockGuardModule.setHeld).not.toHaveBeenCalled();
 });

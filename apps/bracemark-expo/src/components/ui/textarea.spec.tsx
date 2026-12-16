@@ -22,21 +22,21 @@ import { Textarea } from './textarea';
 // re-testing a dependency is what docs/testing.md, _what earns a spec_, calls
 // dilution; what IS this file's is which of the base's classes it has to
 // cancel, and that needs no call-site class to state.
-function classesOf(ui: React.ReactElement): string[] {
-  const { getByLabelText } = render(ui);
+async function classesOf(ui: React.ReactElement): Promise<string[]> {
+  const { getByLabelText } = await render(ui);
   return String(getByLabelText('Note').props.className ?? '')
     .split(/\s+/)
     .filter(Boolean);
 }
 
-test("the box takes the tall-control radius, not Input's pill", () => {
-  const cls = classesOf(<Textarea aria-label="Note" />);
+test("the box takes the tall-control radius, not Input's pill", async () => {
+  const cls = await classesOf(<Textarea aria-label="Note" />);
   expect(cls).toContain('rounded-xl');
   expect(cls).not.toContain('rounded-4xl');
 });
 
-test("the floor replaces Input's fixed height, at every scope", () => {
-  const cls = classesOf(<Textarea aria-label="Note" />);
+test("the floor replaces Input's fixed height, at every scope", async () => {
+  const cls = await classesOf(<Textarea aria-label="Note" />);
   expect(cls).toEqual(expect.arrayContaining(['h-auto', 'min-h-16']));
   // tailwind-merge cancels Input's `h-10` on its own. What it would NOT cancel is
   // a height under a breakpoint — a different variant scope is not a conflict —

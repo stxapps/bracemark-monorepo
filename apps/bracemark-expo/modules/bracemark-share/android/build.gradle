@@ -1,14 +1,19 @@
-apply plugin: 'com.android.library'
+// ⚠ THE SDK 58 MODULE TEMPLATE: `expo-module-gradle-plugin`, not the old
+// `apply from: ExpoModulesCorePlugin.gradle` + `applyKotlinExpoModulesCorePlugin()`.
+// The old form still compiles on SDK 58, but it leaves out the Kotlin compiler
+// plugin (Pika) that the plugin applies to every Expo module, and the module
+// DSL's typed `Function { label: String, … -> }` then reaches its reified
+// helpers un-inlined: the app died at launch in
+// `BracemarkShareMemoryModule.definition()` with "This function has a reified
+// type parameter and thus can only be inlined at compilation time" (Android
+// emulator, 2026-12-16). Nothing at build time says so.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
 
 group = 'com.bracemark.share'
 version = '0.0.1'
-
-def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
-apply from: expoModulesCorePlugin
-applyKotlinExpoModulesCorePlugin()
-useCoreDependencies()
-useExpoPublishing()
-useDefaultAndroidSdkVersions()
 
 android {
   namespace "com.bracemark.share"
@@ -16,7 +21,7 @@ android {
     versionCode 1
     versionName "0.0.1"
   }
-  lintOptions {
+  lint {
     abortOnError false
   }
 }

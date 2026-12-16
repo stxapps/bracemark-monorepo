@@ -23,7 +23,7 @@ import { DropdownMenuLabel } from './dropdown-menu';
 // scaling is an accessibility policy_).
 type Node = { type: string; props: Record<string, unknown>; children?: unknown[] };
 
-function textNodes(ui: React.ReactElement): Node[] {
+async function textNodes(ui: React.ReactElement): Promise<Node[]> {
   const found: Node[] = [];
   const walk = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
@@ -32,7 +32,7 @@ function textNodes(ui: React.ReactElement): Node[] {
     if (n.type === 'Text') found.push(n);
     n.children?.forEach(walk);
   };
-  walk(render(ui).toJSON());
+  walk((await render(ui)).toJSON());
   return found;
 }
 
@@ -46,8 +46,8 @@ test.each([
     undefined,
   ],
   ['DropdownMenuLabel', <DropdownMenuLabel key="e">Label</DropdownMenuLabel>, undefined],
-])('%s renders one capped Inter Text, not the primitive’s bare one', (_name, ui, role) => {
-  const nodes = textNodes(ui);
+])('%s renders one capped Inter Text, not the primitive’s bare one', async (_name, ui, role) => {
+  const nodes = await textNodes(ui);
   expect(nodes).toHaveLength(1);
   expect(String(nodes[0].props.className)).toContain('font-sans');
   expect(nodes[0].props.maxFontSizeMultiplier).toBe(1.3);

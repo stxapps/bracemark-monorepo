@@ -31,8 +31,8 @@
 // that edge to begin with.
 
 import { View } from 'react-native';
-import { DrawerActions } from '@react-navigation/native';
 import { useNavigation } from 'expo-router';
+import { DrawerActions } from 'expo-router/react-navigation';
 import { Menu, X } from 'lucide-react-native';
 
 import { Button } from '../../components/ui/button';

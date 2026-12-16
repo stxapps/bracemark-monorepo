@@ -24,6 +24,16 @@ const nextConfig = {
   },
   devIndicators: false,
   env: { BUILD_ID: buildId },
+  // OFF: from 16.2 `next dev` writes (and re-adds, if deleted) an AGENTS.md
+  // beside this file — a block telling coding agents to read Next's bundled
+  // docs, and with `agentUpgrade` (default 'security') a second one telling
+  // them to follow the upgrade reminders the CLI prints. This repo's agent
+  // instructions live in the root CLAUDE.md and docs/; an untracked file that
+  // a dev server keeps recreating is a second, unreviewed set of them, and
+  // upgrades are planned in docs/dependency-upgrades.md, not prompted by the
+  // CLI. Both apps set the same two keys.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 module.exports = nextConfig;
