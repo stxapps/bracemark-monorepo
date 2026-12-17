@@ -9,6 +9,13 @@
   "publicKeyHex": "8e7819544a5f3a4b2f8917760b84f4b98b3ece1be024e20246ba8b1595c8fd5f",
   "signPayload": "bracemark-contract-test-payload",
   "signatureHex": "b7d383767d0d90fa9cd06090f840ef5155f366cbb21009b1b0fcc950b11ea2b470601d4fde3d76faa1dff3041a8f2c2b3b883e0c5edd922fb6edcf0ab0629a0f",
+  "proofV2": {
+    "seedHex": "5fe042b03a8b1da01de7da7c4f53c7bab5fc57ed92af077927f16414702aba6d",
+    "mlDsa87PublicKeySha256Hex": "890a9ae7aaffde6974dd19577d3b11917b4a73b86a45c084c9b93a6361027676",
+    "payload": "{\"v\":2,\"algs\":[\"ed25519\",\"ml-dsa-87\"],\"action\":\"sign-in\",\"username\":\"Alice_01\",\"timestamp\":1767225600000}",
+    "ed25519SignatureHex": "9c05e76dfdb39661aa48e8afafc71df9896e131087ef7d611e31ea985687b69acf190afb90cc1f908bd5c736bb674386e03c32803ae6f96921e5293db8b3150f",
+    "mlDsa87SignatureSha256Hex": "4b63a3a124c3b141682b3d273ca4be40692863153f5dc52dcf0ef9d3f8433f9c"
+  },
   "passwordDoor": {
     "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
     "wrappedDekHex": "24106632c4ca3a31b4a752f93e8319d55bd73618b39b6b6abac97e580351da24657548c5af7a0d27da7e16b836c2670b"

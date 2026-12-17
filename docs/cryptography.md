@@ -25,7 +25,8 @@ owns three things none of them does: **the threat table**, **rotation**, and
 >   which is only trustworthy while Ed25519 holds. The window for that is open
 >   now and will close; see _the sign-in key_.
 > - "Quantum-safe" and "post-quantum" describe nothing in Bracemark until the
->   sign-in proof is hybrid. "The library is encrypted with AES-256" is true
+>   hybrid sign-in proof is REQUIRED. It is built, but a v1 proof is still accepted
+>   beside it, so it stops nobody yet. "The library is encrypted with AES-256" is true
 >   today ([account.md](./account.md), _post-quantum posture_).
 
 ### the inventory
@@ -134,17 +135,38 @@ signature beside it.
   keeps only the data key — [account.md](./account.md), the rotation callout).
   So an existing account registers on its next password or recovery-code
   sign-in, or when the app asks for the password once. An account that never
-  does stays Ed25519-only, and the server can count them.
+  does stays Ed25519-only, and the server can count them, per shard:
+  `SELECT COUNT(*), COUNT(mldsa_registered_at) FROM users`.
 - **The proof carries its algorithms.** Today's payload names none; the new one
-  names both, so a third can be added without guessing from lengths.
+  names both, so a third can be added without guessing from lengths. Its format,
+  and how an account registers its key, are [account.md](./account.md), _the
+  hybrid proof_.
 - **Then require it.** Once registration has run long enough, the server refuses
   an Ed25519-only proof for an account that has an ML-DSA key — which is what
   stops a forged Ed25519 proof from mattering at all.
 
-`@noble/post-quantum` is the candidate on all three sides: the two clients and
-the Worker (Web Crypto in Workers has no ML-DSA). It is from the family of the
-`@noble/ed25519` both clients already share. Its review status should be checked
-before it ships, and named in the change that adds it.
+**Two implementations, held to one key.** The phones use
+`react-native-quick-crypto`, whose OpenSSL has ML-DSA-87; the web clients and the
+Worker use `@noble/post-quantum` (Web Crypto in Workers has no ML-DSA). The golden
+vectors pin both to the same public key, and OpenSSL reproduces noble's
+deterministic signature byte for byte.
+
+| ML-DSA-87, median ms (2026-12-17, release builds) | native: key / sign | noble: key / sign | Argon2id |
+| ------------------------------------------------- | ------------------ | ----------------- | -------- |
+| Lenovo tablet, Snapdragon 680 (Android 13)        | 7.1 / 15.1         | 109 / 153         | 473      |
+| iPhone 12 (iOS 26.5)                              | 2.8 / 5.7          | 31 / 58           | 102      |
+| Galaxy S23 (Android 17)                           | 2.6 / 3.6          | 29 / 42           | 142      |
+
+Both run once per sign-in, so native adds next to nothing beside Argon2id, and noble
+would hold the JS thread for a quarter of a second on the tablet. ML-DSA-65 under
+noble saved about a fifth there, no reason to take the lower level.
+
+**`@noble/post-quantum` 0.8.0 has had no independent audit**, as its README says; its
+author audited 0.6.1. We accept that because it only ever stands beside Ed25519: a
+proof that fools it, or a secret key it leaks, still needs a forged Ed25519
+signature to be worth anything once v2 is required. And it can't reach the library:
+its seed is an HKDF output, which says nothing about the DEK it came from.
+Look again when an audit is published.
 
 ### harvest now, decrypt later
 
@@ -298,8 +320,9 @@ already have, and what we don't:
 
 **Missing, in the order they matter:**
 
-1. **Algorithm identifiers in the auth proof**, and an account-level record of
-   which signature algorithms it has registered.
+1. **Requiring the new proof.** The v2 proof names its algorithms and the account
+   records which keys it registered ([account.md](./account.md), _the hybrid proof_),
+   but v1 is still accepted. Ending that needs 2 and 3.
 2. **A per-account notice**: the server marks an account that needs a step from
    its owner (register a key, rotate a DEK), and the apps show it on the next
    open. We hold no email, so the app is the only channel that reaches every

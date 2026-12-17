@@ -1,0 +1,83 @@
+import { type ApiClient, apiErrorCode } from '../api/client';
+import type { ApiEndpoint } from '../api/endpoint';
+import { AUTH_PROOF_V2, AUTH_PROOF_V2_ALGS } from '../crypto/params';
+import type { z } from '../zod';
+import {
+  AUTH_PROOF_ERROR,
+  type authProofRequestSchema,
+  type AuthProofV2Request,
+  type ChangePasswordPayloadV2,
+  type CreateAccountPayloadV2,
+  type DeleteAccountPayloadV2,
+  type PutRecoveryDoorPayloadV2,
+  type SignInPayloadV2,
+} from './endpoints';
+
+// The client half of the hybrid proof (docs/account.md, _the hybrid proof_): the one
+// place a payload is built, signed and sent, for every flow and both platforms. Here
+// rather than in each hook because what it must get right is silent when wrong: the
+// signatures cover the exact string sent, and the api's "send your ML-DSA key" is
+// answered rather than shown to the user as a failure.
+
+// What a platform's crypto package hands back for an opened account (`Account`,
+// web-crypto and expo-crypto lib/derive.ts). Structural, so this stays agnostic.
+export interface ProofSigner {
+  /** Ed25519, hex. */
+  publicKey: string;
+  /** ML-DSA-87, hex. */
+  mlDsa87PublicKey: () => Promise<string>;
+  /** Both signatures over the payload's exact UTF-8 bytes. */
+  signProof: (payload: string) => Promise<AuthProofV2Request['signatures']>;
+}
+
+type Filled = 'v' | 'algs' | 'timestamp' | 'keys';
+
+async function signProof(
+  signer: ProofSigner,
+  fields: Record<string, unknown>,
+): Promise<AuthProofV2Request> {
+  // Stringified once: what is signed is what is sent, and the server verifies these bytes.
+  const payload = JSON.stringify({
+    v: AUTH_PROOF_V2,
+    algs: AUTH_PROOF_V2_ALGS,
+    ...fields,
+    timestamp: Date.now(),
+  });
+  return { payload, signatures: await signer.signProof(payload) };
+}
+
+/** A create-account proof. The one flow with no stored keys, so it always carries both. */
+export async function signCreateAccountProof(
+  signer: ProofSigner,
+  fields: Omit<CreateAccountPayloadV2, Filled>,
+): Promise<AuthProofV2Request> {
+  const keys = { ed25519: signer.publicKey, mlDsa87: await signer.mlDsa87PublicKey() };
+  return signProof(signer, { ...fields, keys });
+}
+
+export type ExistingAccountProof =
+  | Omit<SignInPayloadV2, Filled>
+  | Omit<DeleteAccountPayloadV2, Filled>
+  | Omit<ChangePasswordPayloadV2, Filled>
+  | Omit<PutRecoveryDoorPayloadV2, Filled>;
+
+/**
+ * Sign and send a proof for an account that exists. An account from before v2 has no
+ * ML-DSA key stored, which only the api knows: it answers `mldsa_key_required` once, and
+ * the proof goes again with the key in it. A fresh proof, not the old one with a field
+ * added, since the key has to be inside what both signatures cover.
+ */
+export async function callWithProof<TPath extends string, TResponse extends z.ZodType>(
+  api: ApiClient,
+  endpoint: ApiEndpoint<'POST', TPath, typeof authProofRequestSchema, TResponse>,
+  signer: ProofSigner,
+  fields: ExistingAccountProof,
+): Promise<z.infer<TResponse>> {
+  try {
+    return await api.call(endpoint, await signProof(signer, fields));
+  } catch (err) {
+    if (apiErrorCode(err) !== AUTH_PROOF_ERROR.mlDsaKeyRequired) throw err;
+  }
+  const keys = { mlDsa87: await signer.mlDsa87PublicKey() };
+  return api.call(endpoint, await signProof(signer, { ...fields, keys }));
+}

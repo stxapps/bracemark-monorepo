@@ -63,6 +63,28 @@ export const CRYPTO_CONTRACT_VECTOR = {
     'b7d383767d0d90fa9cd06090f840ef5155f366cbb21009b1b0fcc950b11ea2b4' +
     '70601d4fde3d76faa1dff3041a8f2c2b3b883e0c5edd922fb6edcf0ab0629a0f',
 
+  // The hybrid proof (docs/account.md, _the hybrid proof_). seedHex =
+  // HKDF(DEK, info=HKDF_INFO_MLDSA87_SEED), empty salt; the keypair is FIPS 204
+  // key generation from it. `payload` is a v2 sign-in payload, signed by both
+  // keys: Ed25519 from authSeed above, ML-DSA-87 under AUTH_PROOF_V2_CONTEXT.
+  //
+  // The public key (2,592 bytes) and the ML-DSA signature (4,627) are pinned by
+  // SHA-256, because this table ships in the app. The signature is the
+  // DETERMINISTIC one; real proofs use the randomized form, so a platform whose
+  // library only makes that kind asserts the public key and that its signature
+  // verifies. Produced by @noble/post-quantum and reproduced byte for byte by
+  // OpenSSL, 2026-12-17.
+  proofV2: {
+    seedHex: '5fe042b03a8b1da01de7da7c4f53c7bab5fc57ed92af077927f16414702aba6d',
+    mlDsa87PublicKeySha256Hex: '890a9ae7aaffde6974dd19577d3b11917b4a73b86a45c084c9b93a6361027676',
+    payload:
+      '{"v":2,"algs":["ed25519","ml-dsa-87"],"action":"sign-in","username":"Alice_01","timestamp":1767225600000}',
+    ed25519SignatureHex:
+      '9c05e76dfdb39661aa48e8afafc71df9896e131087ef7d611e31ea985687b69a' +
+      'cf190afb90cc1f908bd5c736bb674386e03c32803ae6f96921e5293db8b3150f',
+    mlDsa87SignatureSha256Hex: '4b63a3a124c3b141682b3d273ca4be40692863153f5dc52dcf0ef9d3f8433f9c',
+  },
+
   // The password door: AES-256-GCM(KEK, DEK, aad = dekWrapAad('password')) with
   // this fixed IV — an `account_keys` row. wrappedDek includes the 16-byte tag.
   passwordDoor: {

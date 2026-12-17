@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { createHash, subtle } from 'react-native-quick-crypto';
 import { Redirect } from 'expo-router';
 
 import {
   decryptEntity,
   deriveArgon2Hash,
+  mlDsa87FromSeed,
   unlockAccount,
   unlockAccountWithRecovery,
 } from '@stxapps/expo-crypto';
 import {
+  AUTH_PROOF_V2_CONTEXT,
   BLOB_FORMAT_V1,
   bytesToHex,
   canonicalizePassword,
@@ -16,6 +19,7 @@ import {
   CRYPTO_CONTRACT_VECTOR as V,
   deriveUserSalt,
   hexToBytes,
+  MLDSA87_SIGNATURE_BYTES,
   utf8,
 } from '@stxapps/shared';
 
@@ -105,6 +109,9 @@ function ContractVectorsRunner() {
             expectHex(account.publicKey, V.publicKeyHex);
             expectHex(bytesToHex(account.encryptionKey), V.encryptionKeyHex);
             expectHex(await account.sign(V.signPayload), V.signatureHex);
+            const mlDsaKey = hexToBytes(await account.mlDsa87PublicKey());
+            const hash = createHash('sha256').update(mlDsaKey).digest('hex');
+            expectHex(String(hash), V.proofV2.mlDsa87PublicKeySha256Hex);
           },
         },
         {
@@ -112,6 +119,35 @@ function ContractVectorsRunner() {
           run: async () => {
             const account = await unlockAccountWithRecovery(V.recovery.code, recoveryDoor);
             expectHex(account.publicKey, V.publicKeyHex);
+          },
+        },
+        {
+          // quick-crypto's own ML-DSA-87 key generation: a platform that turned
+          // this seed into another key could not sign in to a registered
+          // account. Its signatures are randomized, so there are no bytes to
+          // pin: one has to verify, under this context and under no other.
+          name: 'ml-dsa-87',
+          run: async () => {
+            const key = await mlDsa87FromSeed(hexToBytes(V.proofV2.seedHex));
+            const hash = createHash('sha256').update(key.publicKey).digest('hex');
+            expectHex(String(hash), V.proofV2.mlDsa87PublicKeySha256Hex);
+
+            const signature = await key.sign(V.proofV2.payload);
+            if (signature.length !== MLDSA87_SIGNATURE_BYTES)
+              throw new Error(`signature of ${signature.length} bytes`);
+            const name = 'ML-DSA-87';
+            const pub = await subtle.importKey('raw-public', key.publicKey, { name }, false, [
+              'verify',
+            ]);
+            const verify = (context: string) =>
+              subtle.verify(
+                { name, context: utf8(context) },
+                pub,
+                signature,
+                utf8(V.proofV2.payload),
+              );
+            if (!(await verify(AUTH_PROOF_V2_CONTEXT))) throw new Error('does not verify');
+            if (await verify('another-context')) throw new Error('verifies under any context');
           },
         },
         {

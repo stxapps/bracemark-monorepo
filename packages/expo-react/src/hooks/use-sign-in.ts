@@ -4,11 +4,11 @@ import { unlockAccount, WrongPasswordError } from '@stxapps/expo-crypto';
 import { useApiClient } from '@stxapps/react';
 import {
   ApiError,
+  callWithProof,
   canonicalizeUsername,
   hexToBytes,
   readPasswordDoorEndpoint,
   signInEndpoint,
-  type SignInPayload,
   type SignInValues,
 } from '@stxapps/shared';
 
@@ -66,19 +66,17 @@ export function useSignIn() {
       }
 
       // Step 3: prove possession of the DEK-derived key by signing a fresh,
-      // action-bound payload, then POST it to exchange for a session. Sign and
-      // send the EXACT JSON string the server verifies against — stringify once.
-      const payload = JSON.stringify({
+      // action-bound payload, then POST it to exchange for a session.
+      // callWithProof signs with both keys, and registers the ML-DSA one if this
+      // account has none yet (docs/account.md, _the hybrid proof_).
+      const signed = {
         action: 'sign-in',
         username,
-        publicKey: account.publicKey,
-        timestamp: Date.now(),
-      } satisfies SignInPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       let session;
       try {
-        session = await api.call(signInEndpoint, { payload, signature });
+        session = await callWithProof(api, signInEndpoint, account, signed);
       } catch (err) {
         // 401 = the key didn't match the stored credential (or a stale/forged
         // proof) — a credential miss either way.

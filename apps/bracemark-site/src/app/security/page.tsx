@@ -101,9 +101,9 @@ const PARAMS: [string, string][] = [
   ],
   ['KDF output', `${MASTER_SECRET_BITS}-bit`],
   ['Salt', 'SHA-256 of an app-wide constant and your username'],
-  ['Sub-keys', 'HKDF-SHA-256 · one to sign with, one to encrypt with'],
+  ['Sub-keys', 'HKDF-SHA-256 · two to sign with, one to encrypt with'],
   ['Files', `AES-256-GCM · a fresh ${IV_BITS}-bit IV for every file`],
-  ['Sign-in', 'Ed25519 signature · no password leaves the device'],
+  ['Sign-in', 'Ed25519 and ML-DSA-87 signatures · no password leaves the device'],
   ['Generated password', `${PASSPHRASE_DEFAULT_WORDS} words · ${PASSPHRASE_BITS} bits of entropy`],
   ['Recovery code', `${RECOVERY_CODE_BITS} bits from a CSPRNG`],
 ];
@@ -120,8 +120,12 @@ const BREACH_HAS: [string, string][] = [
     'One encrypted file per item you keep, each with a path, a size, and the time it last changed. That is a count of how many things you keep and a record of when you touch them — it is real, it is what a file-per-item design costs, and no amount of encryption removes it.',
   ],
   [
-    'Your username and public key',
-    'The name you chose and the Ed25519 public key your sign-ins are checked against. The public key is a credential, not a secret; it verifies a signature and decrypts nothing.',
+    'Your username and public keys',
+    // The last two sentences are the cost, said here because the parameters above name
+    // both algorithms and a reader will take that as "both are needed". They are not
+    // until the api refuses a v1 proof (docs/account.md, _the hybrid proof_); that
+    // change deletes them, and nothing before it may.
+    'The name you chose and the public keys your sign-ins are checked against, one Ed25519 and one ML-DSA-87. A public key is a credential, not a secret; it verifies a signature and decrypts nothing. Older versions of the apps sign with the Ed25519 key alone, and we still accept that. So for now, whoever could forge an Ed25519 signature could sign in as you and delete your account, though they still could not read your library.',
   ],
   [
     'Your sessions and your subscription row',
@@ -174,9 +178,10 @@ export default function Page() {
               two locked boxes, one key inside each, and no key of ours anywhere.
             </p>
             <p>
-              From the unwrapped key, your device derives two more with HKDF — an Ed25519 keypair
-              that signs you in, and the AES-256-GCM key that encrypts every file. Neither the
-              password, the random key, nor anything derived from it is ever sent to us.
+              From the unwrapped key, your device derives the rest with HKDF: two keypairs that sign
+              you in, one Ed25519 and one ML-DSA-87, and the AES-256-GCM key that encrypts every
+              file. The password, the random key, and every secret derived from it stay on your
+              device. What we receive is the public half of each keypair, and the signatures.
             </p>
             <p>
               This is also why changing your password is fast and why it is not a remedy for a

@@ -3,7 +3,8 @@
 -- This schema is applied to EACH account shard (ACCOUNTS_DB_1, ACCOUNTS_DB_2,
 -- …). For changes to a LIVE db, add a numbered migration under
 -- db/migrations/accounts/ — keep this snapshot and the migration set in lockstep
--- (0001_init.sql mirrors this file). See db/migrations/README.md.
+-- (0001_init.sql + 0002_mldsa_key.sql together produce this file). See
+-- db/migrations/README.md.
 --
 -- Holds a shard of account rows: `users` (identity + credential) and
 -- `account_keys` (the wrapped-DEK doors). The username is NOT here — it lives in
@@ -20,11 +21,15 @@
 -- signatures against (hex) — NOT an identifier. Under the DEK model it is derived
 -- from the random DEK, so it is STABLE across password changes (those only
 -- re-wrap the DEK; see account_keys) and changes only on a rare DEK rotation.
+-- mldsa_public_key is the same credential's post-quantum half, derived from the same
+-- DEK; a proof never replaces one that is stored (docs/account.md, _the hybrid proof_).
 CREATE TABLE IF NOT EXISTS users (
   id         TEXT PRIMARY KEY,
   public_key TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  mldsa_registered_at INTEGER,           -- when mldsa_public_key was stored (0002)
+  mldsa_public_key    BLOB               -- ML-DSA-87, 2592 bytes; NULL until registered (0002)
 );
 
 -- The "doors": one wrapped-DEK blob per access method. Each door derives a KEK

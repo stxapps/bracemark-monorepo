@@ -75,6 +75,7 @@
   },
   "dependencies": {
     "@hono/zod-validator": "^0.8.0",
+    "@noble/post-quantum": "0.8.0",
     "@stxapps/shared": "*",
     "hono": "^5.0.3",
     "zod": "^4.6.6"

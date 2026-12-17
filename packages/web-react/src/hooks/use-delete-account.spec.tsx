@@ -46,7 +46,7 @@ const mockCall = jest.fn((endpoint: unknown) => {
 
 jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) }));
 jest.mock('@stxapps/web-crypto', () => ({
-  unlockAccount: () => Promise.resolve({ publicKey: 'pk', sign: () => Promise.resolve('sig') }),
+  unlockAccount: () => Promise.resolve({ publicKey: 'pk', mlDsa87PublicKey: () => Promise.resolve('pq'), signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }) }),
   WrongPasswordError: class extends Error {},
 }));
 jest.mock('./use-sign-in', () => ({ InvalidCredentialsError: class extends Error {} }));
@@ -125,4 +125,28 @@ it('ends nothing when the server refuses the deletion', async () => {
   // A refusal never says the deletion succeeded, and still closes the window it
   // opened — which answers no, so a verdict waiting on it wipes as 'revoked'.
   expect(mockLog).toEqual(['open {"username":"alice"}', 'delete', 'close {"username":"alice"}']);
+});
+
+// Two different 409s end up here. An account with no ML-DSA key stored is asked for it,
+// which the user must never see; a live subscription is the one they must.
+it('answers "send your ML-DSA key" itself, and does not call it a subscription', async () => {
+  const bodies: string[] = [];
+  mockCall.mockImplementation(((endpoint: unknown, input: { payload: string }) => {
+    if (endpoint === readPasswordDoorEndpoint)
+      return Promise.resolve({ wrappedDek: '00', iv: '00' });
+    bodies.push(input.payload);
+    return bodies.length === 1
+      ? Promise.reject(new ApiError(409, '{"error":"mldsa_key_required"}'))
+      : Promise.resolve({ ok: true });
+  }) as never);
+  const { result } = renderDeleteAccount();
+  await act(async () => {
+    await result.current.mutateAsync({ password: 'pw' });
+  });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(bodies.map((b) => (JSON.parse(b) as { keys?: unknown }).keys)).toEqual([
+    undefined,
+    { mlDsa87: 'pq' },
+  ]);
+  expect(mockEndSession).toHaveBeenCalledTimes(1);
 });

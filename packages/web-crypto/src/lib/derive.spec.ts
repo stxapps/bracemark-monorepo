@@ -26,8 +26,10 @@
  * runs inline via the 'main' Argon2 runner (no Workers in jest).
  */
 import * as ed25519 from '@noble/ed25519';
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 
 import {
+  AUTH_PROOF_V2_CONTEXT,
   CRYPTO_CONTRACT_VECTOR as V,
   DOOR_PASSWORD,
   DOOR_RECOVERY,
@@ -123,6 +125,20 @@ describe('createAccount', () => {
         hexToBytes(account.publicKey),
       ),
     ).resolves.toBe(true);
+  });
+
+  it('signs a proof with both keys, over the same payload', async () => {
+    const account = await createAccount(V.username, PASSWORD);
+    const payload = V.proofV2.payload;
+    const { ed25519: ed, mlDsa87 } = await account.signProof(payload);
+    // The Ed25519 half is the one `sign` makes, which the test above verifies.
+    expect(ed).toBe(await account.sign(payload));
+    const key = hexToBytes(await account.mlDsa87PublicKey());
+    expect(
+      ml_dsa87.verify(hexToBytes(mlDsa87), utf8(payload), key, {
+        context: utf8(AUTH_PROOF_V2_CONTEXT),
+      }),
+    ).toBe(true);
   });
 
   it('binds the password door to the USERNAME, via the salt', async () => {

@@ -353,7 +353,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         q: 'What can your servers actually see?',
         a: (
           <>
-            The username you chose, a public key that lets us check a sign-in signature, a session
+            The username you chose, public keys that let us check a sign-in signature, a session
             record for each device you are signed in on, and a set of encrypted files — each with a
             path, a size, and the time it last changed. If you subscribe, a subscription record too.
             Not one title, address, tag, or note is kept in readable form, and there is no search
@@ -494,7 +494,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
           <>
             We can only hand over what we hold. An order served on us reaches your encrypted files
             and the metadata that rides with them — a path, a size, the time each last changed —
-            together with the account record: the username you chose, the public key your sign-ins
+            together with the account record: the username you chose, the public keys your sign-ins
             are checked against, the sessions that keep your devices signed in, and a subscription
             record if you pay. It doesn’t reach a link, a title, a tag, or a note, and there is no
             key on our side to compel, because one was never there. An order also doesn’t have to

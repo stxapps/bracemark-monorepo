@@ -7,6 +7,8 @@
 //     → node:crypto exports directly — quick-crypto deliberately mirrors the
 //       Node crypto API, so these are drop-in. (pbkdf2 is the callback form the
 //       lock verifier uses; node's signature and quick-crypto's agree.)
+//   subtle → Node's own webcrypto.subtle, for ML-DSA-87 (mldsa.ts): both are
+//       OpenSSL behind the WebCrypto names, `raw-seed` and `context` included.
 //   argon2 → hash-wasm's argon2id (RFC 9106 v1.3, the same spec quick-crypto's
 //       C++ implements), adapted to quick-crypto's (algorithm, params, cb)
 //       shape including its param names (passes/memory/tagLength).
@@ -27,11 +29,13 @@ import {
   pbkdf2,
   randomBytes,
   randomUUID,
+  webcrypto,
 } from 'node:crypto';
 
 import { argon2id } from 'hash-wasm';
 
 export { createCipheriv, createDecipheriv, hkdfSync, pbkdf2, randomBytes, randomUUID };
+export const subtle = webcrypto.subtle;
 
 interface Argon2Params {
   message: Uint8Array;

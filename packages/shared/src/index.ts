@@ -9,6 +9,7 @@ export * from './async/with-deadline';
 export * from './async/with-timeout';
 export * from './auth/credentials';
 export * from './auth/endpoints';
+export * from './auth/proof';
 export * from './auth/sessions';
 export * from './brand/brand';
 export * from './crypto/blob-aad';

@@ -7,8 +7,8 @@ import {
   type ApiClient,
   ApiError,
   bytesToHex,
+  callWithProof,
   changePasswordEndpoint,
-  type ChangePasswordPayload,
   hexToBytes,
   readPasswordDoorEndpoint,
 } from '@stxapps/shared';
@@ -104,20 +104,17 @@ export function useChangePassword() {
       // Step 3: sign the action-bound proof (carrying the new door, so the
       // signature covers what gets stored) and POST it. The bearer token rides
       // along via authFetch; the server requires both.
-      const payload = JSON.stringify({
+      const signed = {
         action: 'change-password',
         username,
-        publicKey: account.publicKey,
         passwordDoor: {
           wrappedDek: bytesToHex(passwordDoor.wrappedDek),
           iv: bytesToHex(passwordDoor.iv),
         },
-        timestamp: Date.now(),
-      } satisfies ChangePasswordPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       try {
-        await api.call(changePasswordEndpoint, { payload, signature });
+        await callWithProof(api, changePasswordEndpoint, account, signed);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
         if (!isNoAnswer(err)) throw err;

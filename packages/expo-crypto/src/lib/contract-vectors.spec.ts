@@ -6,11 +6,13 @@
 // native library. The real quick-crypto meets the same vectors only on a device,
 // through the dev-only /contract-vectors screen, and nothing runs either in CI.
 // The vector file's header states both.
-import { createCipheriv } from 'node:crypto';
+import { createCipheriv, createHash, hkdfSync } from 'node:crypto';
 
+import { subtle } from 'react-native-quick-crypto';
 import * as ed25519 from '@noble/ed25519';
 
 import {
+  AUTH_PROOF_V2_CONTEXT,
   BLOB_FORMAT_V1,
   blobAad,
   bytesToHex,
@@ -22,6 +24,9 @@ import {
   DOOR_PASSWORD,
   DOOR_RECOVERY,
   hexToBytes,
+  HKDF_INFO_MLDSA87_SEED,
+  MLDSA87_PUBLIC_KEY_BYTES,
+  MLDSA87_SIGNATURE_BYTES,
   utf8,
 } from '@stxapps/shared';
 
@@ -35,6 +40,7 @@ import {
   WrongPasswordError,
   WrongRecoveryCodeError,
 } from './derive';
+import { mlDsa87FromSeed } from './mldsa';
 
 // Argon2id at the frozen params (64 MiB, t=3) runs a few times in this suite.
 jest.setTimeout(120_000);
@@ -64,6 +70,11 @@ describe('frozen-contract vectors', () => {
     expect(account.publicKey).toBe(V.publicKeyHex);
     expect(bytesToHex(account.encryptionKey)).toBe(V.encryptionKeyHex);
     await expect(account.sign(V.signPayload)).resolves.toBe(V.signatureHex);
+    // The proof's other half, from the same DEK: the seed, the key and the pairing.
+    const mlDsaKey = hexToBytes(await account.mlDsa87PublicKey());
+    expect(createHash('sha256').update(mlDsaKey).digest('hex')).toBe(
+      V.proofV2.mlDsa87PublicKeySha256Hex,
+    );
   });
 
   it('canonicalizes the password (trim + NFC) so equivalent encodings open one door', async () => {
@@ -191,5 +202,48 @@ describe('roundtrips', () => {
     await expect(decrypt(key, blob, utf8('ctx'))).resolves.toEqual(data);
     await expect(decrypt(key, blob, utf8('other'))).rejects.toThrow();
     await expect(decrypt(key, blob)).rejects.toThrow();
+  });
+});
+
+// The hybrid proof's post-quantum half (docs/account.md, _the hybrid proof_).
+// The shim is Node's OpenSSL and the app's is quick-crypto's, so a device still
+// has to say the same: the /contract-vectors screen does.
+describe('frozen-contract vectors: ML-DSA-87', () => {
+  const seed = hexToBytes(V.proofV2.seedHex);
+
+  it('forks the seed from the DEK under its own label', () => {
+    const bytes = hkdfSync(
+      'sha256',
+      hexToBytes(V.dekHex),
+      new Uint8Array(0),
+      HKDF_INFO_MLDSA87_SEED,
+      32,
+    );
+    expect(bytesToHex(new Uint8Array(bytes))).toBe(V.proofV2.seedHex);
+  });
+
+  it('derives the contract public key from the seed', async () => {
+    const { publicKey } = await mlDsa87FromSeed(seed);
+    expect(publicKey).toHaveLength(MLDSA87_PUBLIC_KEY_BYTES);
+    expect(createHash('sha256').update(publicKey).digest('hex')).toBe(
+      V.proofV2.mlDsa87PublicKeySha256Hex,
+    );
+  });
+
+  it('signs a proof that verifies for this payload and this context only', async () => {
+    const { publicKey, sign } = await mlDsa87FromSeed(seed);
+    const signature = await sign(V.proofV2.payload);
+    expect(signature).toHaveLength(MLDSA87_SIGNATURE_BYTES);
+
+    const name = 'ML-DSA-87';
+    const key = await subtle.importKey('raw-public', publicKey, { name }, false, ['verify']);
+    const verify = (context: string, payload: string) =>
+      subtle.verify({ name, context: utf8(context) }, key, signature, utf8(payload));
+    const { payload } = V.proofV2;
+    await expect(verify(AUTH_PROOF_V2_CONTEXT, payload)).resolves.toBe(true);
+    await expect(verify('another-context', payload)).resolves.toBe(false);
+    await expect(
+      verify(AUTH_PROOF_V2_CONTEXT, payload.replace('sign-in', 'delete-account')),
+    ).resolves.toBe(false);
   });
 });

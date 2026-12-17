@@ -12,6 +12,7 @@ import {
   type DoorType,
   HKDF_INFO_AUTH_SEED,
   HKDF_INFO_ENCRYPTION_KEY,
+  HKDF_INFO_MLDSA87_SEED,
   HKDF_INFO_RECOVERY_KEK,
   normalizeRecoveryCode,
   utf8,
@@ -19,6 +20,7 @@ import {
 
 import { decrypt, encrypt } from './aes';
 import { deriveArgon2Hash } from './argon2';
+import { mlDsa87FromSeed,type MlDsa87Key } from './mldsa';
 
 // The Expo sibling of web-crypto's derive.ts: the SAME derivation pipeline
 // (docs/account.md), same @noble/ed25519 library, same frozen parameters from
@@ -47,6 +49,12 @@ export interface Account {
   // Signs a payload with the Ed25519 private key. The key is captured in this
   // closure and never leaves the module — callers get signatures, not the key.
   sign: (payload: string) => Promise<string>;
+  // The hybrid proof (docs/account.md, _the hybrid proof_; shared's `ProofSigner`): the
+  // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
+  // is made on the first use of either, so opening an account just to test a door costs
+  // nothing more.
+  mlDsa87PublicKey: () => Promise<string>;
+  signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
 }
 
 // One door's persisted record (an `account_keys` row) — see web-crypto's Door.
@@ -114,20 +122,32 @@ function hkdf(master: Uint8Array, info: string, bytes: number): Uint8Array {
 // which door opened the DEK.
 //
 //   DEK --HKDF(auth-seed)------> Ed25519 keypair (publicKey + sign)
+//       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
 //       `--HKDF(encryption-key)-> AES-256-GCM key
 //
 // The DEK never leaves this module; only the public key / signatures cross the
 // boundary.
 function deriveFromDek(dek: Uint8Array): Account {
   const authSeed = hkdf(dek, HKDF_INFO_AUTH_SEED, 32);
+  const mlDsaSeed = hkdf(dek, HKDF_INFO_MLDSA87_SEED, 32);
   const encryptionKey = hkdf(dek, HKDF_INFO_ENCRYPTION_KEY, 32);
 
   const publicKeyBytes = ed25519.getPublicKey(authSeed);
 
+  const sign = async (payload: string) => bytesToHex(ed25519.sign(utf8(payload), authSeed));
+
+  let mlDsa: Promise<MlDsa87Key> | undefined;
+  const mlDsaKey = () => (mlDsa ??= mlDsa87FromSeed(mlDsaSeed));
+
   return {
     publicKey: bytesToHex(publicKeyBytes),
     encryptionKey,
-    sign: async (payload: string) => bytesToHex(ed25519.sign(utf8(payload), authSeed)),
+    sign,
+    mlDsa87PublicKey: async () => bytesToHex((await mlDsaKey()).publicKey),
+    signProof: async (payload: string) => ({
+      ed25519: await sign(payload),
+      mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
+    }),
   };
 }
 

@@ -5,8 +5,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useApiClient } from '@stxapps/react';
 import {
   ApiError,
+  callWithProof,
   deleteAccountEndpoint,
-  type DeleteAccountPayload,
   hexToBytes,
   readPasswordDoorEndpoint,
 } from '@stxapps/shared';
@@ -69,15 +69,11 @@ export function useDeleteAccount() {
 
       // Step 3: sign the action-bound proof and POST it. The bearer token rides
       // along via authFetch — the server requires BOTH (the session names the
-      // account, the proof proves the key). Sign and send the EXACT same JSON
-      // string the server verifies against — stringify once.
-      const payload = JSON.stringify({
+      // account, the proof proves the key).
+      const signed = {
         action: 'delete-account',
         username,
-        publicKey: account.publicKey,
-        timestamp: Date.now(),
-      } satisfies DeleteAccountPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       // From here until endSession has run, a `session_revoked` for ANY generation
       // of this account MAY be the answer to the POST below: a successful deletion
@@ -93,7 +89,7 @@ export function useDeleteAccount() {
       const deletion = beginSignOut({ username });
       try {
         try {
-          await api.call(deleteAccountEndpoint, { payload, signature });
+          await callWithProof(api, deleteAccountEndpoint, account, signed);
           deletion.answered(true);
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) throw new SubscriptionActiveError();

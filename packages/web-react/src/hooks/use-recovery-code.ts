@@ -6,9 +6,9 @@ import { useApiClient } from '@stxapps/react';
 import {
   ApiError,
   bytesToHex,
+  callWithProof,
   generateRecoveryCode,
   putRecoveryDoorEndpoint,
-  type PutRecoveryDoorPayload,
 } from '@stxapps/shared';
 import { regenerateRecoveryDoor } from '@stxapps/web-crypto';
 
@@ -53,20 +53,17 @@ export function useRecoveryCode() {
       );
 
       // Step 3: sign the action-bound proof (carrying the new door) and POST it.
-      const payload = JSON.stringify({
+      const signed = {
         action: 'put-recovery-door',
         username,
-        publicKey: account.publicKey,
         recoveryDoor: {
           wrappedDek: bytesToHex(recoveryDoor.wrappedDek),
           iv: bytesToHex(recoveryDoor.iv),
         },
-        timestamp: Date.now(),
-      } satisfies PutRecoveryDoorPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       try {
-        await api.call(putRecoveryDoorEndpoint, { payload, signature });
+        await callWithProof(api, putRecoveryDoorEndpoint, account, signed);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
         if (isNoAnswer(err)) throw new UnconfirmedSaveError({ cause: err });

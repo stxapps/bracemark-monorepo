@@ -9,6 +9,9 @@ export type UserEntity = {
   id: string;
   // Ed25519 credential (hex). Stable across password changes under the DEK model.
   publicKey: string;
+  // The ML-DSA-87 half of the same credential, or null until the account registers
+  // it (docs/account.md, _the hybrid proof_).
+  mlDsa87Key: Uint8Array | null;
   createdAt: number;
 };
 
@@ -16,18 +19,24 @@ export type UserEntity = {
 type UserRow = {
   id: string;
   public_key: string;
+  mldsa_public_key: ArrayBuffer | null;
   created_at: number;
 };
 
 function toEntity(r: UserRow): UserEntity {
-  return { id: r.id, publicKey: r.public_key, createdAt: r.created_at };
+  return {
+    id: r.id,
+    publicKey: r.public_key,
+    mlDsa87Key: r.mldsa_public_key && new Uint8Array(r.mldsa_public_key),
+    createdAt: r.created_at,
+  };
 }
 
 export function usersRepo(db: D1Database) {
   return {
     async findById(id: string): Promise<UserEntity | null> {
       const r = await db
-        .prepare(`SELECT id, public_key, created_at FROM users WHERE id = ?`)
+        .prepare(`SELECT id, public_key, mldsa_public_key, created_at FROM users WHERE id = ?`)
         .bind(id)
         .first<UserRow>();
       return r ? toEntity(r) : null;
@@ -35,11 +44,34 @@ export function usersRepo(db: D1Database) {
 
     // Returns the prepared INSERT so create-account can batch it atomically with
     // the users/account_keys writes.
-    insertStmt(u: { id: string; publicKey: string }): D1PreparedStatement {
+    insertStmt(u: {
+      id: string;
+      publicKey: string;
+      mlDsa87Key?: Uint8Array;
+    }): D1PreparedStatement {
       const now = Date.now();
       return db
-        .prepare(`INSERT INTO users (id, public_key, created_at, updated_at) VALUES (?, ?, ?, ?)`)
-        .bind(u.id, u.publicKey, now, now);
+        .prepare(
+          `INSERT INTO users
+             (id, public_key, created_at, updated_at, mldsa_registered_at, mldsa_public_key)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(u.id, u.publicKey, now, now, u.mlDsa87Key ? now : null, u.mlDsa87Key ?? null);
+    },
+
+    // Store the account's ML-DSA key, only where there is none. False means one is
+    // already there (a concurrent registration): the predicate is what makes "a stored
+    // key is never replaced" true under a race, so the caller must look at that one.
+    async registerMlDsa87Key(id: string, key: Uint8Array): Promise<boolean> {
+      const now = Date.now();
+      const { meta } = await db
+        .prepare(
+          `UPDATE users SET mldsa_public_key = ?, mldsa_registered_at = ?, updated_at = ?
+            WHERE id = ? AND mldsa_public_key IS NULL`,
+        )
+        .bind(key, now, now, id)
+        .run();
+      return meta.changes === 1;
     },
 
     // Returns the prepared DELETE so account deletion can batch it atomically

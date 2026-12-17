@@ -31,6 +31,7 @@ the share extension's vendoring is `e02df077`.
 | Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                            |
 | Android           | targets **API 37** (SDK 58): Play's expected floor around Aug 2027, so nothing owed before     |
 | bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                |
+| post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys, so bump only with the vectors green   |
 
 #### one bump per change
 

@@ -1,16 +1,22 @@
 import { DEFAULT_CALL_TIMEOUT_MS } from '../api/client';
+import { CRYPTO_CONTRACT_VECTOR } from '../crypto/contract-vectors';
 import type { z } from '../zod';
 import {
   changePasswordEndpoint,
   changePasswordPayloadSchema,
+  changePasswordPayloadV2Schema,
   createAccountEndpoint,
   createAccountPayloadSchema,
+  createAccountPayloadV2Schema,
   deleteAccountEndpoint,
   deleteAccountPayloadSchema,
+  deleteAccountPayloadV2Schema,
   putRecoveryDoorEndpoint,
   putRecoveryDoorPayloadSchema,
+  putRecoveryDoorPayloadV2Schema,
   signInEndpoint,
   signInPayloadSchema,
+  signInPayloadV2Schema,
   signOutEndpoint,
   wireDoorSchema,
 } from './endpoints';
@@ -142,5 +148,54 @@ describe('the sign-out deadline', () => {
   it('is declared in the contract, well under the client default', () => {
     expect(signOutEndpoint.timeoutMs).toBeDefined();
     expect(signOutEndpoint.timeoutMs).toBeLessThanOrEqual(DEFAULT_CALL_TIMEOUT_MS / 4);
+  });
+});
+
+// A v2 payload is signed by two keys, and its Ed25519 half is a good signature over
+// good bytes on its own (docs/account.md, _the hybrid proof_). So if a v1 schema ever
+// parsed one, dropping the ML-DSA signature and posting the rest as v1 would work, and
+// the second signature would protect nothing. What keeps them apart is that v1 requires
+// `publicKey`, and v2 never uses that name: its keys, when it carries them, are `keys`.
+describe('a v2 proof payload is never a v1 one', () => {
+  const signIn = JSON.parse(CRYPTO_CONTRACT_VECTOR.proofV2.payload) as Record<string, unknown>;
+  const keys = { ed25519: 'ab'.repeat(32), mlDsa87: 'cd'.repeat(2592) };
+
+  it.each(payloads)('%s refuses it, with and without keys', (action, schema) => {
+    const v2 = { ...signIn, action, passwordDoor: door, recoveryDoor: door };
+    expect(schema.safeParse(v2).success).toBe(false);
+    expect(schema.safeParse({ ...v2, keys }).success).toBe(false);
+    // The control: the v1 field is all that was missing.
+    expect(schema.safeParse({ ...v2, publicKey: base.publicKey }).success).toBe(true);
+  });
+});
+
+// The v1 matrix above, for v2: the literal is all that separates these too.
+describe('a v2 proof is for one action only', () => {
+  const signIn = JSON.parse(CRYPTO_CONTRACT_VECTOR.proofV2.payload) as Record<string, unknown>;
+  const schemas: [string, z.ZodType][] = [
+    ['create-account', createAccountPayloadV2Schema],
+    ['sign-in', signInPayloadV2Schema],
+    ['delete-account', deleteAccountPayloadV2Schema],
+    ['change-password', changePasswordPayloadV2Schema],
+    ['put-recovery-door', putRecoveryDoorPayloadV2Schema],
+  ];
+
+  it('the frozen vector is a sign-in payload', () => {
+    expect(signInPayloadV2Schema.parse(signIn)).toEqual(signIn);
+  });
+
+  it.each(schemas)('%s accepts its own action and no other', (action, schema) => {
+    // Every field any of them wants, so `action` is the only thing left to refuse on.
+    const keys = { ed25519: 'ab'.repeat(32), mlDsa87: 'cd'.repeat(2592) };
+    const all = { ...signIn, keys, passwordDoor: door, recoveryDoor: door };
+    for (const [other] of schemas) {
+      expect(schema.safeParse({ ...all, action: other }).success).toBe(other === action);
+    }
+  });
+
+  it('names exactly its two algorithms, in order', () => {
+    for (const algs of [['ed25519'], ['ml-dsa-87', 'ed25519'], ['ed25519', 'ml-dsa-44'], []]) {
+      expect(signInPayloadV2Schema.safeParse({ ...signIn, algs }).success).toBe(false);
+    }
   });
 });

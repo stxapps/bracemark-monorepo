@@ -215,7 +215,7 @@ const TRADEOFFS: [string, string][] = [
 // the pitch. Kept to what actually ships in the repo.
 const BUILT_WITH: [string, string][] = [
   ['Source', `${SOURCE.license} · ${SOURCE.label}`],
-  ['Encryption', 'Argon2id · AES-256-GCM · Ed25519'],
+  ['Encryption', 'Argon2id · AES-256-GCM · Ed25519 · ML-DSA-87'],
   ['Apps', 'React · Next.js · Expo'],
   ['On device', 'IndexedDB via Dexie · SQLite'],
   ['Server', 'Cloudflare Workers · R2 · D1'],

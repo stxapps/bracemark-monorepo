@@ -20,9 +20,11 @@
 //
 // quick-crypto is shimmed onto node:crypto / hash-wasm under jest (see
 // ../testing), so what runs here is our derivation order and wire framing.
+import { subtle } from 'react-native-quick-crypto';
 import * as ed25519 from '@noble/ed25519';
 
 import {
+  AUTH_PROOF_V2_CONTEXT,
   bytesToHex,
   CRYPTO_CONTRACT_VECTOR as V,
   DOOR_PASSWORD,
@@ -96,6 +98,21 @@ describe('createAccount', () => {
         hexToBytes(account.publicKey),
       ),
     ).toBe(true);
+  });
+
+  it('signs a proof with both keys, over the same payload', async () => {
+    const account = await createAccount(V.username, PASSWORD);
+    const payload = V.proofV2.payload;
+    const { ed25519: ed, mlDsa87 } = await account.signProof(payload);
+    // The Ed25519 half is the one `sign` makes, which the test above verifies.
+    expect(ed).toBe(await account.sign(payload));
+    const key = hexToBytes(await account.mlDsa87PublicKey());
+    const name = 'ML-DSA-87' as const;
+    const pub = await subtle.importKey('raw-public', key, { name }, false, ['verify']);
+    const algorithm = { name, context: utf8(AUTH_PROOF_V2_CONTEXT) } as const;
+    await expect(
+      subtle.verify(algorithm, pub, hexToBytes(mlDsa87), utf8(payload)),
+    ).resolves.toBe(true);
   });
 
   it('binds the password door to the USERNAME, via the salt', async () => {

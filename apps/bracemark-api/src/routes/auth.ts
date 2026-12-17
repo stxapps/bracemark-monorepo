@@ -5,19 +5,21 @@ import {
   bytesToHex,
   changePasswordEndpoint,
   changePasswordPayloadSchema,
+  changePasswordPayloadV2Schema,
   type ChangePasswordResponse,
   checkUsernameEndpoint,
   type CheckUsernameResponse,
   createAccountEndpoint,
-  createAccountPayloadSchema,
   type CreateAccountResponse,
   deleteAccountEndpoint,
   deleteAccountPayloadSchema,
+  deleteAccountPayloadV2Schema,
   type DeleteAccountResponse,
   hexToBytes,
   type PasswordDoorResponse,
   putRecoveryDoorEndpoint,
   putRecoveryDoorPayloadSchema,
+  putRecoveryDoorPayloadV2Schema,
   type PutRecoveryDoorResponse,
   readPasswordDoorEndpoint,
   readRecoveryDoorEndpoint,
@@ -26,6 +28,7 @@ import {
   type SessionProbeResponse,
   signInEndpoint,
   signInPayloadSchema,
+  signInPayloadV2Schema,
   type SignInResponse,
   signOutEndpoint,
   signOutOthersEndpoint,
@@ -33,7 +36,7 @@ import {
   type SignOutResponse,
 } from '@stxapps/shared';
 
-import { verifyAuthProof } from '../lib/auth-proof';
+import { readAuthProof, readCreateAccountProof } from '../lib/auth-proof';
 import type { AppEnv } from '../lib/env';
 import { callerNetworkKey } from '../lib/network';
 import { requireAuth } from '../middleware/auth';
@@ -76,16 +79,14 @@ export const authRoutes = new Hono<AppEnv>()
     // Account creation is expensive (a shard write + a session mint) and a prime
     // abuse target, so stack the tight tier on top of the global standard limit.
     rateLimit('tight'),
-    // Validate only the OUTER envelope here ({ payload: string, signature }); the
-    // inner signed payload is parsed + validated inside verifyAuthProof, after the
-    // signature is checked over its exact bytes.
+    // Validate only the OUTER envelope here (authProofRequestSchema: the payload as a
+    // string, and its signature or signatures); lib/auth-proof.ts parses what is inside.
     zValidator('json', createAccountEndpoint.request),
     async (c) => {
-      const { payload, signature } = c.req.valid('json');
-
-      // Proof-of-possession: verify the signature over the exact signed bytes, and
-      // that the payload is fresh and for this action, BEFORE provisioning anything.
-      const proof = await verifyAuthProof(payload, signature, createAccountPayloadSchema);
+      // Proof-of-possession: verify the signature (both, in v2) over the exact signed
+      // bytes, and that the payload is fresh and for this action, BEFORE provisioning
+      // anything.
+      const { proof, publicKey, mlDsa87Key } = await readCreateAccountProof(c.req.valid('json'));
 
       // The day's cap for the caller's network (services/signup-cap.ts): after the
       // proof, so a malformed request costs no counter write; before the claim, so
@@ -94,7 +95,8 @@ export const authRoutes = new Hono<AppEnv>()
 
       const result = await createAccount(c.env, {
         username: proof.username,
-        publicKey: proof.publicKey,
+        publicKey,
+        mlDsa87Key,
         // The password door is always present; the recovery door is optional (the
         // ceremony lets users skip it). Both arrive hex-encoded in the signed
         // payload, so the signature covers exactly what we persist.
@@ -167,23 +169,19 @@ export const authRoutes = new Hono<AppEnv>()
     signInEndpoint.path,
     // Credential verification is a prime abuse target, so stack the tight tier.
     rateLimit('tight'),
-    // Validate the OUTER envelope ({ payload: string, signature }); the inner signed
-    // payload is parsed + validated inside verifyAuthProof, after the signature is
-    // checked over its exact bytes.
+    // Validate the OUTER envelope only, as create-account does.
     zValidator('json', signInEndpoint.request),
     async (c) => {
-      const { payload, signature } = c.req.valid('json');
+      // Read the proof: its shape, its freshness, and that action === 'sign-in' (so a
+      // create-account proof can't be replayed here). signIn then runs THE load-bearing
+      // check: the proof must hold against the keys STORED for the username.
+      const { proof, credential } = await readAuthProof(
+        c.req.valid('json'),
+        signInPayloadSchema,
+        signInPayloadV2Schema,
+      );
 
-      // Proof-of-possession: verify the signature over the exact signed bytes, that
-      // the payload is fresh, and that action === 'sign-in' (so a create-account
-      // proof can't be replayed here). signIn then runs THE load-bearing check:
-      // the presented publicKey must equal the stored credential for the username.
-      const proof = await verifyAuthProof(payload, signature, signInPayloadSchema);
-
-      const result = await signIn(c.env, {
-        username: proof.username,
-        publicKey: proof.publicKey,
-      });
+      const result = await signIn(c.env, { username: proof.username, credential });
 
       const body: SignInResponse = {
         token: result.session.token,
@@ -250,24 +248,20 @@ export const authRoutes = new Hono<AppEnv>()
     // enough to erase an account.
     rateLimit('tight'),
     requireAuth,
-    // Validate the OUTER envelope ({ payload: string, signature }); the inner
-    // signed payload is parsed + validated inside verifyAuthProof, after the
-    // signature is checked over its exact bytes.
+    // Validate the OUTER envelope only, as create-account does.
     zValidator('json', deleteAccountEndpoint.request),
     async (c) => {
-      const { payload, signature } = c.req.valid('json');
+      // Read the proof: its shape, freshness, and action === 'delete-account' (a
+      // sign-in/create-account proof can't be replayed here). deleteAccount then
+      // binds it to the SESSION's account and runs the load-bearing
+      // stored-credential check + the subscription gate before any teardown.
+      const { proof, credential } = await readAuthProof(
+        c.req.valid('json'),
+        deleteAccountPayloadSchema,
+        deleteAccountPayloadV2Schema,
+      );
 
-      // Proof-of-possession: signature over the exact signed bytes, freshness,
-      // and action === 'delete-account' (a sign-in/create-account proof can't be
-      // replayed here). deleteAccount then binds the proof to the SESSION's
-      // account and runs the load-bearing stored-credential check + the
-      // subscription gate before any teardown.
-      const proof = await verifyAuthProof(payload, signature, deleteAccountPayloadSchema);
-
-      await deleteAccount(c.env, c.get('session'), {
-        username: proof.username,
-        publicKey: proof.publicKey,
-      });
+      await deleteAccount(c.env, c.get('session'), { username: proof.username, credential });
 
       const body: DeleteAccountResponse = { ok: true };
       return c.json(body);
@@ -283,12 +277,15 @@ export const authRoutes = new Hono<AppEnv>()
     requireAuth,
     zValidator('json', changePasswordEndpoint.request),
     async (c) => {
-      const { payload, signature } = c.req.valid('json');
-      const proof = await verifyAuthProof(payload, signature, changePasswordPayloadSchema);
+      const { proof, credential } = await readAuthProof(
+        c.req.valid('json'),
+        changePasswordPayloadSchema,
+        changePasswordPayloadV2Schema,
+      );
 
       await changePasswordDoor(c.env, c.get('session'), {
         username: proof.username,
-        publicKey: proof.publicKey,
+        credential,
         door: {
           wrappedDek: hexToBytes(proof.passwordDoor.wrappedDek),
           iv: hexToBytes(proof.passwordDoor.iv),
@@ -307,12 +304,15 @@ export const authRoutes = new Hono<AppEnv>()
     requireAuth,
     zValidator('json', putRecoveryDoorEndpoint.request),
     async (c) => {
-      const { payload, signature } = c.req.valid('json');
-      const proof = await verifyAuthProof(payload, signature, putRecoveryDoorPayloadSchema);
+      const { proof, credential } = await readAuthProof(
+        c.req.valid('json'),
+        putRecoveryDoorPayloadSchema,
+        putRecoveryDoorPayloadV2Schema,
+      );
 
       await putRecoveryDoor(c.env, c.get('session'), {
         username: proof.username,
-        publicKey: proof.publicKey,
+        credential,
         door: {
           wrappedDek: hexToBytes(proof.recoveryDoor.wrappedDek),
           iv: hexToBytes(proof.recoveryDoor.iv),

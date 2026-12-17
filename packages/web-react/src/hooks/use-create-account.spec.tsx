@@ -59,7 +59,8 @@ jest.mock('@stxapps/web-crypto', () => ({
     Promise.resolve({
       publicKey: 'pk',
       encryptionKey: 'ek',
-      sign: () => Promise.resolve('sig'),
+      mlDsa87PublicKey: () => Promise.resolve('pq'),
+      signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
       passwordDoor: { wrappedDek: new Uint8Array([1, 2]), iv: new Uint8Array([3, 4]) },
     }),
 }));

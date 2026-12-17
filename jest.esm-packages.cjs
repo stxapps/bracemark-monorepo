@@ -18,6 +18,11 @@
 module.exports = [
   'fractional-indexing',
   '@noble/ed25519',
+  // Pulls its own @noble/curves and @noble/hashes 2.x, both ESM-only; the
+  // workspace's hashes 1.x is not, and compiling it too is harmless.
+  '@noble/post-quantum',
+  '@noble/curves',
+  '@noble/hashes',
   'lucide-react-native',
   'standard-navigation',
 ];

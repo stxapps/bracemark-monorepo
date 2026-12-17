@@ -1,4 +1,10 @@
 import { API_V1, defineEndpoint } from '../api/endpoint';
+import {
+  AUTH_PROOF_V2,
+  AUTH_PROOF_V2_ALGS,
+  MLDSA87_PUBLIC_KEY_BYTES,
+  MLDSA87_SIGNATURE_BYTES,
+} from '../crypto/params';
 import { DELETE_ALL_TIMEOUT_MS } from '../data/endpoints';
 import { z } from '../zod';
 import { usernameSchema } from './credentials';
@@ -42,6 +48,54 @@ export const checkUsernameEndpoint = defineEndpoint({
 const hexBytes = (bytes: number) =>
   z.string().regex(new RegExp(`^[0-9a-f]{${bytes * 2}}$`), `expected ${bytes}-byte lowercase hex`);
 
+// The same for the post-quantum fields, which are thousands of bytes long: length and
+// alphabet checked apart, so no engine is asked to compile a `{9254}` repeat.
+const longHexBytes = (bytes: number) =>
+  z
+    .string()
+    .length(bytes * 2, `expected ${bytes}-byte lowercase hex`)
+    .regex(/^[0-9a-f]+$/, `expected ${bytes}-byte lowercase hex`);
+
+// --- the signed proof, v1 and v2 (docs/account.md, _the hybrid proof_) ------------
+//
+// Every endpoint that takes a proof takes either kind, in the same envelope: the
+// payload as the exact string that was signed, and its signature or signatures. The
+// api tells them apart by that difference alone, never by reading the payload first.
+
+const authProofV1RequestSchema = z.object({ payload: z.string(), signature: hexBytes(64) });
+const authProofV2RequestSchema = z.object({
+  payload: z.string(),
+  signatures: z.object({
+    ed25519: hexBytes(64),
+    mlDsa87: longHexBytes(MLDSA87_SIGNATURE_BYTES),
+  }),
+});
+export type AuthProofV2Request = z.infer<typeof authProofV2RequestSchema>;
+
+export const authProofRequestSchema = z.union([authProofV2RequestSchema, authProofV1RequestSchema]);
+export type AuthProofRequest = z.infer<typeof authProofRequestSchema>;
+
+// What every v2 payload carries. ⚠ No `publicKey`, ever: v1 requires that name, and its
+// absence is what stops a v2 payload from being posted as a v1 one with the ML-DSA
+// signature left off (endpoints.spec.ts pins it).
+const authProofV2Base = {
+  v: z.literal(AUTH_PROOF_V2),
+  algs: z.tuple([z.literal(AUTH_PROOF_V2_ALGS[0]), z.literal(AUTH_PROOF_V2_ALGS[1])]),
+  username: usernameSchema,
+  timestamp: z.number().int(),
+};
+
+// The ML-DSA key of an account that has none stored yet. A client sends it only when the
+// api has asked (AUTH_PROOF_ERROR.mlDsaKeyRequired), inside the signed payload.
+const registrationKeysSchema = z.object({ mlDsa87: longHexBytes(MLDSA87_PUBLIC_KEY_BYTES) });
+
+// 409: this account has no ML-DSA key stored; sign again with `keys.mlDsa87`. Answered
+// only once the Ed25519 signature has verified, so it tells nobody else which accounts
+// still rest on Ed25519 alone.
+export const AUTH_PROOF_ERROR = {
+  mlDsaKeyRequired: 'mldsa_key_required',
+} as const;
+
 // A wrapped door as it crosses the wire: the AES-256-GCM ciphertext+tag (any
 // door wraps the same 32-byte DEK → 48 bytes) and its 12-byte IV, hex-encoded.
 // `doorType` is implied by the endpoint/field it appears in (the wrap AAD binds
@@ -80,14 +134,23 @@ export const createAccountPayloadSchema = z.object({
 });
 export type CreateAccountPayload = z.infer<typeof createAccountPayloadSchema>;
 
+export const createAccountPayloadV2Schema = z.object({
+  action: z.literal('create-account'),
+  ...authProofV2Base,
+  keys: z.object({
+    ed25519: hexBytes(32),
+    mlDsa87: longHexBytes(MLDSA87_PUBLIC_KEY_BYTES),
+  }),
+  passwordDoor: wirePasswordDoorSchema,
+  recoveryDoor: wireDoorSchema.optional(),
+});
+export type CreateAccountPayloadV2 = z.infer<typeof createAccountPayloadV2Schema>;
+
 // POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature.
 // `payload` is a string (not a nested object) on purpose — the server must verify
 // the signature over the same bytes the client signed, and re-serializing a parsed
 // object could reorder keys and break verification.
-export const createAccountRequestSchema = z.object({
-  payload: z.string(),
-  signature: hexBytes(64),
-});
+export const createAccountRequestSchema = authProofRequestSchema;
 export type CreateAccountRequest = z.infer<typeof createAccountRequestSchema>;
 
 // Only the raw bearer `token` (the capability the client authenticates with)
@@ -191,13 +254,17 @@ export const signInPayloadSchema = z.object({
 });
 export type SignInPayload = z.infer<typeof signInPayloadSchema>;
 
+export const signInPayloadV2Schema = z.object({
+  action: z.literal('sign-in'),
+  ...authProofV2Base,
+  keys: registrationKeysSchema.optional(),
+});
+export type SignInPayloadV2 = z.infer<typeof signInPayloadV2Schema>;
+
 // POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature —
 // a string (not a nested object) for the same reason as create-account: the server
 // must verify the signature over the same bytes the client signed.
-export const signInRequestSchema = z.object({
-  payload: z.string(),
-  signature: hexBytes(64),
-});
+export const signInRequestSchema = authProofRequestSchema;
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 
 // `{ token }` only — no expiry, for the reason createAccountResponseSchema gives.
@@ -330,13 +397,17 @@ export const deleteAccountPayloadSchema = z.object({
 });
 export type DeleteAccountPayload = z.infer<typeof deleteAccountPayloadSchema>;
 
+export const deleteAccountPayloadV2Schema = z.object({
+  action: z.literal('delete-account'),
+  ...authProofV2Base,
+  keys: registrationKeysSchema.optional(),
+});
+export type DeleteAccountPayloadV2 = z.infer<typeof deleteAccountPayloadV2Schema>;
+
 // POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature —
 // a string (not a nested object) for the same reason as create-account/sign-in:
 // the server must verify the signature over the same bytes the client signed.
-export const deleteAccountRequestSchema = z.object({
-  payload: z.string(),
-  signature: hexBytes(64),
-});
+export const deleteAccountRequestSchema = authProofRequestSchema;
 export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
 
 export const deleteAccountResponseSchema = z.object({
@@ -391,10 +462,15 @@ export const changePasswordPayloadSchema = z.object({
 });
 export type ChangePasswordPayload = z.infer<typeof changePasswordPayloadSchema>;
 
-export const changePasswordRequestSchema = z.object({
-  payload: z.string(),
-  signature: hexBytes(64),
+export const changePasswordPayloadV2Schema = z.object({
+  action: z.literal('change-password'),
+  ...authProofV2Base,
+  keys: registrationKeysSchema.optional(),
+  passwordDoor: wireDoorSchema,
 });
+export type ChangePasswordPayloadV2 = z.infer<typeof changePasswordPayloadV2Schema>;
+
+export const changePasswordRequestSchema = authProofRequestSchema;
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
 export const changePasswordResponseSchema = z.object({ ok: z.literal(true) });
@@ -421,10 +497,15 @@ export const putRecoveryDoorPayloadSchema = z.object({
 });
 export type PutRecoveryDoorPayload = z.infer<typeof putRecoveryDoorPayloadSchema>;
 
-export const putRecoveryDoorRequestSchema = z.object({
-  payload: z.string(),
-  signature: hexBytes(64),
+export const putRecoveryDoorPayloadV2Schema = z.object({
+  action: z.literal('put-recovery-door'),
+  ...authProofV2Base,
+  keys: registrationKeysSchema.optional(),
+  recoveryDoor: wireDoorSchema,
 });
+export type PutRecoveryDoorPayloadV2 = z.infer<typeof putRecoveryDoorPayloadV2Schema>;
+
+export const putRecoveryDoorRequestSchema = authProofRequestSchema;
 export type PutRecoveryDoorRequest = z.infer<typeof putRecoveryDoorRequestSchema>;
 
 export const putRecoveryDoorResponseSchema = z.object({ ok: z.literal(true) });

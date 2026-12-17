@@ -2,9 +2,10 @@ import {
   type ApiClient,
   ApiError,
   ApiTimeoutError,
+  callWithProof,
+  type ProofSigner,
   readPasswordDoorEndpoint,
   signInEndpoint,
-  type SignInPayload,
   type SignInResponse,
 } from '@stxapps/shared';
 
@@ -19,8 +20,8 @@ import {
 // account empty and unknown to them. So before giving up the hook asks the password
 // door, the way a password change does.
 //
-// Agnostic on purpose: everything here is the shared contract plus a `sign` closure,
-// which both platforms' crypto packages hand back in the same shape.
+// Agnostic on purpose: everything here is the shared contract plus the opened account,
+// which both platforms' crypto packages hand back in the same shape (`ProofSigner`).
 
 // An outcome the hook must settle rather than report: a 5xx (the server answered, but
 // a 5xx can come after the account rows were written), our deadline, or fetch's
@@ -53,13 +54,13 @@ export type SettleCreateAccountInput = {
   username: string;
   /** The password door exactly as sent, in the payload's hex. */
   passwordDoor: { wrappedDek: string; iv: string };
-  publicKey: string;
-  sign: (payload: string) => Promise<string>;
+  /** The opened account, whose keys the create-account proof registered. */
+  signer: ProofSigner;
 };
 
 export async function settleCreateAccount(
   api: ApiClient,
-  { username, passwordDoor, publicKey, sign }: SettleCreateAccountInput,
+  { username, passwordDoor, signer }: SettleCreateAccountInput,
 ): Promise<SettledCreateAccount> {
   let door;
   try {
@@ -80,13 +81,10 @@ export async function settleCreateAccount(
   // A plain sign-in with the keys that created the account. Its session comes from the
   // same issueSession the create-account call lost, retries included.
   try {
-    const payload = JSON.stringify({
+    const session = await callWithProof(api, signInEndpoint, signer, {
       action: 'sign-in',
       username,
-      publicKey,
-      timestamp: Date.now(),
-    } satisfies SignInPayload);
-    const session = await api.call(signInEndpoint, { payload, signature: await sign(payload) });
+    });
     return { outcome: 'signed-in', session };
   } catch {
     return { outcome: 'created-sign-in-failed' };

@@ -262,6 +262,7 @@ off the main thread). On **sign-in**:
        DEK (32 bytes)
         │
         ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair → publicKey, sign()
+        ├─ HKDF(info="bracemark-mldsa87-seed") ──▶ ML-DSA-87 keypair → signProof() (with Ed25519)
         └─ HKDF(info="bracemark-encryption-key") ──▶ AES-256-GCM key
 ```
 
@@ -1188,8 +1189,8 @@ and authenticates with it; no door is its own server credential.
 
 So: identify by `userId` (and the human-facing `username`), **authenticate** by
 a signature the `publicKey` verifies. The client proves ownership by signing a
-timestamped `{ publicKey, username, action, timestamp }` payload with the
-Ed25519 private key at create-account / sign-in.
+timestamped payload with the keys its DEK derives. What follows is v1, which older
+builds send; v2 signs with two keys and presents neither (_the hybrid proof_, below).
 
 > **The load-bearing sign-in check.** The server **cannot** verify that a
 > keypair was honestly derived — a client can sign a valid payload with _any_
@@ -1242,6 +1243,70 @@ Ed25519 private key at create-account / sign-in.
 > fetch is rate-limited but deliberately not existence-masked; that's an accepted
 > property, not a gap. See [why the wrapped DEK is served
 > pre-auth](#why-the-wrapped-dek-is-served-pre-auth--the-offline-attack-surface).)
+
+### the hybrid proof — Ed25519 + ML-DSA-87 ⚠
+
+> **STATUS — built on every client and the api; v2 is not required yet.** The contract
+> is frozen and held by the golden vectors (`proofV2`). Clients build, sign and send
+> every proof in one place, `auth/proof.ts` in `@stxapps/shared`, over the opened
+> account's `signProof` (`lib/derive.ts` and `lib/mldsa.ts` in `web-crypto` and
+> `expo-crypto`). The api takes either version (`lib/auth-proof.ts` reads it,
+> `services/credential.ts` checks it against the stored keys, `routes/auth-v2.spec.ts`
+> pins the refusals). Why this pair is [cryptography.md](./cryptography.md), _the
+> sign-in key_.
+
+A v2 proof is the same idea as v1, signed twice: a timestamped JSON payload,
+sent as the exact string that was signed.
+
+```
+payload    {"v":2,"algs":["ed25519","ml-dsa-87"],"action":"sign-in","username":…,"timestamp":…}
+signatures { ed25519: hex(64), mlDsa87: hex(4627) }
+```
+
+- **Both signatures cover the same bytes, and the bytes name both algorithms.**
+  Neither can be dropped and the rest passed off as a complete proof. ML-DSA also
+  binds the context `bracemark-auth-proof-v2`, so a signature this key ever makes
+  for something else is not a proof.
+- **⚠ A v1 schema must never accept a v2 payload.** The Ed25519 half of a v2 proof
+  is a good signature over good bytes. If v1 parsed them, posting that half alone
+  as v1 would work, and the second signature would protect nothing. v1 requires
+  `publicKey`; v2 never uses that name, and calls what it carries `keys`.
+  `endpoints.spec.ts` pins it for every action.
+- **The server verifies against the keys it stored**, found by `username`, rather
+  than checking a presented key and then comparing it. So the load-bearing check
+  above becomes part of the verification and can't be skipped, and public keys stop
+  crossing the wire at every sign-in. An unknown username answers the same opaque
+  401 as a bad signature.
+- **The web loads the library only to sign.** It is its own chunk, behind an
+  `import()` in `derive.ts`: that module is in every page's bundle, and nothing but a
+  proof needs it.
+- **Keys travel twice in an account's life.** Create-account carries both
+  (`keys: { ed25519, mlDsa87 }`). An account from before v2 **registers** its
+  ML-DSA key once: `keys: { mlDsa87 }`, inside the signed payload. Either way the
+  key is stored only after it has verified a signature, since storing one nobody
+  holds would lock the account to it.
+- **The server asks for that key; it never volunteers that one is missing.** A
+  client can't know whether its account is registered. The api answers
+  `mldsa_key_required` (409) only after the Ed25519 signature has verified against the stored key, and
+  the client signs again with the key included. Saying it any earlier, beside the
+  pre-auth door for one, would let anyone list the accounts that still rest on
+  Ed25519 alone.
+- **A stored key is never replaced by a proof**, not even in a race: the write
+  itself requires that none is there. The keypair comes from the DEK, so every device
+  derives the same one, and only a DEK rotation may change it.
+- **A good Ed25519 half beside a bad ML-DSA half is the alarm.** The account's own
+  apps can't produce it. Either a stranger's key was registered, or the Ed25519
+  signature is forged. It gets the opaque 401, and a log line with the account's id.
+- **Accept v1 and v2, then require v2.** Installed builds sign v1 only, so a
+  registered account keeps accepting it until they are gone. Until then the hybrid
+  protects nobody from a forged Ed25519 proof, and nothing we say may claim it does.
+
+⚠ **Frozen with the rest** (`crypto/params.ts`): the label, the context, the
+algorithm names and their order. The keypair is derived and never stored, so a
+library that turned the same seed into another key would lock every registered
+account out. `@noble/post-quantum` is therefore pinned exactly
+([dependency-upgrades.md](./dependency-upgrades.md)), and the device's own library
+meets the vectors on the `/contract-vectors` screen.
 
 ### why the wrapped DEK is served pre-auth — the offline-attack surface
 
@@ -1330,7 +1395,8 @@ password sign-in, then requiring the hybrid — is
 [cryptography.md](./cryptography.md), _the sign-in key_.
 
 ⚠ **Never describe Bracemark as "quantum-safe" or "post-quantum" in user-facing
-copy** until the sign-in proof is; "the library is encrypted with AES-256" is
+copy** until the hybrid proof is required (_the hybrid proof_, above: while v1 is
+accepted too, a forged Ed25519 signature still works); "the library is encrypted with AES-256" is
 true today, "quantum-safe" is not ([brand-assets.md](./brand-assets.md), the
 claim boundary).
 
@@ -1381,7 +1447,8 @@ load-bearing sign-in check, and the CSP ([hosting.md](./hosting.md)). What isn't
   recovery code ([cryptography.md](./cryptography.md), _rotation_); until then the
   remedy is a new account ([sessions.md](./sessions.md), _which tool for which
   case_).
-- **The hybrid Ed25519 + ML-DSA-87 proof** (_post-quantum posture_, above).
+- **Requiring the hybrid proof** (_the hybrid proof_, above): built, but v1 is still
+  accepted, so it protects nobody yet.
 - **The orphan-claim sweeper** — reclaim a `usernames` claim with no backing
   `users` row ([server-storage.md](./server-storage.md), _create-account is
   cross-DB_). Its home is the daily cron that already runs session cleanup

@@ -558,7 +558,7 @@ const GUARANTEES: [string, string][] = [
   // See the note above the capture section, which carries the full argument.
   //
   // "ENCRYPTION KEY", never "private key". There IS a keypair, and its public half
-  // is named two columns over ("the public key your sign-ins are checked against")
+  // is named two columns over ("the public keys your sign-ins are checked against")
   // — so "private key" would point at the SIGNING half and imply the library is
   // encrypted to the keypair, which it is not. The bare "key" is fine after the
   // first mention, and the eyebrow heading wants the short form.
@@ -601,7 +601,7 @@ const GUARANTEES: [string, string][] = [
   // where the whole list lives.
   [
     'Our blindness',
-    'For each thing you save we hold a path, a size, a timestamp, and an encrypted blob — we cannot index your library, search it, or hand it to anyone in a readable form. What we can read is the account around it: your username, the public key your sign-ins are checked against, the sessions that keep your devices signed in, and your subscription if you buy one. The privacy policy inventories every field of it.',
+    'For each thing you save we hold a path, a size, a timestamp, and an encrypted blob — we cannot index your library, search it, or hand it to anyone in a readable form. What we can read is the account around it: your username, the public keys your sign-ins are checked against, the sessions that keep your devices signed in, and your subscription if you buy one. The privacy policy inventories every field of it.',
   ],
 ];
 

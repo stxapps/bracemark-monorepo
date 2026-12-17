@@ -18,7 +18,7 @@ import {
   CREATE_ACCOUNT_ERROR,
   createAccountEndpoint,
   type CreateAccountInput,
-  type CreateAccountPayload,
+  signCreateAccountProof,
 } from '@stxapps/shared';
 import { createAccount } from '@stxapps/web-crypto';
 
@@ -87,18 +87,16 @@ export function useCreateAccount() {
 
       // Step 3: prove key ownership by signing a timestamped payload — which also
       // carries the wrapped door(s), so the signature covers exactly what the
-      // server persists — then POST it to exchange for a session. The signed value
-      // is the EXACT JSON string the server verifies against, so we stringify once
-      // and both sign and send that string (see createAccountRequestSchema). The
-      // recovery door is included only when the ceremony minted a code.
+      // server persists — then POST it to exchange for a session. Signed
+      // with both keys, and it carries both, since there is nothing stored yet to check
+      // it against (docs/account.md, _the hybrid proof_). The recovery door is included only when the ceremony minted a code.
       const passwordDoor = {
         wrappedDek: bytesToHex(account.passwordDoor.wrappedDek),
         iv: bytesToHex(account.passwordDoor.iv),
       };
-      const payload = JSON.stringify({
+      const proof = await signCreateAccountProof(account, {
         action: 'create-account',
         username,
-        publicKey: account.publicKey,
         passwordDoor,
         ...(account.recoveryDoor
           ? {
@@ -108,9 +106,7 @@ export function useCreateAccount() {
               },
             }
           : {}),
-        timestamp: Date.now(),
-      } satisfies CreateAccountPayload);
-      const signature = await account.sign(payload);
+      });
 
       // POST to exchange the proof for a session. The server re-checks username
       // uniqueness here (the directory claim) to close the step-1→step-3 race; a
@@ -118,7 +114,7 @@ export function useCreateAccount() {
       // write, so it isn't cancelled on unmount.
       let session;
       try {
-        session = await api.call(createAccountEndpoint, { payload, signature });
+        session = await api.call(createAccountEndpoint, proof);
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) throw new UsernameTakenError();
         if (apiErrorCode(err) === CREATE_ACCOUNT_ERROR.signupLimited) {
@@ -133,8 +129,7 @@ export function useCreateAccount() {
         const settled = await settleCreateAccount(api, {
           username,
           passwordDoor,
-          publicKey: account.publicKey,
-          sign: account.sign,
+          signer: account,
         });
         if (settled.outcome === 'taken') throw new UsernameTakenError();
         if (settled.outcome === 'created-sign-in-failed') {

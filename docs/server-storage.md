@@ -69,7 +69,9 @@ CREATE TABLE users (
   id         TEXT PRIMARY KEY,           -- random, server-minted (newId())
   public_key TEXT NOT NULL UNIQUE,       -- ed25519 hex — the credential
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  mldsa_registered_at INTEGER,           -- when the key below was stored
+  mldsa_public_key    BLOB               -- ML-DSA-87, 2592 bytes; NULL until registered
 );
 
 -- one row per door; the wrapped DEK lives inline. Stays in the SAME shard as
@@ -217,7 +219,8 @@ its credential in D1.
 
 ### future: sharding D1 — the seam is pre-cut
 
-A single 10 GB D1 holds **millions** of accounts (≈1 KB each — `users` +
+A single 10 GB D1 holds **millions** of accounts (≈4 KB each, most of it
+the ML-DSA key — `users` +
 `account_keys`), so actually needing a second shard is years away or never. But
 because this is greenfield, the **sharded topology is already in place** (cheapest
 it'll ever be) so capacity is never a worry and adding a shard migrates nobody:

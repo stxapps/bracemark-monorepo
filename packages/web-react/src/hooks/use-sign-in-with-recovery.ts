@@ -5,11 +5,11 @@ import { useMutation } from '@tanstack/react-query';
 import { useApiClient } from '@stxapps/react';
 import {
   ApiError,
+  callWithProof,
   canonicalizeUsername,
   hexToBytes,
   readRecoveryDoorEndpoint,
   signInEndpoint,
-  type SignInPayload,
 } from '@stxapps/shared';
 import { unlockAccountWithRecovery, WrongRecoveryCodeError } from '@stxapps/web-crypto';
 
@@ -62,19 +62,15 @@ export function useSignInWithRecovery() {
       }
 
       // Step 3: prove possession of the DEK-derived key and exchange for a session —
-      // identical to a password sign-in from here (same publicKey, same 'sign-in'
-      // action). Sign and send the EXACT JSON string the server verifies against.
-      const payload = JSON.stringify({
+      // identical to a password sign-in from here (same keys, same 'sign-in' action).
+      const signed = {
         action: 'sign-in',
         username,
-        publicKey: account.publicKey,
-        timestamp: Date.now(),
-      } satisfies SignInPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       let session;
       try {
-        session = await api.call(signInEndpoint, { payload, signature });
+        session = await callWithProof(api, signInEndpoint, account, signed);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidRecoveryCodeError();
         throw err;

@@ -130,7 +130,7 @@ export default function Page() {
       // makes ("The privacy policy inventories every field of it"). This is the
       // surface that pointer points AT, so it is the one place on the property
       // that must never claim to be shorter than it is.
-      lede="We hold encrypted files we cannot open, and an account record: your username, the public key your sign-ins are checked against, the encrypted copies of your key, and a session for each signed-in device. Everything else — a subscription record if you buy one, the request data any web service processes, an email you send us — is inventoried below."
+      lede="We hold encrypted files we cannot open, and an account record: your username, the public keys your sign-ins are checked against, the encrypted copies of your key, and a session for each signed-in device. Everything else — a subscription record if you buy one, the request data any web service processes, an email you send us — is inventoried below."
       meta={`Effective ${PRIVACY_UPDATED}`}
       width="document"
     >
@@ -247,7 +247,36 @@ export default function Page() {
             fetch path is a new request or recipient that this page has to name
             before it ships. The second bullet says that half too, so nobody
             reads "will not change this page" as wider than it is.
+
+            22 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 21
+            January 2027. It is a change to WHAT WE COLLECT: `users` holds a
+            second public key and the date it was stored (docs/account.md, _the
+            hybrid proof_). "Can now have", and "one or two" under _Your
+            account_, because an older account has one until its owner types the
+            password or recovery code into an updated app, and an older app
+            still creates accounts with one.
+            ⚠ IT DOES NOT SAY THE SECOND KEY MAKES A FORGED SIGN-IN HARDER. The
+            api still accepts a sign-in signed by the first key alone, for apps
+            that predate the second, so today it does not. /security says that
+            outright, and both can change only when the api stops accepting it.
+            Deploy bracemark-site BEFORE the web app, the browser extension and
+            the mobile releases that send the key.
             */}
+        <h2>What changed on 22 December 2026</h2>
+        <ul>
+          <li>
+            Your account can now have a second public key. The apps used to sign you in with one key
+            and now use two, of different kinds, and we store the public half of each.{' '}
+            <em>Your account</em> now says so.
+          </li>
+          <li>
+            If your account is older than this change, its second key is added the next time you
+            enter your password or recovery code in an updated app, and we keep the date it was
+            added. Like the first, it can check a signature and cannot open anything in your
+            library.
+          </li>
+        </ul>
+
         <h2>What changed on 25 November 2026</h2>
         <ul>
           <li>
@@ -373,10 +402,12 @@ export default function Page() {
 
         <h3>Your account</h3>
         <p>
-          Creating an account stores three things: the <strong>username</strong> you chose, a{' '}
-          <strong>public key</strong> used to verify that a sign-in request really comes from you,
-          and one <strong>encrypted key blob</strong> for each way you can open the account (your
-          password, and a recovery code if you made one). The blobs are locked with a key derived
+          Creating an account stores three things: the <strong>username</strong> you chose, one or
+          two <strong>public keys</strong> used to verify that a sign-in request really comes from
+          you, and one <strong>encrypted key blob</strong> for each way you can open the account
+          (your password, and a recovery code if you made one). An account has one public key if it
+          was made by an older version of the apps, until you next enter your password or recovery
+          code in an updated one; we keep the date the second was added. The blobs are locked with a key derived
           from your password or recovery code on your device — they are useless to us and to anyone
           who obtains them.
         </p>

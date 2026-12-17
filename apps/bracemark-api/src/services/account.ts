@@ -10,10 +10,11 @@ import { accountKeysRepo } from '../db/repositories/account-keys';
 import { usernamesRepo } from '../db/repositories/usernames';
 import { usersRepo } from '../db/repositories/users';
 import { callUserData } from '../do/user-data';
+import type { ProofCredential } from '../lib/auth-proof';
 import type { Bindings } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { newId } from '../lib/ids';
-import { timingSafeEqualHex } from '../lib/timing-safe';
+import { checkCredential } from './credential';
 import { getSubscriptionStatus } from './iap';
 import {
   expireOtherSessions,
@@ -59,6 +60,8 @@ export type CreateAccountDoor = {
 export type CreateAccountInput = {
   username: string;
   publicKey: string;
+  // Absent when an app that signs v1 proofs made the account; it registers later.
+  mlDsa87Key?: Uint8Array;
   doors: CreateAccountDoor[];
 };
 
@@ -101,7 +104,11 @@ export async function createAccount(
   const keys = accountKeysRepo(shard);
   try {
     await shard.batch([
-      users.insertStmt({ id: userId, publicKey: input.publicKey }),
+      users.insertStmt({
+        id: userId,
+        publicKey: input.publicKey,
+        mlDsa87Key: input.mlDsa87Key,
+      }),
       ...input.doors.map((d) =>
         keys.insertStmt({ userId, doorType: d.doorType, wrappedDek: d.wrappedDek, iv: d.iv }),
       ),
@@ -222,7 +229,7 @@ export async function assertSessionAccount(
 async function authorizeDoorRotation(
   env: Bindings,
   session: { userId: string; accountDbId: string },
-  proof: { username: string; publicKey: string },
+  proof: { username: string; credential: ProofCredential },
 ): Promise<D1Database> {
   const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
 
@@ -231,10 +238,10 @@ async function authorizeDoorRotation(
 
   const shard = accountsDb(env, session.accountDbId);
   const user = await usersRepo(shard).findById(session.userId);
-  // publicKey is unchanged by any door rotation (only the DEK wrapping changes),
-  // so the presented credential must still equal the stored one. Compared in
-  // constant time, like every check against the stored key (see signIn).
-  if (!user || !timingSafeEqualHex(proof.publicKey, user.publicKey)) throw invalid();
+  if (!user) throw invalid();
+  // The keys are unchanged by any door rotation (only the DEK wrapping changes), so the
+  // proof must still hold against the stored ones.
+  await checkCredential(shard, user, proof.credential);
 
   return shard;
 }
@@ -271,7 +278,11 @@ async function authorizeDoorRotation(
 export async function changePasswordDoor(
   env: Bindings,
   session: { id: string; userId: string; accountDbId: string },
-  proof: { username: string; publicKey: string; door: { wrappedDek: Uint8Array; iv: Uint8Array } },
+  proof: {
+    username: string;
+    credential: ProofCredential;
+    door: { wrappedDek: Uint8Array; iv: Uint8Array };
+  },
 ): Promise<void> {
   const shard = await authorizeDoorRotation(env, session, proof);
   await expireOtherSessions(env, session);
@@ -291,7 +302,11 @@ export async function changePasswordDoor(
 export async function putRecoveryDoor(
   env: Bindings,
   session: { userId: string; accountDbId: string },
-  proof: { username: string; publicKey: string; door: { wrappedDek: Uint8Array; iv: Uint8Array } },
+  proof: {
+    username: string;
+    credential: ProofCredential;
+    door: { wrappedDek: Uint8Array; iv: Uint8Array };
+  },
 ): Promise<void> {
   const shard = await authorizeDoorRotation(env, session, proof);
   await accountKeysRepo(shard)
@@ -304,16 +319,15 @@ export async function putRecoveryDoor(
     .run();
 }
 
-// Sign-in, step 3: mint a session for a proven sign-in. Proof-of-possession (the
-// signature over the payload, freshness, and action) is verified upstream in the
-// route via verifyAuthProof; this owns THE load-bearing check — that the presented
-// `publicKey` equals the STORED credential for the username — plus the session
-// mint. Without that comparison anyone could "sign in" with their own keypair (see
-// docs/account.md "the load-bearing sign-in check"). Every credential miss returns
-// the SAME opaque 401 so it leaks neither which username exists nor why it failed.
+// Sign-in, step 3: mint a session for a proven sign-in. The route has read the proof
+// (its shape, freshness and action); this finds the account it names and runs THE
+// load-bearing check against that account's STORED keys (services/credential.ts).
+// Without it anyone could "sign in" with their own keypair (see docs/account.md "the
+// load-bearing sign-in check"). Every credential miss returns the SAME opaque 401 so it
+// leaks neither which username exists nor why it failed.
 export async function signIn(
   env: Bindings,
-  input: { username: string; publicKey: string },
+  input: { username: string; credential: ProofCredential },
 ): Promise<{ userId: string; session: IssuedSession }> {
   const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
 
@@ -322,7 +336,8 @@ export async function signIn(
   // occupied) — same opaque answer, no error log.
   if (!entry || entry.deletedAt !== null) throw invalid();
 
-  const user = await usersRepo(accountsDb(env, entry.accountDbId)).findById(entry.userId);
+  const shard = accountsDb(env, entry.accountDbId);
+  const user = await usersRepo(shard).findById(entry.userId);
   if (!user) {
     // The directory points at a user row that must exist (both are Tier-0, written
     // together; a deleted account is tombstoned above, not dangling). A dangling
@@ -332,12 +347,7 @@ export async function signIn(
     throw invalid();
   }
 
-  // It must match the key the signature was already verified against upstream.
-  // Constant time: the stored key is public-key material, but it is treated as
-  // sensitive (never returned, never logged — docs/cryptography.md, _harvest now,
-  // decrypt later_), and a short-circuiting compare would let anyone holding a
-  // keypair of their own probe it byte by byte against this account.
-  if (!timingSafeEqualHex(input.publicKey, user.publicKey)) throw invalid();
+  await checkCredential(shard, user, input.credential);
 
   const session = await issueSession(env, { id: user.id, accountDbId: entry.accountDbId });
   return { userId: user.id, session };
@@ -346,7 +356,7 @@ export async function signIn(
 // The full account teardown (POST /v1/auth/delete-account). The route verified
 // the fresh signed proof (verifyAuthProof over deleteAccountPayloadSchema) and
 // resolved the bearer session; this owns the proof→account binding, the
-// load-bearing publicKey check, the subscription gate, and the teardown itself.
+// load-bearing credential check, the subscription gate, and the teardown itself.
 // See docs/data-lifecycle.md.
 //
 // Steps are ordered so EVERY crash window is finishable by retrying with the
@@ -377,7 +387,7 @@ export async function signIn(
 export async function deleteAccount(
   env: Bindings,
   session: { userId: string; accountDbId: string },
-  proof: { username: string; publicKey: string },
+  proof: { username: string; credential: ProofCredential },
 ): Promise<void> {
   const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
 
@@ -388,16 +398,17 @@ export async function deleteAccount(
   const entry = await directory.findByUsername(proof.username);
   if (!entry || entry.userId !== session.userId) throw invalid();
 
-  // THE load-bearing check, same as sign-in: the proof's publicKey must equal
-  // the STORED credential — a bearer token alone must never be enough to erase
-  // an account. A missing user row under a tombstone is the one sanctioned
+  // THE load-bearing check, same as sign-in: the proof must hold against the
+  // STORED keys — a bearer token alone must never be enough to erase an
+  // account. A missing user row under a tombstone is the one sanctioned
   // exception: that's a crashed teardown resuming (the doors are already gone,
   // so there is no stored credential left to compare — and nothing left for the
-  // check to protect).
+  // check to protect). A v2 proof goes unverified there, having only the stored
+  // keys to be verified with; a v1 one proved no more, since any keypair signs it.
   const shard = accountsDb(env, session.accountDbId);
   const user = await usersRepo(shard).findById(session.userId);
   if (user) {
-    if (!timingSafeEqualHex(proof.publicKey, user.publicKey)) throw invalid();
+    await checkCredential(shard, user, proof.credential);
   } else if (entry.deletedAt === null) {
     console.error('deleteAccount: directory references missing user', session.userId);
     throw invalid();

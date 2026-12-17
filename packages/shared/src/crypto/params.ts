@@ -51,6 +51,29 @@ export const HKDF_INFO_ENCRYPTION_KEY = 'bracemark-encryption-key';
 // every existing recovery code stops unwrapping the DEK. See docs/account.md.
 export const HKDF_INFO_RECOVERY_KEK = 'bracemark-recovery-kek';
 
+// The seed of the account's ML-DSA-87 keypair: the post-quantum half of the
+// hybrid sign-in proof (docs/account.md, _the hybrid proof_). 32 bytes, the
+// FIPS 204 key-generation seed, forked from the DEK beside the Ed25519 one, so
+// every device derives the same keypair and there is nothing new to store.
+// Frozen like the labels above: change it and every account that registered its
+// key can no longer sign in.
+export const HKDF_INFO_MLDSA87_SEED = 'bracemark-mldsa87-seed';
+
+// --- the hybrid proof (v2) ----------------------------------------------------
+//
+// Both signatures cover the same bytes: the exact JSON string of the payload,
+// which names its version and its algorithms. ML-DSA additionally binds this
+// FIPS 204 context string, so a signature made for anything else with the same
+// key never passes as a sign-in proof. (Ed25519 as specified has no context.)
+// Frozen: the api verifies with the same constants.
+export const AUTH_PROOF_V2 = 2;
+export const AUTH_PROOF_V2_ALGS = ['ed25519', 'ml-dsa-87'] as const;
+export const AUTH_PROOF_V2_CONTEXT = 'bracemark-auth-proof-v2';
+
+// FIPS 204's sizes for ML-DSA-87.
+export const MLDSA87_PUBLIC_KEY_BYTES = 2592;
+export const MLDSA87_SIGNATURE_BYTES = 4627;
+
 // --- encrypted-blob wire format ---------------------------------------------
 //
 // Every synced R2 blob is framed `[version(1) || iv(AES_GCM_IV_BYTES) ||

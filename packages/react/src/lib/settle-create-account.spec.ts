@@ -21,8 +21,11 @@ import {
 const SENT: SettleCreateAccountInput = {
   username: 'alice',
   passwordDoor: { wrappedDek: 'a1b2c3', iv: 'd4e5f6' },
-  publicKey: 'pk',
-  sign: () => Promise.resolve('sig'),
+  signer: {
+    publicKey: 'pk',
+    mlDsa87PublicKey: () => Promise.resolve('pq'),
+    signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
+  },
 };
 
 let doorAnswer: () => Promise<unknown>;
@@ -66,23 +69,19 @@ describe('createAccountMayHaveLanded', () => {
 
 describe('settleCreateAccount', () => {
   it('signs in with the held keys when the door is the one this request sent', async () => {
-    const sign = jest.fn(() => Promise.resolve('sig'));
-    expect(await settleCreateAccount(api, { ...SENT, sign })).toEqual({
+    const signProof = jest.fn(SENT.signer.signProof);
+    const signer = { ...SENT.signer, signProof };
+    expect(await settleCreateAccount(api, { ...SENT, signer })).toEqual({
       outcome: 'signed-in',
       session: { token: 'tok' },
     });
-    // The sign-in proves the same key pair, for the same canonical name.
+    // The sign-in proves the same keys, for the same canonical name.
     const signInCall = call.mock.calls.find(([endpoint]) => endpoint === signInEndpoint);
     if (!signInCall) throw new Error('no sign-in call');
-    const [, input] = signInCall;
-    const { payload, signature } = input as { payload: string; signature: string };
-    expect(JSON.parse(payload)).toMatchObject({
-      action: 'sign-in',
-      username: 'alice',
-      publicKey: 'pk',
-    });
-    expect(sign).toHaveBeenCalledWith(payload);
-    expect(signature).toBe('sig');
+    const { payload, signatures } = signInCall[1] as { payload: string; signatures: unknown };
+    expect(JSON.parse(payload)).toMatchObject({ v: 2, action: 'sign-in', username: 'alice' });
+    expect(signProof).toHaveBeenCalledWith(payload);
+    expect(signatures).toEqual({ ed25519: 'sig', mlDsa87: 'pqsig' });
   });
 
   it('says nothing was created when there is no door under the name', async () => {

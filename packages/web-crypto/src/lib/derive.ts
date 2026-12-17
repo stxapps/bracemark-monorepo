@@ -10,6 +10,7 @@ import {
   type DoorType,
   HKDF_INFO_AUTH_SEED,
   HKDF_INFO_ENCRYPTION_KEY,
+  HKDF_INFO_MLDSA87_SEED,
   HKDF_INFO_RECOVERY_KEK,
   normalizeRecoveryCode,
   utf8,
@@ -17,6 +18,7 @@ import {
 
 import { decrypt, encrypt } from './aes';
 import { deriveArgon2Hash } from './argon2';
+import type { MlDsa87Key } from './mldsa';
 
 export interface Account {
   // Ed25519 public key (hex) — the credential the server verifies us by, not an
@@ -28,6 +30,12 @@ export interface Account {
   // Signs a payload with the Ed25519 private key. The key is captured in this
   // closure and never leaves the module — callers get signatures, not the key.
   sign: (payload: string) => Promise<string>;
+  // The hybrid proof (docs/account.md, _the hybrid proof_; shared's `ProofSigner`): the
+  // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
+  // is made on the first use of either, so opening an account just to test a door costs
+  // nothing more.
+  mlDsa87PublicKey: () => Promise<string>;
+  signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
 }
 
 // One door's persisted record (an `account_keys` row): a wrapped copy of the DEK
@@ -114,6 +122,7 @@ async function hkdf(
 // which door opened the DEK.
 //
 //   DEK --HKDF(auth-seed)------> Ed25519 keypair (publicKey + sign)
+//       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
 //       `--HKDF(encryption-key)-> AES-256-GCM key
 //
 // The DEK never leaves this module; only the public key / signatures cross the
@@ -122,6 +131,7 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
   const master = await crypto.subtle.importKey('raw', dek, 'HKDF', false, ['deriveBits']);
 
   const authSeed = await hkdf(master, HKDF_INFO_AUTH_SEED, 32);
+  const mlDsaSeed = await hkdf(master, HKDF_INFO_MLDSA87_SEED, 32);
   const encryptionKeyBytes = await hkdf(master, HKDF_INFO_ENCRYPTION_KEY, 32);
 
   const publicKeyBytes = await ed25519.getPublicKeyAsync(authSeed);
@@ -134,10 +144,24 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
     ['encrypt', 'decrypt'],
   );
 
+  const sign = async (payload: string) =>
+    bytesToHex(await ed25519.signAsync(utf8(payload), authSeed));
+
+  // Its own chunk: this module is in every page's bundle, through the auth provider, and
+  // only a flow that signs a proof needs a lattice library.
+  let mlDsa: Promise<MlDsa87Key> | undefined;
+  const mlDsaKey = () =>
+    (mlDsa ??= import('./mldsa').then(({ mlDsa87FromSeed }) => mlDsa87FromSeed(mlDsaSeed)));
+
   return {
     publicKey: bytesToHex(publicKeyBytes),
     encryptionKey,
-    sign: async (payload: string) => bytesToHex(await ed25519.signAsync(utf8(payload), authSeed)),
+    sign,
+    mlDsa87PublicKey: async () => bytesToHex((await mlDsaKey()).publicKey),
+    signProof: async (payload: string) => ({
+      ed25519: await sign(payload),
+      mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
+    }),
   };
 }
 

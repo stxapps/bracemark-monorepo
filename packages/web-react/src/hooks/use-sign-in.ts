@@ -5,11 +5,11 @@ import { useMutation } from '@tanstack/react-query';
 import { useApiClient } from '@stxapps/react';
 import {
   ApiError,
+  callWithProof,
   canonicalizeUsername,
   hexToBytes,
   readPasswordDoorEndpoint,
   signInEndpoint,
-  type SignInPayload,
   type SignInValues,
 } from '@stxapps/shared';
 import { unlockAccount, WrongPasswordError } from '@stxapps/web-crypto';
@@ -78,20 +78,17 @@ export function useSignIn() {
       // Step 3: prove possession of the DEK-derived key by signing a fresh,
       // action-bound payload, then POST it to exchange for a session. `action`
       // binds the signature to sign-in (it can't be replayed as create-account);
-      // the server verifies the signature AND that this publicKey equals the stored
-      // credential for the username (the load-bearing check). Sign and send the
-      // EXACT same JSON string the server verifies against — stringify once.
-      const payload = JSON.stringify({
+      // the server verifies it against the keys STORED for the username (the
+      // load-bearing check). callWithProof signs with both keys, and registers the
+      // ML-DSA one if this account has none yet (docs/account.md, _the hybrid proof_).
+      const signed = {
         action: 'sign-in',
         username,
-        publicKey: account.publicKey,
-        timestamp: Date.now(),
-      } satisfies SignInPayload);
-      const signature = await account.sign(payload);
+      } as const;
 
       let session;
       try {
-        session = await api.call(signInEndpoint, { payload, signature });
+        session = await callWithProof(api, signInEndpoint, account, signed);
       } catch (err) {
         // 401 = the key didn't match the stored credential (or a stale/forged
         // proof). With a correct password this is unreachable, but treat it as a

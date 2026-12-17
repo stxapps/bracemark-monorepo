@@ -11,9 +11,13 @@
  * Node env: the real Web Crypto lives at globalThis.crypto there, and hash-wasm
  * runs inline via the 'main' Argon2 runner (no Workers in jest).
  */
+import { createHash, hkdfSync, webcrypto } from 'node:crypto';
+
 import * as ed25519 from '@noble/ed25519';
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 
 import {
+  AUTH_PROOF_V2_CONTEXT,
   BLOB_FORMAT_V1,
   blobAad,
   bytesToHex,
@@ -25,6 +29,9 @@ import {
   DOOR_PASSWORD,
   DOOR_RECOVERY,
   hexToBytes,
+  HKDF_INFO_MLDSA87_SEED,
+  MLDSA87_PUBLIC_KEY_BYTES,
+  MLDSA87_SIGNATURE_BYTES,
   utf8,
 } from '@stxapps/shared';
 
@@ -39,6 +46,7 @@ import {
   WrongPasswordError,
   WrongRecoveryCodeError,
 } from './derive';
+import { mlDsa87FromSeed } from './mldsa';
 
 // Argon2id at the frozen params (64 MiB, t=3) runs a few times in this suite.
 jest.setTimeout(120_000);
@@ -95,6 +103,11 @@ describe('frozen-contract vectors', () => {
 
     expect(account.publicKey).toBe(V.publicKeyHex);
     await expect(account.sign(V.signPayload)).resolves.toBe(V.signatureHex);
+    // The proof's other half, from the same DEK: the seed, the key and the pairing.
+    const mlDsaKey = hexToBytes(await account.mlDsa87PublicKey());
+    expect(createHash('sha256').update(mlDsaKey).digest('hex')).toBe(
+      V.proofV2.mlDsa87PublicKeySha256Hex,
+    );
 
     // encryptionKey is a non-extractable CryptoKey, so prove it by USE: it must
     // decrypt the packed v1 contract blob (encrypted under the vector's raw
@@ -230,5 +243,71 @@ describe('frozen-contract vectors', () => {
     await expect(unlockAccountWithRecovery(V.recovery.code, rotated)).rejects.toBeInstanceOf(
       WrongRecoveryCodeError,
     );
+  });
+});
+
+// The hybrid proof's post-quantum half (docs/account.md, _the hybrid proof_).
+describe('frozen-contract vectors: ML-DSA-87', () => {
+  const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  const seed = hexToBytes(V.proofV2.seedHex);
+  const context = utf8(AUTH_PROOF_V2_CONTEXT);
+  const message = utf8(V.proofV2.payload);
+
+  it('forks the seed from the DEK under its own label', () => {
+    const bytes = hkdfSync(
+      'sha256',
+      hexToBytes(V.dekHex),
+      new Uint8Array(0),
+      HKDF_INFO_MLDSA87_SEED,
+      32,
+    );
+    expect(bytesToHex(new Uint8Array(bytes))).toBe(V.proofV2.seedHex);
+    expect(V.proofV2.seedHex).not.toBe(V.authSeedHex);
+  });
+
+  it('derives the contract public key from the seed', async () => {
+    const { publicKey } = await mlDsa87FromSeed(seed);
+    expect(publicKey).toHaveLength(MLDSA87_PUBLIC_KEY_BYTES);
+    expect(sha256Hex(publicKey)).toBe(V.proofV2.mlDsa87PublicKeySha256Hex);
+  });
+
+  it('signs the contract payload: both halves, byte for byte', async () => {
+    const authSeed = hexToBytes(V.authSeedHex);
+    expect(bytesToHex(await ed25519.signAsync(message, authSeed))).toBe(
+      V.proofV2.ed25519SignatureHex,
+    );
+    // The deterministic form, which only the library call can make: mldsa.ts
+    // signs in the randomized one.
+    const { secretKey } = ml_dsa87.keygen(seed);
+    const signature = ml_dsa87.sign(message, secretKey, { context, extraEntropy: false });
+    expect(sha256Hex(signature)).toBe(V.proofV2.mlDsa87SignatureSha256Hex);
+  });
+
+  it('signs a proof that verifies for this payload and this context only', async () => {
+    const { publicKey, sign } = await mlDsa87FromSeed(seed);
+    const signature = await sign(V.proofV2.payload);
+    expect(signature).toHaveLength(MLDSA87_SIGNATURE_BYTES);
+    expect(ml_dsa87.verify(signature, message, publicKey, { context })).toBe(true);
+
+    const other = utf8(V.proofV2.payload.replace('sign-in', 'delete-account'));
+    expect(ml_dsa87.verify(signature, other, publicKey, { context })).toBe(false);
+    expect(ml_dsa87.verify(signature, message, publicKey)).toBe(false);
+  });
+
+  it('agrees with OpenSSL, which is what native signs with', async () => {
+    // The specs' `lib` has no name for `raw-seed`; Node has had it since 24.7.
+    const subtle = webcrypto.subtle as unknown as Record<
+      'importKey' | 'getPublicKey' | 'sign' | 'verify',
+      (...args: unknown[]) => Promise<never>
+    >;
+    const algorithm = { name: 'ML-DSA-87', context };
+    const theirs = await subtle.importKey('raw-seed', seed, algorithm, false, ['sign']);
+    const theirPublic = await subtle.getPublicKey(theirs, ['verify']);
+    const ours = await mlDsa87FromSeed(seed);
+
+    const native = new Uint8Array(await subtle.sign(algorithm, theirs, message));
+    expect(ml_dsa87.verify(native, message, ours.publicKey, { context })).toBe(true);
+    const web = await ours.sign(V.proofV2.payload);
+    await expect(subtle.verify(algorithm, theirPublic, web, message)).resolves.toBe(true);
   });
 });
