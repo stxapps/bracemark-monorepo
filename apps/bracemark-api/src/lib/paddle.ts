@@ -2,6 +2,7 @@ import { z } from '@stxapps/shared';
 
 import type { PurchaseStatus } from '../db/repositories/purchases';
 import type { Bindings } from './env';
+import { timingSafeEqualHex } from './timing-safe';
 
 // Paddle Billing webhook plumbing: signature verification and the typed slice of
 // a subscription event the service consumes. This is the PROVIDER-VOCAB edge —
@@ -59,16 +60,6 @@ export async function verifyPaddleSignature(
   const expected = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
 
   return h1s.some((h1) => timingSafeEqualHex(h1, expected));
-}
-
-// Constant-time string compare (both sides are lowercase hex of fixed HMAC
-// length; a length mismatch short-circuits, which leaks only the length — public
-// anyway for SHA-256).
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 // The slice of a Paddle SUBSCRIPTION we consume, permissively typed

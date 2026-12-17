@@ -13,6 +13,7 @@ import { callUserData } from '../do/user-data';
 import type { Bindings } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { newId } from '../lib/ids';
+import { timingSafeEqualHex } from '../lib/timing-safe';
 import { getSubscriptionStatus } from './iap';
 import {
   expireOtherSessions,
@@ -231,8 +232,9 @@ async function authorizeDoorRotation(
   const shard = accountsDb(env, session.accountDbId);
   const user = await usersRepo(shard).findById(session.userId);
   // publicKey is unchanged by any door rotation (only the DEK wrapping changes),
-  // so the presented credential must still equal the stored one.
-  if (!user || proof.publicKey !== user.publicKey) throw invalid();
+  // so the presented credential must still equal the stored one. Compared in
+  // constant time, like every check against the stored key (see signIn).
+  if (!user || !timingSafeEqualHex(proof.publicKey, user.publicKey)) throw invalid();
 
   return shard;
 }
@@ -330,10 +332,12 @@ export async function signIn(
     throw invalid();
   }
 
-  // publicKey is a public credential (not a secret), so a plain compare is fine —
-  // there's no secret to leak via timing. It must match the key the signature was
-  // already verified against upstream.
-  if (input.publicKey !== user.publicKey) throw invalid();
+  // It must match the key the signature was already verified against upstream.
+  // Constant time: the stored key is public-key material, but it is treated as
+  // sensitive (never returned, never logged — docs/cryptography.md, _harvest now,
+  // decrypt later_), and a short-circuiting compare would let anyone holding a
+  // keypair of their own probe it byte by byte against this account.
+  if (!timingSafeEqualHex(input.publicKey, user.publicKey)) throw invalid();
 
   const session = await issueSession(env, { id: user.id, accountDbId: entry.accountDbId });
   return { userId: user.id, session };
@@ -393,7 +397,7 @@ export async function deleteAccount(
   const shard = accountsDb(env, session.accountDbId);
   const user = await usersRepo(shard).findById(session.userId);
   if (user) {
-    if (proof.publicKey !== user.publicKey) throw invalid();
+    if (!timingSafeEqualHex(proof.publicKey, user.publicKey)) throw invalid();
   } else if (entry.deletedAt === null) {
     console.error('deleteAccount: directory references missing user', session.userId);
     throw invalid();

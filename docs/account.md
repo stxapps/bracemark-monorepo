@@ -278,7 +278,11 @@ under each chosen door.
 - **`DEK`** and the derived sub-keys never leave `@stxapps/web-crypto`; only the
   public key / signatures cross the boundary.
 - **`publicKey`** is the Ed25519 public key (hex). It is a **credential**, not an
-  identifier — see [the two identifiers](#the-two-identifiers).
+  identifier — see [the two identifiers](#the-two-identifiers). It is not a
+  secret, but it is **treated as sensitive**: it is the input to breaking
+  Ed25519, so no endpoint returns it, nothing logs it, and the server compares
+  it in constant time ([cryptography.md](./cryptography.md), _harvest now,
+  decrypt later_).
 
 These parameters are a **frozen cross-platform contract** in `crypto/params.ts`:
 web, extension, and the Expo client must all use the exact same
@@ -1157,7 +1161,7 @@ credential**, not "two ids."
 | name        | what it is                                                                                                                       | derived/stored where                                             | sent to server?        |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------- |
 | `userId`    | the account's **stable primary key** — random, server-minted (`newId()`); also the Durable Object address (`idFromName(userId)`) | bracemark-api `users` table                                      | issued _by_ the server |
-| `publicKey` | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key` | yes (it's public)      |
+| `publicKey` | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key` | yes, in every proof    |
 
 Why keep a separate random `userId` instead of using the `publicKey` as the id:
 

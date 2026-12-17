@@ -176,7 +176,11 @@ holds the copy:
 **⚠ The dumps are encrypted before they are stored, and the key is kept apart
 from them.** They hold every wrapped DEK, and a wrapped DEK is open to offline
 password guessing — so whoever takes the storage that holds the copies must get
-ciphertext only. The dumps are encrypted with `age` to a public key; the
+ciphertext only. They also hold every `users.public_key`, which is public-key
+material but treated as sensitive ([cryptography.md](./cryptography.md),
+_harvest now, decrypt later_): it is the input to breaking Ed25519, so a
+scratch database loaded in a drill is deleted when the drill ends. The dumps
+are encrypted with `age` to a public key; the
 matching identity never sits with them. Losing the identity makes every dump
 unreadable, so it is kept in two places.
 
