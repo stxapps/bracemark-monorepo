@@ -25,6 +25,7 @@
 // so a selection made in one view can never be acted on from another — where
 // Remove and Delete-permanently mean different things.
 
+import { useLayoutEffect } from 'react';
 import { act, render } from '@testing-library/react';
 
 import { DEFAULT_LIST_ID, type LinkQuery } from '@stxapps/shared';
@@ -37,6 +38,12 @@ let mockQuery: LinkQuery = {} as LinkQuery;
 let mockSelection: Selection = { kind: 'all' };
 let mockWide = true;
 const mockSetSimpleQuery = jest.fn();
+const NONE_LOCKED: ReadonlySet<string> = new Set();
+let mockLockedListIds = NONE_LOCKED;
+
+jest.mock('@stxapps/web-react', () => ({
+  useLocks: () => ({ lockedListIds: mockLockedListIds }),
+}));
 
 jest.mock('./page-provider', () => ({
   useLinksPage: () => ({
@@ -93,6 +100,7 @@ describe('LinksViewStateProvider', () => {
     mockQuery = { lists: { any: [], none: [] } } as unknown as LinkQuery;
     mockSelection = { kind: 'all' };
     mockWide = true;
+    mockLockedListIds = NONE_LOCKED;
     mockSetSimpleQuery.mockClear();
   });
 
@@ -374,6 +382,73 @@ describe('LinksViewStateProvider', () => {
 
       expect(api.bulkEditing).toBe(true);
       expect(selectedPaths()).toEqual(['a']);
+    });
+  });
+
+  // A locked list's rows leave the page in the commit that locks it (useLinks), and so
+  // must every copy of them held here: the toolbar acts on the selection, not on the
+  // rows, so a kept one moves links out of a locked list with no password.
+  describe('when a list locks', () => {
+    const filed = (path: string, listId: string) =>
+      ({ path, id: path, listId }) as unknown as LinkView;
+    const OPEN = filed('open', 'inbox');
+    const SECRET = filed('secret', 'private');
+
+    it('drops its links from the selection, in the same commit, and for good', () => {
+      const commits: [locked: number, selected: string[]][] = [];
+      function Recorder() {
+        const { selectedLinks } = useLinksViewState();
+        useLayoutEffect(() => {
+          commits.push([mockLockedListIds.size, [...selectedLinks.keys()]]);
+        });
+        return null;
+      }
+      const tree = () => (
+        <LinksViewStateProvider>
+          <Probe />
+          <Recorder />
+        </LinksViewStateProvider>
+      );
+      const view = render(tree());
+      act(() => api.enterBulkEdit());
+      act(() => api.selectAll([OPEN, SECRET]));
+
+      mockLockedListIds = new Set(['private']);
+      view.rerender(tree());
+      expect(commits.filter(([locked]) => locked > 0).map(([, s]) => s)).toEqual([['open']]);
+      expect(api.bulkEditing).toBe(true);
+
+      mockLockedListIds = NONE_LOCKED;
+      view.rerender(tree());
+      expect(selectedPaths()).toEqual(['open']);
+    });
+
+    it.each<[string, () => void, () => unknown]>([
+      ['the editor', () => api.openEditor(SECRET), () => api.editing],
+      ['a delete', () => api.requestDestroy([OPEN, SECRET]), () => api.destroying],
+      ['the tags dialog', () => api.requestRetag([OPEN, SECRET]), () => api.retagging],
+      ['the move-to picker', () => api.requestMove([OPEN, SECRET]), () => api.moving],
+    ])('closes %s that holds one of them', (_name, open, read) => {
+      const { rerenderPage } = mount();
+      act(open);
+      expect(read()).not.toBeNull();
+      mockLockedListIds = new Set(['private']);
+      act(rerenderPage);
+      expect(read()).toBeNull();
+    });
+
+    // The set is rebuilt whenever the list tree changes, locks or not, so a new set
+    // is not a reason to close anything.
+    it('leaves everything else alone', () => {
+      const { rerenderPage } = mount();
+      act(() => api.enterBulkEdit());
+      act(() => api.selectAll([OPEN]));
+      act(() => api.openEditor(OPEN));
+      const before = api.selectedLinks;
+      mockLockedListIds = new Set(['private']);
+      act(rerenderPage);
+      expect(api.selectedLinks).toBe(before);
+      expect(api.editing?.link).toBe(OPEN);
     });
   });
 

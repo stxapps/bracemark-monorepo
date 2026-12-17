@@ -135,6 +135,30 @@ describe('Delete copies', () => {
     expect(screen.queryByText('Delete the copies kept with 2 links?')).toBeNull();
   });
 
+  // A list lock empties the selection under the open dialog (view-state-provider.tsx).
+  test('closes when the selection goes from under it, and stays closed', async () => {
+    const links = select(link('read', { readModeId: 'r1' }));
+    const view = await mount(links);
+    await openMenu();
+    await fireEvent.press(screen.getByTestId('bulk-menu-delete-copies'));
+    expect(screen.getByText('Delete the copies kept with 1 link?')).toBeTruthy();
+
+    const rerender = () =>
+      view.rerender(
+        <>
+          <BulkEditBar links={links} />
+          <PortalHost />
+        </>,
+      );
+    select();
+    await rerender();
+    expect(screen.queryByText(/Delete the copies kept/)).toBeNull();
+
+    select(...links);
+    await rerender();
+    expect(screen.queryByText(/Delete the copies kept/)).toBeNull();
+  });
+
   test('"Keep them" closes the dialog and deletes nothing', async () => {
     await mount(select(link('read', { readModeId: 'r1' })));
     await openMenu();

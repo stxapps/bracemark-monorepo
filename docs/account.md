@@ -1294,9 +1294,15 @@ signatures { ed25519: hex(64), mlDsa87: hex(4627) }
 - **A stored key is never replaced by a proof**, not even in a race: the write
   itself requires that none is there. The keypair comes from the DEK, so every device
   derives the same one, and only a DEK rotation may change it.
-- **A good Ed25519 half beside a bad ML-DSA half is the alarm.** The account's own
-  apps can't produce it. Either a stranger's key was registered, or the Ed25519
-  signature is forged. It gets the opaque 401, and a log line with the account's id.
+- **A good Ed25519 half beside a bad ML-DSA half is the alarm.** It gets the opaque
+  401, and a log line with the account's id. Working apps can't produce it, so it
+  means one of three things: a stranger's key was registered, the Ed25519 signature
+  is forged, or **one of our own clients derived another key** from the same seed, the
+  lockout described below. Rule that last one out first: a run of these across
+  unrelated accounts, after a release or a library bump, is ours and not an attack.
+- **A payload is at most 16,384 characters** (`AUTH_PROOF_PAYLOAD_MAX`), in either
+  version. The api parses and hashes it before it knows who sent it, and the largest
+  real one is under 6,000.
 - **Accept v1 and v2, then require v2.** Installed builds sign v1 only, so a
   registered account keeps accepting it until they are gone. Until then the hybrid
   protects nobody from a forged Ed25519 proof, and nothing we say may claim it does.
@@ -1304,9 +1310,12 @@ signatures { ed25519: hex(64), mlDsa87: hex(4627) }
 ⚠ **Frozen with the rest** (`crypto/params.ts`): the label, the context, the
 algorithm names and their order. The keypair is derived and never stored, so a
 library that turned the same seed into another key would lock every registered
-account out. `@noble/post-quantum` is therefore pinned exactly
-([dependency-upgrades.md](./dependency-upgrades.md)), and the device's own library
-meets the vectors on the `/contract-vectors` screen.
+account out. `@noble/post-quantum` is therefore pinned exactly, and the device's own
+library meets the vectors on the `/contract-vectors` screen. **The vectors hold one
+seed, so they can't clear a bump on their own**: a rounding bug can spare that seed
+and hit one in 10^5. `tools/scripts/check-mldsa-keys.mjs` compares the two libraries
+over hundreds of thousands ([dependency-upgrades.md](./dependency-upgrades.md), _at
+every ML-DSA bump_).
 
 ### why the wrapped DEK is served pre-auth — the offline-attack surface
 

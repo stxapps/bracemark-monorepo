@@ -2,6 +2,8 @@ import { DEFAULT_CALL_TIMEOUT_MS } from '../api/client';
 import { CRYPTO_CONTRACT_VECTOR } from '../crypto/contract-vectors';
 import type { z } from '../zod';
 import {
+  AUTH_PROOF_PAYLOAD_MAX,
+  authProofRequestSchema,
   changePasswordEndpoint,
   changePasswordPayloadSchema,
   changePasswordPayloadV2Schema,
@@ -166,6 +168,35 @@ describe('a v2 proof payload is never a v1 one', () => {
     expect(schema.safeParse({ ...v2, keys }).success).toBe(false);
     // The control: the v1 field is all that was missing.
     expect(schema.safeParse({ ...v2, publicKey: base.publicKey }).success).toBe(true);
+  });
+});
+
+// The limit has to clear the biggest payload a client really sends, or every sign-up
+// fails at once: a v2 create-account with both doors and the longest username.
+describe('the signed payload’s size limit', () => {
+  const signatures = { ed25519: 'ab'.repeat(64), mlDsa87: 'cd'.repeat(4627) };
+  const biggest = JSON.stringify({
+    ...(JSON.parse(CRYPTO_CONTRACT_VECTOR.proofV2.payload) as object),
+    action: 'create-account',
+    username: 'a'.repeat(64),
+    keys: { ed25519: 'ab'.repeat(32), mlDsa87: 'cd'.repeat(2592) },
+    passwordDoor: door,
+    recoveryDoor: door,
+  });
+
+  it('is well clear of the largest real payload', () => {
+    expect(biggest.length * 2).toBeLessThan(AUTH_PROOF_PAYLOAD_MAX);
+    expect(authProofRequestSchema.safeParse({ payload: biggest, signatures }).success).toBe(true);
+  });
+
+  it.each([
+    ['v1', { signature: 'ab'.repeat(64) }],
+    ['v2', { signatures }],
+  ])('refuses one character more, in %s', (_version, proof) => {
+    const of = (length: number) =>
+      authProofRequestSchema.safeParse({ payload: 'x'.repeat(length), ...proof }).success;
+    expect(of(AUTH_PROOF_PAYLOAD_MAX)).toBe(true);
+    expect(of(AUTH_PROOF_PAYLOAD_MAX + 1)).toBe(false);
   });
 });
 

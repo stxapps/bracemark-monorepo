@@ -327,6 +327,34 @@ platform's `use-links` spec locks a list while the new read is held and asserts
 every commit after it, and both `readLinks` specs search under a `lists.none`
 (the title/text walk's lock filter had no unit test before).
 
+#### what a lock takes with it
+
+**The rows are not the only copy of a link on screen.** Bulk edit holds the selected
+links, and the hoisted dialogs (the editor, Edit tags, Move to, the permanent delete)
+hold the ones they were opened for. None of those reads the page, so the rows leaving
+changed nothing about them: the bar still said "3 selected" over a list showing none of
+the three, and its _Move to_ filed them into My List, out from under the lock, with no
+password asked. So each platform's `view-state-provider` watches `lockedListIds`:
+
+- **A locked link leaves the selection**, in the same commit as its row, and for good:
+  unlocking doesn't select it again. The mode stays on, with whatever is left.
+- **A dialog holding a locked link closes whole.** It never just drops that link, since
+  a confirmation must not change what it confirms while it is being read. The bars' own
+  dialogs close when nothing is left for them to act on.
+- ⚠ **The link editor closes too, and an unsaved draft is lost.** It shows the title and
+  the note, which is what the lock covers. The app lock is gentler on expo (it hides the
+  sheet and gives it back, _overlays over a relock_) because it hides the whole app; here
+  the rest of the app stays in use behind it. It goes by the list the link was in when the
+  editor opened, not the one picked in the draft: filing a link INTO a locked list is
+  allowed (below).
+
+⚠ **Close on what is held, never on the set changing.** Coverage is recomputed whenever
+the list tree changes, so `lockedListIds` is a new set after a sync that locked nothing,
+and after Move to's own _Create list_. A dialog that closed on every new set would
+vanish under the user. And it is done while rendering, not in an effect, or one commit
+shows the selection without its rows. The `view-state-provider` and `link-edit-panel`
+specs pin all of it.
+
 On top of that, a **locked _selected_ list swaps the whole main-pane body** for
 the unlock pane (`LockPane`) **before the data hook mounts** — the web
 `ListLockPane` component / the inline swap in bracemark-expo's `main.tsx`, with

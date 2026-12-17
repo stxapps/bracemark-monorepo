@@ -18,6 +18,7 @@ import { SubscriptionActiveError, useDeleteAccount } from './use-delete-account'
 
 let mockUsername = 'alice';
 let releaseDelete: (() => void) | undefined;
+let mockMlDsaKey: () => Promise<string>;
 let mockDeleteFailure: Error | undefined;
 // The provider's window and the calls around it, logged in order.
 let mockLog: string[] = [];
@@ -46,7 +47,12 @@ const mockCall = jest.fn((endpoint: unknown) => {
 
 jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) }));
 jest.mock('@stxapps/web-crypto', () => ({
-  unlockAccount: () => Promise.resolve({ publicKey: 'pk', mlDsa87PublicKey: () => Promise.resolve('pq'), signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }) }),
+  unlockAccount: () =>
+    Promise.resolve({
+      publicKey: 'pk',
+      mlDsa87PublicKey: () => mockMlDsaKey(),
+      signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
+    }),
   WrongPasswordError: class extends Error {},
 }));
 jest.mock('./use-sign-in', () => ({ InvalidCredentialsError: class extends Error {} }));
@@ -72,6 +78,10 @@ beforeEach(() => {
   releaseDelete = undefined;
   mockDeleteFailure = undefined;
   mockLog = [];
+  mockMlDsaKey = () => {
+    mockLog.push('key');
+    return Promise.resolve('pq');
+  };
   mockEndSession.mockClear();
   mockBeginSignOut.mockClear();
 });
@@ -102,6 +112,7 @@ it('ends the deleted account, even after this context moved to another one', asy
   // the deletion succeeded BEFORE the local end, whose lock a waiting verdict
   // would otherwise sit in front of.
   expect(mockLog).toEqual([
+    'key',
     'open {"username":"alice"}',
     'delete',
     'answered true',
@@ -124,7 +135,26 @@ it('ends nothing when the server refuses the deletion', async () => {
   expect(mockEndSession).not.toHaveBeenCalled();
   // A refusal never says the deletion succeeded, and still closes the window it
   // opened — which answers no, so a verdict waiting on it wipes as 'revoked'.
-  expect(mockLog).toEqual(['open {"username":"alice"}', 'delete', 'close {"username":"alice"}']);
+  expect(mockLog).toEqual([
+    'key',
+    'open {"username":"alice"}',
+    'delete',
+    'close {"username":"alice"}',
+  ]);
+});
+
+// A remote wipe waits while the window is open, and making the key can stall with no
+// deadline (the web loads its signing chunk). So the key comes first, and one that can't
+// be made opens nothing and sends nothing.
+it('opens no window until it holds the key to sign with', async () => {
+  mockMlDsaKey = () => Promise.reject(new Error('no chunk'));
+  const { result } = renderDeleteAccount();
+  await act(async () => {
+    await expect(result.current.mutateAsync({ password: 'pw' })).rejects.toThrow('no chunk');
+  });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(mockLog).toEqual([]);
+  expect(mockEndSession).not.toHaveBeenCalled();
 });
 
 // Two different 409s end up here. An account with no ML-DSA key stored is asked for it,

@@ -25,6 +25,12 @@
 // page query's identity) — a selection made in one view can never be acted on
 // from another (Remove and Delete-permanently mean different things per view).
 //
+// Like web, a list that LOCKS takes its links out of the selection and closes the
+// dialogs holding one, in the commit that locks it (docs/locks.md, _what a lock
+// takes with it_). It matters more here: the auto-relock fires on a phone someone
+// else may now be holding. The link editor is not in this provider; its own check
+// is in link-edit-panel.tsx.
+//
 // Also home to the search bar's chrome state. On web the search box is
 // persistent topbar chrome; on this narrow screen it's summoned by the
 // topbar's search toggle, which makes it the same kind of transient chrome
@@ -46,7 +52,7 @@ import {
   useState,
 } from 'react';
 
-import type { LinkView } from '@stxapps/expo-react';
+import { type LinkView, useLocks } from '@stxapps/expo-react';
 import { DEFAULT_LIST_ID } from '@stxapps/shared';
 
 import { type Selection, useLinksPage } from './page-provider';
@@ -197,6 +203,20 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
   const clearSelected = useCallback(() => {
     setSelectedLinks(new Map());
   }, []);
+
+  // A list locked: drop its links from the selection, and close any dialog that
+  // holds one. ⚠ DURING RENDER, not in an effect, and dropped for good rather than
+  // filtered — web's provider has the reasoning.
+  const { lockedListIds } = useLocks();
+  const [prunedFor, setPrunedFor] = useState(lockedListIds);
+  if (prunedFor !== lockedListIds) {
+    setPrunedFor(lockedListIds);
+    const locked = (link: LinkView) => lockedListIds.has(link.listId);
+    const kept = [...selectedLinks].filter(([, link]) => !locked(link));
+    if (kept.length < selectedLinks.size) setSelectedLinks(new Map(kept));
+    if (destroying?.some(locked)) setDestroying(null);
+    if (retagging?.some(locked)) setRetagging(null);
+  }
 
   // Navigating to another view (drawer press, back gesture, deep link) exits
   // bulk-edit mode — see the header comment. Keyed on the query's identity, the

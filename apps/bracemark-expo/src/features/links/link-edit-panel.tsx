@@ -49,6 +49,7 @@ import {
   resizeImage,
   useLinkMutations,
   useLiveRead,
+  useLocks,
   warnIfNotSwept,
 } from '@stxapps/expo-react';
 import { hostFromText, LINK_NOTE_MAX, LINK_TITLE_MAX, TRASH_ID } from '@stxapps/shared';
@@ -431,11 +432,19 @@ export function LinkEditPanel({
       alive = false;
     };
   }, [linkId]);
+  // The link's list locked under the open editor — the auto-relock, usually: this
+  // shows the title and note the lock is there to cover, so it closes, as web's
+  // does. ⚠ An unsaved draft goes with it (docs/locks.md, _what a lock takes with
+  // it_). By the list the link was in when the editor opened, not the one picked in
+  // the draft: filing a link INTO a locked list is allowed. Not drawn in the commit
+  // that locks; the effect then drops the target, so an unlock doesn't reopen it.
+  const { isListLocked } = useLocks();
+  const locked = link != null && isListLocked(link.listId);
   useEffect(() => {
-    if (link === null) onClose();
-  }, [link, onClose]);
+    if (link === null || locked) onClose();
+  }, [link, locked, onClose]);
 
-  if (!target || !link) return null;
+  if (!target || !link || locked) return null;
   return <LinkEditSheet key={link.path} link={link} focus={target.focus} onClose={onClose} />;
 }
 

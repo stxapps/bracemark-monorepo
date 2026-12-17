@@ -75,6 +75,11 @@ export function useDeleteAccount() {
         username,
       } as const;
 
+      // Make the ML-DSA key now, BEFORE the window below opens. The proof needs it
+      // either way, and a remote wipe waits for as long as that window is open: on
+      // the web this loads the signing chunk, and an import has no deadline of its own.
+      await account.mlDsa87PublicKey();
+
       // From here until endSession has run, a `session_revoked` for ANY generation
       // of this account MAY be the answer to the POST below: a successful deletion
       // revokes every session of the account before it answers, and a sync request

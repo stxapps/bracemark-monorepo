@@ -31,7 +31,7 @@ the share extension's vendoring is `e02df077`.
 | Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                            |
 | Android           | targets **API 37** (SDK 58): Play's expected floor around Aug 2027, so nothing owed before     |
 | bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                |
-| post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys, so bump only with the vectors green   |
+| post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys (_at every ML-DSA bump_)               |
 
 #### one bump per change
 
@@ -214,6 +214,26 @@ changelog first; this is what it won't tell you.
   ([share-sheet.md](./share-sheet.md), _the vendored host_).
 - **After a Node bump**, `npx nx reset`: a running Nx daemon still points at
   the Node binary nvm removed (`spawn …/bin/node ENOENT`).
+
+#### at every ML-DSA bump
+
+`@noble/post-quantum` (the web clients and the api) or `react-native-quick-crypto`
+(the phones, which is an Expo SDK bump's passenger as often as its own). Both turn the
+account's seed into its ML-DSA-87 key, nothing stores the key, and an account whose two
+platforms disagree can't sign in on one of them ([account.md](./account.md), _the hybrid
+proof_). So before it ships:
+
+1. **The golden vectors**, on both sides: the `contract-vectors` specs, and the
+   `/contract-vectors` screen on a phone of each platform.
+2. ⚠ **`node tools/scripts/check-mldsa-keys.mjs`.** The vectors hold one seed, and that
+   is not enough: noble's own source describes a rounding bug that gives a wrong key for
+   "roughly one seed in 10^4 to 10^5", which one vector almost surely misses. The script
+   derives keys from at least 300,000 random seeds with noble and with Node's OpenSSL,
+   and fails on any difference. It takes about 90 seconds on half the cores. On 2026-12-17,
+   with 0.8.0, it found none in 563,904.
+
+Node's OpenSSL is a stand-in: quick-crypto bundles its own build, and only step 1 runs
+that one.
 
 #### Xcode 27 and macOS 27
 

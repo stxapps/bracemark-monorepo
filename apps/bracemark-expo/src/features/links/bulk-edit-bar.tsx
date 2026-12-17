@@ -189,6 +189,16 @@ export function BulkEditBar({ links }: { links: LinkView[] }) {
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
+  // A dialog this bar opened closes when a list lock takes away what it was about
+  // (view-state-provider.tsx): it would otherwise ask about 0 links, and open by
+  // itself at the next selection, since its state outlives the mode.
+  const noneSelected = selectedLinks.size === 0;
+  const noCopies = ![...selectedLinks.values()].some((l) => l.readModeId || l.screenshotId);
+  useEffect(() => {
+    if (noneSelected) setMoveOpen(false);
+    if (noCopies) setConfirmingCopies(false);
+  }, [noneSelected, noCopies]);
+
   // Live pin membership, so Pin/Unpin split the selection correctly even as a
   // pin lands from another device mid-selection.
   const pins = useLiveRead(() => readPins(), [], ['items'], jsonEqual);

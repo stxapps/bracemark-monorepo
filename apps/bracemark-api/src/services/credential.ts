@@ -64,9 +64,10 @@ export async function checkCredential(
     !verifyMlDsa87(stored, payload, signatures.mlDsa87)
   ) {
     // The alarm. The Ed25519 half is good and the ML-DSA half is not, and both keys come
-    // from one DEK, so this account's own apps can't produce it. Either someone else's
-    // key was registered here, or this proof's Ed25519 half is forged
-    // (docs/cryptography.md, _the sign-in key_).
+    // from one DEK, so working apps can't produce it. Either someone else's key was
+    // registered here, or this proof's Ed25519 half is forged, or one of OUR clients
+    // derived another key from the same seed — rule that out before calling it an attack
+    // (docs/account.md, _the hybrid proof_).
     console.error('checkCredential: ML-DSA mismatch under a valid Ed25519 proof', user.id);
     throw invalid();
   }

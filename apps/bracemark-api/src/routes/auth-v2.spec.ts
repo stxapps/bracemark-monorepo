@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AUTH_PROOF_ERROR,
+  AUTH_PROOF_PAYLOAD_MAX,
   AUTH_PROOF_V2_CONTEXT,
   bytesToHex,
   changePasswordEndpoint,
@@ -18,6 +19,7 @@ import {
 
 import { app } from '../app';
 import { accountsDb } from '../db/db-routes';
+import { accountKeysRepo } from '../db/repositories/account-keys';
 import { usernamesRepo } from '../db/repositories/usernames';
 import { usersRepo } from '../db/repositories/users';
 import { createAccount } from '../services/account';
@@ -185,6 +187,50 @@ describe('v2 proofs', () => {
     await expect(check.json()).resolves.toEqual({ available: true });
   });
 
+  // Create-account has no stored key to check against, so each half of its proof is all
+  // that shows the caller holds that key. Storing an Ed25519 key nobody proved would give
+  // the account a credential its owner can't sign with, or one that is someone else's.
+  it('refuses to create an account with an Ed25519 key the caller cannot sign with', async () => {
+    const [keys, other] = [await newKeys(), await newKeys()];
+    const res = await post(
+      createAccountEndpoint.path,
+      await proofV2('create-account', 'hybrid-unproven-ed', keys, {
+        fields: { keys: { ed25519: other.edHex, mlDsa87: keys.pqHex }, passwordDoor: door },
+      }),
+    );
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toMatchObject({ error: 'invalid_signature' });
+    const check = await post(checkUsernameEndpoint.path, { username: 'hybrid-unproven-ed' });
+    await expect(check.json()).resolves.toEqual({ available: true });
+  });
+
+  it('refuses a stale create-account proof', async () => {
+    const keys = await newKeys();
+    const res = await post(
+      createAccountEndpoint.path,
+      await proofV2('create-account', 'hybrid-stale-new', keys, {
+        fields: {
+          keys: { ed25519: keys.edHex, mlDsa87: keys.pqHex },
+          passwordDoor: door,
+          timestamp: Date.now() - 6 * 60_000,
+        },
+      }),
+    );
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toMatchObject({ error: 'stale_request' });
+  });
+
+  it('refuses a payload past the size limit, however well it is signed', async () => {
+    const keys = await newKeys();
+    await createV2('oversized', keys);
+    const padded = { fields: { pad: 'x'.repeat(AUTH_PROOF_PAYLOAD_MAX) } };
+    const res = await post(
+      signInEndpoint.path,
+      await proofV2('sign-in', 'oversized', keys, padded),
+    );
+    expect(res.status).toBe(400);
+  });
+
   describe('an account from before v2', () => {
     it('is asked for its key, registers it once, and is not asked again', async () => {
       const keys = await seedV1('old-account');
@@ -340,6 +386,32 @@ describe('v2 proofs', () => {
       await proofV2('delete-account', 'stale-hybrid', keys),
     );
     expect(other.status).toBe(400);
+  });
+
+  // A crashed teardown leaves a tombstone and no user row, and delete-account then
+  // finishes it with no stored key to check a proof against. The tombstone is the whole
+  // reason that is safe: without one, a missing row is damage, and a bearer token must
+  // not be enough to tear down what is left.
+  it('does not finish a deletion that never began: no user row and no tombstone', async () => {
+    const keys = await newKeys();
+    const { token } = (await (await createV2('dangling', keys)).json()) as { token: string };
+    const { shard, user } = await row('dangling');
+    if (!user) throw new Error('no user');
+    await shard.batch([
+      accountKeysRepo(shard).deleteAllByUserIdStmt(user.id),
+      usersRepo(shard).deleteStmt(user.id),
+    ]);
+    const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+
+    const proof = await proofV2('delete-account', 'dangling', keys);
+    expect((await post(deleteAccountEndpoint.path, proof, token)).status).toBe(401);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('missing user'), user.id);
+    const entry = await usernamesRepo(env.DIRECTORY_DB).findByUsername('dangling');
+    expect(entry?.deletedAt).toBeNull();
+
+    // The control: the tombstone is all that was missing.
+    await usernamesRepo(env.DIRECTORY_DB).tombstone('dangling', user.id);
+    expect((await post(deleteAccountEndpoint.path, proof, token)).status).toBe(200);
   });
 
   it('covers the flows behind a session: both doors and delete-account', async () => {

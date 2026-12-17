@@ -14,6 +14,12 @@ import {
 let mockQuery: LinkQuery = {} as LinkQuery;
 let mockSelection: Selection = { kind: 'all' };
 const mockSetSimpleQuery = jest.fn();
+const NONE_LOCKED: ReadonlySet<string> = new Set();
+let mockLockedListIds = NONE_LOCKED;
+
+jest.mock('@stxapps/expo-react', () => ({
+  useLocks: () => ({ lockedListIds: mockLockedListIds }),
+}));
 
 jest.mock('./page-provider', () => ({
   useLinksPage: () => ({
@@ -58,6 +64,7 @@ const selectedPaths = () => [...api.selectedLinks.keys()].sort();
 beforeEach(() => {
   mockQuery = { lists: { any: [], none: [] } } as unknown as LinkQuery;
   mockSelection = { kind: 'all' };
+  mockLockedListIds = NONE_LOCKED;
   mockSetSimpleQuery.mockClear();
 });
 
@@ -269,6 +276,68 @@ describe('bulk edit', () => {
 
     expect(api.bulkEditing).toBe(true);
     expect(selectedPaths()).toEqual(['a']);
+  });
+});
+
+// Web's spec has the reasoning. Here the lock is usually the auto-relock, on a phone
+// that may have changed hands: the bar acts on the selection, not on the rows.
+describe('when a list locks', () => {
+  const filed = (path: string, listId: string) =>
+    ({ path, id: path, listId }) as unknown as LinkView;
+  const OPEN = filed('open', 'inbox');
+  const SECRET = filed('secret', 'private');
+
+  test('drops its links from the selection, in the same commit, and for good', async () => {
+    const commits: [locked: number, selected: string[]][] = [];
+    function Recorder() {
+      const { selectedLinks } = useLinksViewState();
+      React.useLayoutEffect(() => {
+        commits.push([mockLockedListIds.size, [...selectedLinks.keys()]]);
+      });
+      return null;
+    }
+    const tree = () => (
+      <LinksViewStateProvider>
+        <Probe />
+        <Recorder />
+      </LinksViewStateProvider>
+    );
+    const view = await render(tree());
+    await act(() => api.enterBulkEdit());
+    await act(() => api.selectAll([OPEN, SECRET]));
+
+    mockLockedListIds = new Set(['private']);
+    await view.rerender(tree());
+    expect(commits.filter(([locked]) => locked > 0).map(([, s]) => s)).toEqual([['open']]);
+    expect(api.bulkEditing).toBe(true);
+
+    mockLockedListIds = NONE_LOCKED;
+    await view.rerender(tree());
+    expect(selectedPaths()).toEqual(['open']);
+  });
+
+  test.each<[string, () => void, () => unknown]>([
+    ['a delete', () => api.requestDestroy([OPEN, SECRET]), () => api.destroying],
+    ['the tags dialog', () => api.requestRetag([OPEN, SECRET]), () => api.retagging],
+  ])('closes %s that holds one of them', async (_name, open, read) => {
+    const { rerenderPage } = await mount();
+    await act(open);
+    expect(read()).not.toBeNull();
+    mockLockedListIds = new Set(['private']);
+    await act(rerenderPage);
+    expect(read()).toBeNull();
+  });
+
+  test('leaves everything else alone', async () => {
+    const { rerenderPage } = await mount();
+    await act(() => api.enterBulkEdit());
+    await act(() => api.selectAll([OPEN]));
+    await act(() => api.requestDestroy([OPEN]));
+    const before = api.selectedLinks;
+    mockLockedListIds = new Set(['private']);
+    await act(rerenderPage);
+    expect(api.selectedLinks).toBe(before);
+    expect(api.destroying).toEqual([OPEN]);
   });
 });
 

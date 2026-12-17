@@ -69,6 +69,12 @@
 // the page query (read-only) for one thing: navigating to another view exits
 // bulk-edit mode, so a selection made in one view can never be acted on from
 // another (Remove and Delete-permanently mean different things per view).
+//
+// And it watches the LOCKED LISTS (useLocks), because everything above that holds a
+// link holds a copy the read edge can no longer take back: when a list locks, its
+// rows leave the page (useLinks, `withoutLockedRows`), so its links must leave the
+// selection and the dialogs in the same commit (docs/locks.md, _what a lock takes
+// with it_).
 
 import {
   createContext,
@@ -81,7 +87,7 @@ import {
 } from 'react';
 
 import { DEFAULT_LIST_ID } from '@stxapps/shared';
-import type { LinkView } from '@stxapps/web-react';
+import { type LinkView, useLocks } from '@stxapps/web-react';
 import { MD_QUERY, useMediaQuery } from '@stxapps/web-ui/hooks/use-media-query';
 
 import { type Selection, useLinksPage } from './page-provider';
@@ -291,6 +297,26 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
     setSelectedLinks(new Map());
     anchorPathRef.current = null;
   }, []);
+
+  // A list locked: drop its links from the selection, and close any dialog that
+  // holds one. ⚠ DURING RENDER, not in an effect — React re-renders before it
+  // commits, so no commit shows "3 selected" over rows that are gone, with a Move
+  // to beside it that would take them out of the locked list. Dropped for good,
+  // not filtered: unlocking must not bring back a selection nobody can remember
+  // making. A dialog closes whole rather than losing some of its links, because a
+  // confirmation must not change what it confirms while it is being read.
+  const { lockedListIds } = useLocks();
+  const [prunedFor, setPrunedFor] = useState(lockedListIds);
+  if (prunedFor !== lockedListIds) {
+    setPrunedFor(lockedListIds);
+    const locked = (link: LinkView) => lockedListIds.has(link.listId);
+    const kept = [...selectedLinks].filter(([, link]) => !locked(link));
+    if (kept.length < selectedLinks.size) setSelectedLinks(new Map(kept));
+    if (editing && locked(editing.link)) setEditing(null);
+    if (destroying?.some(locked)) setDestroying(null);
+    if (retagging?.some(locked)) setRetagging(null);
+    if (moving?.some(locked)) setMoving(null);
+  }
 
   // Navigating to another view (sidebar click, back button, deep link) exits
   // bulk-edit mode — see the header comment. Keyed on the query's identity, the

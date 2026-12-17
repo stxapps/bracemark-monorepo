@@ -8,8 +8,9 @@ import { AUTH_PROOF_V2_CONTEXT, utf8 } from '@stxapps/shared';
 //
 // ⚠ @noble/post-quantum is pinned EXACTLY in package.json. The keypair is
 // derived, never stored, so a release that turned the same seed into another key
-// would lock every registered account out. The vectors are what would say so:
-// bump it only with them green.
+// would lock every registered account out. The vectors hold one seed, and a bug that
+// spares it can still hit others, so a bump needs tools/scripts/check-mldsa-keys.mjs
+// too (docs/dependency-upgrades.md, _at every ML-DSA bump_).
 
 export interface MlDsa87Key {
   /** FIPS 204 encoding, MLDSA87_PUBLIC_KEY_BYTES long. */

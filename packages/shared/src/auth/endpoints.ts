@@ -62,9 +62,16 @@ const longHexBytes = (bytes: number) =>
 // payload as the exact string that was signed, and its signature or signatures. The
 // api tells them apart by that difference alone, never by reading the payload first.
 
-const authProofV1RequestSchema = z.object({ payload: z.string(), signature: hexBytes(64) });
+// The most a signed payload may hold. The largest real one, a v2 create-account with
+// both doors, is under 6,000 characters, nearly all of it the ML-DSA key. The bound is
+// for the api: it parses and hashes the payload before it knows who sent it, and the
+// ML-DSA hash runs in JS. A request schema, so no stored record meets it.
+export const AUTH_PROOF_PAYLOAD_MAX = 16_384;
+const proofPayload = z.string().max(AUTH_PROOF_PAYLOAD_MAX);
+
+const authProofV1RequestSchema = z.object({ payload: proofPayload, signature: hexBytes(64) });
 const authProofV2RequestSchema = z.object({
-  payload: z.string(),
+  payload: proofPayload,
   signatures: z.object({
     ed25519: hexBytes(64),
     mlDsa87: longHexBytes(MLDSA87_SIGNATURE_BYTES),

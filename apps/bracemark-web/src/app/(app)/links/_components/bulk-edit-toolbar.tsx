@@ -241,6 +241,14 @@ export function BulkEditToolbar({ links }: { links: LinkView[] }) {
   const copiedTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
+  // The confirmation closes when a list lock takes away what it was about
+  // (view-state-provider.tsx): it would otherwise ask about 0 links, and open by
+  // itself at the next selection, since its state outlives the mode.
+  const noCopies = ![...selectedLinks.values()].some((l) => l.readModeId || l.screenshotId);
+  useEffect(() => {
+    if (noCopies) setConfirmingCopies(false);
+  }, [noCopies]);
+
   // Track the toolbar's own width so the secondary actions collapse into a ⋯
   // menu on a narrow pane (see COLLAPSE_WIDTH). The root is held as STATE (via a
   // callback ref) rather than a RefObject so useElementWidth re-measures when the

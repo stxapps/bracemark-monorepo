@@ -590,8 +590,12 @@ lifecycle lock** (the deletion's `endSession` needs that lock, which is why the
 answer comes first), then wipes — as `'signed-out'` if the deletion succeeded,
 as `'revoked'` if not. `close()` answers no when nothing answered, so every path
 out of the hook, the refusals and the client's deadline included, releases a
-waiting verdict. The wipe waits for that one request at most; it is never
-skipped.
+waiting verdict. The wipe waits for that deletion at most, and is never skipped:
+one request, or two when the api first asks for the account's ML-DSA key
+([account.md](./account.md), _the hybrid proof_), each with its own deadline. ⚠ So
+nothing else may run inside the window. `useDeleteAccount` makes the ML-DSA key
+BEFORE it opens, because on the web that loads a chunk, and an `import()` has no
+deadline: a stalled one would hold a remote wipe for as long as it hung.
 
 Two cases still read `'revoked'`, and both leave the same wipe. **The window is
 per context**: a web tab, or the browser extension's popup, that hears the

@@ -1418,7 +1418,14 @@ move it is a rebuild that matches the served bytes:
   version back in seconds, no rebuild; find the id by its commit in
   `wrangler versions list`. It does **not** undo a D1 migration — those are
   additive by rule, which is precisely what leaves the older code safe against
-  the newer schema. A rollback done this way creates no tag: tag the commit by
+  the newer schema. **Safe against the schema is not safe against the clients.**
+  Apps already released keep sending what they were built to send, and the phone
+  ones can't be rolled back with it. ⚠ So once any client that signs v2 proofs is
+  out, **never roll the api back past the commit that first accepts them**
+  (`99f81b12`): an older api answers 400 to every one, which is every sign-in, new
+  account, password change and account deletion from an updated app. Fix forward
+  instead. The same rule sets the order of that release: the api first, then the web
+  app, the browser extension and the mobile builds. A rollback done this way creates no tag: tag the commit by
   hand if the history should show it.
 
 ### which build is in a store — store tags

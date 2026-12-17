@@ -305,8 +305,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A deletion of the signed-in account whose POST hasn't answered can't yet
       // say whether a `session_revoked` is its own (beginSignOut): wait for the
       // answer, OUTSIDE the lock, which the deletion's endSession takes. The wipe
-      // waits for that one request at most — its call has a deadline, and the
-      // hook's `finally` closes the window on every path.
+      // waits for that deletion at most — one request, or two when the api asks for
+      // the ML-DSA key first, each with its own deadline — and the hook's `finally`
+      // closes the window on every path.
       const waiting =
         verdict === 'revoked'
           ? [...signingOutRef.current].filter(
