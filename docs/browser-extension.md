@@ -545,6 +545,14 @@ from. Uploads are by hand. Once each upload is submitted for review,
 in a store_). Plain `wxt zip` records nothing, and neither target may be cached by
 Nx, for the reason that section gives.
 
+**Each store's package is rebuilt and compared daily.** The `verify-build`
+workflow downloads what the Chrome Web Store, Edge Add-ons and Firefox Add-ons
+serve, rebuilds that version at its tag, and compares the two file by file
+([reproducible-builds.md](./reproducible-builds.md#bracemark-extension--it-already-matches-the-store)).
+So a store serving a version with no tag fails it, and so does a package built
+from anything but its tagged commit, such as a dirty tree or an `.env.local`.
+Upload only what `npm run zip` and `npm run zip:firefox` built.
+
 **Microsoft Edge Add-ons takes the Chrome package as it is.** `npm run zip:edge`
 runs the same `wxt zip` and writes the same `-chrome.zip`, under its own record.
 Once it is submitted in Partner Center, `npm run tag:edge` tags it `edge/<version>`. The record

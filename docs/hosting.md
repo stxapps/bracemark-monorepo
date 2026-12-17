@@ -1354,6 +1354,13 @@ A pushed tag is **public and, in practice, permanent** — forks and mirrors kee
 it. It is the same kind of statement as `/deploy.json` below: the operator's
 record of what was shipped, not a claim about the bytes being served.
 
+**A pushed `web/` tag starts a check of those bytes.** The `verify-build`
+workflow rebuilds the commit `/deploy.json` names and compares it with what
+`app.bracemark.com` serves, file by file
+([reproducible-builds.md](./reproducible-builds.md#keeping-it-true)). A tag
+pushed late, by a later deploy, finds `/deploy.json` naming another commit and
+ends green, saying so. That deploy's own tag runs the real check.
+
 **Staging is not tagged.** Its tag history could never be trusted to be complete
 — a dirty tree deploys there, untagged, and staging is exactly where uncommitted
 work is tried — and what only a tag can answer (what was live before, what to

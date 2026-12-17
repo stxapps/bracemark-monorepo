@@ -244,6 +244,14 @@ if [ "$SKIP_BUILD" = true ]; then
   [ -d "$OUT_DIR" ] || die "$OUT_DIR does not exist — drop --skip-build"
 else
   step "Building $PROJECT for $TIER"
+  # The Node a build runs on is part of what a rebuild has to match, and the
+  # check rebuilds on the one `.nvmrc` pins (tools/scripts/verify-build.mjs,
+  # docs/reproducible-builds.md, _what a stranger needs to rebuild_). A warning,
+  # not a refusal: a staging build on another Node is a normal thing to try.
+  PINNED_NODE="$(tr -d '[:space:]' < "$REPO_ROOT/.nvmrc")"
+  if [ "$(node --version)" != "v${PINNED_NODE#v}" ]; then
+    warn "building on Node $(node --version), but .nvmrc pins $PINNED_NODE: a rebuild on $PINNED_NODE may not match this deploy (docs/reproducible-builds.md)"
+  fi
   # `production` is the default configuration: .env.production is what plain
   # `next build` loads. Only staging needs to be named.
   if [ "$TIER" = "staging" ]; then

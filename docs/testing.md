@@ -386,6 +386,19 @@ order, not that a real build succeeds.
 npm run test:store-release
 ```
 
+`tools/scripts/verify-build.mjs` is the sixth: it rebuilds what the web app's host
+and the browser extension's stores serve, and compares
+([reproducible-builds.md](./reproducible-builds.md)). Its worst failure is a
+silent pass, a file it never compared or a difference it read past. So
+`verify-build.test.mjs` pins the reading: its zip reader refuses what it cannot
+read, and its URL mapping is checked against the CloudFront function it inverts.
+It also pins that the manifest comparison ignores only the keys a store adds.
+What it cannot pin is a real host or store, which the script's own runs are.
+
+```bash
+npm run test:verify-build
+```
+
 **Lint does reach them, by a script rather than a target.** `tools/` and the
 root-level config files (`eslint.config.mjs`, the `jest.*` files) belong to no Nx
 project, so no `lint` target covers them and for a long time nothing did: a

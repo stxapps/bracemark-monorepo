@@ -15,19 +15,28 @@ stranger has), [browser-extension.md](./browser-extension.md) (_releasing to the
 stores_), [expo-build.md](./expo-build.md) (why the store apps are a different
 problem).
 
-> **STATUS — not built, and not promised.** Two measurements exist, both **on
-> one machine**. First, bracemark-web built twice for production with `BUILD_ID`
-> fixed. All 217 files came out, every JS chunk matched, and 16 files differed:
-> 15 HTML files carrying Next's own random build ID, plus `sw.js`, most likely
-> because its precache revisions hash those HTML files. Second, on 2026-11-21 a
-> Chrome Web Store release of bracemark-extension was rebuilt at its `chrome/`
-> tag and compared against the package the store was serving. Every file
-> matched except what the store adds
-> ([below](#bracemark-extension--it-already-matches-the-store)). Nothing has been
-> compared across machines, the web app has not been compared against the live
-> site, and Firefox Add-ons has not been tried. `/security` says "We are not
-> promising either one is coming", so ⚠ **nothing public changes until this
-> ships** ([the claim](#the-claim--what-changes-when-it-ships)).
+> **STATUS — built, not yet passing everywhere, and not promised.** The check
+> exists: `tools/scripts/verify-build.mjs`, run by
+> `.github/workflows/verify-build.yml` ([how to run it](#checking-it-yourself)).
+> Results so far, all from **one machine** (macOS), on 2026-12-16:
+>
+> - **Browser extension: passes.** The Chrome Web Store, Edge Add-ons and
+>   Firefox Add-ons each serve a package that matches a rebuild at its tag
+>   ([below](#bracemark-extension--it-already-matches-the-store)).
+> - **Web app, two local builds: match.** Since Next's build ID now follows
+>   `BUILD_ID` ([below](#bracemark-web--two-builds-now-match)), two production
+>   builds with the same supplied `BUILD_ID` are byte-identical, 183 files,
+>   `sw.js` included.
+> - **Web app against the live site: fails, as expected, until the next
+>   deploy.** The live deploy predates that change, so its Next build ID is
+>   random. Every one of the 165 mismatches traces back to that ID and nothing
+>   else ([below](#the-first-run-against-the-live-site)). The first production
+>   deploy after the change is the first that can pass.
+>
+> Nothing has run on a second machine yet; the workflow's first run is that.
+> `/security` says "We are not promising either one is coming", so ⚠ **nothing
+> public changes until this ships**
+> ([the claim](#the-claim--what-changes-when-it-ships)).
 
 ### what it proves, and what it doesn't
 
@@ -73,7 +82,7 @@ Also **not** covered:
 | app                     | worth          | why                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **bracemark-extension** | **highest**    | The store serves one versioned package to everyone, so the per-user gap mostly closes. A staged rollout serves two versions at once, which is still two known packages. Compare after unpacking, minus the store's signature files: Chrome adds `_metadata/`, Firefox adds `META-INF/`. Firefox Add-ons already asks for source and build steps when a package is bundled; check what that review covers before relying on it. |
-| **bracemark-web**       | **high**       | The web app is where key derivation and encryption run for most users, and "the server can serve different JS" is the standard objection to an encrypted web app. Most of the work is done ([below](#bracemark-web--the-build-id-is-the-only-blocker)).                                                                                                                                                                        |
+| **bracemark-web**       | **high**       | The web app is where key derivation and encryption run for most users, and "the server can serve different JS" is the standard objection to an encrypted web app. Most of the work is done ([below](#bracemark-web--two-builds-now-match)).                                                                                                                                                                                    |
 | bracemark-site          | low, but cheap | The marketing site holds no keys and runs no crypto. It is the same Next static export, so once the web app reproduces it may come for free. Do it only if it does.                                                                                                                                                                                                                                                            |
 | bracemark-expo, Android | low, costly    | Play App Signing re-signs the app, and Play builds per-device split APKs from the bundle, so the comparison is unzip-and-strip-signatures per split. The Hermes bytecode has to be deterministic too. Possible, not cheap.                                                                                                                                                                                                     |
 | bracemark-expo, iOS     | not practical  | App Store binaries are encrypted per device, so a user has no bytes to compare without decrypting a jailbroken device's copy. Say so rather than leave it out.                                                                                                                                                                                                                                                                 |
@@ -82,14 +91,26 @@ So the claim, when it exists, is **per platform** and names the ones it does not
 cover. "Our builds are reproducible", unqualified, would be false the first
 time someone asked about the iPhone app.
 
-### bracemark-web — the build id is the only blocker
+### bracemark-web — two builds now match
 
-The measurement above says the JS is already deterministic. Two strings are
-not: Next's own build ID, which is random per `next build` and written into every
-HTML file, and our `BUILD_ID`, which `next.config.js` mints from the build's
-start time and which ends up in every document (`<html data-build>`) and in
-`/build.json`. `sw.js` follows from those, since its precache revisions
-cover the HTML.
+The JS was already deterministic. Two strings were not:
+
+- **Next's own build ID**, random per `next build`. On Next 16.5 it lands in
+  every HTML file, in every RSC payload (the `.txt` files an in-app move
+  fetches), and in a **folder name**: `_next/static/<id>/` holds
+  `_buildManifest.js`, `_ssgManifest.js` and `_clientMiddlewareManifest.js`.
+- **Our `BUILD_ID`**, which `next.config.js` mints from the build's start time,
+  and which ends up in every document (`<html data-build>`) and in
+  `/build.json`.
+
+`sw.js` follows from both. Its precache list holds the `.txt` payloads'
+revisions, `/build.json`'s, and the `_next/static/<id>/` URLs. It does not
+precache the HTML.
+
+An earlier measurement, on Next 16.1 and before any change, counted 16 differing
+files out of 217. That count is out of date: 16.5 writes the ID into far more
+files, and the export is smaller. What carries over is that every JS chunk
+matched.
 
 ⚠ **Do not pin `BUILD_ID` to the commit.** It looks like the obvious fix, and
 [hosting.md](./hosting.md#which-commit-is-live--deploy-tags) already rejected it.
@@ -111,51 +132,61 @@ BUILD_ID="$(curl -s https://app.bracemark.com/build.json | jq -r .id)" \
 
 Then the two random strings become one supplied one:
 
-- **Next's build ID follows `BUILD_ID`**, through `generateBuildId` in
-  `next.config.js`. That is the single code change. It leaves the pill's
-  behaviour exactly as it is, because the pill never read Next's id.
-- **`--skip-nx-cache` is required.** `BUILD_ID` is not an Nx input, so a cached
-  build would replay whatever id it was built with. That is correct for
-  deploys and wrong for a verification.
+- **Next's build ID follows `BUILD_ID`.** `generateBuildId` in `next.config.js`
+  returns the first 21 characters of the SHA-256 of `BUILD_ID`, in base64url.
+  That was the single code change. It leaves the pill's behaviour exactly as it
+  is, because the pill never read Next's id.
+- ⚠ **Hashed, not `BUILD_ID` itself.** Next's ID becomes a folder name and a
+  URL path, and `BUILD_ID` is an ISO timestamp. Its `:` is not portable in
+  either, and a Windows checkout cannot even create the folder. Nothing would
+  fail on a Mac or in the bucket, so the problem would surface only for a
+  verifier on another OS.
+- **`--skip-nx-cache` is required, both ways.** `BUILD_ID` is not an Nx input, so
+  a cached build would replay whatever id it was built with. That is correct
+  for deploys and wrong for a verification. The flag also keeps the
+  verification out of the cache: Nx does not store a task's result when the
+  flag is on. Without it, a rebuild with a supplied id would be cached under the
+  same hash a deploy looks up, and a later deploy could replay that id.
 - A supplied label is not a hole in the proof. It is inlined as a string into
   an attribute and a JSON field, and every byte of code around it is still
-  compared.
+  compared. The same holds for its hash in Next's ID.
 
-Read [offline-mode.md](./offline-mode.md) before touching `next.config.js` either
-way. The `??=` there is load-bearing (static generation runs in worker
-processes that must see the main process's id), and `generateBuildId` has to
-return that same value.
+Read [offline-mode.md](./offline-mode.md) before touching `next.config.js`. The
+`??=` there is load-bearing (static generation runs in worker processes that
+must see the main process's id), and `generateBuildId` derives from the value
+it settles on, so every worker computes the same Next ID.
 
 ### bracemark-extension — it already matches the store
 
 Nothing had to change for this. WXT's output has no build id or timestamp in
-it, so one clean build at the tag (`npm ci`, then
-`npx nx build @stxapps/bracemark-extension --skip-nx-cache`) gives the same
-bytes as the build that was uploaded. The comparison:
+it, so one clean build at the tag (`npm ci`, then `npx nx build` or
+`build:firefox` with `--skip-nx-cache`) gives the same bytes as the build that
+was uploaded. On 2026-12-16, all three stores were checked with
+`tools/scripts/verify-build.mjs` (one machine, macOS): the Chrome Web Store,
+Edge Add-ons and Firefox Add-ons each serve 1.3.2, and each package matched a
+rebuild at its tag, 20 files of 20. What the script does, per store:
 
-1. Download what the store serves. The CRX is a zip with a signed header in
-   front, so `unzip` warns about extra bytes and then unpacks it fine. The id
-   is `CHROME_WEB_STORE_URL` in `packages/shared/src/stores/listings.ts`.
-
-   ```bash
-   curl -sSL -o live.crx "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=<a current Chrome version>&acceptformat=crx2,crx3&x=id%3D<extension id>%26uc"
-   ```
-
-2. Check that `manifest.json`'s `version` is the tag you mean to compare. A
-   store build is only ever compared with its own tag.
-3. Rebuild at that tag in a clean worktree, and compare it with
-   `.output/chrome-mv3/` file by file.
+1. Download what the store serves. The Chrome Web Store and Edge Add-ons serve
+   a CRX, a zip with a signed header in front, which the script strips. Firefox
+   Add-ons names its current file in its public API, with a SHA-256 the script
+   checks. The ids are read from `packages/shared/src/stores/listings.ts`.
+2. Read `manifest.json`'s `version`, and rebuild at `<store>/<version>`. A store
+   build is only ever compared with its own tag, and a version with no tag is a
+   failure in itself. Edge has its own `edge/` tag but the Chrome build.
+3. Compare both ways, file by file, since both sides are a whole package.
 
 What is expected to differ, and nothing else:
 
-- **`_metadata/`**, the store's signature folder, which only the live copy has.
-- **`"update_url"` in `manifest.json`**, which the store adds. Compare the
-  manifests as parsed JSON with that key removed, not as bytes.
+- **The store's signature folder**, which only the live copy has: `_metadata/`
+  from Chrome and Edge, `META-INF/` from Firefox.
+- **`"update_url"` in `manifest.json`**, which Chrome and Edge add. The manifests
+  are compared as parsed JSON with that key removed, not as bytes. Firefox adds
+  nothing to its manifest, so there no key is ignored.
 
 That makes this the strongest platform for the claim in the
 [table above](#per-platform--what-it-is-worth-what-it-costs), and close to the
-cheapest. What is still missing is the rest of the list below: a second machine,
-a pinned Node, Firefox, and a script so that someone else can run the check.
+cheapest. What is still missing is the second machine, which the first
+scheduled run of the workflow is ([keeping it true](#keeping-it-true)).
 
 ### what a stranger needs to rebuild
 
@@ -171,10 +202,18 @@ a pinned Node, Firefox, and a script so that someone else can run the check.
   ([hosting.md](./hosting.md#which-commit-is-live--deploy-tags): "ignored files
   are outside the check"). A reproducible-build check **does** catch it, because
   the stranger's build lacks it and differs. That is a side benefit worth
-  having on its own.
-- **A Node version.** Nothing pins one today: no `.nvmrc`, no `engines`. Whether
-  a different Node or npm changes the output is unmeasured. Pin one before
-  claiming anything, and name it in the verification instructions.
+  having on its own. ⚠ It holds only for a build somewhere the file is not: a
+  stranger's machine, the CI runner, or a fresh `git worktree`. A rebuild in the
+  deploy machine's own checkout loads the same file, matches, and catches
+  nothing. So the script always builds in a new worktree, and in a scrubbed
+  environment: no `NEXT_*`, `WXT_*`, `VITE_*`, `NX_*`, `BRACEMARK_*`, `NODE_ENV`
+  or `CI` from the caller's shell, which a deploy's build would also pick up.
+- **A Node version.** `.nvmrc` pins the exact one, which the deploys use, the
+  workflow sets up, and the script warns about when the commit it builds pins
+  another. Whether a different Node or npm changes the output is unmeasured. ⚠
+  Bump `.nvmrc` when the deploy machine's Node moves, or every check compares
+  builds from two Nodes. The root `package.json`'s `engines` (`>=24.0.0`) is
+  the floor for development, a different thing.
 - **An OS.** Unmeasured too. The deploys run on macOS, and a verifier is as
   likely to be on Linux. Absolute paths, file-ordering and line endings are the
   usual suspects.
@@ -194,9 +233,47 @@ a pinned Node, Firefox, and a script so that someone else can run the check.
   before comparing.
 - **Compare against the matching tier.** Each tier is built separately, with its
   origins inlined, so a staging rebuild never matches production.
-- **Report per file**, with a diff for the ones that differ. "16 files differ"
-  is useless to a stranger. "These 15 HTML files differ only in the build ID"
-  is something they can judge for themselves.
+- **Report per file**, with a diff for the ones that differ. "165 files differ"
+  is useless to a stranger. "This file differs at byte 19, and here are the
+  bytes around it on each side" is something they can judge for themselves.
+  The script prints that for every file, and `--report <dir>` keeps both copies.
+
+#### the first run against the live site
+
+On 2026-12-16 the script rebuilt the commit production named
+(`web/20261211-113336`, on Next 16.1, before Next's ID followed `BUILD_ID`) and
+compared all 250 files with `app.bracemark.com`. 85 matched and 165 did not.
+Every mismatch traced back to Next's random build ID:
+
+- **161 files** became identical once the live ID was swapped for the
+  rebuild's: every HTML file and every RSC payload.
+- **3 files** answered 404, because they sit in `_next/static/<id>/` and the
+  rebuild's ID names another folder.
+- **`sw.js`.** Its precache list holds the same 223 entries on both sides. The
+  revisions that differ are exactly those of files that carry the ID, and the
+  entries come in another order, because they are globbed in path order and the
+  ID is part of the path. The rest of the script differs only in the
+  minifier's choice of short names. Those names follow character frequencies,
+  and the list it inlines shifts them.
+
+So apart from the one string the change now fixes, production was already a
+faithful build of its commit.
+
+### checking it yourself
+
+From a clone of the public repo, on the Node that `.nvmrc` names:
+
+```bash
+node tools/scripts/verify-build.mjs web                    # app.bracemark.com
+node tools/scripts/verify-build.mjs chrome edge firefox    # the browser extension in each store
+```
+
+`npm run verify:build -- web` is the same. It needs `git` and network access,
+and nothing installed in the clone. It builds in a new worktree of its own and
+removes it afterwards (`--keep` leaves it). It exits 0 when every file matches
+and 1 when anything differs, and prints each difference. `--report <dir>` also
+writes both copies of every differing file. `--tier staging` checks the staging
+web app instead.
 
 ### keeping it true
 
@@ -204,17 +281,57 @@ Determinism regresses **silently**. A dependency bump, a new plugin or a
 `Date.now()` in a build script breaks it, and no lint rule, type error or test
 notices. A one-off measurement is worth nothing a month later. So:
 
-- **Run the comparison after every production deploy**, where the deploy
-  script already re-checks the service worker after the invalidation. A
-  mismatch there means the claim just became false, and the person who caused
-  it finds out at once instead of a stranger finding out later.
-- **Run it once on a second machine** (other OS, the pinned Node) before
-  claiming anything, and again on each Node, Next, Vite or WXT major
-  ([dependency-upgrades.md](./dependency-upgrades.md)).
-- **The check run by us is the floor, not the proof.** It catches our own
-  drift. The public value comes only from someone else being able to run it,
-  so the one-command script and its instructions are part of the feature, not
-  a follow-up.
+- **Run the comparison after every production deploy, in GitHub Actions**
+  (`.github/workflows/verify-build.yml`). The
+  deploy stays on the deploy machine, exactly as today. It ends by pushing a
+  `web/<date>-<time>` tag ([hosting.md](./hosting.md#which-commit-is-live--deploy-tags)).
+  On a normal run that push comes last, after the invalidation has completed
+  and the new `sw.js` is published. With `--no-invalidate` or `--no-wait` the
+  tag is pushed anyway, with `sw.js` still the previous build's and the edge
+  possibly stale. A check run then is expected to go red: finish the deploy,
+  then re-run the check. A workflow triggered by that tag push runs the
+  comparison:
+  1. Read the live `/deploy.json`. If its `commit` is not the tag's commit, a
+     later deploy has already replaced this one. Report that and stop, since that
+     deploy's own tag runs its own check.
+  2. Check out the commit, set up Node from `.nvmrc`, and run `npm ci`.
+  3. Read the live `/build.json` and build with
+     `BUILD_ID=<that> npx nx build @stxapps/bracemark-web --skip-nx-cache`.
+  4. Compare against the live host as described in
+     [the section above](#comparing-against-the-live-site). Fail the job on any
+     mismatch, with the per-file report in its log, and both copies of each
+     differing file as a downloadable artifact.
+  5. Read `/deploy.json` again. If a deploy landed during the check, the
+     comparison means nothing in either direction. Report that and stop.
+- **Run it daily too, for the web app and the browser extension in every
+  store.** A store tag is pushed when a build is **submitted**, not when the
+  store starts serving it
+  ([hosting.md](./hosting.md#which-build-is-in-a-store--store-tags)). So no tag
+  push marks the moment a store build goes live, and the store checks run on a
+  schedule instead. Each compares whatever version that store serves now
+  against that version's tag. The daily web run also catches anything that
+  changes the bucket between deploys.
+- **That one workflow is also the second machine.** The runner is Linux, with
+  the Node from `.nvmrc`, and with none of the deploy machine's gitignored files.
+  So its first run is the cross-machine measurement, the `.env*.local` check
+  ([above](#what-a-stranger-needs-to-rebuild)) and the post-deploy check, all at
+  once. If that first run differs, the cause is OS or Node drift, and fixing it
+  is the work. Re-run it by hand (`workflow_dispatch`) on each Node, Next, Vite
+  or WXT major ([dependency-upgrades.md](./dependency-upgrades.md)).
+- **The comparison is one script, and the workflow only calls it.** A stranger
+  runs the same script on their own machine with the same arguments, so the
+  workflow file doubles as the instructions. Keep everything that matters in
+  the script, not in workflow YAML a stranger would have to translate.
+- **What a red run means.** A mismatch says the claim is false for that deploy.
+  Usual causes: something in the build stopped being deterministic, or a
+  gitignored file leaked into the deploy machine's build. A third is a deploy run
+  with `--skip-build`, whose `out/` may come from another tree than the commit
+  `/deploy.json` names. In each case the check is doing its job.
+- **The check run by us is the floor, not the proof.** A workflow in our own
+  repo is still us. Its value is that it catches our drift on a clean machine
+  and leaves a public log. The public value comes only from someone else being
+  able to run it, so the script and its instructions are part of the feature,
+  not a follow-up.
 
 ### the claim — what changes when it ships
 
@@ -254,19 +371,25 @@ then make the surfaces agree. It stands whether or not this work goes ahead.
 In order of value per effort. Each step is useful even if the next never
 happens.
 
-1. **bracemark-web, one machine:** `generateBuildId` from `BUILD_ID`, then
-   confirm two builds with the same supplied id are byte-identical, `sw.js`
-   included. Read [offline-mode.md](./offline-mode.md) first. The Next 16.5
-   bump it waited for is in (2026-12-15), so what is measured is the Next that
-   ships.
-2. **The compare script:** rebuild a commit with the live `BUILD_ID` and compare
-   against the live host, as [above](#comparing-against-the-live-site). Run it
-   after each production deploy.
-3. **bracemark-extension:** rebuild at a `chrome/` or `firefox/` tag and compare
-   against the package each store serves, signature files excluded. **Chrome:
-   done once, by hand, and it matched**
-   ([above](#bracemark-extension--it-already-matches-the-store)). Left: Firefox,
-   and a script so that the check runs after each release passes review.
-4. **A second machine and a pinned Node**, for both of the above.
-5. **Then the claim**, per platform, on every surface at once.
-6. **Android and iOS:** not planned. Name them in the claim as not covered.
+1. **bracemark-web, one machine — done (2026-12-16).** `generateBuildId` derives
+   from `BUILD_ID`, and two production builds with the same supplied id are
+   byte-identical, `sw.js` included, on Next 16.5
+   ([above](#bracemark-web--two-builds-now-match)).
+2. **The compare script — done (2026-12-16).** `tools/scripts/verify-build.mjs`,
+   run by hand against production from a fresh worktree. It fails only on
+   Next's random ID, which step 1 removes
+   ([above](#the-first-run-against-the-live-site)).
+3. **The workflow and an exact Node — written, not yet run.** `.nvmrc` pins
+   24.23.0, and `.github/workflows/verify-build.yml` runs the script on each
+   `web/*` tag and daily ([keeping it true](#keeping-it-true)). It runs once it
+   is pushed. Its first runs are the cross-machine measurement.
+4. **bracemark-extension — done on one machine (2026-12-16).** The Chrome Web
+   Store, Edge Add-ons and Firefox Add-ons each match a rebuild at their tag
+   ([above](#bracemark-extension--it-already-matches-the-store)). The daily run
+   keeps checking.
+5. **Next: a production deploy of the web app**, so that what is live has
+   Next's ID following `BUILD_ID`. Then confirm that the tag-push run and a
+   daily run both pass, for every target, on Linux. Until both have, there is
+   no second machine behind any of this.
+6. **Then the claim**, per platform, on every surface at once.
+7. **Android and iOS:** not planned. Name them in the claim as not covered.

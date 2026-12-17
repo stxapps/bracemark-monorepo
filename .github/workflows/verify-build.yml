@@ -1,0 +1,82 @@
+# Rebuilds what users are served from this repo's source, and compares the two
+# file by file (docs/reproducible-builds.md, _keeping it true_). It only READS:
+# the live site and the stores. It never deploys, uploads, tags or publishes.
+#
+# All of the logic is in tools/scripts/verify-build.mjs, so that anyone can run
+# the same check on their own machine with the same command. Keep it there:
+# anything that matters and lives only in this file is a step a stranger has to
+# translate.
+#
+# When it runs:
+# - each production deploy of bracemark-web, on the `web/*` tag the deploy script
+#   pushes at its end (tools/scripts/deploy-commit.sh);
+# - daily, for the web app and the browser extension in every store. A store tag
+#   is pushed when a build is SUBMITTED, not when the store starts serving it
+#   (docs/hosting.md, _which build is in a store_), so the store checks compare
+#   whichever version each store serves now, against that version's tag;
+# - by hand, for one target, from the Actions tab.
+
+name: verify-build
+
+on:
+  push:
+    tags: ['web/*']
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to rebuild and compare
+        type: choice
+        options: [web, chrome, edge, firefox]
+        default: web
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: >-
+          ${{ fromJSON(
+            github.event_name == 'push' && '["web"]'
+            || github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.target)
+            || '["web","chrome","edge","firefox"]'
+          ) }}
+    steps:
+      # Shallow is enough: the script fetches the deployed commit or the store
+      # tag it needs, and builds it in a worktree of its own.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The exact Node the deploys use (docs/reproducible-builds.md, _what a
+      # stranger needs to rebuild_). The script warns if the commit it builds pins
+      # another.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # On a tag push, --expect-commit makes a run that a later deploy has already
+      # replaced end green, saying so, instead of comparing the wrong build.
+      - name: Rebuild and compare
+        env:
+          TARGET: ${{ matrix.target }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          expect=()
+          if [ "$EVENT" = push ]; then expect=(--expect-commit "$(git rev-parse HEAD)"); fi
+          node tools/scripts/verify-build.mjs "$TARGET" --report verify-report "${expect[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: verify-report-${{ matrix.target }}
+          path: verify-report/
+          if-no-files-found: ignore
+          retention-days: 30
