@@ -37,7 +37,7 @@ import { Icon } from '../../components/ui/icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Text } from '../../components/ui/text';
 import { openLink, openWayback } from '../../lib/open-url';
-import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
+import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { ReaderArticle } from './reader-article';
 import { ScreenshotViewer } from './screenshot-viewer';
 import { ReaderTopbar, type ReaderTopbarAction } from './topbar';
@@ -339,6 +339,7 @@ function WaybackHint({ href }: { href: string }) {
 }
 
 export function ReaderScreen({ linkId }: { linkId: string }) {
+  const scrollsToTop = useScrollsToTop();
   const { status: lockStatus, isListLocked, unlockList } = useLocks();
   const { entitlements } = useEntitlements();
   // `null` = settled and absent; `undefined` = still reading.
@@ -514,7 +515,7 @@ export function ReaderScreen({ linkId }: { linkId: string }) {
           onClose={close}
         />
         <ScrollView
-          scrollsToTop={SCROLLS_TO_TOP}
+          scrollsToTop={scrollsToTop}
           contentContainerClassName="mx-auto w-full max-w-2xl px-4 py-6 md:px-6"
         >
           {body}

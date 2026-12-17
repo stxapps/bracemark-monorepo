@@ -289,14 +289,25 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   //
   // The keyboard and the home indicator are handled as below: the lift pads the
   // frame, and `insetBelow` keeps the panel's last control off the indicator.
+  //
+  // ⚠ The SIDE insets are padded too, inside the fill. The card is
+  // full width, and on an iPhone Duo's outer screen the status bar is a strip
+  // down the right edge, OVER the card: unpadded, the header's Save sat under
+  // the camera and the clock, and the rows' chevrons ran into the strip
+  // (docs/share-sheet.md, _the sheet on iOS 27_). Wherever the card doesn't
+  // reach a side, those insets are 0.
   if (systemCard) {
     return (
       <ShareKeyboardFrame style={{ flex: 1 }} onLayout={onFrameLayout}>
         <View style={{ paddingBottom: lift }} className="flex-1">
           {holdSwipe && <ShareSwipeGuard />}
           <View
-            style={{ paddingBottom: SHEET_PAD + insetBelow }}
-            className="min-h-0 flex-1 bg-popover px-4 pt-4"
+            style={{
+              paddingBottom: SHEET_PAD + insetBelow,
+              paddingLeft: SHEET_PAD + insets.left,
+              paddingRight: SHEET_PAD + insets.right,
+            }}
+            className="min-h-0 flex-1 bg-popover pt-4"
           >
             {/* The same tap-anywhere-dead layer as the floating panel's, below —
                 and the same caveat: only a hand on a phone can re-check it. */}

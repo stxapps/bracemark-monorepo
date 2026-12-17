@@ -136,7 +136,13 @@ all of it keyed on one flag, `systemCard`:
   rounded corners or border of its own, and no centring on an iPad. It still
   paints `bg-popover`, because the sheet follows the APP's theme and the card
   follows the system's; the card clips that fill to its own corners (checked
-  in light and dark).
+  in light and dark). ⚠ **Edge to edge means the fill pads the side insets
+  itself.** On an iPhone Duo's outer screen the status bar is a strip down the
+  card's right edge, drawn over it. With only `px-4`, the header's Save sat
+  under the camera and the clock, and the rows' chevrons ran into the strip
+  (2026-12-17, Debug, Xcode 27.2, the Duo simulator). The fill now pads
+  `16 + insets.left` and `16 + insets.right`, which cleared both. On the inner
+  screen the card is a centred form sheet and both insets are 0.
 - **The header** is a top bar: Close left, the lockup centred, and on the
   compose screen Save on the right (`trailing`), `sm` to fit the `h-9` header
   — the iOS place for a full-screen sheet's action, as in Mail's and Notes'

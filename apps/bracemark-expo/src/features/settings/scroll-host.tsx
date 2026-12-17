@@ -51,7 +51,7 @@ import {
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 import { withUniwind } from 'uniwind';
 
-import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
+import { useScrollsToTop } from '../../lib/status-bar-scroll';
 
 // Composites (not core hosts) need Uniwind's HOC to accept `className` — the
 // auth screens' pattern, including keyboard-controller's scroll view so a
@@ -125,6 +125,7 @@ export function SettingsScrollHost({
   resetKey: string;
   children: ReactNode;
 }) {
+  const scrollsToTop = useScrollsToTop();
   const wrapperRef = useRef<ComponentRef<typeof View>>(null);
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
 
@@ -271,7 +272,7 @@ export function SettingsScrollHost({
       <SettingsScrollContext.Provider value={handle}>
         <StyledKeyboardAwareScrollView
           ref={scrollRef}
-          scrollsToTop={SCROLLS_TO_TOP}
+          scrollsToTop={scrollsToTop}
           className="flex-1"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

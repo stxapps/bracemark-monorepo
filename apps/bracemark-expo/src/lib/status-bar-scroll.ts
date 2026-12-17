@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // `scrollsToTop` for the scrollers that sit under a top bar: iOS's tap-the-status-
-// bar scroll-to-top, OFF on an iPad.
+// bar scroll-to-top, ON only where the status bar sits ABOVE our top bars.
 //
 // On an iPad the region iOS treats as the status bar reaches far below the status
 // bar itself, over the upper half of every top bar we draw. Measured on the iPad
@@ -15,6 +16,23 @@ import { Platform } from 'react-native';
 // and the list under it was the scroller in front. Gating on focus could not catch
 // that (the list is focused again before iOS acts).
 //
-// An iPhone's status bar is taller than that region, so its top bars sit below it
-// and keep the gesture. Android has no such gesture, and the prop does nothing there.
-export const SCROLLS_TO_TOP = !(Platform.OS === 'ios' && Platform.isPad);
+// ⚠ On an iPhone Duo it is worse, and `Platform.isPad` is false there. Its outer
+// screen, and its inner screen held sideways, put the status bar in a strip down
+// the right edge. The window's top inset is then 0, our top bars start at y 0,
+// and the region still runs across the top: on the inner screen sideways a tap
+// anywhere in the 56pt links top bar, and at y 55 just under it, sent the list
+// to the top (Duo simulator, iOS 27.2, 2026-12-17). The ⋯ and the search button
+// both did it.
+//
+// So the switch is the window's top inset, read live: the status bar clears our
+// top bars only when it is ABOVE them and tall. Every iPhone's top inset is 44 or
+// more upright with the status bar showing (47–62 from the iPhone 12 on), and so
+// is the Duo's inner screen upright. An iPad's is 24. Where the status bar is
+// hidden, an iPhone on its side, the inset is 0 and there is no gesture to keep.
+// Android has no such gesture, and the prop does nothing there.
+const STATUS_BAR_ABOVE_MIN = 44;
+
+export function useScrollsToTop(): boolean {
+  const { top } = useSafeAreaInsets();
+  return Platform.OS === 'ios' && !Platform.isPad && top >= STATUS_BAR_ABOVE_MIN;
+}

@@ -49,7 +49,7 @@ import { LOCK_COPY } from '@stxapps/react';
 import { CARD_SIZE_WIDTHS, type LayoutOptions, type LinkSortOn } from '@stxapps/shared';
 
 import { LockPane } from '../../components/lock-pane';
-import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
+import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { BulkEditBar } from './bulk-edit-bar';
 import { CARD_H_CHROME, LinkCard } from './link-card';
 import { bucketRowWidth, hasKnownTags, LinkRow, RELATIVE_TIME_MIN_ROW_WIDTH } from './link-row';
@@ -283,6 +283,7 @@ export function Main() {
 }
 
 function UnlockedMain() {
+  const scrollsToTop = useScrollsToTop();
   // The resolved sort is intrinsic to the query (page-provider), so read it off
   // the same context the reads run through and hand it to the date column.
   const { query, selection } = useLinksPage();
@@ -588,7 +589,7 @@ function UnlockedMain() {
               // the screen by then). `"handled"` is the other half: FlashList
               // forwards these to its ScrollView, whose default `"never"` would
               // eat the first tap on a result and open nothing.
-              scrollsToTop={SCROLLS_TO_TOP}
+              scrollsToTop={scrollsToTop}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               contentContainerStyle={contentPadding ? { padding: contentPadding } : undefined}

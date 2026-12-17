@@ -55,8 +55,12 @@ riding along with it.
     deleted `bracemark-window` module did ([ipad-window.md](./ipad-window.md));
   - `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 (iOS 26.5) with that
     archive, a person at the phone;
-  - the iPhone Duo simulator, both screens ([expo-build.md](./expo-build.md),
-    _devices_; its runtime is a ~7.8 GB `xcodebuild -downloadPlatform iOS`);
+  - the iPhone Duo simulator: **done on 2026-12-17**, Debug, `plus-full`, both
+    screens, a fold with the add panel open, the app lock's Touch ID wording,
+    and the share sheet. It found two side-inset bugs, both fixed in that
+    change ([safe-area.md](./safe-area.md), _wide windows on native_). Not
+    done: Split View on the inner screen, and the Release share sheet on the
+    Duo;
   - not yet run on SDK 58: the iPad and Android tablet suites, Android 17's
     target-37 rules (they bite at ≥ 600 dp, so the tablet: the opt-out from
     orientation and resizability limits is gone), `VISUAL-FONT-001`, and
@@ -233,8 +237,46 @@ DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS
   (expo/expo#46882); untried on SDK 58.
 - Keep the iOS 27.2 runtime `24B8117` and its two simulators, **iPhone 18 Pro**
   and **iPad (A16)**, the counterparts of the narrow and wide e2e simulators.
-  The Duo's runtime (`iOS-27-2-iPhone19-4`) is the extra download, only for
-  its check.
+- **The iPhone Duo has its own runtime**: `iOS-27-2-iPhone19-4`, build
+  `24B91016s`, 8.3 GB. `24B8117` has no Duo device type. Download it by build
+  number, since a bare `-downloadPlatform iOS` is for the general runtime:
+  `DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS -buildVersion 24B91016s`.
+  Installed on 2026-12-17 with one simulator, **iPhone Duo**. Keep it through
+  Xcode 27.x: it is the only Duo we have to test on. A new Xcode point release
+  replaces both 27.2 runtimes.
+- **Driving the Duo (2026-12-17).**
+  - Fold and unfold with the posture buttons at the foot of DeviceHub's
+    window: closed, half open, open. `simctl` has no hinge control.
+  - ⚠ Don't use `simctl io … screenConfig --display=<id> power off|on`. It
+    doesn't fold the Duo, and it wedged SpringBoard on a spinner until the
+    simulator was shut down and booted again.
+  - Each screen has its own capture: `simctl io <udid> screenshot
+--display=1` for the outer screen (`LCD`, 1398 × 2034 px) and
+    `--display=3` for the inner one (`LCD-1`, 2007 × 2853 px).
+  - Open, the inner screen starts sideways. Rotate it with DeviceHub's
+    _Controls → Rotate Left/Right_.
+  - Maestro reads the hierarchy and types (`inputText`), but its taps never
+    landed on the inner screen held sideways, even at coordinates from its
+    own hierarchy. Tap in DeviceHub's window with the pointer instead. That
+    needs Accessibility and Screen Recording for the terminal's app.
+  - ⚠ **On the inner screen held sideways, DeviceHub drops every tap within
+    about 60 pt of the left edge.** Seen by hand and by script. The links
+    top bar's Show sidebar button sits there, and so do Safari's tabs; both
+    stop responding. backboardd's log shows that a click there produces only
+    a pointer hit-test and never a touch contact, while a click at 100 pt
+    does (`new contact`). The touch never reaches iOS, so no app can answer
+    it. This is a simulator limit, not an app bug; don't move controls for
+    it. Turning the device upside down doesn't help. Upright on the inner
+    screen, and on the outer screen, the left edge works.
+    `rail-wide.yaml` covers the button on the iPad. A related report sits
+    on Apple's developer forums (thread 848062, FB24914903): taps lost
+    along an edge of the unfolded Duo held sideways, 20–24 px there. As of
+    2026-12-17 it had no Apple reply. Xcode 27.2's release notes don't
+    list it, and no fix has been announced.
+  - DeviceHub's _Device → Touch ID → Enrolled_ is greyed out. Enrol with
+    `simctl spawn <udid> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1`,
+    then `notifyutil -p` the same name, and relaunch the app: it probes
+    biometry once, at launch.
 - If Xcode 27 offers "Update to recommended settings" on a tracked project
   (`bracemark-macos`), decline it until the Xcode move.
 - Xcode 27 debugs iOS 17 and later only.

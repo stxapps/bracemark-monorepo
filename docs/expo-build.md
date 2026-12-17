@@ -535,7 +535,20 @@ about the 27.1 tier, for when it arrives:
 
 - **Our bars are our own** — both topbars are hand-built `View`s, so they stay
   horizontal at the top where the system's bars go vertical. Decide that on the
-  Duo simulator rather than by porting to system bars blind.
+  Duo simulator rather than by porting to system bars blind. Seen there on
+  2026-12-17, iOS 27.2 SDK Debug build: on the outer screen Safari's toolbar
+  runs down the right strip, and ours stays across the top, short of the
+  strip. Nothing overlaps and nothing is cut off. Whether it should look
+  native is a design call; nothing is broken.
+- **What the Duo run checked (2026-12-17)**: the rail docks sideways on the
+  inner screen (951 pt) and stays a drawer upright (669 pt). The card grid is
+  one column sideways (a 587 pt pane is under 648) and two upright. Folding
+  with the add panel open keeps the half-typed URL and switches from the
+  centred card to the bottom sheet. Menus, dialogs, the app lock screen and the
+  add sheet stay clear of the strip. The app lock offers "Unlock with Touch
+  ID". Two things failed, and both are fixed: the sidebars' and the iOS share
+  sheet's side insets ([safe-area.md](./safe-area.md), _wide windows on
+  native_).
 - **The 768 rule lands on both of its sides.** The outer display and a Split View
   half get the phone layout; the inner display held landscape docks the rail,
   and with the fold down the middle of the long edge the fold then crosses the
@@ -565,8 +578,12 @@ about the 27.1 tier, for when it arrives:
 
 The Duo point sizes quoted around the web — 466 × 678 outer, 951 × 669 inner, the
 fold at 475.5 — come from a community design kit traced over Apple's templates,
-not from Apple's own pages; confirm them on Xcode 27.1's iPhone Duo simulator
-before anything is designed to them, and never lay out against them. App Store
+not from Apple's own pages. The Xcode 27.2 iPhone Duo simulator agrees on the
+two screens (2026-12-17): 1398 × 2034 px and 2007 × 2853 px at 3×, so both upright.
+The fold's position is still unconfirmed. Never lay out against any of these
+sizes. On the outer screen, upright, iOS 27.2 shows the status bar as a strip
+down the trailing edge: camera, clock and Wi-Fi, stacked. An iOS 27.2 SDK Release
+build kept its sign-in screen clear of that strip. App Store
 Connect also takes iPhone Duo screenshots (2007 × 2853 for the inner display) and
 badges the product page "optimized for iPhone Duo" when they are present —
 optional, and only honest once the app is built at the 27.1 tier.

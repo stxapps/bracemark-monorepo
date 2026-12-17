@@ -43,19 +43,22 @@
 // `h-14`, a hairline, a bare BrandLockup — and so is web's.
 
 import { Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { withUniwind } from 'uniwind';
 
 import { BrandLockup } from '../../components/brand-lockup';
 import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
-import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
+import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { cn } from '../../lib/utils';
 import { useCornerPadding } from '../../lib/window-corner';
 import { SETTINGS_SECTIONS, type SettingsSection } from './sections';
 
 const StyledSafeAreaView = withUniwind(SafeAreaView);
+
+// Every edge but the one this view never touches (features/links/sidebar.tsx).
+const SIDEBAR_EDGES: readonly Edge[] = ['top', 'bottom', 'left'];
 
 function NavItem({
   section,
@@ -107,6 +110,7 @@ function NavItem({
 }
 
 export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
+  const scrollsToTop = useScrollsToTop();
   // At the window's left edge, docked or as the drawer: the lockup starts where
   // an iPad window's controls end (docs/ipad-window.md).
   const cornerPadding = useCornerPadding(16);
@@ -115,8 +119,8 @@ export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
     // `bg-popover` + `border-r`: the drawer's lifted fill and its one edge, the
     // same pair the links rail wears — features/links/sidebar.tsx carries the
     // reasoning (in dark the scrim separates nothing, and the navigator draws
-    // no edge for a `front` drawer).
-    <StyledSafeAreaView className="flex-1 border-r border-border bg-popover">
+    // no edge for a `front` drawer). No `right` edge, for the reason there too.
+    <StyledSafeAreaView edges={SIDEBAR_EDGES} className="flex-1 border-r border-border bg-popover">
       {/* `h-14` and a hairline under it — the same height and the same rule the
           topbar beside it carries, so the two meet across the frame instead of
           the drawer's header floating a few pixels off the bar it covers. */}
@@ -134,7 +138,7 @@ export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
       <ScrollView
         className="flex-1 px-2 pt-2"
         contentContainerClassName="gap-0.5 pb-4"
-        scrollsToTop={SCROLLS_TO_TOP}
+        scrollsToTop={scrollsToTop}
       >
         {SETTINGS_SECTIONS.map((section) => (
           <NavItem key={section.id} section={section} onSelected={closeDrawer} />

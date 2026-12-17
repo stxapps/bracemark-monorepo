@@ -679,18 +679,30 @@ Eight things nothing would flag:
   is tested. The sheets' host is mounted around the Drawer for this reason
   (`SheetHost`, `components/ui/sheet.tsx`). The portaled dialogs never had the
   problem: they land in the root PortalHost.
-- **⚠ On an iPad the status bar's tap reaches over the top bars.** iOS's
+- **⚠ On an iPad, and on an iPhone Duo, the status bar's tap reaches over the
+  top bars.** iOS's
   tap-the-status-bar scroll-to-top answers a tap anywhere in roughly the top 64
   points there (iPad Pro 11" simulator, iPadOS 26: y ≤ 62 scrolled, y ≥ 65 did not)
   while the status bar is 24 — so the upper half of every top bar's buttons (y
   41–77) is a status-bar tap as well; our Pressables aren't UIControls, so iOS
   doesn't count the touch as taken. It sent the links list to the top on a tap of
   search or ⋯, and, acting ~350 ms late, on closing the reader or the capture
-  screen with their ✕, once the list under them was in front again. So every
-  scroller under a top bar takes `scrollsToTop={SCROLLS_TO_TOP}`
-  (`src/lib/status-bar-scroll.ts`), off on an iPad; a new one without it passes on
-  a phone and on Android and breaks only there. An iPhone's status bar is taller
-  than that region, so its top bars keep the gesture.
+  screen with their ✕, once the list under them was in front again. On the Duo
+  it is the whole bar. Its outer screen, and its inner screen held sideways, put
+  the status bar in a strip down the right edge, so the top inset is 0 and our
+  bars start at y 0, still inside the region. On the inner screen held sideways,
+  a tap anywhere in the links top bar sent the list to the top, and so did a tap
+  at y 55, just under it (Duo simulator, iOS 27.2, 2026-12-17). So every
+  scroller under a top bar takes `scrollsToTop={useScrollsToTop()}`
+  (`src/lib/status-bar-scroll.ts`). It is on only where the status bar sits
+  above our bars: on iOS, not an iPad, with a top inset of at least 44. That
+  covers every iPhone upright and the Duo's inner screen upright. A new
+  scroller without it passes on a phone and on Android and breaks only on an
+  iPad or the Duo. The switch reads the inset live, because a fold or a
+  rotation moves the Duo's status bar.
+  The upright side can't be checked on the Duo simulator: DeviceHub drops
+  taps along that edge ([dependency-upgrades.md](./dependency-upgrades.md),
+  _Xcode 27 and macOS 27_).
 - **Insets are per edge, and a side inset is not always a landscape notch.**
   The iPhone Duo's outer display reserves a strip down its trailing edge for
   the status bar and camera, at PHONE width, upright
@@ -699,6 +711,16 @@ Eight things nothing would flag:
   (`width - insets.left * 2`), puts content in it. The screens' `SafeAreaView`s
   and DialogOverlay were already per edge; the sheet's sides were not, and
   now are; `main.tsx`'s column math subtracts each side separately.
+  ⚠ **The reverse also happens: a view pays an inset for an edge it never
+  touches.** A `SafeAreaView` pads by the WINDOW's insets, not the part of the
+  window it covers. Both sidebars had all four edges, so on the Duo
+  (2026-12-17) the strip's 84 came off the RIGHT of the docked rail and of
+  both drawers. Their content was 84 narrower than the rail, and names
+  truncated early. They now take `top`/`bottom`/`left` only (`SIDEBAR_EDGES`).
+  A landscape iPhone, with ~62 on each side, lost the same amount, and nobody
+  noticed. A new view that sits away from a window edge needs the same check.
+  The iOS share sheet's card had the opposite problem, no side padding at
+  all ([share-sheet.md](./share-sheet.md), _the sheet on iOS 27_).
 - **The app is not always the whole screen** — a Split View or Slide Over
   window, an Android split-screen half, the Duo's centred compatibility window.
   Anything that measures against `Dimensions.get('screen')` is measuring the

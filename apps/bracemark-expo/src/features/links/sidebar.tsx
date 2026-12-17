@@ -29,7 +29,7 @@ import {
   useState,
 } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { useDrawerStatus } from 'expo-router/drawer';
@@ -80,13 +80,16 @@ import { Icon } from '../../components/ui/icon';
 import { Input } from '../../components/ui/input';
 import { Peek, type PeekAnchor } from '../../components/ui/peek';
 import { Text } from '../../components/ui/text';
-import { SCROLLS_TO_TOP } from '../../lib/status-bar-scroll';
+import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { useProgressiveCount } from '../../lib/use-progressive-count';
 import { cn } from '../../lib/utils';
 import { useCornerPadding } from '../../lib/window-corner';
 import { type Selection, useLinksPage } from './page-provider';
 
 const StyledSafeAreaView = withUniwind(SafeAreaView);
+
+// Every edge but the one this view never touches — see the root's ⚠ below.
+const SIDEBAR_EDGES: readonly Edge[] = ['top', 'bottom', 'left'];
 
 // The filter box only earns its keep past a handful of entries — below this
 // combined count (lists + tags) the trees fit at a glance and a box would read
@@ -682,6 +685,7 @@ export function Sidebar({
   // nothing in the overlay drawer, which is dismissed the usual three ways.
   headerAction?: ReactNode;
 }) {
+  const scrollsToTop = useScrollsToTop();
   const lists = useLists();
   // The rail and the drawer both open at the window's left edge, so the lockup
   // starts where an iPad window's controls end (docs/ipad-window.md).
@@ -992,7 +996,14 @@ export function Sidebar({
     // in both modes. The edge is the lever (Lc 13.0); the fill is what makes it
     // a region rather than a line. Light is untouched by the fill: the two
     // tokens are the same white there.
-    <StyledSafeAreaView className="flex-1 border-r border-border bg-popover">
+    //
+    // ⚠ No `right` edge. A SafeAreaView takes the WINDOW's insets from its
+    // provider, not the part of the window it covers, and this view never
+    // reaches the window's right edge, docked or as the drawer. With all four
+    // edges, any right inset came off the rail's own width: 84pt on an iPhone
+    // Duo, whose status bar runs down the right edge (docs/safe-area.md, _wide
+    // windows on native_).
+    <StyledSafeAreaView edges={SIDEBAR_EDGES} className="flex-1 border-r border-border bg-popover">
       {/* The brand lockup, pinned above the scrolling trees at the topbar's own
           `h-14` with the same hairline under it, so the drawer's header and the
           bar it covers meet across the frame. It was a bare mark with no
@@ -1055,7 +1066,7 @@ export function Sidebar({
             extraData={renderEntry}
             keyExtractor={(entry) => entry.key}
             getItemType={(entry) => entry.type}
-            scrollsToTop={SCROLLS_TO_TOP}
+            scrollsToTop={scrollsToTop}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={NAV_CONTENT_PADDING}
@@ -1065,7 +1076,7 @@ export function Sidebar({
         <ScrollView
           testID="links-nav"
           className="flex-1 px-2 pb-4"
-          scrollsToTop={SCROLLS_TO_TOP}
+          scrollsToTop={scrollsToTop}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
