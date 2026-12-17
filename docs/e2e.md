@@ -1566,9 +1566,12 @@ All of them are in the app:
 | `contract-vectors-pass`                 | `src/app/contract-vectors.tsx` (dev-only)                                                             |
 | `contract-vectors-fail`                 | ” — carries the failing check names in its text                                                       |
 | `vector-<check>`                        | ” — one per vector, `PASS`/`FAIL`/`RUNNING`                                                           |
+| `tls-check-pass`                        | `src/app/tls-check.tsx` (dev-only) — every fetch negotiated the hybrid key exchange                   |
+| `tls-check-fail`                        | ” — carries the failing check names                                                                   |
+| `tls-<check>`                           | ” — one per check: `provider` (Android), `fetch`, `expo-fetch`                                        |
 
-The three `contract-vectors` ids are the one group NOT in the shipped app: the
-screen returns a `<Redirect>` in production. Exactly one of `-pass`/`-fail` ever
+The `contract-vectors` and `tls-check` ids are the groups NOT in the shipped
+app: each screen returns a `<Redirect>` in production. Exactly one of `-pass`/`-fail` ever
 renders, and neither renders while checks are still running, so a flow that
 asserts the pass marker cannot pass by catching the screen mid-run.
 

@@ -1,0 +1,6 @@
+{
+  "name": "bracemark-tls",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Android only: bundles Conscrypt (Google's TLS library, built on BoringSSL) and installs it as the first security provider when the app process starts, so every TLS connection the app opens offers the hybrid post-quantum key exchange X25519MLKEM768. Android's own Conscrypt offers only X25519 on every version we support (docs/cryptography.md, the client-side row). BracemarkTls.report() describes what was installed, for the dev-only /tls-check screen. Local Expo module, autolinked from apps/bracemark-expo/modules."
+}

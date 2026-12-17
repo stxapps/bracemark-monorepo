@@ -30,6 +30,7 @@ the share extension's vendoring is `e02df077`.
 | Node              | **24.23.0** (`engines` asks `>=24`)                                                            |
 | Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                            |
 | Android           | targets **API 37** (SDK 58): Play's expected floor around Aug 2027, so nothing owed before     |
+| bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                |
 
 #### one bump per change
 
@@ -196,6 +197,10 @@ changelog first; this is what it won't tell you.
   launch ([expo-build.md](./expo-build.md), the last bullet of _android release
   signing_). A library that reads its own `BuildConfig` without declaring it
   needs `plugins/with-android-library-buildconfig.js` (AGP 9).
+- **TLS on Android**: open the dev-only `/tls-check` on a device. A bump that
+  moves when React Native or Expo builds its first HTTP client can leave it on
+  X25519 and change nothing else ([expo-build.md](./expo-build.md), _android
+  TLS_).
 - **Crypto against the web**: the contract runs, both platforms — BraceCrypto
   against the new `expo-modules-core`, quick-crypto and nitro ([e2e.md](./e2e.md),
   the contract runs).

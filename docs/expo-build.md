@@ -859,6 +859,60 @@ R8 configuration, mapping and installed artifact identity. Passing Release flows
 provide runtime coverage, not proof of every shrinker rule; verify the store
 submission.
 
+#### android TLS — the bundled Conscrypt ⚠
+
+`modules/bracemark-tls` (Android only) ships Google's TLS library,
+`org.conscrypt:conscrypt-android`, and installs it as security provider 1 when
+the app process starts. Android's own Conscrypt offers apps only X25519 on
+every version we support; the bundled one offers the hybrid post-quantum
+`X25519MLKEM768` first ([cryptography.md](./cryptography.md), the client-side
+row). iOS needs nothing: URLSession offers the hybrid by itself from iOS 26.
+
+How it reaches every request: OkHttp — React Native's `fetch` and WebSocket,
+`expo/fetch`, `expo-image`, the R2 uploads, and the Android share activity,
+which runs in the app's process — builds its socket factory from
+`SSLContext.getInstance("TLS")`, and that takes the first provider that has one.
+So one provider swap covers them all, and nothing in JS changes.
+
+- **⚠ It must run before the first HTTP client is built.** OkHttp fixes the
+  socket factory when a client is constructed, so a late install leaves every
+  earlier client on X25519, silently. `BracemarkTlsPackage` installs it from
+  `Application.onCreate` through Expo's `ApplicationLifecycleListener`, after
+  `loadReactNative` (which builds no client) and before anything makes a
+  request.
+- **⚠ Certificate checks stay with Android.** In an app process the first
+  provider is `AndroidNSSP`, which applies the Network Security Config. A plain
+  `insertProviderAt(Conscrypt.newProvider(), 1)` would put Conscrypt's own trust
+  manager in front of it; `provideTrustManager(false)` keeps the default trust
+  manager Android's `RootTrustManager`.
+- **A failure is reported, never thrown.** If the native library doesn't load,
+  the app runs on the system provider — classical, but working — and logs it
+  (`BracemarkTls`). A TLS library must not stop a local library from opening.
+- **R8 needs nothing from us:** the AAR's consumer rules keep `org.conscrypt.**`.
+- **Provider 1 is process-wide, not only TLS**: `Cipher`, `Mac` and the rest
+  resolve through it too. After a Conscrypt bump, check what reads the Android
+  Keystore through them: the stored session (expo-secure-store) survives a
+  relaunch, and the app lock opens.
+- **⚠ Its security fixes are ours to ship.** Google Play updates Android's copy;
+  nobody updates this one but us ([dependency-upgrades.md](./dependency-upgrades.md),
+  _at every Expo SDK bump_).
+
+**`/tls-check` is the acceptance check** — a dev-only screen
+(`src/app/tls-check.tsx`, like `/contract-vectors`). It asks Cloudflare which
+key exchange it negotiated with each of the app's fetches, and on Android reads
+the provider report, so it fails on a late install, a lost trust manager or a
+version that dropped the hybrid. Nothing else would: a fallback to X25519 works
+perfectly and looks the same to everyone.
+
+A release build has no such screen; read its handshake instead. On the emulator,
+turn Wi-Fi off (`adb shell svc wifi disable` — the capture only sees the mobile
+interface), then `adb emu network capture start <bare filename>`, and look at the
+ClientHello to the api host: group `0x11ec` first, and in the ServerHello's key
+share. Done on 2026-12-17 for the minified build.
+
+When Android's own Conscrypt offers the hybrid on every version we support, this
+module can go.
+
 #### android release — what debug-only dependencies leak
 
 **`expo-dev-client` is linked into release builds on Android.** On iOS,

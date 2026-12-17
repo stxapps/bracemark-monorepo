@@ -1,0 +1,28 @@
+// The SDK 58 module template (`expo-module-gradle-plugin`), as in
+// modules/bracemark-share/android/build.gradle — see the warning there.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.bracemark.tls'
+version = '0.0.1'
+
+android {
+  namespace "com.bracemark.tls"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.1"
+  }
+  lint {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // ⚠ A security dependency whose releases we ship ourselves: Android's own
+  // Conscrypt is updated by Google Play, this copy only by us. Pinned exactly,
+  // and tracked in docs/dependency-upgrades.md. 2.7.0 made X25519MLKEM768 the
+  // default group; the AAR's consumer rules keep org.conscrypt.** for R8.
+  implementation 'org.conscrypt:conscrypt-android:2.10.0'
+}
