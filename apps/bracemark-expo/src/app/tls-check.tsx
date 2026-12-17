@@ -24,7 +24,11 @@ import { Redirect } from 'expo-router';
 //
 // Like /contract-vectors it sits outside both auth guards, redirects to `/` in
 // production, and renders exactly one terminal marker.
-const TRACE_URL = 'https://api.bracemark.com/cdn-cgi/trace';
+//
+// ⚠ Behind __DEV__, so a release bundle doesn't hold the address: the redirect below
+// stops the screen, not the string, and the staging release build refuses any bundle
+// that names the production api (e2e/runner/release-artifact.ts, assertStagingBundle).
+const TRACE_URL = __DEV__ ? 'https://api.bracemark.com/cdn-cgi/trace' : '';
 const HYBRID = 'X25519MLKEM768';
 
 export default function TlsCheck() {
@@ -55,7 +59,9 @@ interface Check {
   detail?: string;
 }
 
-type TraceFetch = (url: string) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+type TraceFetch = (
+  url: string,
+) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 async function negotiatedGroup(fetchTrace: TraceFetch): Promise<string> {
   const res = await fetchTrace(TRACE_URL);
