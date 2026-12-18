@@ -158,18 +158,19 @@ pages link to the relevant product page without repeating its pitch. Comparison
 pages need explicit criteria, sources and a review date so their facts stay
 current.
 
-| piece                               | what it is                                                                                                                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/content/docs/index.ts`         | the manifest — groups, reading order, and each page's slug, title and description (the meta description, printed as the lede)                                                                   |
-| `src/content/docs/<slug>.mdx`       | the prose, starting at `##` — the page prints its own `<h1>` from the manifest                                                                                                                  |
-| `src/app/docs/[slug]/page.tsx`      | the one route; `generateStaticParams` from the manifest, `dynamicParams = false`                                                                                                                |
-| `src/lib/mdx/load.ts`               | reads the file and compiles it with `@mdx-js/mdx` at build time                                                                                                                                 |
-| `src/lib/mdx/headings.ts`           | the heading-id rule and the rehype plugin that stamps it — the "On this page" column                                                                                                            |
-| `src/components/mdx-components.tsx` | everything a page may use beyond Markdown: `<AppLink path=…>`, `<StoreLink store=…>`, `<FreeLinks />`, `<DemoClip />`, `<Figure name=…>`, `<SignaturePanel />`, and on-site links via next/link |
-| `src/content/figures.ts`            | the pictures `<Figure>` may show — each one's files (`public/figures/`), size, alt text and caption                                                                                             |
-| `.mdx-prose` (`globals.css`)        | the styling, as `.legal-prose` does for /terms and /privacy — so a page stays plain Markdown; a table scrolls in `.mdx-table`, so it can't widen a phone's page                                 |
+| piece                               | what it is                                                                                                                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/content/docs/index.ts`         | the manifest — groups, reading order, and each page's slug, title and description (the meta description, printed as the lede)                                                                                     |
+| `src/content/docs/<slug>.mdx`       | the prose, starting at `##` — the page prints its own `<h1>` from the manifest                                                                                                                                    |
+| `src/app/docs/[slug]/page.tsx`      | the one route; `generateStaticParams` from the manifest, `dynamicParams = false`                                                                                                                                  |
+| `src/lib/mdx/load.ts`               | reads the file and compiles it with `@mdx-js/mdx` at build time                                                                                                                                                   |
+| `src/lib/mdx/headings.ts`           | the heading-id rule and the rehype plugin that stamps it — the "On this page" column                                                                                                                              |
+| `src/components/mdx-components.tsx` | everything a page may use beyond Markdown: `<AppLink path=…>`, `<StoreLink store=…>`, `<FreeLinks />`, `<DemoClip />`, `<Figure name=…>`, `<Chart name=…>`, `<SignaturePanel />`, and on-site links via next/link |
+| `src/content/figures.ts`            | the pictures `<Figure>` may show — each one's files (`public/figures/`), size, alt text and caption                                                                                                               |
+| `src/content/charts.ts`             | the charts `<Chart>` may draw — each one's readings, axis, alt text and caption; `components/line-chart.tsx` draws them                                                                                           |
+| `.mdx-prose` (`globals.css`)        | the styling, as `.legal-prose` does for /terms and /privacy — so a page stays plain Markdown; a table scrolls in `.mdx-table`, so it can't widen a phone's page                                                   |
 
-The last five rows are shared with `/blog` (next section), which is why they are
+The last six rows are shared with `/blog` (next section), which is why they are
 named for MDX rather than for docs; what only docs uses — `components/docs-nav.tsx`
 — stays named for it.
 
@@ -243,6 +244,18 @@ nothing else — so the alt text and the caption are in a file ESLint reads.
 `content/figures.spec.ts` holds that list to `public/figures/` in both
 directions and to each file's pixel size, and to the pages: a figure no page
 shows, or a page naming a figure that does not exist, fails there.
+
+**A chart is drawn, not pictured.** `<Chart name="share-sheet-memory" />` draws
+the entry in `content/charts.ts` at build time: the lines as an SVG stretched to
+the plot, and every label, dot and axis number as HTML type, so a phone column
+reads the same 12px labels a desktop does, and no script ships. It plots only
+readings a run printed, never points filled in between two ends, and the page
+that shows it must state every one of them: `content/charts.spec.ts` looks for
+each series in the page's prose as the page writes a list ("124, 196, 268, 340,
+and 411"), so the chart and the post can't disagree. Emphasis, not two hues:
+the series the chart is about wears `--color-signal`, the other is grey context,
+and each is named at its line's end. The grey is under 3:1 on white, so those
+end labels are what make it legal; the header of `charts.ts` has the check.
 
 ⚠ **Nothing holds a figure to the product.** A capture of a panel that has since
 gained a field renders exactly as well as a current one, and these are not

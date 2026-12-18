@@ -15,9 +15,11 @@ import {
 } from '@stxapps/shared';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
+import { type ChartName, CHARTS, type DocChart } from '../content/charts';
 import { type DocFigure, type FigureName, FIGURES, figureStem } from '../content/figures';
 import { APP_URL } from '../lib/site';
 import { HeroPanel } from './hero-panel';
+import { LineChart } from './line-chart';
 
 // Everything a /docs page or /blog post may use beyond plain Markdown. The pages
 // import nothing (docs.spec.ts and blog.spec.ts hold that), so this map is the
@@ -235,6 +237,20 @@ function Figure({ name }: { name: FigureName }) {
 }
 
 /**
+ * A line chart of recorded readings, e.g. `<Chart name="share-sheet-memory" />`
+ * under the paragraph that gives the same numbers. The readings, the alt text
+ * and the caption are the entry in content/charts.ts, which also says what may
+ * be plotted; components/line-chart.tsx draws it.
+ */
+function Chart({ name }: { name: ChartName }) {
+  // tsc never reads the MDX, so a misspelt name must fail the build rather than
+  // ship an empty figure. (`Figure` above, same reason.)
+  const chart: DocChart | undefined = CHARTS[name];
+  if (!chart) throw new Error(`Chart: no chart named "${name}" in content/charts.ts`);
+  return <LineChart chart={chart} />;
+}
+
+/**
  * The landing page's two-halved panel — a saved link as your device shows it,
  * over the record our servers hold for it — e.g. `<SignaturePanel />` under the
  * paragraph that says the same thing in words.
@@ -257,6 +273,7 @@ function SignaturePanel() {
 export const MDX_COMPONENTS: MDXComponents = {
   a: Anchor,
   AppLink,
+  Chart,
   DemoClip,
   Figure,
   FreeLinks,

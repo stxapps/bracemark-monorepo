@@ -24,6 +24,8 @@ We had checked the change before it went in. We opened two sheets in a row and s
 
 The sheet now lets go of its copy of the code directly, instead of counting on it to be freed once nothing holds it. After that change, five shares in a row opened at 22.7, 59.9, 60.5, 61.0, and 61.0 MiB on the simulator. The first sheet opens low because iOS has only just started the program. The second pays once for loading what the code needs. From there, the number stays level.
 
+<Chart name="share-sheet-memory" />
+
 The simulator numbers in this post come from a test build of the app, which uses more memory than the version in the store. Read them as comparisons, not as what your phone will show.
 
 We also changed when the sheet does this. It used to end its code the moment you tapped Save or Close, before iOS had started to take the sheet away. On an iPhone, the sheet went blank, the system share menu showed through for a moment, and then an empty card slid down. Now the sheet stays as it is until iOS starts to take it away, and ends its code after that.
