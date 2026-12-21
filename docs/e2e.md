@@ -5042,8 +5042,11 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   npm run measure:render:android -- --device <serial> --staging --legs scroll --layouts list
   ```
 
-  `--probe` sets `EXPO_PUBLIC_MEASURE_STALLS=1`, checks that the embedded bundle
-  carries `measure-stall-reading`, and writes `probe: true` into the receipt. The
+  `--probe` sets `EXPO_PUBLIC_MEASURE_STALLS=1` and writes `probe: true` into
+  the receipt. ⚠ No bundle check can confirm it: the readout's testID
+  `measure-stall-reading` is in every build, with or without the probe (read
+  off both APKs, 2026-12-21), and the probe adds only a call. The check is at
+  run time: `readProbe` fails a window unless the probe has its calibration. The
   runner hashes the installed app against the newest probe receipt, or against
   `--release-receipt <release.json>`, and refuses any other build. **The suite's
   staging run never picks a probe build by default** (`latestReleaseReceipt`
@@ -5070,7 +5073,9 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
     `apps/bracemark-expo`, after clearing the transform cache (⚠ below):
     `BRACEMARK_NONPROD_RELEASE=1 EXPO_PUBLIC_API_URL=http://$(scutil --get LocalHostName).local:8787 EXPO_PUBLIC_SITE_URL=http://$(scutil --get LocalHostName).local:3001 EXPO_PUBLIC_MEASURE_STALLS=1 npx expo start --no-dev --minify --port 8081 < /dev/null`.
     Check the bundle as `assertMeasurementBundle` does: the live `baseUrl` names
-    the `.local` api, and `measure-stall-reading` is in it. The bundle still
+    the `.local` api. Whether the probe is in it no bundle check can tell (the
+    readout's testID is in every bundle): the readout drawing a calibration
+    on screen is the check. The bundle still
     mentions `api.bracemark.com`, but only in comments and a permission string.
   - **The development build:** `npx expo run:ios --device <hardware UDID>`, which
     builds, installs and leaves the app to that Metro

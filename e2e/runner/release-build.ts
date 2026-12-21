@@ -10,7 +10,6 @@ import { capture, inherit } from './process';
 import {
   artifactHash,
   assertIosSimulatorSigning,
-  assertProbeBundle,
   assertStagingBundle,
   type ReleaseReceipt,
 } from './release-artifact';
@@ -18,6 +17,10 @@ import {
 // `--probe` compiles in the stall probe (EXPO_PUBLIC_MEASURE_STALLS=1) for the
 // measure runners' `--staging`, the Release reading on staging (docs/e2e.md, _the
 // render leg_). Its receipt says so, and the suite's default receipt skips it.
+// ⚠ Nothing in the bundle tells a probe build from one without: the readout's
+// testID is in both, and the probe adds only a call. The check is at run time —
+// readProbe (measure/native.ts) fails a window unless the probe has its
+// calibration, which only a started probe has.
 const argv = process.argv.slice(2);
 const probe = argv.includes('--probe');
 const rest = argv.filter((arg) => arg !== '--probe');
@@ -92,7 +95,6 @@ if (platform === 'android') {
     { encoding: 'buffer', maxBuffer: 128 * 1024 * 1024 },
   );
   assertStagingBundle(embedded.stdout);
-  if (probe) assertProbeBundle(embedded.stdout);
   const mappingPath = join(output, 'mapping.txt');
   await copyFile(
     join(appRoot, 'android/app/build/outputs/mapping/release/mapping.txt'),
@@ -134,9 +136,7 @@ if (platform === 'android') {
   artifact = join(output, 'Bracemark.app');
   await rename(join(derivedData, 'Build/Products/Release-iphonesimulator/Bracemark.app'), artifact);
   await rm(derivedData, { recursive: true, force: true, maxRetries: 3 });
-  const bundle = await readFile(join(artifact, 'main.jsbundle'));
-  assertStagingBundle(bundle);
-  if (probe) assertProbeBundle(bundle);
+  assertStagingBundle(await readFile(join(artifact, 'main.jsbundle')));
   await assertIosSimulatorSigning(artifact);
 }
 const receipt: ReleaseReceipt = {

@@ -331,9 +331,11 @@ async function assertMeasurementBundle(platform: NativePlatform, minify: boolean
   const deployed = DEPLOYED_APIS.find((origin) => bundle.includes(origin));
   if (deployed) throw new Error(`the bundle names ${deployed} — refusing to run against it`);
   if (!bundle.includes(API_URL)) throw new Error(`the bundle does not name ${API_URL}`);
-  if (!bundle.includes('measure-stall-reading')) {
-    throw new Error('the bundle has no stall readout — EXPO_PUBLIC_MEASURE_STALLS did not apply');
-  }
+  // No check for the probe here: its readout's testID is in every bundle, with
+  // the probe or without, so a bundle check passed on 2026-12-10 while a cached
+  // transform kept the probe from starting (metro.config.js, _the transform
+  // cache_). readProbe is the check: it fails a window unless the probe has its
+  // calibration, which only a started probe has.
 }
 
 // --- the device ---------------------------------------------------------------------

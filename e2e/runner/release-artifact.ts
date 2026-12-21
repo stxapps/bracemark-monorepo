@@ -34,14 +34,6 @@ export function assertStagingBundle(bundle: Uint8Array): void {
   }
 }
 
-// The probe is compiled in only under EXPO_PUBLIC_MEASURE_STALLS=1, and its
-// readout's testID is the string the runners read it by (measure/native.ts).
-export function assertProbeBundle(bundle: Uint8Array): void {
-  if (!Buffer.from(bundle).toString('latin1').includes('measure-stall-reading')) {
-    throw new Error('embedded release bundle carries no stall probe (measure-stall-reading)');
-  }
-}
-
 export async function assertIosSimulatorSigning(artifact: string): Promise<void> {
   // An unsigned simulator app can launch but SecureStore fails with -34018.
   // Verify the app and nested extension/frameworks before issuing a receipt or
