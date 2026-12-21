@@ -153,16 +153,30 @@ all of it keyed on one flag, `systemCard`:
 - **The pickers' lists** are `flex-1` instead of `max-h-72`, so a list runs
   from the field to the card's floor and a picker has no dead space; the
   keyboard lift still shrinks it.
-- **Every action is in the top bar** (decided 2026-12-16). The pickers' Done
-  moves to the right of their back control, `sm` as Save is there but still
-  `outline` (Save stays the sheet's only primary button), and the bottom one
-  is dropped. A full-height card has no foot to
-  anchor a button to — the bottom Done was there for the thumb on a panel
-  anchored to the screen's floor, and on the card it was the one control left
-  down there under a screen of list. Both top-bar actions carry `hitSlop`
-  (36pt tall, _a 36dp box is not a 44pt target_ in
-  [accessibility.md](./accessibility.md)). The flows tap Done by its text, so
-  they need no branch.
+- **Every action is in the top bar, and the pickers have none** (decided
+  2026-12-16, revised 2026-12-21). A full-height card has no foot to anchor a
+  button to — the bottom Done was there for the thumb on a panel anchored to
+  the screen's floor — so the bottom one is dropped. It went up beside back
+  at first, `sm` and `outline`, and that was a second button for one action:
+  a pick applies as it is made, so back and Done did the same thing, and a
+  Done beside back makes back look like it discards. The list picker closes
+  on its pick anyway, and the tags picker works as Settings' multi-select
+  screens do (an alarm's Repeat days): back is the way out. So the top bar is
+  one bar with three slots on every screen — **left the way out** (✕ on the
+  sheet's own screens, an icon-only ‹ labelled "Back" on a picker, as iOS 26+
+  draws a navigation bar's back), **centre where you are** (the lockup, or the
+  picker's title as a heading), **right the action** (Save on compose, empty
+  on a picker). Both icons and Save carry `hitSlop` (36pt tall, _a 36dp box
+  is not a 44pt target_ in [accessibility.md](./accessibility.md)). The flows
+  leave a picker by `share-back`'s id, which every shape has; the two that tap
+  Done by text run with the keyboard up, on Android only.
+- **The saved state sits in the row group.** On the floating panel "Saved to
+  ‹list›" is a line of small type under the specimen, and the panel ends just
+  below it. At the top of a full-height card the same line was a stray caption
+  over a screen of empty card, after a compose screen that ended on a bordered
+  group. On the card it is a row inside `ShareRowGroup`, in the List row's
+  geometry, its chevron turned to a check: the box the user chose a list in
+  stays put and becomes the answer.
 
 Android and every iOS below the condition keep the floating panel unchanged.
 `share-system-card.spec.tsx` pins the card shape in jest; the e2e flows find
@@ -653,6 +667,15 @@ are both absent from the hierarchy under every app id, so `SHARE-IOS-*` run on
 the iPhone alone and the iPad visual leg skips the share checkpoints
 ([e2e.md](./e2e.md), _narrow and wide_). A change to the floating card's
 geometry needs the hand pass above, on the iPad, both orientations.
+
+**iOS 27 is different (2026-12-21, iPad (A16), iOS 27.2, Xcode 27.2 Debug,
+Maestro 2.14.0).** There the extension's tree IS in the hierarchy, under
+`com.bracemark.app`: the pickers, back and Save were tapped by id and Done
+asserted absent. Safari's share popover still is not, so the Bracemark row
+is tapped by a point read off a screenshot (`752,278` upright, the fourth
+icon of the popover's first row). The iPad needs _Full Screen Apps_ first
+(app-drivers.md), or the app opens in a small window and the sign-in flow
+cannot find its button. No flow uses any of this yet.
 
 **The root must not paint, whatever its size.** Left to itself upstream's
 controller filled that view with `.systemBackground` and square corners. The sheet's four screens are not one height — compose and saved
@@ -1462,6 +1485,38 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
   every sheet logged `cleanup` before the next one opened: no stacking. The
   three closes without saving used both the ✕ and the swipe, so all three
   close paths were covered.
+
+  **iOS 27, the shortened set, 2026-12-21** — the same iPhone 12 updated to
+  iOS 27.3 (24C69), the same commit rebuilt with **Xcode 27.2** (iOS 27.2 SDK;
+  `prebuild` with the staging origins, then `DEVELOPER_DIR=…/Xcode-27.app
+xcodebuild` for `generic/platform=iOS`, installed with Xcode 27's
+  `devicectl`), against staging, laps by hand. **A, D, E and F only**: B and
+  C were skipped to save time (B measures what the article costs `plus-full`;
+  C peaked with D on 26.5), so this is a shortened run of the checklist, not
+  all six. All four ran in ONE process (pid 1385):
+
+  | sheet                                        | `age` at `controller` | `compose#1` | high point            | lap ends, laps 6–10 | lowest `available` | lap 10 − lap 5 | `saved` | warnings |
+  | -------------------------------------------- | --------------------- | ----------- | --------------------- | ------------------- | ------------------ | -------------- | ------- | -------- |
+  | **A** — `plus-full`, `example.com`, `2 K`    | 0.4 s (fresh)         | 25.6 MB     | 60.8 MB (`compose#9`) | 54.9–58.3 MB        | **59.2 MB**        | −4.8 MB        | 50.3 MB | none     |
+  | **D** — `plus-worst`, _World War II_, `19 K` | 551 s                 | 40.5 MB     | 72.0 MB (`compose#3`) | 66.1–70.9 MB        | **48.0 MB**        | −4.2 MB        | 61.9 MB | none     |
+  | **E** — `plus-large`, `example.com`, `2 K`   | 903 s                 | 44.1 MB     | 71.1 MB (`compose#3`) | 67.8–71.0 MB        | **48.9 MB**        | +0.5 MB        | 62.4 MB | none     |
+  | **F** — `plus-large`, capped, `2851 K`       | 1,283 s               | 45.5 MB     | 75.3 MB (`compose#6`) | 69.0–72.9 MB        | **44.7 MB**        | −1.2 MB        | 62.9 MB | none     |
+
+  It passes: no kill, no `memorystatus` line, no `memory-warning`, D–F above
+  the 40 MB bar, and every trend under 5 MB. But **iOS 27 with the iOS 27 SDK
+  costs the sheet 4–8 MB at every point**, against the 26.5 runs above:
+  high points +6.2 (A), +3.9 (D), +3.8 (E) and +7.8 MB (F), and lap ends 3.7–7.4 MB higher throughout. ⚠ **F kept only 4.7 MB over the bar**, its lap ends ranged 69.0–72.9 MB against 26.5's 64.2–65.9, and a single compose screen reached 75.3 MB. The copy's
+  own cost did not move (`copy-file` 54.6 MB, `root` 43.7 MB, as on 26.5), so
+  the rise is in what the sheet draws, not in the copy. The OS and the SDK
+  changed together here, so which of the two the 4–8 MB belongs to is not
+  separated: the iOS 26.5 runs used a build whose Xcode was not recorded. A library
+  heavier than `plus-large`, or a heavier iOS, reaches the bar first in F.
+
+  Then the repeat check, as `plus-worst`, the same process (`age` 1,867 →
+  1,989 s): seven sheets again, three Saved and four closed without saving,
+  copies 4–12 K. `controller` opened at 28.0–31.3 MB and `compose#1` at
+  41.3–45.8 MB, from the first to the last, and every sheet logged `cleanup`
+  before the next: no stacking on iOS 27 either.
 
   **Android's numbers** are a different question. `ShareActivity` runs in the
   app's process, under no extension cap, so what can end it is the app's own

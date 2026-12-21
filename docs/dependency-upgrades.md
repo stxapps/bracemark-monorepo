@@ -65,6 +65,11 @@ riding along with it.
     trend: lap 10's end against lap 5's, under 5 MB (changed 2026-12-21).
     Every run passes it (−3.5 to +1.2 MB), so **the gate is passed** on iOS
     26.5 ([share-sheet.md](./share-sheet.md), _SDK 58, all six runs_);
+    **and on iOS 27.3 (2026-12-21), shortened**: A, D, E, F and the repeat
+    check, on the same commit rebuilt with Xcode 27.2, B and C skipped. All
+    pass, but every point reads 4–8 MB higher than on 26.5, and F kept only
+    **44.7 MB** free against the 40 MB bar ([share-sheet.md](./share-sheet.md),
+    _iOS 27, the shortened set_). B and C have not been run on iOS 27;
   - the iPhone Duo simulator: **done on 2026-12-17**, Debug, `plus-full`, both
     screens, a fold with the add panel open, the app lock's Touch ID wording,
     and the share sheet. It found two side-inset bugs, both fixed in that
@@ -166,11 +171,13 @@ plugin`). ESLint 9 is maintained (`9.39.5` on its `maintenance` tag). Move
 - **After the Xcode 27 release: macOS 27**, once nothing that ships still needs
   Xcode 26.6 (_Xcode 27 and macOS 27_, below).
 - **Test devices.** The iPhone 12 stayed on iOS 26.5 until its
-  `SHARE-IOS-MEMORY-RELEASE-001` run above was in (2026-12-21), so that run is
-  comparable with the earlier ones on 26.5. Next: update it to iOS 27 and run
-  the gate again: users are on 27, and the share extension's memory cap is the OS's to
-  change. An iOS update is one-way, which is why the order matters. Xcode 26.x
-  cannot deploy to an iOS 27 device, so from then on device work uses Xcode 27.
+  `SHARE-IOS-MEMORY-RELEASE-001` run above was in, then went to **iOS 27.3**
+  (2026-12-21) and ran the gate again the same day. An iOS update is one-way,
+  which is why the order mattered. Xcode 26.x cannot deploy to an iOS 27
+  device, so device work now uses Xcode 27: build with `DEVELOPER_DIR` and
+  `xcodebuild` (_Xcode 27 and macOS 27_, below) and install with Xcode 27's
+  `xcrun devicectl device install app`. Xcode 27 offers to download the iOS
+  27.3 simulator runtime when it sees the phone. Device work doesn't need it, and the 27.2 runtimes the simulators use (the Duo's included) are the ones to keep.
   The Galaxy S23 is on Android 17 / One UI 9 since 2026-12-08: readings on it
   are not comparable with the Android 16 ones in the other docs without saying
   so.

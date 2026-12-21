@@ -284,8 +284,9 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
   //     on a white card. The card clips it to its own corners.
   //   - The tap layer is `flex-1`, so a screen's last flexible child (the
   //     pickers' scroller) takes the card's height, down to the card's floor.
-  //     Every action moves into the header (ShareHeader's `trailing`) — the
-  //     compose screen's Save, the pickers' Done — and the rest is background.
+  //     The compose screen's Save moves into the header (ShareHeader's
+  //     `trailing`), the pickers' Done gives way to their back control, and
+  //     the rest is background.
   //
   // The keyboard and the home indicator are handled as below: the lift pads the
   // frame, and `insetBelow` keeps the panel's last control off the indicator.
@@ -480,15 +481,24 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
 // no other way out. The lockup stays on every one of them: a sheet telling you
 // to go and sign in is precisely a sheet that has to say whose it is.
 //
-// `trailing` is the screen's action — the compose screen's Save, a picker's
-// Done — and only when the system draws the card (`systemCard`): there the
-// header is a TOP BAR — close (or back) on the left, the lockup (or the
-// picker's title) in the middle or beside it, the action on the right — the
+// When the system draws the card (`systemCard`) the header is a TOP BAR, the
 // iOS shape for a sheet that fills the screen (Mail's and Notes' compose
-// sheets), and the screen's body is top-aligned under it. A full-height card
-// has nothing at its foot to anchor a button to, so every action goes up
-// there. Anywhere else it is ignored and the screen keeps its own bottom
-// button (share-screen.tsx, the pickers), where the thumb is on a
+// sheets), and the screen's body is top-aligned under it. It is ONE bar on
+// every screen, three columns with a job each, so moving between screens
+// changes what is in the slots and never where they are:
+//
+//   - left, the way out: Close (✕) on the sheet's own screens, back (‹) on a
+//     picker — both icon-only, in the same 36pt box, as iOS 26+ draws a
+//     navigation bar's back control;
+//   - centre, where you are: the lockup, or the picker's title;
+//   - right, the action (`trailing`): the compose screen's Save, and nothing
+//     on a picker. A picker's back IS its done — a pick applies as it is
+//     made, the way Settings' multi-select screens work (an alarm's Repeat
+//     days) — so a Done beside it would be a second button for one action,
+//     and would make the user wonder whether back discards.
+//
+// Anywhere else `trailing` is ignored: the compose screen keeps its bottom
+// Save and the pickers their bottom Done, where the thumb is on a
 // bottom-anchored panel.
 //
 // `topBarActionHitSlop` gives that action its hit area: an `sm` button is 36 tall,
@@ -498,20 +508,56 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
 // is empty.
 export const topBarActionHitSlop = 6;
 
-// A picker's Done, in either of its two places (`trailing`, above). Outline,
-// not primary: Save on the compose screen is the only primary action in the
-// sheet, and this is the way back from a trip that may have changed nothing.
-// `share-back` does the same; Done stays because "Done" is the word a user
-// looks for after ticking tags, and the e2e flows tap it by that text.
-export function ShareDone({ onPress, inTopBar }: { onPress: () => void; inTopBar?: boolean }) {
+// A picker's Done, on the floating panel only — at the panel's foot, where the
+// thumb is. Outline, not primary: Save on the compose screen is the only
+// primary action in the sheet, and this is the way back from a trip that may
+// have changed nothing. On the system's card the top bar's back is the only
+// way back (above), so the pickers do not render this there.
+export function ShareDone({ onPress }: { onPress: () => void }) {
+  return (
+    <Button variant="outline" size="lg" onPress={onPress}>
+      <Text>Done</Text>
+    </Button>
+  );
+}
+
+// The `share-close` / `share-back` icon button, in the top bar's left slot or
+// the floating header's right. 48x48 effective, the topbars' value for the
+// topbars' reason: the box is 36, under both platform floors, and `hitSlop` is
+// the lever rather than a bigger box (docs/accessibility.md, _a 36dp box is not
+// a 44pt target_). The full 6 on every side because nothing pressable is beside
+// it. Slop reaching past the header's bounds is fine: the tap-to-dismiss
+// Pressable is this button's PARENT, so child-first negotiation gives the slop
+// the press, and the next sibling down the panel is a `gap-4` away.
+//
+// It matters more here than anywhere else in the app. On iOS this is the only
+// VISIBLE way out of the screen it is on — the swipe and the backdrop announce
+// nothing (docs/share-sheet.md) — so a near-miss on it is a user stuck in
+// somebody else's app.
+function TopBarIconButton({
+  testID,
+  icon,
+  label,
+  onPress,
+  className,
+}: {
+  testID: string;
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+  className?: string;
+}) {
   return (
     <Button
-      variant="outline"
-      size={inTopBar ? 'sm' : 'lg'}
-      hitSlop={inTopBar ? topBarActionHitSlop : undefined}
+      testID={testID}
+      variant="ghost"
+      size="icon-sm"
       onPress={onPress}
+      aria-label={label}
+      hitSlop={6}
+      className={className}
     >
-      <Text>Done</Text>
+      <Icon as={icon} className="size-5 text-muted-foreground" />
     </Button>
   );
 }
@@ -524,6 +570,30 @@ export function ShareHeader({
   dismissible?: boolean;
   trailing?: ReactNode;
 }) {
+  if (back && systemCard) {
+    // The top bar (above): back left, the title on the card's centre line —
+    // where the lockup sits on the compose screen — and the right slot empty.
+    // The outer columns are both `flex-1` so the title centres whatever the
+    // left one holds.
+    return (
+      <View className="h-9 flex-row items-center">
+        <View className="flex-1 flex-row justify-start">
+          <TopBarIconButton
+            testID="share-back"
+            icon={ChevronLeft}
+            label="Back"
+            onPress={back.onPress}
+            className="-ml-2"
+          />
+        </View>
+        <Text role="heading" numberOfLines={1} className="shrink text-base font-semibold">
+          {back.title}
+        </Text>
+        <View className="flex-1" />
+      </View>
+    );
+  }
+
   if (back) {
     return (
       <View className="h-9 flex-row items-center">
@@ -539,40 +609,18 @@ export function ShareHeader({
               one is a header title, not a control label. */}
           <Text className="text-base font-medium">{back.title}</Text>
         </Button>
-        {systemCard && trailing ? (
-          <View className="flex-1 flex-row justify-end">{trailing}</View>
-        ) : null}
       </View>
     );
   }
 
   const close = dismissible ? (
-    <Button
+    <TopBarIconButton
       testID="share-close"
-      variant="ghost"
-      size="icon-sm"
+      icon={X}
+      label="Close"
       onPress={closeShareSheet}
-      aria-label="Close"
-      // 48x48 effective, the topbars' value for the topbars' reason: the
-      // box is 36, under both platform floors, and `hitSlop` is the
-      // lever rather than a bigger box (docs/accessibility.md, _a 36dp
-      // box is not a 44pt target_). The full 6 on every side because
-      // nothing pressable is beside it — the lockup it trails is an icon
-      // and a Text, and `ml-auto` leaves the whole middle of the header
-      // empty. Slop reaching past the header's bounds is fine: the
-      // tap-to-dismiss Pressable above is this button's PARENT, so
-      // child-first negotiation gives the slop the press, and the next
-      // sibling down the panel is a `gap-4` away.
-      //
-      // It matters more here than anywhere else in the app. On iOS this
-      // is the only VISIBLE way out of the compose screen — the swipe
-      // and the backdrop announce nothing (docs/share-sheet.md) — so a
-      // near-miss on it is a user stuck in somebody else's app.
-      hitSlop={6}
       className={systemCard ? '-ml-2' : '-mr-2'}
-    >
-      <Icon as={X} className="size-5 text-muted-foreground" />
-    </Button>
+    />
   ) : undefined;
 
   // The top bar (above). Three columns, the outer two `flex-1` so the lockup

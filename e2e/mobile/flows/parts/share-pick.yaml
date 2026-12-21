@@ -31,7 +31,10 @@ appId: com.bracemark.app
 - tapOn:
     id: 'share-tags-row'
 - tapOn: ${TAG_NAME}
-- tapOn: 'Done'
+# Back by id, not Done by text: on the iOS 27 card the pickers have no Done
+# (docs/share-sheet.md, _the sheet on iOS 27_), and back is on every shape.
+- tapOn:
+    id: 'share-back'
 - assertVisible:
     id: 'share-tags-row'
     text: 'Tags: ${TAG_NAME}'

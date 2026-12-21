@@ -46,6 +46,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import Check from 'lucide-react-native/icons/check';
 import Folder from 'lucide-react-native/icons/folder';
 import Link2Off from 'lucide-react-native/icons/link-2-off';
 import LogIn from 'lucide-react-native/icons/log-in';
@@ -80,6 +81,7 @@ import { Button } from '../../components/ui/button';
 import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
 import { apiClient } from '../../lib/api-client';
+import { cn } from '../../lib/utils';
 import { closeShareSheet } from './share-host';
 import { systemCard } from './share-keyboard';
 import {
@@ -441,27 +443,55 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
   // confirming: WHERE it landed. "Saved" alone is half an answer in an app whose
   // organising idea is lists, and the destination is the thing the user set
   // seconds ago (bracemark-extension's Complete screen makes the same argument).
+  //
+  // On the system's full-height card the line sits IN THE ROW GROUP, in the
+  // List row's own geometry, its chevron turned to a check: the box the user
+  // just chose a list in stays where it was and becomes the answer. A bare line
+  // of small type under the specimen was right at the foot of a floating panel,
+  // where the panel ends just below it; at the top of a card that runs the
+  // screen's height it was a stray caption over a screen of empty card, and the
+  // compose screen it replaces had ended on a bordered group. Same height
+  // class, same edges, so across the save only the specimen's corner and the
+  // group's contents change — never the layout.
   if (phase === 'saved') {
+    const savedTo = (
+      <Text
+        testID="share-saved"
+        numberOfLines={1}
+        className={cn('min-w-0 flex-1 text-muted-foreground', systemCard ? 'text-base' : 'text-sm')}
+      >
+        {listName === undefined ? (
+          'Saved'
+        ) : (
+          <>
+            Saved to{' '}
+            <Text
+              className={cn('font-medium text-foreground', systemCard ? 'text-base' : 'text-sm')}
+            >
+              {listName}
+            </Text>
+          </>
+        )}
+      </Text>
+    );
     return (
       <ShareSheet memoryLabel="saved">
         <ShareHeader />
         <ShareSpecimen url={url} title={title} saved />
-        <View className="flex-row items-center gap-2 py-1">
-          <Icon as={Folder} className="size-3.5 shrink-0 text-muted-foreground" />
-          <Text
-            testID="share-saved"
-            numberOfLines={1}
-            className="min-w-0 flex-1 text-sm text-muted-foreground"
-          >
-            {listName === undefined ? (
-              'Saved'
-            ) : (
-              <>
-                Saved to <Text className="text-sm font-medium text-foreground">{listName}</Text>
-              </>
-            )}
-          </Text>
-        </View>
+        {systemCard ? (
+          <ShareRowGroup>
+            <View className="min-h-12 flex-row items-center gap-3 px-3 py-2.5">
+              <Icon as={Folder} className="size-4 shrink-0 text-muted-foreground" />
+              {savedTo}
+              <Icon as={Check} className="size-4 shrink-0 text-muted-foreground" />
+            </View>
+          </ShareRowGroup>
+        ) : (
+          <View className="flex-row items-center gap-2 py-1">
+            <Icon as={Folder} className="size-3.5 shrink-0 text-muted-foreground" />
+            {savedTo}
+          </View>
+        )}
       </ShareSheet>
     );
   }

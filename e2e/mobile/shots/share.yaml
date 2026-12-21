@@ -64,7 +64,10 @@ appId: com.bracemark.app
 - tapOn: 'work'
 - tapOn: 'interview'
 - tapOn: 'thursday'
-- tapOn: 'Done'
+# Back by id, not Done by text: on the iOS 27 card the pickers have no Done
+# (docs/share-sheet.md, _the sheet on iOS 27_), and back is on every shape.
+- tapOn:
+    id: 'share-back'
 - assertVisible:
     id: 'share-add'
 - assertVisible: 'Interview prep'

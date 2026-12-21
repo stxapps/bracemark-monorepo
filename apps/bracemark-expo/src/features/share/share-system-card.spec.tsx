@@ -95,22 +95,22 @@ test("the pickers' lists fill the card", async () => {
   }
 });
 
-// A full-height card has no bottom to anchor a button to, so the pickers' Done
-// goes up beside the back control, as Save does on the compose screen — and
-// there is still exactly one.
+// A full-height card has no bottom to anchor a button to, and a Done in the top
+// bar beside back would be a second button for one action: a pick applies as
+// it is made. So the pickers have NO Done on the card — the top bar's back is
+// the way out, icon-only on the left, with the picker's title in the middle.
 test.each([
-  ['share-list-row', 'share-list-input'],
-  ['share-tags-row', 'share-tag-input'],
-])('the picker behind %s has one Done, in the top bar', async (row, input) => {
+  ['share-list-row', 'share-list-input', 'Choose list'],
+  ['share-tags-row', 'share-tag-input', 'Add tags'],
+])('the picker behind %s has no Done, and back returns', async (row, input, title) => {
   await render(<ShareScreen url="https://example.com/a" />);
   await fireEvent.press(await screen.findByTestId(row));
   await screen.findByTestId(input);
 
-  expect(screen.getAllByText('Done')).toHaveLength(1);
-  // Ahead of the field in the tree: it renders in the header, not at the foot.
-  const tree = JSON.stringify(screen.toJSON());
-  expect(tree.indexOf('"Done"')).toBeLessThan(tree.indexOf(`"${input}"`));
+  expect(screen.queryByText('Done')).toBeNull();
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+  expect(screen.getByLabelText('Back')).toBeTruthy();
 
-  await fireEvent.press(screen.getByText('Done'));
+  await fireEvent.press(screen.getByTestId('share-back'));
   expect(await screen.findByTestId(row)).toBeTruthy();
 });

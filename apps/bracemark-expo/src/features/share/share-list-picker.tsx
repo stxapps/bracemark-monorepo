@@ -142,10 +142,7 @@ export function ShareListPicker({
 
   return (
     <ShareSheet memoryLabel="list-picker" holdSwipe>
-      <ShareHeader
-        back={{ title: 'Choose list', onPress: onDone }}
-        trailing={systemCard ? <ShareDone inTopBar onPress={onDone} /> : undefined}
-      />
+      <ShareHeader back={{ title: 'Choose list', onPress: onDone }} />
 
       <Input
         testID="share-list-input"
@@ -189,9 +186,9 @@ export function ShareListPicker({
 
       {/* At the bottom because that is where the thumb is on a bottom-anchored
           panel — the back control in the header is the farthest point on the
-          screen from it. On the system's full-height card it is in the top bar
-          instead (ShareHeader's `trailing`): that card has no bottom to anchor
-          to. */}
+          screen from it. Not on the system's full-height card: that card has no
+          bottom to anchor to, and its top-bar back is the way out
+          (share-kit.tsx, ShareHeader). */}
       {!systemCard && <ShareDone onPress={onDone} />}
     </ShareSheet>
   );

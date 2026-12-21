@@ -13,7 +13,10 @@
 // IT DOES NOT CLOSE ON A TAP, where the list picker does: a list is one
 // destination, tags are a set, and closing after the first one would be wrong
 // three times out of four. Done is the way out, at the bottom where the thumb
-// is — or, on the system's full-height card (`systemCard`), in the top bar.
+// is. On the system's full-height card (`systemCard`) there is no Done: the top
+// bar's back is the way out, and each tick applies as it is made, as in
+// Settings' multi-select screens — a Done beside back would be a second button
+// for the same action (share-kit.tsx, ShareHeader).
 //
 // The row vocabulary is tags-command.tsx's exactly: one full-width checkbox row
 // per tag, a trailing check for the selected state, and a Create row suppressed
@@ -108,10 +111,7 @@ export function ShareTagsPicker({
 
   return (
     <ShareSheet memoryLabel="tags-picker" holdSwipe>
-      <ShareHeader
-        back={{ title: 'Add tags', onPress: onDone }}
-        trailing={systemCard ? <ShareDone inTopBar onPress={onDone} /> : undefined}
-      />
+      <ShareHeader back={{ title: 'Add tags', onPress: onDone }} />
 
       <Input
         testID="share-tag-input"
