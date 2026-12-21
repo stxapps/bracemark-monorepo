@@ -168,7 +168,7 @@ current.
 | `src/components/mdx-components.tsx` | everything a page may use beyond Markdown: `<AppLink path=…>`, `<StoreLink store=…>`, `<FreeLinks />`, `<DemoClip />`, `<Figure name=…>`, `<Chart name=…>`, `<SignaturePanel />`, and on-site links via next/link |
 | `src/content/figures.ts`            | the pictures `<Figure>` may show — each one's files (`public/figures/`), size, alt text and caption                                                                                                               |
 | `src/content/charts.ts`             | the charts `<Chart>` may draw — each one's readings, axis, alt text and caption; `components/line-chart.tsx` draws them                                                                                           |
-| `.mdx-prose` (`globals.css`)        | the styling, as `.legal-prose` does for /terms and /privacy — so a page stays plain Markdown; a table scrolls in `.mdx-table`, so it can't widen a phone's page                                                   |
+| `.mdx-prose` (`globals.css`)        | the styling, as `.legal-prose` does for /terms and /privacy — so a page stays plain Markdown; a table scrolls in `.mdx-table` and a fenced code block in `.mdx-code`, so neither can widen a phone's page         |
 
 The last six rows are shared with `/blog` (next section), which is why they are
 named for MDX rather than for docs; what only docs uses — `components/docs-nav.tsx`

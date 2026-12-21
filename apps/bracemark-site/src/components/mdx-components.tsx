@@ -62,6 +62,17 @@ function Table(props: React.ComponentProps<'table'>) {
   );
 }
 
+// A fenced code block, for `Table`'s reason: a line of code doesn't wrap, so the
+// scroll belongs to the block and not to the page, and it has to be reachable by
+// keyboard. The wrapper is what scrolls, so the <pre> keeps its own semantics.
+function Pre(props: React.ComponentProps<'pre'>) {
+  return (
+    <div className={cn('mdx-code')} role="region" aria-label="Scrollable code" tabIndex={0}>
+      <pre {...props} />
+    </div>
+  );
+}
+
 /**
  * A link into bracemark-web, e.g. `<AppLink path="/settings/data">Settings →
  * Data</AppLink>`. The origin differs per tier (APP_URL, lib/site.ts), which is
@@ -280,5 +291,6 @@ export const MDX_COMPONENTS: MDXComponents = {
   PlanName,
   SignaturePanel,
   StoreLink,
+  pre: Pre,
   table: Table,
 };

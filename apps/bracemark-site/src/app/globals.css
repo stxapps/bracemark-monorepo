@@ -236,6 +236,20 @@
   .mdx-prose code {
     @apply rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em] text-foreground;
   }
+  /* A fenced block: mdx-components.tsx's `Pre` wraps it, and the scroll stops at
+     that wrapper. `w-max` lets the <pre> be as wide as its longest line, so the
+     padding on the right is still there at the end of the scroll. The <code>
+     inside hands back the inline chip above. One size on docs and blog alike:
+     code is scanned, and a larger one only scrolls sooner. */
+  .mdx-prose .mdx-code {
+    @apply mt-6 overflow-x-auto rounded-lg border border-border bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none;
+  }
+  .mdx-prose pre {
+    @apply w-max min-w-full p-4 text-sm leading-6;
+  }
+  .mdx-prose pre code {
+    @apply rounded-none bg-transparent p-0 text-[1em];
+  }
   /* The wrapper mdx-components.tsx's `Table` puts around every table: on a narrow
      phone the scroll stops here instead of widening the page. */
   .mdx-prose .mdx-table {

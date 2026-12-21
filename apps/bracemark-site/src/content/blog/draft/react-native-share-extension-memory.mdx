@@ -1,0 +1,128 @@
+If your iOS share extension starts React Native with Expo’s `ExpoReactNativeFactory`, it may be keeping a whole JavaScript runtime in memory after every share. Ours did, in a version we withdrew from App Store review in December. On an iPhone 12, the third or fourth share in a row went over the memory limit, and iOS ended the share extension with no error.
+
+This post is for people building one. It covers the retain cycle behind that leak, a smaller leak we found while checking the fix, and the test that now looks for both. Our [post for people who use the app](/blog/sharing-links-in-a-row) tells the same story without the code.
+
+## The limit is real only on a phone
+
+iOS gives a share extension its own process and a fixed amount of memory. On our iPhone 12, with iOS 26.5, that is 120 MiB. The simulator has no limit, so a share extension that a phone would end keeps working there.
+
+When ours went over, there was nothing in Metro or Xcode, and the phone gave us no crash report. The one reliable sign was in the device log, which you can stream in Console:
+
+```text
+memorystatus: BracemarkShareExtension [34635]
+  exceeded mem limit: ActiveHard 120 MB (fatal)
+```
+
+Three things took most of the room before we had a leak at all.
+
+- **The development bundle.** Metro served 10.6 MB of unminified source, and Hermes compiled it inside the share extension. That alone ended it on the first render. Our [Metro config](https://github.com/stxapps/bracemark-monorepo/blob/main/apps/bracemark-expo/metro.config.js) now gives the share extension a minified production bundle of 3.2 MB, even in a debug build.
+- **Expo modules the sheet never uses.** Each one that the target links is created when the share extension starts. We [leave out what its bundle can’t reach](https://github.com/stxapps/bracemark-monorepo/blob/main/apps/bracemark-expo/plugins/with-share-extension/podfile.js).
+- **The first native view from an Expo module.** On the simulator it cost about 14 MiB. Our native code for the sheet is now all functions and events, with no views.
+
+With those in place, a release build on the iPhone 12 opens its first sheet at about 22 MiB.
+
+## One factory for each share
+
+iOS often keeps a share extension’s process running after the sheet closes, and uses it again for the next share. Each share creates a new view controller, and ours creates a new React Native factory. So whatever one sheet doesn’t release is still there when the next one opens.
+
+On 9 December we moved from React Native’s `RCTReactNativeFactory` to Expo’s `ExpoReactNativeFactory`, which is what the Expo app template uses. After that, setting our factory to nil released nothing.
+
+Expo’s factory creates a delegate and holds it. The delegate holds the factory back. Trimmed to the two lines that matter, it looks like this:
+
+```swift
+class ExpoReactNativeFactory {
+  private lazy var reactDelegate = ExpoReactDelegate(
+    handlers: handlers,
+    reactNativeFactory: self
+  )
+}
+
+class ExpoReactDelegate {
+  public let reactNativeFactory: ExpoReactNativeFactoryProtocol
+}
+```
+
+Both references are strong, so neither object is ever freed. The factory also holds `rootViewFactory`, which holds `reactHost`, and the host is the expensive part: Hermes, the loaded bundle, and the native view tree.
+
+An app never notices, because it creates one factory and keeps it until it quits. In our share extension, five shares in a row opened at 124, 196, 268, 340, and 411 MiB. That was a debug build on the simulator, so read the steps and not the totals.
+
+## It isn’t only our app
+
+To rule out our own code, we made a blank app with Expo 58.1.4 and React Native 0.88.2. It creates a second factory, starts its host, releases both, and repeats that five times. A weak reference to each one shows whether it was freed. This was a release build on the simulator.
+
+| What we created and released                 | Factory freed | Host freed | Memory after rounds 1 and 5 |
+| -------------------------------------------- | ------------- | ---------- | --------------------------- |
+| `ExpoReactNativeFactory`                     | No            | No         | 35.0 and 47.1 MiB           |
+| `RCTReactNativeFactory`                      | Yes           | Yes        | 30.1 and 32.4 MiB           |
+| `ExpoReactNativeFactory`, with our fix below | No            | Yes        | 30.3 and 30.7 MiB           |
+
+A blank app with nothing on screen loses about 3 MiB a round. What yours loses depends on your bundle and what the sheet draws. The same two references were still on Expo’s main branch on 19 December.
+
+We’ve reported it to Expo as [issue #55856](https://github.com/expo/expo/issues/55856). The blank app is [public](https://github.com/0xc22b/expo-factory-leak-repro), so you can run the same five rounds yourself.
+
+## Does yours have it
+
+Look for which factory your view controller creates. React Native’s own `RCTReactNativeFactory` doesn’t have the cycle. `ExpoReactNativeFactory` does, if your code lets go of it only by setting it to nil.
+
+If you use [expo-share-extension](https://github.com/MaxAst/expo-share-extension), the version decides. From reading its source, 5.0.6 uses React Native’s factory, and 6.0.0-beta uses Expo’s and sets it to nil when the sheet closes. We haven’t run the beta, so measure it before you change anything. Our own controller began as 5.0.6, and we brought the leak in ourselves when we changed the factory.
+
+## The fix in a share extension
+
+You can’t break the cycle from outside, because the factory’s side of it is private. You can let go of the host, which is nearly all of the memory:
+
+```swift
+rootView?.removeFromSuperview()
+rootView = nil
+
+reactNativeFactory?.rootViewFactory.setValue(nil, forKey: "reactHost")
+reactNativeFactory = nil
+```
+
+The order matters. The root view stops its surface as it goes, and it needs the host alive to do that. We set the host by key because its type isn’t visible to Swift in our target. The empty factory still leaks, and it is small enough that we live with it.
+
+The timing matters too. We first did this the moment someone tapped Close, and the sheet went blank before iOS had started to take it away. We now run it from `viewDidDisappear` after a swipe, and from `deinit` after Save or Close, with a timer as a fallback. The [whole controller](https://github.com/stxapps/bracemark-monorepo/blob/main/apps/bracemark-expo/modules/bracemark-share/ios-extension/ShareViewController.swift) is public.
+
+In Expo itself, the change can be one word. We built its module from source with the delegate’s reference marked `unowned`, and both objects were freed in all five rounds. We tried that only in the blank app, without reloads or the development client, so treat it as a lead. We’ve offered Expo a pull request for it in the issue.
+
+## A swipe doesn’t end the request
+
+With the runtime gone, five sheets still rose by about 1 MiB each. Five readings couldn’t tell us if that would stop, so we ran thirty. It climbed in a straight line, from 49.5 MiB at the second share to 73.0 MiB at the thirtieth, and nearly all of it came after swipes.
+
+Running `heap` on the simulator’s process showed ten live view controllers, one for each sheet that had been swiped away. Save and Close both call `completeRequest`. A swipe only dismissed the sheet, so the request stayed open, and iOS kept the controller and everything it had drawn. Cancelling the request fixed it:
+
+```swift
+override func viewDidDisappear(_ animated: Bool) {
+  super.viewDidDisappear(animated)
+  if !isClosing {
+    isClosing = true
+    extensionContext?.cancelRequest(
+      withError: NSError(
+        domain: NSCocoaErrorDomain,
+        code: NSUserCancelledError
+      )
+    )
+  }
+  cleanupAfterClose()
+}
+```
+
+`isClosing` is ours. Save and Close set it, so a request is never ended twice. From reading the source, neither version of expo-share-extension we named above cancels the request after a swipe.
+
+## How to test yours
+
+We had checked the move to Expo’s factory before it went in. We opened two sheets and saw a fresh JavaScript heap in the second, and took that to mean the first was gone. A new heap says nothing about the old one, so measure the process instead.
+
+1. Log `phys_footprint` when your view controller loads. It’s the number iOS compares with the limit. On a phone, `os_proc_available_memory()` gives you the room left. [Our logger](https://github.com/stxapps/bracemark-monorepo/blob/main/apps/bracemark-expo/modules/bracemark-share/ios/BracemarkShareMemoryModule.swift) is one short file.
+2. Share five times in a row, and close the sheet in every way a person can. Log the process’s age as well, because if iOS starts a new process in between, the test can’t see a leak.
+3. Compare each sheet with the second one. The first is always low, because the process has only just started.
+4. After any change to how the sheet closes, run thirty. Then count your view controllers with `heap`. There should be one at most.
+
+Our full iPhone test run does the five-share version each time, and fails if a sheet opens more than 10 MiB above the second. After both fixes, twelve shares in a row went from 50.4 MiB at the second to 52.9 MiB at the twelfth, and had levelled off.
+
+## What it costs
+
+Clearing the host by key depends on a property name inside React Native, so an upgrade could break it without a compiler error. The five-share test is what would tell us. We also start a new runtime for every share. Keeping one between shares might open the sheet sooner, but it would hold memory that the sheet can’t spare.
+
+Bracemark is an end-to-end encrypted bookmark manager, and that choice has its own costs. Search runs on your device, we cannot reset your password, and there are no shared lists.
+
+[The code](https://github.com/stxapps/bracemark-monorepo) is public under the AGPL, and [our design notes on the share sheet](https://github.com/stxapps/bracemark-monorepo/blob/main/docs/share-sheet.md) have the measurements behind this post. They show what we do, though we have no reproducible build that ties a store version to a commit. If this helped you, a star helps other people find it.
