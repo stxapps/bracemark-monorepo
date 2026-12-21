@@ -45,7 +45,7 @@
 // that has one: apps/bracemark-web/src/lib/extension-stores.ts.
 
 export const CHROME_WEB_STORE_URL =
-  'https://chromewebstore.google.com/detail/bracemark/geddbkhciieeichmhpflpkaamjglgbjo';
+  'https://chromewebstore.google.com/detail/bracemark-private-bookmar/geddbkhciieeichmhpflpkaamjglgbjo';
 export const FIREFOX_ADDONS_URL = 'https://addons.mozilla.org/en-US/firefox/addon/bracemark/';
 export const EDGE_ADDONS_URL =
   'https://microsoftedge.microsoft.com/addons/detail/bracemark-private-bookma/dliccgpfjdemnnijefffljcpjfakifdm';

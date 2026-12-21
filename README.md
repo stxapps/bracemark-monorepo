@@ -15,7 +15,7 @@ Safari on Mac.
 [site]: https://bracemark.com
 [app-store]: https://apps.apple.com/app/id6814343506
 [google-play]: https://play.google.com/store/apps/details?id=com.bracemark.app
-[chrome]: https://chromewebstore.google.com/detail/bracemark/geddbkhciieeichmhpflpkaamjglgbjo
+[chrome]: https://chromewebstore.google.com/detail/bracemark-private-bookmar/geddbkhciieeichmhpflpkaamjglgbjo
 [edge]: https://microsoftedge.microsoft.com/addons/detail/bracemark-private-bookma/dliccgpfjdemnnijefffljcpjfakifdm
 [firefox]: https://addons.mozilla.org/en-US/firefox/addon/bracemark/
 
