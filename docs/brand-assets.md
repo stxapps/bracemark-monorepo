@@ -91,6 +91,20 @@ panel had been corrected — true, scoped, and one field short, which is the
 panel's own old fault in a sentence. `listing-copy.spec.ts` pins the three store
 strings to the full list; /about and the README are held by this paragraph.
 
+**The panel draws the record; /security draws the route, and the same two rules
+bind it.** `ROUTE` in `apps/bracemark-site/src/app/security/page.tsx` is every
+stop of ours a link passes — your device, the API, storage, your other devices
+— with what each can read, and `bracemark-extractor` drawn as a side road
+rather than footnoted, reached by either of two opt-ins (server previews, server
+read mode) and named on the card by both. Taking the record whole there means the API stop
+names the account plane and the IP address beside the ciphertext, the
+inventory is the four items, and the side road is on the figure, since it is
+the one place our servers are handed an address in readable form. The landing
+page's claim band carries the same route as three steps (`ROUTE_STEPS` in
+`app/page.tsx`), which name no inventory at all because _Our blindness_ sits
+directly under them with the whole one. The steps summarise the figure and may
+not say anything it doesn't, and nothing checks that the two agree.
+
 ### the voice
 
 The three lines above are what we say where a surface gives us one sentence. This
@@ -724,6 +738,21 @@ the same failure the privacy claims were rewritten to avoid
 FAQ answer must NOT become: a how-to (a half-followed attempt is a support thread
 we have just declined to take), or a roadmap entry — "today" describes where
 things stand, and this band makes no promises about our future.
+
+**It ends by naming where to go instead**, and it is the one place on the
+property that names other bookmark managers as a choice rather than as an
+import source: Linkwarden, linkding and Karakeep, each linked to its own
+homepage. "Not today" followed by nothing left the one reader whose requirement
+we can't meet with no next step. What the sentence may say about them is held
+narrow on purpose — the names as each project writes them, open source, built to
+be self-hosted (each checked against its own README) — and the one comparison
+it draws is where trust sits, which is true of any self-hosted server and can't
+go stale: the server can read the library, and the server is yours — said as
+that mechanism, not as "your library stays private", which is an adjective and
+wider than true on a rented machine. Nothing about their features, licences or
+upkeep, which move on someone else's schedule, and no ranking of them or of us
+against them. A fourth name, or a sentence about one of the three, is held to
+the same line.
 
 ### the X account — @bracemarkapp
 

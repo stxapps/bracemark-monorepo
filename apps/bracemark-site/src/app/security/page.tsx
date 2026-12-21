@@ -7,9 +7,11 @@ import {
   PASSPHRASE_BITS_PER_WORD,
   PASSPHRASE_DEFAULT_WORDS,
   RECOVERY_CODE_BYTES,
+  SIGNATURE,
 } from '@stxapps/shared';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
+import { ArrowGlyph } from '../../components/glyphs';
 import { MailLink } from '../../components/mail-link';
 import { PageShell } from '../../components/page-shell';
 import { pageMetadata } from '../../lib/metadata';
@@ -137,6 +139,79 @@ const BREACH_HAS: [string, string][] = [
   ],
 ];
 
+// THE ROUTE A LINK TAKES, stop by stop — every machine of ours it passes, and
+// what each one can read. The hero panel draws the RECORD (one link, two halves);
+// nothing drew the JOURNEY, and "what does the server see" is a question a reader
+// asks once per server, of which there are two on the main road and one on a side
+// road. The landing page's claim band carries the same route as three steps
+// (`ROUTE_STEPS` in app/page.tsx) and must not say anything this does not.
+//
+// A DRAWING TAKES THE RECORD WHOLE (docs/brand-assets.md, _the brand lines_, the
+// signature panel's two rules), and here that means three things a tidier figure
+// would leave out:
+//   - The API stop names the account plane — username, public keys, sessions,
+//     subscription — and the IP address. A route where every server reads
+//     "ciphertext" and nothing else is the "sees nothing" error drawn as a
+//     diagram, three sections above the breach list that contradicts it.
+//   - The inventory is the four items in prose — a path, a size, a timestamp,
+//     and the bytes — never a shorter list. The timestamp here is "when it
+//     moved" at the API (it observes each transfer; docs/local-first-sync.md,
+//     _crypto boundary & what the server still learns_) and "the time it last
+//     changed" in storage, which is what R2 keeps.
+//   - The side road is drawn, not footnoted. `bracemark-extractor` is handed a
+//     plaintext URL whenever server previews are on
+//     (docs/link-extraction-server.md); leaving it off the figure would make the
+//     figure the one surface on the property that says otherwise.
+// And it does not close: the caption under it points at /privacy, the inventory,
+// rather than ending on "that is everything".
+//
+// THIS PAGE WRITES OUT ITS NEGATIONS ("does not", "will not") — its register,
+// not the landing page's (docs/brand-assets.md, _the mechanics_, contractions).
+type RouteStop = {
+  place: string;
+  /**
+   * The provider it runs on, in mono under the place — the names /privacy gives
+   * them. Not hostnames: the site prints none, and staging's differ.
+   */
+  where?: string;
+  /** What this stop can read of a link; `readable` takes the accent, because it is yours. */
+  sees: 'readable' | 'ciphertext';
+  seesLabel: string;
+  detail: string;
+};
+
+const ROUTE: RouteStop[] = [
+  {
+    place: 'Your device',
+    sees: 'readable',
+    seesLabel: 'Readable',
+    detail: `The address, the title, the tags, and your note exist in readable form here. Your device encrypts each link with ${SIGNATURE.cipher} before it syncs, under the key it unlocked itself.`,
+  },
+  {
+    place: 'Our API',
+    where: 'Cloudflare Workers',
+    sees: 'ciphertext',
+    seesLabel: 'Ciphertext, and your account',
+    detail:
+      'The service behind sign-in, sync, and billing. It carries each encrypted file between your devices and storage, and of a file it sees a path, a size, when it moved, and bytes it holds no key to open. What it does read is the account around your library — your username, your public keys, your sessions, and your subscription if you have one — and, as any server does, the IP address a request comes from.',
+  },
+  {
+    place: 'Our storage',
+    where: 'Cloudflare R2',
+    sees: 'ciphertext',
+    seesLabel: 'Ciphertext',
+    detail:
+      'Keeps one encrypted file per thing you save, with its path, its size, and the time it last changed. There is no key here and no index, so nothing at this stop can read or search what it holds.',
+  },
+  {
+    place: 'Your other devices',
+    sees: 'readable',
+    seesLabel: 'Readable',
+    detail:
+      'Each device you sign in on downloads the same files and opens them with the same key, unlocked there by your password or your recovery code. The library is readable again on those devices.',
+  },
+];
+
 const BREACH_LACKS: [string, string][] = [
   [
     'A single address, title, tag, or note',
@@ -190,6 +265,120 @@ export default function Page() {
               password — there is no copy of the key on our side to re-wrap it with.
             </p>
           </div>
+        </section>
+
+        <section>
+          <h2 className={cn('font-display text-2xl font-semibold tracking-tight')}>
+            The route a link takes, and who can read it on the way
+          </h2>
+          <p className={cn('mt-4 text-base leading-7 text-muted-foreground')}>
+            A link is readable on your own devices at either end of its route. Between them, our
+            servers carry it as bytes they hold no key to open — except on the one side road below,
+            which is off until you turn it on, and which is handed the address.
+          </p>
+          {/* An <ol>: the order is the content. `role="list"` because
+              Tailwind's preflight sets `list-style: none` and Safari's VoiceOver
+              drops the list role from a list styled that way. The arrows are
+              aria-hidden — the list already says "next". ONE COLUMN AT EVERY WIDTH:
+              this page's prose column is too narrow for four across, and a row
+              of four set the API stop at a dozen words a line and four times
+              the height of its neighbours — the stop with the most to say,
+              drawn as the hardest to read. */}
+          {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari, above. */}
+          <ol role="list" className={cn('mt-8 grid gap-8')}>
+            {ROUTE.map((stop, i) => (
+              <li key={stop.place} className={cn('relative')}>
+                <div className={cn('h-full rounded-2xl border border-border bg-card p-5')}>
+                  <p className={cn('eyebrow')}>
+                    <span aria-hidden="true">{i + 1} · </span>
+                    {stop.place}
+                  </p>
+                  {stop.where && (
+                    <p className={cn('mt-1 font-mono text-xs text-muted-foreground')}>
+                      {stop.where}
+                    </p>
+                  )}
+                  <p
+                    className={cn(
+                      'mt-4 inline-block rounded-md px-2 py-0.5 text-xs font-medium',
+                      stop.sees === 'readable'
+                        ? 'bg-signal-soft text-signal'
+                        : 'bg-muted font-mono text-muted-foreground',
+                    )}
+                  >
+                    {stop.seesLabel}
+                  </p>
+                  <p className={cn('mt-3 text-sm leading-6 text-muted-foreground')}>
+                    {stop.detail}
+                  </p>
+                </div>
+                {i < ROUTE.length - 1 && (
+                  <ArrowGlyph
+                    className={cn(
+                      'absolute -bottom-7 left-1/2 size-5 -translate-x-1/2 rotate-90 text-muted-foreground',
+                    )}
+                  />
+                )}
+              </li>
+            ))}
+          </ol>
+          {/* THE SIDE ROAD, and it is drawn rather than footnoted — see the
+              note above ROUTE. Dashed, because it is a road a reader opts into;
+              not the accent, because what crosses it is readable without being
+              yours to keep. TWO settings reach it — server previews and server
+              read mode are separate opt-ins (docs/link-extraction-keep.md, _its
+              own opt-in_) — and naming only the first would be the true subset
+              this figure exists to refuse. Not "anonymous" either: no account
+              rides the request, but the IP address does, so the card says so
+              and for how long, as /extractor does. */}
+          <div className={cn('mt-8 rounded-2xl border border-dashed border-border p-5')}>
+            <p className={cn('eyebrow')}>
+              A side road, only if you turn on server previews or server read mode
+            </p>
+            <p className={cn('mt-1 font-mono text-xs text-muted-foreground')}>
+              A separate Cloudflare Worker
+            </p>
+            <p
+              className={cn(
+                'mt-4 inline-block rounded-md border border-border px-2 py-0.5 text-xs font-medium',
+              )}
+            >
+              The address, in readable form
+            </p>
+            <p className={cn('mt-3 max-w-3xl text-sm leading-6 text-muted-foreground')}>
+              A browser will not let one web page fetch another site, so the web app can ask our
+              link-extraction service for a link’s title and preview image, or for a read-mode copy
+              of the page. To fetch a page it has to be told which page, so it receives that link’s
+              address unencrypted. No account or session goes with the request, and it stores
+              nothing it fetches: it hands the result to your device, which encrypts it before it
+              syncs. It does see the IP address a request comes from, and holds it for a few seconds
+              to limit how often one source can ask. The mobile app never uses it.{' '}
+              <Link
+                className={cn(
+                  'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',
+                )}
+                href="/extractor"
+              >
+                What it does and does not keep
+              </Link>
+              .
+            </p>
+          </div>
+          <p className={cn('mt-8 text-base leading-7 text-muted-foreground')}>
+            This is the route through our servers. Your device also talks to the sites you open, and
+            when the browser extension or the mobile app fills in a preview, it gets it from the
+            page itself, without passing through us. Every field we hold at any stop is inventoried
+            in the{' '}
+            <Link
+              className={cn(
+                'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',
+              )}
+              href="/privacy"
+            >
+              privacy policy
+            </Link>
+            .
+          </p>
         </section>
 
         <section>

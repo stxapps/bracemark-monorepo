@@ -589,6 +589,31 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // here may read as a commitment about our future. It also stops short of
         // telling anyone how to try, because a half-followed attempt becomes a
         // support thread we have just said we do not take.
+        //
+        // THE LAST TWO SENTENCES NAME WHERE TO GO INSTEAD — in the same paragraph,
+        // because `plainText` (lib/structured-data.ts) drops a <br /> and the
+        // FAQPage markup would run "debug.If" together; every answer here is one
+        // paragraph for that reason. They are also the only place on the
+        // property that names another bookmark manager as a choice rather
+        // than as an import source. "Not today" with nothing after it left the one
+        // reader whose requirement we can't meet with no next step, and that
+        // silence reads as hoping they won't look. Pointing them on costs us a
+        // reader we were not going to keep anyway and is the cheapest proof that
+        // the rest of the page isn't written to trap anyone.
+        //
+        // WHAT IT MAY SAY ABOUT THEM, checked against each project's own README
+        // (2026-12-21): the names as each project writes them (Linkwarden,
+        // linkding, Karakeep — the last was Hoarder), open source, built to be
+        // self-hosted. Nothing about their features, licences or maintenance —
+        // those move on someone else's schedule and we would be the stale page.
+        // The one comparison it draws is about where trust sits, which is true
+        // of ANY self-hosted server and so cannot go stale: the server can read
+        // the library, and the server is yours. Said as that mechanism, not as
+        // "your library stays private" — an adjective about intent, and wider
+        // than true on a rented machine whose host can read its disk. It stops
+        // there; whether that is the better trade is the reader's call, and
+        // ranking them, or us against them, is the endorsement register this
+        // site doesn't use (hero-panel.tsx, the endorsement test).
         id: 'self-hosting',
         q: 'Can I run it on my own server?',
         a: (
@@ -601,7 +626,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
             to Cloudflare’s own databases and object storage, and its subscriptions run through our
             Paddle account. The {SOURCE.license} doesn’t stop you building your own from the
             repository, and the code being public is what makes that possible — but it isn’t a path
-            we document, and not one we can help you debug.
+            we document, and not one we can help you debug. If running the server yourself is what
+            you need, <ExternalLink href="https://linkwarden.app">Linkwarden</ExternalLink>,{' '}
+            <ExternalLink href="https://linkding.link">linkding</ExternalLink>, and{' '}
+            <ExternalLink href="https://karakeep.com">Karakeep</ExternalLink> are open-source
+            bookmark managers built for exactly that. With any of them the server can read your
+            library, and what you get instead is that the server is yours.
           </>
         ),
       },

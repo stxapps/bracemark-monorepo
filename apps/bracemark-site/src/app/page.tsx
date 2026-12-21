@@ -535,6 +535,44 @@ const TRADE: { aspect: string; hosted: string; ours: string }[] = [
   },
 ];
 
+// The route, in three steps, between the slogan and the two columns that argue
+// it. The columns are dense on purpose — they are written for the reader who
+// checks — and the band had nothing for the reader who only wants the shape of
+// the thing before the detail: where a link is readable, where it is not, and
+// how it becomes readable again. That third step was said nowhere on this page;
+// "syncs" carried it by implication.
+//
+// THREE BECAUSE THE ROUTE HAS THREE STOPS, not for rhythm (docs/brand-assets.md,
+// _what reads as generated_, the rhythmic-three row: "the facts supply the
+// count"). /security draws the same route with every server on it, the account
+// plane, and the extractor's side road; this is the summary of that figure and
+// must not say anything it does not.
+//
+// WHAT EACH STEP MAY NOT SAY:
+//   - 1 is "before it syncs", never "before it leaves your device" — the
+//     extractor is handed a plaintext URL when server previews are on (the
+//     GUARANTEES note below has the argument).
+//   - 2 names no inventory. "Our blindness" sits directly under it with the full
+//     record and the account fields; a shorter list here, read first, would be
+//     the closed enumeration that column was rewritten three times to retire.
+//     It says what happens to the link and what we lack, and stops.
+//   - 3 says "your password unlocks the same key", not "your password decrypts":
+//     the password opens a door to a random key (docs/account.md, _the model_).
+const ROUTE_STEPS: [string, string][] = [
+  [
+    'Encrypted on your device',
+    'Save a link and your device encrypts every part of it — the address, the title, the tags, and your note — before it syncs.',
+  ],
+  [
+    'Stored as bytes we cannot open',
+    'Our servers keep the encrypted file and pass it on to your other devices, with no key of ours that opens it.',
+  ],
+  [
+    'Opened on your other devices',
+    'Sign in on another device and your password unlocks the same key there, so that device decrypts your library itself.',
+  ],
+];
+
 const GUARANTEES: [string, string][] = [
   // "RANDOM RATHER THAN DERIVED" IS PINNED TO THE DOOR MODEL, and it is the one
   // clause here a reader can check against another claim on this same page. The
@@ -1379,7 +1417,34 @@ export default function Page() {
               Lc 108) because the two-tone IS the device, but it is the sentence
               the whole band pays off, so it is no longer the dimmest thing on
               the screen. */}
-          <dl className={cn('mt-20 grid gap-10 md:grid-cols-2 md:gap-12')}>
+          {/* An <ol>, because the order IS the content — a reader of the
+              accessibility tree hears "list, 3 items" and the numbers, which
+              the visible numerals would otherwise be the only carrier of. The
+              numerals are aria-hidden for that reason: the list already counts.
+              `/75` for them is the hero panel's APCA ladder (hero-panel.tsx, the
+              ciphertext half): supporting metadata beside a full-opacity sibling,
+              Lc 70 in light mode. The detail line is `/85`, as the columns below.
+              `role="list"` is not redundant: Tailwind's preflight sets
+              `list-style: none`, and Safari's VoiceOver drops the list role from
+              any list styled that way unless it is restated. */}
+          {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari, above. */}
+          <ol role="list" className={cn('mt-16 grid gap-8 md:grid-cols-3 md:gap-10')}>
+            {ROUTE_STEPS.map(([term, detail], i) => (
+              <li key={term} className={cn('flex gap-4')}>
+                <span
+                  aria-hidden="true"
+                  className={cn('font-mono text-sm leading-7 text-background/75')}
+                >
+                  {i + 1}
+                </span>
+                <div>
+                  <p className={cn('text-base leading-7 font-semibold text-background')}>{term}</p>
+                  <p className={cn('mt-1 text-body text-background/85')}>{detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <dl className={cn('mt-16 grid gap-10 md:grid-cols-2 md:gap-12')}>
             {GUARANTEES.map(([term, detail]) => (
               <div key={term} className={cn('border-t border-background/20 pt-5')}>
                 <dt className={cn('eyebrow text-background/80')}>{term}</dt>
