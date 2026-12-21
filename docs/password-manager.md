@@ -72,7 +72,11 @@ Android app_, _the iOS app_, below). Recovery code and delete account have neith
 
 `npm run measure:password-manager` reads `chrome://password-manager-internals` for
 each flow ([e2e.md](./e2e.md), _measuring the password manager_). On Chrome 156,
-2026-11-03 and again 2026-11-04, every flow did what the table above says:
+2026-11-03 and again 2026-11-04, every flow did what the table above says. On
+2026-12-18 all twelve did again, on Chrome 159.0.8154.59 under `next dev` (Next
+16.5), with the hybrid sign-in proof in ([account.md](./account.md), _the
+hybrid proof_): the ML-DSA key is derived and registered behind the same forms,
+and no form changed shape, so Chrome reads them as before:
 
 - **Create account:** one submission, the create itself, with
   `signup-new-password` as the new password, after the account exists.

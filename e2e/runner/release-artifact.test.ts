@@ -118,3 +118,31 @@ test('the default receipt is the newest build of the requested platform only', a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a probe build is its own line: the suite never defaults to one', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bracemark-releases-'));
+  try {
+    const builds = [
+      ['staging-android-a', { platform: 'android', builtAt: '2026-12-01T00:00:00.000Z' }],
+      [
+        'staging-probe-android-b',
+        { platform: 'android', builtAt: '2026-12-02T00:00:00.000Z', probe: true },
+      ],
+    ] as const;
+    for (const [name, receipt] of builds) {
+      await mkdir(join(root, name));
+      await writeFile(join(root, name, 'release.json'), JSON.stringify(receipt));
+    }
+    assert.equal(
+      await latestReleaseReceipt(root, 'android'),
+      join(root, 'staging-android-a', 'release.json'),
+    );
+    assert.equal(
+      await latestReleaseReceipt(root, 'android', { probe: true }),
+      join(root, 'staging-probe-android-b', 'release.json'),
+    );
+    await assert.rejects(latestReleaseReceipt(root, 'ios', { probe: true }), /-- --probe/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

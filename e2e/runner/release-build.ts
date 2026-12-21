@@ -10,21 +10,32 @@ import { capture, inherit } from './process';
 import {
   artifactHash,
   assertIosSimulatorSigning,
+  assertProbeBundle,
   assertStagingBundle,
   type ReleaseReceipt,
 } from './release-artifact';
 
+// `--probe` compiles in the stall probe (EXPO_PUBLIC_MEASURE_STALLS=1) for the
+// measure runners' `--staging`, the Release reading on staging (docs/e2e.md, _the
+// render leg_). Its receipt says so, and the suite's default receipt skips it.
 const argv = process.argv.slice(2);
-if (argv.length !== 2 || argv[0] !== '--platform' || !['ios', 'android'].includes(argv[1])) {
+const probe = argv.includes('--probe');
+const rest = argv.filter((arg) => arg !== '--probe');
+if (rest.length !== 2 || rest[0] !== '--platform' || !['ios', 'android'].includes(rest[1])) {
   throw new Error(
-    'usage: build-release:staging --platform ios|android ' +
-      '(`npm run e2e:build:ios:staging`, `e2e:build:android:staging`)',
+    'usage: build-release:staging --platform ios|android [--probe] ' +
+      '(`npm run e2e:build:ios:staging`, `e2e:build:android:staging -- --probe`)',
   );
 }
-const platform = argv[1] as 'ios' | 'android';
+const platform = rest[1] as 'ios' | 'android';
 const root = join(E2E_ROOT, '..');
 const appRoot = join(root, 'apps', 'bracemark-expo');
-const output = join(E2E_ROOT, '.artifacts', 'releases', createRunId(`staging-${platform}`));
+const output = join(
+  E2E_ROOT,
+  '.artifacts',
+  'releases',
+  createRunId(`staging-${probe ? 'probe-' : ''}${platform}`),
+);
 await mkdir(output, { recursive: true });
 
 // Shell values outrank Expo/Nx dotenv loading. Keep NODE_ENV production: staging
@@ -37,7 +48,7 @@ const env = {
   BRACEMARK_NONPROD_RELEASE: '1',
   EXPO_PUBLIC_API_URL: STAGING_ORIGINS.api,
   EXPO_PUBLIC_SITE_URL: STAGING_ORIGINS.site,
-  EXPO_PUBLIC_MEASURE_STALLS: '0',
+  EXPO_PUBLIC_MEASURE_STALLS: probe ? '1' : '0',
 };
 const [commit, status] = await Promise.all([
   capture('git', ['rev-parse', 'HEAD'], { cwd: root }),
@@ -81,6 +92,7 @@ if (platform === 'android') {
     { encoding: 'buffer', maxBuffer: 128 * 1024 * 1024 },
   );
   assertStagingBundle(embedded.stdout);
+  if (probe) assertProbeBundle(embedded.stdout);
   const mappingPath = join(output, 'mapping.txt');
   await copyFile(
     join(appRoot, 'android/app/build/outputs/mapping/release/mapping.txt'),
@@ -122,7 +134,9 @@ if (platform === 'android') {
   artifact = join(output, 'Bracemark.app');
   await rename(join(derivedData, 'Build/Products/Release-iphonesimulator/Bracemark.app'), artifact);
   await rm(derivedData, { recursive: true, force: true, maxRetries: 3 });
-  assertStagingBundle(await readFile(join(artifact, 'main.jsbundle')));
+  const bundle = await readFile(join(artifact, 'main.jsbundle'));
+  assertStagingBundle(bundle);
+  if (probe) assertProbeBundle(bundle);
   await assertIosSimulatorSigning(artifact);
 }
 const receipt: ReleaseReceipt = {
@@ -137,6 +151,7 @@ const receipt: ReleaseReceipt = {
   builtAt: new Date().toISOString(),
   checkout: { commit: commit.stdout.trim(), dirty: status.stdout.trim().length > 0 },
   mapping,
+  ...(probe ? { probe: true as const } : {}),
 };
 const receiptPath = await writeJson(join(output, 'release.json'), receipt);
 console.log(`staging Release artifact: ${artifact}`);

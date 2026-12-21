@@ -36,7 +36,16 @@ case "$platform" in
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/share-memory.XXXXXX")"
     trap 'sudo rm -rf "$tmp" 2>/dev/null || rm -rf "$tmp"' EXIT
     # The first device found; with two attached, unplug one.
-    sudo /usr/bin/log collect --device --last "${minutes}m" --output "$tmp/device.logarchive" >/dev/null
+    # ⚠ USB only. A phone paired over Wi-Fi shows as "available (paired)" in
+    # `xcrun devicectl list devices`, and Xcode can deploy to it, but `log
+    # collect --device` fails with "Device not configured (6)" (2026-12-21).
+    # A cable can charge the phone and still give the Mac no USB connection: on
+    # 2026-12-21 an unlocked iPhone 12 stayed on Wi-Fi until it was unplugged and
+    # plugged in again (cause not known). `xcrun devicectl device info details`
+    # says `Transport Type: wired` once it is on the cable.
+    # Sudo needs a terminal: run this from Terminal, not from a tool without one.
+    sudo /usr/bin/log collect --device --last "${minutes}m" --output "$tmp/device.logarchive" >/dev/null ||
+      die "log collect could not read the device. Attach it by USB cable (not only Wi-Fi). Charging is not enough: Xcode's device list shows a globe beside a phone it reaches only over Wi-Fi, and if it still does with the cable in, unplug it and plug it in again. Then retry; the phone keeps its log, so pass a longer window (e.g. 'ios 60') to cover an earlier run"
     sudo chown -R "$(id -u)" "$tmp"
     /usr/bin/log show --archive "$tmp/device.logarchive" --style compact --info \
       --predicate '(subsystem == "com.bracemark.share" AND category == "memory")

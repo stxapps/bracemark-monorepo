@@ -4242,6 +4242,7 @@ npm run measure:data:android -- --links 1000,10000
 npm run measure:data:ios -- --device <udid>         # one of several booted
 npm run measure:data:android -- --memory-trace      # + memory.jsonl, every 10 s
 npm run measure:data:ios -- --memory-trace          # the same, off the simulator
+npm run measure:data:android -- --staging           # the exports, on a staging Release build
 ```
 
 The root scripts carry `--platform`. Without `--device` the run takes the one
@@ -4281,6 +4282,17 @@ Alloc`) with the swapped share alongside. On iOS it is the host's
   ([data-lifecycle.md](./data-lifecycle.md), _readings — expo_, **2026-10-24,
   the statement leak**): the sync left ~320 MB behind, and the stall readings
   could only show it indirectly, as exports run out of swap.
+- **`--staging` reads the exports on a Release build** (no local stack). It
+  drives the staging Release build with the probe that the device has installed
+  (**`--staging`**, under _the render leg_, below, for the build and the
+  preflight), signs in to staging's seed `plus-full`, waits out the pull, and
+  runs the four exports. It runs **only the exports**: the imports would push a
+  library into a deployed tier on every run, while an export reads the device's
+  own copy and sends nothing. The library is the staging account as it stands
+  (1,000 seed-shaped links with the seed's 64×64 previews), not a restore of
+  `--links`. So `--links` and `--no-exports` are refused, and a reading compares
+  with a local one for the same size and shape, not byte for byte. It is what
+  tells the debug shell's share of an export apart from the JS's.
 - **⚠ A production bundle on the development client, with the api pinned.**
   A release build against localhost is unsupported ([env-files.md](./env-files.md),
   _bracemark-expo_), so the runner starts its own Metro with
@@ -4318,11 +4330,87 @@ Alloc`) with the swapped share alongside. On iOS it is the host's
   press closes it.
 - **The Data sub-views repeat their title in their back link**, so the flows
   bind to `settings-back`, not the text.
+- **⚠ The iPhone Duo is measured folded.** Maestro drives only its outer
+  screen: half open or open, its taps land nowhere, so both runners refuse those
+  postures up front (`windowWidth`, `measure/native.ts`;
+  [dependency-upgrades.md](./dependency-upgrades.md), _driving the Duo_). Folded
+  is a phone window (466 pt). The inner screen's wide layout is the iPad's
+  reading, and the Duo's own inner screen is checked by hand.
+- **⚠ Right after a cold boot, Files may not list the staged file yet.** On the
+  Duo's first run after a reboot (2026-12-18) the picker said "On My iPhone is
+  Empty" with the file on disk, and the import failed on `IMPORT_FILE_STEM`. The
+  same run a few minutes later found it. Re-run before reading anything into it.
+- **⚠ The export button is scrolled to, never assumed on screen.** On the
+  iPhone Duo's outer screen (466 × 678 pt) the four format cards fill the
+  Export view: Plain text is cut off at the foot and `export-data-submit` is
+  below the fold, so a bare `tapOn` failed with "Element not found" on the first
+  Duo run (2026-12-18), after an import and a restore had passed. Every iPhone
+  before it was tall enough to hide that. `flows/export.yaml` and the suite's
+  `subflows/export-plain-text.yaml` now `scrollUntilVisible` the format and the
+  button first; on a screen where both show it does nothing. Scrolled there, the
+  button then sat under the probe's floating Settings controls, and the tap opened
+  `settings-about` instead: the export never started, and the run waited out its
+  30-minute budget for a share sheet. No window opens on the Data view, so the
+  controls are not drawn there (`settings/[section].tsx`).
 
 A simulator or an Apple-silicon emulator runs at the Mac's speed, with nothing
 like Chrome's CPU throttle. For phone numbers, run the same command against a
 physical Android phone over USB: `adb reverse` reaches the local stack exactly as
 it does from the emulator.
+
+#### the memory leg — `measure:memory:ios`, `measure:memory:android`
+
+`e2e/measure/memory-release.ts` reads the app's memory on **Release builds**, one
+against another, because the data and render legs read it on the development
+client, and the debug shell can move on its own. SDK 58 doubled the simulator's
+malloc there while a Release build moved a fifth (_Readings — SDK 58, iOS 27 and
+the iPhone Duo_, below). It installs each build it is given in turn and drives
+the same steps on each: a wiped sign-in to a seed account (`plus-full` unless
+`--account` says otherwise), the pull settled, the links screen, Show All, 16
+flings (`--flings 8` each way), and a rest (`--rest 30`, seconds). Memory is read
+at each point by `memory.ts`, as the other native legs read it.
+
+```sh
+npm run e2e:build:ios:staging    # the current tree, into .artifacts/releases/
+npm run measure:memory:ios -- --device <udid> \
+  --app e2e/.artifacts/releases/<older>/Bracemark.app \
+  --app e2e/.artifacts/releases/<newer>/Bracemark.app
+```
+
+- **Staging artifacts, so no local stack.** Each talks to dryrunbase.com, where the
+  seed accounts exist with `e2e/credentials/accounts.json`'s passwords. Run one at
+  every Expo SDK bump against the last release's artifact: keep that artifact
+  until the bump's reading is in.
+- **⚠ It uninstalls the app before each build**, a development client included.
+  Run it on a `simctl clone` kept for it (as `--release` does, above), never on a
+  simulator whose development build another runner needs.
+- **⚠ Its own sign-in** (`flows/memory-sign-in.yaml`): an older build lacks the
+  testIDs the suite's flows now use. The suite's sign-in dismisses the keyboard
+  by tapping `auth-screen-title`, added with SDK 58, so an SDK 54 build failed
+  there. The memory flow submits with the keyboard's Return key instead, which
+  both builds wire (`returnKeyType="go"`, `onSubmitEditing`). It also keeps
+  putting the "Save Password?" sheet away for as long as the sign-in takes: the
+  suite's five quick checks were spent before the sheet rose, and the wait then
+  sat out five minutes behind it.
+- **`render-show-all.yaml` takes `PROBE: '0'`** for a build with no probe: it then
+  waits for the drawer's own Show All row to go instead of the probe's control.
+- Simulators only for iOS: the footprint is read from the Mac. A physical
+  iPhone's is Instruments' Activity Monitor template (`xcrun xctrace record
+--template 'Activity Monitor' --device <udid> --all-processes`), whose
+  `activity-monitor-process-live` table carries `memory-physical-footprint` per
+  process. Nothing here drives one yet (_a physical iPhone is read by hand_):
+  record one long trace (`--time-limit 8m`) while a person does the steps, and
+  read the app's row per second. ⚠ `maestro driver-setup --apple-team-id
+<team>` cannot build the phone's driver on any Maestro release so far (2.4–2.14
+  reported). The CLI jar's `maestro-driver-ios.xcodeproj` has a
+  `MaestroDriverLib` target whose sources and `Info.plist` the jar doesn't
+  carry, so the build fails with "Build input file cannot be found:
+  …/MaestroDriverLib/Info.plist" (Maestro issues #3218 and #3608, the latter
+  closed with "physical devices aren't supported"; #3218 waits on Maestro 3.0).
+  Read on 2026-12-21 off `maestro-cli-2.14.0.jar` and the 2.8.0 backup: neither
+  holds a `MaestroDriverLib/` folder. The 2026-12-18 failure on a missing
+  provisioning profile was a first attempt racing Xcode's regeneration of the
+  wildcard team profile. A rerun got past signing and hit this.
 
 #### finding what owns a native stall
 
@@ -4703,10 +4791,29 @@ painted rows never make one. Two controls, run on real frames: an untouched clip
 reads 0 of 91 frames, the same clip with a white band painted across reads 91 of 91.
 ⚠ **The probe's readout draws over the list** (lower leading corner), and its text
 broke every pixel row it crossed, so a blank band behind it could never read as flat:
-the first readings were taken with it unmasked. It is masked now (`BLANK_BAND.mask`),
-and a band painted only beside it reads 91 of 91. The encoder shares the Mac's CPU
-with the simulator, so a recorded window's dropped frames are not comparable with an
-unrecorded one's.
+the first readings were taken with it unmasked. It is masked now, and a band painted
+only beside it reads 91 of 91. The encoder shares the Mac's CPU with the simulator,
+so a recorded window's dropped frames are not comparable with an unrecorded one's.
+
+- **⚠ The mask is read off the screen, per window** (`screenBand`, `render-mobile.ts`).
+  It was fixed at an iPhone 17 Pro's proportions (x to 47%, y 57–82%), but the probe
+  sits in points from the bottom (`bottom-36`), so on a shorter screen it sits
+  higher, and on a narrow one its controls wrap into more rows. On the iPhone Duo's
+  outer screen they covered about y 47–74% (2026-12-18), so the fixed mask left the
+  readout's upper rows unmasked: the false-low case above, back again on one device
+  and silent. Each window now unions the probe's own boxes from the hierarchy,
+  padded upward because the readout grows upward as a reading wraps, and falls back
+  to the fixed mask when it finds none.
+- **⚠ The iPhone Duo has two screens, and simctl won't pick one.** `simctl io …
+screenshot` and `recordVideo` without `--display` fail there with "Cannot choose
+  between 2 displays" (Xcode 27.2), and `enumerate` reports both powered whichever
+  way the device is folded. `simulatorDisplay` (`blank-video.ts`) screenshots each
+  and records the one that is not flat black: display 1 folded (the outer screen),
+  3 open (the inner). One-screen simulators are recorded as before.
+- **Only the list's columns are judged.** The Duo's outer screen keeps its status
+  strip down the trailing edge, beside the list, and its stacked clock and Wi-Fi
+  icons would break every pixel row they cross, near the list's top. The band
+  ends at the `links-list` box's right edge.
 
 ⚠ **Metro's transform cache is keyed on the public env** (`metro.config.js`,
 `cacheVersion`). `EXPO_PUBLIC_MEASURE_STALLS` is inlined at transform time and
@@ -4910,18 +5017,47 @@ system min_refresh_rate` and the same for `peak_refresh_rate` undo it. The S23
   scrolls, read 0. So what is left is FlashList's per-scroll commits, not
   anything a row does. Judge a row change by its delta between runs on one
   build, and judge absolute smoothness on a Release build.
-- **⚠ `--release` is the reading of absolute smoothness, and no runner builds
-  it.** It drives the Release build already on the device, with no Metro, and
-  refuses `--profile`, because that build has no inspector. The build has to carry
-  the probe and the local api, which no receipt checks here, so build it by hand
-  from `apps/bracemark-expo`: `xcodebuild` as in `runner/release-build.ts`, with
-  `NODE_ENV=production`, `BRACEMARK_NONPROD_RELEASE=1`,
-  `EXPO_PUBLIC_API_URL=http://localhost:8787`,
-  `EXPO_PUBLIC_SITE_URL=http://localhost:3001` and
-  `EXPO_PUBLIC_MEASURE_STALLS=1` in its environment. Then `simctl clone` a
-  simulator that is already set up and install on the clone. The clone keeps the
-  device's settings, and the original keeps its development build. A new simulator
-  fails at sign-in with AutoFill on ([app-drivers.md](./app-drivers.md)).
+- **⚠ `--release` is the reading of absolute smoothness.** It drives the Release
+  build already on the device, with no Metro, and refuses `--profile`, because
+  that build has no inspector. On its own it expects a build that carries the
+  probe and **the local api**, which no runner builds and no receipt checks: build
+  it by hand from `apps/bracemark-expo` with `xcodebuild`, as in
+  `runner/release-build.ts`, with `NODE_ENV=production`,
+  `BRACEMARK_NONPROD_RELEASE=1`, `EXPO_PUBLIC_API_URL=http://localhost:8787`,
+  `EXPO_PUBLIC_SITE_URL=http://localhost:3001` and `EXPO_PUBLIC_MEASURE_STALLS=1`
+  in its environment. Then `simctl clone` a simulator that is already set up and
+  install on the clone. The clone keeps the device's settings, and the original
+  keeps its development build. A new simulator fails at sign-in with AutoFill on
+  ([app-drivers.md](./app-drivers.md)). That route is iOS only: an Android
+  Release build refuses the local stack's cleartext
+  ([env-files.md](./env-files.md), _bracemark-expo_).
+- **`--staging` is the Release reading on any platform, Android included.** It
+  implies `--release` and drives a **staging** Release build that carries the
+  probe, built and checked like the suite's staging build:
+
+  ```sh
+  npm run e2e:build:android:staging -- --probe   # → .artifacts/releases/staging-probe-android-…/
+  adb -s <serial> uninstall com.bracemark.app    # the dev client's signature differs
+  adb -s <serial> install <that>/app-release.apk
+  npm run measure:render:android -- --device <serial> --staging --legs scroll --layouts list
+  ```
+
+  `--probe` sets `EXPO_PUBLIC_MEASURE_STALLS=1`, checks that the embedded bundle
+  carries `measure-stall-reading`, and writes `probe: true` into the receipt. The
+  runner hashes the installed app against the newest probe receipt, or against
+  `--release-receipt <release.json>`, and refuses any other build. **The suite's
+  staging run never picks a probe build by default** (`latestReleaseReceipt`
+  keeps the two apart), because the probe draws controls of its own over the
+  app. Nothing is restored: the device signs in to the seed account that already
+  exists on staging (`plus-full`, or `plus-<library>` for `--library`), with
+  `e2e/credentials/accounts.json`'s password. So no library is pushed into the
+  deployed tier, and the library, its previews (the seed's 64×64 ones) and its
+  display options are whatever that account holds. `--links`, `--data` and
+  `--options` are refused, as is `late-previews`, which restores accounts of its
+  own. `results.json` says `environment: "staging"` and names the receipt's
+  commit. ⚠ Installing it replaces the development client, so reinstall that
+  (`npm run expo:android`) before a runner that needs Metro.
+
 - **⚠ A physical iPhone is read by hand.** Nothing here drives one: it would need
   WebDriverAgent signed for the phone ([app-drivers.md](./app-drivers.md)). The
   probe's readout is drawn on the screen and logged nowhere. So on the iPhone 12
@@ -5391,6 +5527,267 @@ after each window read the same either side of them (276–287 MB malloc,
   and `varied` leaves off. After the fixes they read alike, so separating them is
   no longer worth a third library.
 
+**Readings — SDK 58, iOS 27 and the iPhone Duo, 2026-12-18**, the first after the
+Expo SDK 54 → 58 move (React Native 0.81 → 0.88, React 19.1 → 19.3, FlashList
+2.0 → 2.3, expo-sqlite and expo-file-system majors) and the first on iOS 27.
+Production bundle on each simulator's SDK 58 debug development build, `--data
+varied`, 1,000 links, default options, list layout, Show All, `--record`, **one run
+each**, from `772183f3` with this change's runner fixes. The Duo was folded and
+upright, on its outer screen (466 × 678 pt, narrow); half open and open are not
+drivable (⚠ above). Each cell is dropped frames / longest stall / blocking; search
+is answered in / longest stall.
+
+| leg                   | iPhone 17 Pro, iOS 26.5 | iPhone 18 Pro, iOS 27.2 | iPhone Duo, iOS 27.2 | iPhone 17 Pro, SDK 54 (12-06) |
+| --------------------- | ----------------------- | ----------------------- | -------------------- | ----------------------------- |
+| idle                  | 0 / 0 / 0               | 0 / 0 / 0               | 0 / 0 / 0            | —                             |
+| first-session         | 60 / 171 / 189 ms       | 108 / 250 / 287 ms      | 51 / 199 / 337 ms    | 287 / 239 / 819 ms            |
+| scroll                | 71 / 139 / 171 ms       | 71 / 226 / 249 ms       | 30 / 146 / 201 ms    | 271 / 263 / 683 ms            |
+| late-previews         | 274 / 243 / 979 ms      | 268 / 336 / 814 ms      | 233 / 184 / 712 ms ¹ | —                             |
+| search `example`      | 68 / 55 ms              | 79 / 68 ms              | 96 / 83 ms           | 82 / 71 ms                    |
+| search `postgres`     | 215 ms / none           | 234 / 56 ms             | 280 / 87 ms          | 323 / 81 ms                   |
+| search `zqxjvk`       | 157 ms / none           | 146 ms / none           | 169 / 57 ms          | 158 / 51 ms                   |
+| sign-in pulls (three) | 40–42 s                 | 53–67 s                 | 59–93 s              | —                             |
+| blank frames          | 0 of 11,713             | 0 of 12,235             | 0 of 14,181          | 0                             |
+| malloc after (each)   | 525–554 MB              | 529–570 MB              | 529–563 MB           | 276–287 MB (12-10)            |
+
+The iPhone 18 Pro is a `simctl clone` of the one in [dependency-upgrades.md](./dependency-upgrades.md)
+with the Duo's SDK 58 development build installed on it, so the original keeps its
+Release build (`--release`, above, for the clone's reasoning).
+
+- **⚠ SDK 58 roughly doubled the development build's malloc on the simulator, on
+  both iOS versions, and a Release build barely moved.** 525–563 MB after every
+  window against 276–287 MB on SDK 54, and a footprint of 1,056–1,174 MB after
+  `late-previews` (838 MB before). It is the SDK, not iOS 27 or the Duo: the iOS
+  26.5 phone reads the same. It is flat, not growing: the data leg's sync left it
+  where it was (522 → 522 MB). The Release builds answer whether users pay it
+  (**the memory leg**, below): SDK 54 against SDK 58, staging Release on the iOS
+  27 simulator, the same account and steps.
+
+  | step            | SDK 54 Release (`46fa328e`) | SDK 58 Release (`6611c916`) |
+  | --------------- | --------------------------- | --------------------------- |
+  | synced          | 72 MB malloc / 157 MB       | 78 / 189 MB                 |
+  | links screen    | 64 / 154 MB                 | 78 / 195 MB                 |
+  | Show All        | 71 / 171 MB                 | 76 / 200 MB                 |
+  | after 16 flings | 68 / 175 MB                 | 87 / 225 MB                 |
+  | rested 30 s     | 68 / 174 MB                 | 87 / 224 MB                 |
+
+  So in Release the move costs 30–50 MB of footprint (a fifth to a quarter) and
+  6–19 MB of malloc; the doubling is the debug shell's. One run each, in that
+  order.
+
+  **Android, the same comparison** on the Pixel 8 AVD (`measure:memory:android`,
+  staging APKs of the same two commits): native heap 83–93 MB on SDK 54 and 88–91
+  MB on SDK 58, step for step, with less swapped (2–8 MB against 21–45 MB). So on
+  Android the move costs nothing a Release build shows; the development build's
+  424–505 MB heap is the debug shell's.
+
+  **On the Lenovo tablet** (physical, Android 13), the same two APKs, native heap
+  through the five steps, nothing swapped by either:
+
+  | step            | SDK 54 Release (`46fa328e`) | SDK 58 Release (`6611c916`) |
+  | --------------- | --------------------------- | --------------------------- |
+  | synced          | 70 MB                       | 81 MB                       |
+  | links screen    | 71 MB                       | 73 MB                       |
+  | Show All        | 71 MB                       | 84 MB                       |
+  | after 16 flings | 76 MB                       | 84 MB                       |
+  | rested 30 s     | 75 MB                       | 82 MB                       |
+
+  Pulls of 34.5 s and 33.9 s. So the budget tablet pays 2–13 MB of native heap
+  for the move, about a tenth, and a PSS of 273–287 MB on SDK 58. SDK 54 was read
+  on 2026-12-18 and SDK 58 on 2026-12-21, one run each. ⚠ The SDK 58 reading
+  took three tries. The first hung for 15 minutes, with Maestro never reaching
+  its driver after the sync. The second sat out its five-minute wait behind
+  Google Password Manager's "Save password to Google?" sheet: the tablet has a
+  Google account, and the sign-in put away only iOS's sheet. Both sign-ins
+  (`memory-sign-in.yaml`, and `sign-in-submit.yaml` for the render leg's
+  Android sign-in) now press Back on that sheet for as long as the sign-in
+  takes. Back, never a button, because Google's next sheet puts "Never" where
+  "Not now" was.
+
+  **On the iPhone 12** (iOS 26.5, 4 GB), the SDK 58 staging Release built for the
+  device and driven by hand through the same steps, read by Instruments' Activity
+  Monitor every second for 8 minutes: 61 MiB at the sign-in screen, 119 MiB during
+  the pull, 132–133 MiB synced, a peak of **153 MiB** over Show All and a minute
+  of hard flings, then flat at 150 MiB for five minutes. About a twentieth of the
+  phone's memory, and below the simulator's 189–225 MB for the same build. It was
+  `seed_plus_full` on staging, whose previews are the seed's 64×64 ones (**the
+  varied library**, above), so a library of full-size previews will read higher.
+
+- **The scroll's commit got much cheaper with the move.** Warm scroll and the first
+  session read a quarter to a fifth of SDK 54's dropped frames on the same phone,
+  at a lower longest stall. That is FlashList 2.3 and React Native 0.88 on the
+  per-scroll commit (**the native commit runs on the JS thread**, above); nothing
+  in the app's rows changed.
+- ¹ **The Duo's first `late-previews` read 740 / 420 / 4,005 ms, and it was noise.**
+  The iOS 27 iPhone read the leg like the iOS 26.5 one, and two more runs on the
+  Duo read 233 / 184 / 712 ms and 209 / 202 / 685 ms (the cell is the first). The
+  outlier was the first window of a cold session, its Metro bundle freshly built.
+  A one-run reading that stands out gets a repeat before it gets a cause.
+- **The sign-in pull is slower on iOS 27, and the app only slightly so.** Each
+  run signs in three times, and every pull on iOS 27 read 53–93 s against
+  40–42 s on iOS 26.5, the same library and bundle. **⚠ That number was mostly
+  the instrument.** The sync trace (`EXPO_PUBLIC_SYNC_TRACE=1` in the runner's
+  environment, read with `simctl spawn <udid> log stream --predicate 'process ==
+"Bracemark" AND eventMessage CONTAINS "sync-trace"'`) split it on 2026-12-21.
+  Each simulator ran `measure:render:ios -- --legs first-session --layouts list`,
+  three wiped sign-ins to a 1,000-link varied restore (2,073 blobs, 600 KB):
+
+  |                             | iOS 26.5 iPhone 17 Pro | iOS 27.2 Duo         |
+  | --------------------------- | ---------------------- | -------------------- |
+  | pull, as the runner read it | 33.3 / 33.9 / 35.6 s   | 71.1 / 52.7 / 43.8 s |
+  | the `initial` sync cycle    | 10.3 / 9.7 / 10.0 s    | 14.5 / 13.6 / 10.4 s |
+  | blob GET p50                | 374–398 ms             | 572 / 496 / 391 ms   |
+  | one hierarchy dump          | 8.3–9.4 s (93 KB)      | 11.7–12.4 s (174 KB) |
+
+  The runner's pull was `waitForSync` until its **third** settled poll. Each poll
+  is a Maestro hierarchy dump plus 3 s, so on iOS 26.5 the whole reading was
+  three polls: 3 × (8.5 + 3) ≈ 34 s, after a sync that had finished before the
+  first one. On the Duo three polls are ≈ 45 s, which its third run read. The
+  first two needed more, while a slower cycle was still running. What iOS 27
+  costs the app is the cycle: up to 4.5 s, all in network waits (blob GETs and
+  `files/sign` to the local api about 1.4× slower), level with iOS 26.5 by the
+  third run. Nothing on the JS thread moved (`blob.decrypt` 325–410 ms in
+  total, `blob.store` p50 36–41 ms), so there is no profile to take. Whether the
+  waits are iOS 27's network stack or the simulator settling after its boot is
+  not settled: the cycles shrank run by run. The dumps differ partly because
+  the trees do: the Duo's outer screen shows more rows. `waitForSync` now returns
+  the time to its **first** settled poll (`native.ts`), and the runners print
+  that, so a pull now reads one poll late, not three. It isn't comparable with
+  any pull reading above this one.
+
+- **Android, the same day**, the AVDs (Android 16) on the SDK 58 development
+  build, headless and alone on the Mac, 60 Hz, same library and bundle. Each cell
+  is dropped frames / longest stall / blocking; search is answered in.
+
+  | leg                           | Pixel 8 AVD                     | tablet AVD (wide)  |
+  | ----------------------------- | ------------------------------- | ------------------ |
+  | idle                          | 0 / 0 / 0                       | 0 / 0 / 0          |
+  | first-session                 | 99 / 197 / 217 ms               | 40 / 78 / 39 ms    |
+  | scroll                        | 22 / 137 / 102 ms (median of 3) | 93 / 167 / 317 ms  |
+  | rail                          | —                               | 33 / 84 / 34 ms    |
+  | late-previews                 | 570 / 283 / 3,515 ms            | —                  |
+  | search (every / topic / none) | 195 / 488 / 404 ms              | 110 / 433 / 347 ms |
+  | sign-in pulls                 | 27–28 s                         | 28 s               |
+
+  **The Lenovo Tab M10 Plus (3rd gen)**, Android 13, wide, the SDK 58 development
+  build, calibrated at 2,003–2,017 ms as on 2026-12-06 (2,031–2,070 ms), so its
+  rows compare with that table's (**Readings — five devices on the varied
+  library**, above). Each cell is dropped frames / stalls / longest stall /
+  blocking, one run each.
+
+  | leg               | 2026-12-06, SDK 54            | 2026-12-18, SDK 58               |
+  | ----------------- | ----------------------------- | -------------------------------- |
+  | idle              | 55 / 2 / 54 ms / —            | 40 / 0 / 0 / 0                   |
+  | first-session     | 1,470 / 120 / 367 / 12,773 ms | 1,155 / 123 / 249 / **5,142 ms** |
+  | scroll            | 1,653 / 131 / 477 / 12,735 ms | 1,056 / 109 / 222 / **4,852 ms** |
+  | rail              | —                             | 915 / 75 / 251 / 2,724 ms        |
+  | search `postgres` | 1,477 ms answered / 373 ms    | 1,146 ms answered / 295 ms       |
+
+  SDK 58 took about 60% off the budget tablet's blocking and halved its longest
+  scroll stall, and it is still the device to beat: about 300 ms of blocking per
+  fling, and a topic search over a second, on the development build.
+
+  **Its Release reading, 2026-12-21**, the first `--staging` run
+  (`measure:render:android -- --staging --legs scroll --layouts list`). An
+  Android Release build refuses the local stack's cleartext
+  ([env-files.md](./env-files.md), _bracemark-expo_), so it ran on the SDK 58
+  staging Release with the probe, signed in to staging's `plus-full`: the seed
+  library with 64×64 previews, not this table's varied one, and the account's own
+  display options. Calibration 1,402 ms against the development build's
+  2,003–2,017. Scroll, three runs, each cell dropped frames / stalls / longest
+  stall / blocking: **816 / 24 / 144 / 1,206 ms, then 541 / 0 / 0 / 0 and
+  493 / 0 / 0 / 0**, over windows of 225, 161 and 144 s (the development
+  build's one run: 141 s). So in Release the tablet's scroll holds the JS
+  thread only on the first pass, when rows mount for the first time, and not
+  at all after. The development build's 4,852 ms of blocking was the debug
+  shell's unoptimized commit (**the native commit runs on the JS thread**,
+  above). The dropped frames halve and don't vanish: in runs 2 and 3 they are
+  ticks one to three frames late (342 and 335 one frame late, 98 and 79 two),
+  none long enough to count as a stall.
+
+  The other legs, the same day and build
+  (`--staging --legs first-session,rail,search --layouts list`), against the
+  development build's one run of 2026-12-18 above. Release cells are the median
+  of three: dropped frames / stalls / longest stall / blocking, and for search
+  the answer time.
+
+  | leg                         | development build, 2026-12-18 | Release, 2026-12-21         |
+  | --------------------------- | ----------------------------- | --------------------------- |
+  | first-session               | 1,155 / 123 / 249 / 5,142 ms  | 736 / 21 / 163 / 1,458 ms   |
+  | scroll (above)              | 1,056 / 109 / 222 / 4,852 ms  | 541 / 0 / 0 / 0             |
+  | rail                        | 915 / 75 / 251 / 2,724 ms     | 1,100 / 42 / 137 / 1,094 ms |
+  | search every / topic / none | 292 / 1,146 / 740 ms          | 180 / 488 / 397 ms          |
+
+  Release takes the blocking down by 60–100% on every leg, keeps every stall
+  under 170 ms, and answers a topic search in under half a second. What a user
+  of the budget tablet still feels is the first pass: a first session holds the
+  thread for 1.3–1.6 s over its flings, in stalls of up to 165 ms, and a rail
+  toggle about 200 ms per hide/show pair. The rail's dropped frames rose because
+  its windows were longer (168–224 s against 154 s): per second it is about the
+  same, 5.2 against 5.9. The pull settled in 9.0–9.2 s each time (the first
+  settled poll, `waitForSync`). ⚠ The library is staging's seed `plus-full`, not
+  the varied one the development column read, so search matches differ in
+  number, and the search cells compare loosely. Not yet
+  read in Release: the card layout, and a varied library, which would need a
+  varied account on staging.
+
+  A first scroll run read a 362 ms stall, and three more read 134–147 ms: one run
+  is not a reading. ⚠ **A booted simulator slows the AVD.** A first tablet pass
+  calibrated at 2,402 ms against 883 ms, with only an idle iOS clone left booted
+  beside it; shut every device the leg does not use (app-drivers.md, _boot only
+  the device a leg runs on_). Read the calibration before the reading.
+
+- **⚠ Hiding the tags line loses the reading position on every native device.**
+  The native **anchor** leg's `tags` step (View options → tags none) moved the top
+  row −36 px on the Duo and the iPhone 18 Pro, −181 px on the iPhone 17 Pro, and
+  off the screen on the Pixel 8, where title lines, tag lines and the image held
+  at 0–20 px. Web holds it at 0, through `useRemeasureHoldingAnchor`
+  ([client-queries.md](./client-queries.md), _estimated vs. measured row
+  heights_); native has no counterpart and leans on FlashList's own position
+  keeping, which did not hold it here. Why is not read yet. **⏸ Deferred,
+  2026-12-21 (the owner's call).** No cause read and no fix costed. A fix would
+  be a native counterpart of the hold: snapshot the top row's link and offset
+  before the re-layout, and scroll back to it after. Before writing one, read
+  why FlashList's own position keeping lets go on this change and not on the
+  others. Untested on native, and the same exposure: another device's
+  `layout.enc` change re-lays the list out mid-read, which web's hook covers
+  ([client-queries.md](./client-queries.md), _estimated vs. measured row
+  heights_). The anchor leg's `tags` step keeps reading it, so a FlashList
+  upgrade that fixes it shows up there.
+- **The Android data leg** (1,000 links, two runs): import HTML 183 / 156 ms
+  longest, restore 250 / 192 ms, exports HTML 245 / 307, CSV 74 / 73, plain text
+  0 / 0, backup **360 / 423 ms** against 156 ms on 2026-10-24
+  ([data-lifecycle.md](./data-lifecycle.md), _readings — expo_). The AVD swapped
+  224–432 MB through it, against a development build whose native heap grew with
+  SDK 58 (424–505 MB), and swap is what slowed the exports before. A Release build
+  of SDK 58 holds 88–91 MB and barely swaps (**Android, the same comparison**,
+  above), so the backup export's rise looked like the debug shell's.
+  **A Release build confirmed it (2026-12-21).** `measure:data:android --
+--staging` on the same Pixel 8 AVD, the SDK 58 staging Release with the probe
+  (`6611c916`+dirty), signed in to staging's `plus-full`, two runs: the backup
+  export held the thread **90 / 90 ms longest, 63 / 58 ms blocking**, and
+  HTML, CSV and plain text 0 ms each. The calibration read 614 / 628 ms. That is
+  under SDK 54's 156 ms on the development build, with more to write: staging's
+  library carries the seed's preview images (2,085 items pulled), and the local
+  restore's has none. Its wall time (56 s and 27 s) is the image downloads,
+  which leave the JS thread idle. So users don't pay the rise; it lives in the
+  development build. Release still swaps on the AVD: 87–99 MB native heap with
+  29–56 MB swapped. The pulls took 28.1 s and 27.2 s. Not proven by this: an
+  SDK 54 Release reading of the same export, the strict A/B. None was taken, and
+  the SDK 54 tree would need its own probe build.
+- **Web, the same day** (React 19.1 → 19.3, Next 16.1 → 16.5), the production
+  export at 4× CPU on Chrome 159, same library, median of 3: first-session 48
+  dropped frames and scroll 7, **no long task in any of the six runs**, as on
+  2026-12-10. Anchors held at 0 px in every View options step. Search answered in
+  128 / 187 / 254 ms (`example` / `postgres` / `zqxjvk`), the views in 178 ms (a
+  list) and 200 ms (a tag). A first one-run pass read a 190 ms long task in
+  first-session; that window overlapped two simulators shutting down on the same
+  Mac, and the repeat never saw one. Keep the Mac quiet through a web window.
+- **The data leg on the Duo** (`measure:data:ios`, 1,000 links): import HTML 154 ms
+  longest / 297 ms blocking, restore 83 / 276 ms, the four exports 0–132 ms longest,
+  the restore's sync 48.6 s. Every leg is under 200 ms, so iOS 27's picker and
+  share sheet cost the data path nothing a reading shows.
+
 **Readings — the tree legs, 2026-10-28**, iOS 26.5 simulators and a Pixel 8
 emulator (Android 16), production bundle on the debug shell, `plus-worst` (109
 lists down a 100-deep chain, 100 tags), 5 toggle pairs, median of 3. Each cell
@@ -5568,7 +5965,8 @@ it needs no Google account on the AVD. It is not a test, for the same reason as
 the Chrome leg: the dump's format is a debugging surface, and a dump it no longer
 parses prints `?`. Run 2026-11-04 on the Pixel 8 AVD: all three ✓. With the field
 hidden everywhere, the views that should name the account came back `missing`, so
-the measure can fail. Recovery code has expected no username since later the same
+the measure can fail. Re-run 2026-12-18 on the Pixel 8 AVD with the hybrid sign-in proof
+(and SDK 58, Maestro 2.14): all three ✓. Recovery code has expected no username since later the same
 day. What Google Password Manager decides from these structures was
 measured by hand with a Google account signed in
 ([password-manager.md](./password-manager.md), _the Android app_).
@@ -5735,6 +6133,25 @@ the site's markup. Re-measure after a Next upgrade before digging further. Every
 render-blocking CSS (about 0.9s of mobile FCP), 613 KiB of unused JavaScript and
 legacy-JavaScript polyfills. Document latency is the local server's missing
 compression, not a finding.
+
+**After Next 16.5** (2026-12-18, the same 15 pages × 2, a fresh production build):
+best practices read **100 on all 30 runs**, so error #418 did not show. It was
+intermittent before (0–3 loads in 4), so one clean run narrows it without closing
+it. Accessibility and SEO stayed at 100 everywhere. Mobile performance read 91–98
+on every page but two:
+
+- **`/` read 62 once, with 4.2 s of blocking time**, and 95 on both re-runs
+  (`--skip-build --paths / --form mobile`). It was the first page of the run;
+  re-run an outlier before reading anything into it.
+- **`/blog/introducing-bracemark` reads 73–83, with LCP at 4.6–5.7 s, on all three
+  runs.** The LCP element is the demo video's poster, `/video/demo.poster.png`,
+  a 203 KB PNG that Lighthouse puts at 190 KiB of savings, and nothing marks it
+  for early fetch (`lcp-discovery-insight`: no `fetchpriority=high`). This is the
+  one finding the run turned up, and it is content, not the template: a compressed
+  poster, fetched early, is the fix.
+
+The four audits that fail on every page (render-blocking CSS, unused JavaScript,
+legacy JavaScript, network dependency tree) are the ones listed above.
 
 ### state today
 

@@ -1,0 +1,22 @@
+# The memory leg's flings (e2e/measure/memory-release.ts): Show All flung down
+# FLINGS times and back up as many, the render leg's 150 ms swipe over 45% of the
+# screen (render-scroll.yaml), with no probe window: a Release build carries no
+# probe, and the reading here is the app's memory afterwards, not the JS thread.
+#
+# Parameters: FLINGS.
+appId: com.bracemark.app
+---
+- repeat:
+    times: ${FLINGS}
+    commands:
+      - swipe:
+          start: 70%, 75%
+          end: 70%, 30%
+          duration: 150
+- repeat:
+    times: ${FLINGS}
+    commands:
+      - swipe:
+          start: 70%, 30%
+          end: 70%, 75%
+          duration: 150

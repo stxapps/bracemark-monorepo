@@ -18,6 +18,10 @@ export interface ReleaseReceipt {
   builtAt: string;
   checkout: { commit: string; dirty: boolean };
   mapping?: { path: string; sha256: string };
+  // `--probe`: built with EXPO_PUBLIC_MEASURE_STALLS=1, for the measure runners'
+  // `--staging` (docs/e2e.md, _the render leg_). The e2e suite never picks one up by
+  // default: the probe draws controls of its own over the app.
+  probe?: true;
 }
 
 export function assertStagingBundle(bundle: Uint8Array): void {
@@ -27,6 +31,14 @@ export function assertStagingBundle(bundle: Uint8Array): void {
   }
   if (text.includes('https://api.bracemark.com') || text.includes('http://localhost:8787')) {
     throw new Error('embedded release bundle still names a production or local API');
+  }
+}
+
+// The probe is compiled in only under EXPO_PUBLIC_MEASURE_STALLS=1, and its
+// readout's testID is the string the runners read it by (measure/native.ts).
+export function assertProbeBundle(bundle: Uint8Array): void {
+  if (!Buffer.from(bundle).toString('latin1').includes('measure-stall-reading')) {
+    throw new Error('embedded release bundle carries no stall probe (measure-stall-reading)');
   }
 }
 
@@ -117,9 +129,13 @@ export async function readReleaseReceipt(
 // build-release:staging run). Defaulting it cannot pass a wrong build — the
 // preflight below still hashes the installed app against whichever receipt this
 // returns — it only saves copying a path out of the build's output.
+//
+// A probe build (`probe: true`) is a separate line: the suite takes the newest
+// build without the probe, the measure runners' `--staging` the newest with it.
 export async function latestReleaseReceipt(
   releasesDir: string,
   platform: NativePlatform,
+  { probe = false }: { probe?: boolean } = {},
 ): Promise<string> {
   const builds = await readdir(releasesDir).catch(() => [] as string[]);
   let latest: { path: string; builtAt: string } | undefined;
@@ -129,12 +145,13 @@ export async function latestReleaseReceipt(
       .then((text) => JSON.parse(text) as Partial<ReleaseReceipt>)
       .catch(() => undefined);
     if (receipt?.platform !== platform || typeof receipt.builtAt !== 'string') continue;
+    if ((receipt.probe === true) !== probe) continue;
     if (!latest || receipt.builtAt > latest.builtAt) latest = { path, builtAt: receipt.builtAt };
   }
   if (!latest) {
     throw new Error(
-      `no staging Release receipt for ${platform} under ${releasesDir}. ` +
-        `Build one with \`npm run e2e:build:${platform}:staging\`, install the artifact it ` +
+      `no staging Release receipt for ${platform}${probe ? ' with the probe' : ''} under ${releasesDir}. ` +
+        `Build one with \`npm run e2e:build:${platform}:staging${probe ? ' -- --probe' : ''}\`, install the artifact it ` +
         'prints, and retry — or pass --release-receipt <release.json>.',
     );
   }

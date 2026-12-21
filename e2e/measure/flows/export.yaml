@@ -15,7 +15,16 @@ appId: com.bracemark.app
     id: 'export-data-open'
 # A prefix match: the radio row folds its label and hint into one accessible
 # name ("HTML bookmarks, For web browsers…"), so the label alone is no node.
+# Plain text is the last card, half below the fold on the Duo's outer screen.
+- scrollUntilVisible:
+    element: '${FORMAT_LABEL}.*'
 - tapOn: '${FORMAT_LABEL}.*'
+# ⚠ Scrolled to, not assumed on screen: on the iPhone Duo's outer screen (678 pt
+# tall) the four format cards fill the view and the button sits below the fold,
+# where a bare tapOn finds no element (2026-12-18). A no-op where it shows.
+- scrollUntilVisible:
+    element:
+      id: 'export-data-submit'
 - tapOn:
     id: 'export-data-submit'
 # The view presents the sheet once per finished run, and the receipt paints a

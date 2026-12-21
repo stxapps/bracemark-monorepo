@@ -16,6 +16,9 @@
 #
 # Parameters: LIST_ROW, TAG_ROW — each section's first row, by id; E2E_WIDTH —
 # `wide` or `narrow`, for open-links-navigation.yaml's branch.
+# PROBE — `0` for a build with no stall probe (memory-release.ts drives Release
+# builds): the drawer's close is then waited on by its own Show All row going,
+# where the render leg waits on the probe's control that the drawer covered.
 appId: com.bracemark.app
 ---
 - runFlow:
@@ -77,9 +80,21 @@ appId: com.bracemark.app
       # The scrim, right of the drawer: a tap there closes it.
       - tapOn:
           point: 95%, 50%
-- extendedWaitUntil:
-    visible:
-      id: 'measure-begin-scroll'
-    timeout: 10000
+- runFlow:
+    when:
+      true: ${typeof PROBE === 'undefined' || PROBE !== '0'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: 'measure-begin-scroll'
+          timeout: 10000
+- runFlow:
+    when:
+      true: ${typeof PROBE !== 'undefined' && PROBE === '0' && E2E_WIDTH !== 'wide'}
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: 'links-nav-all'
+          timeout: 10000
 - waitForAnimationToEnd:
     timeout: 5000

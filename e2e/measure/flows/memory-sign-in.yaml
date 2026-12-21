@@ -1,0 +1,102 @@
+# The memory leg's sign-in (e2e/measure/memory-release.ts), ending on Settings →
+# Data like sign-in-settle.yaml, but submitted from the keyboard's Return key.
+#
+# ⚠ WHY NOT subflows/sign-in.yaml: the memory leg drives an OLDER Release build
+# beside the current one, and the suite's flows follow the current app only. They
+# put the keyboard away by tapping `auth-screen-title` (dismiss-keyboard.yaml),
+# a testID the SDK 58 move added. An SDK 54 build has no such node, and its
+# sign-in failed there (2026-12-18). The password field's `returnKeyType="go"`
+# with `onSubmitEditing={submit}` is in both, so Return submits the form with no
+# keyboard to dismiss and no submit button to reach.
+#
+# Parameters: USERNAME, PASSWORD, E2E_WIDTH (open-settings.yaml's branch),
+# E2E_BUILD_VARIANT (`release`, set by the runner).
+appId: com.bracemark.app
+---
+- runFlow:
+    file: ../../mobile/flows/subflows/cold-launch.yaml
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 60000
+- tapOn: 'Sign in'
+- extendedWaitUntil:
+    visible:
+      id: 'sign-in-username'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'sign-in-username'
+- inputText: ${USERNAME}
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'sign-in-password'
+- inputText: ${PASSWORD}
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'sign-in-username'
+    text: ${USERNAME}
+- pressKey: Enter
+
+# ⚠ The AutoFill "Save Password?" sheet rises over the links screen a few seconds
+# after the submit, once the decrypt is done, and while it is up Maestro sees the
+# sheet, not the app. subflows/sign-in.yaml's five quick checks were spent in six
+# seconds, before it rose, and the wait below then sat out five minutes behind it
+# (2026-12-18, the first memory run). So keep putting it away, every few seconds,
+# for as long as the sign-in takes. On Android it is Google Password Manager's
+# "Save password to Google?" sheet, on a device with a Google account (the Lenovo
+# tablet, 2026-12-21: the wait sat behind it until a person dismissed it). Back,
+# not a button, as account-view-focus.yaml does: after one "Not now" for this
+# app, Google's next sheet offers "Never" in its place, which must not be pressed.
+- repeat:
+    times: 40
+    while:
+      notVisible:
+        id: 'links-screen'
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn:
+                text: 'Not Now'
+                optional: true
+      - runFlow:
+          when:
+            platform: Android
+            visible: 'Save password.*'
+          commands:
+            - pressKey: back
+      - extendedWaitUntil:
+          visible:
+            id: 'links-screen'
+          timeout: 3000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'links-screen'
+    timeout: 300000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: 'Not Now'
+          optional: true
+- runFlow:
+    when:
+      platform: Android
+      visible: 'Save password.*'
+    commands:
+      - pressKey: back
+
+- runFlow:
+    file: ../../mobile/flows/subflows/open-settings.yaml
+    env:
+      SECTION: data
+- extendedWaitUntil:
+    visible:
+      id: 'export-data-open'
+    timeout: 10000

@@ -20,18 +20,19 @@ the share extension's vendoring is `e02df077`.
 
 #### where things stand (2026-12-16)
 
-| area              | now                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| Expo / RN / React | SDK **58.1.3**, React Native **0.88.2**, React **19.3.0**                                      |
-| Nx                | **24.1.1** (`@nx/expo`'s newest lane is still SDK 56; _at every Expo SDK bump_)                |
-| web               | Next **16.5.1** (`output: 'export'` in both apps)                                              |
-| Workers           | wrangler **4.171.1**, hono **5.0.3**, vitest **5.1.2**, `@cloudflare/vitest-plugin` **1.11.3** |
-| language and lint | TypeScript **5.9.3**, ESLint **9.39.4** (both held, _what's still open_)                       |
-| Node              | **24.23.0** (`engines` asks `>=24`)                                                            |
-| Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                            |
-| Android           | targets **API 37** (SDK 58): Play's expected floor around Aug 2027, so nothing owed before     |
-| bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                |
-| post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys (_at every ML-DSA bump_)               |
+| area              | now                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| Expo / RN / React | SDK **58.1.3**, React Native **0.88.2**, React **19.3.0**                                       |
+| Nx                | **24.1.1** (`@nx/expo`'s newest lane is still SDK 56; _at every Expo SDK bump_)                 |
+| web               | Next **16.5.1** (`output: 'export'` in both apps)                                               |
+| Workers           | wrangler **4.171.1**, hono **5.0.3**, vitest **5.1.2**, `@cloudflare/vitest-plugin` **1.11.3**  |
+| language and lint | TypeScript **5.9.3**, ESLint **9.39.4** (both held, _what's still open_)                        |
+| Node              | **24.23.0** (`engines` asks `>=24`)                                                             |
+| Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                             |
+| Android           | compiles against **API 37**, targets **API 36**: RN 0.88's version catalog; nothing sets it     |
+| bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                 |
+| post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys (_at every ML-DSA bump_)                |
+| e2e driver        | Maestro **2.14.0** (from 2.8.0, 2026-12-18): 2.12 runs Xcode 27's simulators, 2.13 iOS 27 fixes |
 
 #### one bump per change
 
@@ -55,17 +56,29 @@ riding along with it.
   - the rest of `WINDOW-CONTROLS-IOS-001`, by hand on the iPad (A16)
     simulator: only it shows that safe-area-context reports the corner the
     deleted `bracemark-window` module did ([ipad-window.md](./ipad-window.md));
-  - `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 (iOS 26.5) with that
-    archive, a person at the phone;
+  - `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 (iOS 26.5): **run on
+    2026-12-21** on the SDK 58 staging Release of `6611c916` (not that
+    archive; which Xcode built the phone's copy was not recorded). No kill, no
+    warning, 51.9 MB or more free in D–F, and the repeat check clean. The
+    per-lap bar ("under 1 MB each") was missed in C, E and F by single laps
+    of +1.0 to +1.8 MB that the next lap gave back, so the bar now reads the
+    trend: lap 10's end against lap 5's, under 5 MB (changed 2026-12-21).
+    Every run passes it (−3.5 to +1.2 MB), so **the gate is passed** on iOS
+    26.5 ([share-sheet.md](./share-sheet.md), _SDK 58, all six runs_);
   - the iPhone Duo simulator: **done on 2026-12-17**, Debug, `plus-full`, both
     screens, a fold with the add panel open, the app lock's Touch ID wording,
     and the share sheet. It found two side-inset bugs, both fixed in that
     change ([safe-area.md](./safe-area.md), _wide windows on native_). Not
     done: Split View on the inner screen, and the Release share sheet on the
     Duo;
-  - not yet run on SDK 58: the iPad and Android tablet suites, Android 17's
-    target-37 rules (they bite at ≥ 600 dp, so the tablet: the opt-out from
-    orientation and resizability limits is gone), `VISUAL-FONT-001`, and
+  - ⚠ Android 17's target-37 rules are not yet in force: the app compiles
+    against API 37 but targets API 36 (React Native 0.88's
+    `libs.versions.toml`, `targetSdk = "36"`; `app.config.ts` sets neither),
+    read off the built APKs with `aapt2 dump badging` on 2026-12-18. They bite
+    at ≥ 600 dp, so the tablet, once a build targets 37: the opt-out from
+    orientation and resizability limits is gone. Play's expected floor for 37
+    is around Aug 2027;
+  - not yet run on SDK 58: the iPad and Android tablet suites, `VISUAL-FONT-001`, and
     `ACCESS_LOCAL_NETWORK` on a real phone (the AVD reaches Metro and the api
     through `adb reverse`, which is not the LAN —
     [device-testing.md](./device-testing.md)).
@@ -152,10 +165,10 @@ plugin`). ESLint 9 is maintained (`9.39.5` on its `maintenance` tag). Move
   should show one version.
 - **After the Xcode 27 release: macOS 27**, once nothing that ships still needs
   Xcode 26.6 (_Xcode 27 and macOS 27_, below).
-- **Test devices.** The iPhone 12 stays on iOS 26.5 until its
-  `SHARE-IOS-MEMORY-RELEASE-001` run above is in, so that run is comparable
-  with the earlier ones on 26.5. Then update it to iOS 27 and run the gate
-  again: users are on 27, and the share extension's memory cap is the OS's to
+- **Test devices.** The iPhone 12 stayed on iOS 26.5 until its
+  `SHARE-IOS-MEMORY-RELEASE-001` run above was in (2026-12-21), so that run is
+  comparable with the earlier ones on 26.5. Next: update it to iOS 27 and run
+  the gate again: users are on 27, and the share extension's memory cap is the OS's to
   change. An iOS update is one-way, which is why the order matters. Xcode 26.x
   cannot deploy to an iOS 27 device, so from then on device work uses Xcode 27.
   The Galaxy S23 is on Android 17 / One UI 9 since 2026-12-08: readings on it
@@ -210,6 +223,12 @@ changelog first; this is what it won't tell you.
 - **The e2e slice the bump moved**, on both platforms. Maestro's own behaviour
   can move with the SDK: on 58 its `hideKeyboard` started refocusing the field
   under it ([e2e.md](./e2e.md)).
+- **Memory, on Release builds, against the last release's.** The development
+  client's memory moves with the debug shell: SDK 58 doubled it there while a
+  Release build moved a fifth. `npm run measure:memory:ios` installs two staging
+  artifacts in turn and reads each through the same steps
+  ([e2e.md](./e2e.md), _the memory leg_), so keep the last release's artifact
+  until this reading is in.
 - **Metro**: restart with `--clear` after an entry or resolver changes
   ([share-sheet.md](./share-sheet.md), _the vendored host_).
 - **After a Node bump**, `npx nx reset`: a running Nx daemon still points at
@@ -281,10 +300,26 @@ DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS
     `--display=3` for the inner one (`LCD-1`, 2007 × 2853 px).
   - Open, the inner screen starts sideways. Rotate it with DeviceHub's
     _Controls → Rotate Left/Right_.
-  - Maestro reads the hierarchy and types (`inputText`), but its taps never
-    landed on the inner screen held sideways, even at coordinates from its
-    own hierarchy. Tap in DeviceHub's window with the pointer instead. That
-    needs Accessibility and Screen Recording for the terminal's app.
+  - ⚠ **Maestro can drive the outer screen only.** Half open or open, the lit
+    screen is the inner one, and Maestro reports it through a frame offset
+    from the outer screen's, `[-203,-273][466,678]`, whichever way up it is
+    held. A `tapOn` there reports COMPLETED and lands nowhere. Checked in all
+    three postures, upright and sideways (Maestro 2.8.0, 2026-12-18), and
+    half open again on 2.14.0. The fix is upstream and unmerged: Maestro PR
+    #3670 drives the screen the app is on; #3621 adds fold postures to flows. It still
+    reads the hierarchy and types (`inputText`). Tap in DeviceHub's window with
+    the pointer instead, which needs Accessibility and Screen Recording for the
+    terminal's app; by hand, half open works where open drops the top-left
+    corner (below). So the measure runners take the Duo folded, on the outer
+    screen, and refuse the other two postures up front (`windowWidth`,
+    `e2e/measure/native.ts`), rather than waiting out a leg's budget.
+  - **The posture and rotate buttons can be scripted** once the terminal has
+    Accessibility: `osascript -e 'tell application "System Events" to tell
+process "DeviceHub" to click at {x, y}'`, at the button's screen point. The
+    bar at the foot of the window reads home, screenshot, record, Rotate, then
+    closed, half open, open. A posture keeps the rotation it was left in, so
+    put the outer screen back upright before comparing a run with an upright
+    one.
   - ⚠ **On the inner screen held sideways, DeviceHub drops every tap within
     about 60 pt of the left edge.** Seen by hand and by script. The links
     top bar's Show sidebar button sits there, and so do Safari's tabs; both

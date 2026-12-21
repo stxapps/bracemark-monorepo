@@ -89,6 +89,8 @@
     "measure:render:web": "nx measure:render:web @stxapps/e2e",
     "measure:render:ios": "nx measure:render:mobile @stxapps/e2e --platform ios",
     "measure:render:android": "nx measure:render:mobile @stxapps/e2e --platform android",
+    "measure:memory:ios": "nx measure:memory:release @stxapps/e2e --platform ios",
+    "measure:memory:android": "nx measure:memory:release @stxapps/e2e --platform android",
     "measure:password-manager": "nx measure:password-manager @stxapps/e2e",
     "measure:autofill:android": "nx measure:autofill:android @stxapps/e2e",
     "measure:sync": "nx measure:sync @stxapps/e2e",

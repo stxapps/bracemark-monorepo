@@ -6,17 +6,23 @@ import { type Page } from '@playwright/test';
 
 import { MEASURE_OUTPUT, profileDir } from '../paths';
 import { type NativePlatform } from '../runner/cli';
-import { deviceWidth, resolveDevice } from '../runner/device';
+import { resolveDevice } from '../runner/device';
 import { countAppRows } from '../runner/device-files';
-import { boxOf, findNodes, parseHierarchy } from '../runner/hierarchy';
+import { boxOf, findNodes, parseHierarchy, screenBox } from '../runner/hierarchy';
 import { createRunId, maestroHierarchy, writeJson } from '../runner/lib';
+import { type ReleaseReceipt } from '../runner/release-artifact';
 import { assertOriginOwnedByRepo } from '../runner/stack';
 import { type E2EWidth } from '../runner/width';
 import { type Credentials as AccountCredentials } from '../web/fixtures/account';
 import { API_URL, WEB_URL } from '../web/fixtures/env';
 import { launchApp } from '../web/fixtures/launch';
 import { grantPlusAndLoad } from '../web/fixtures/plan';
-import { type BlankVideoReading, readBlankBands, recordSimulator } from './blank-video';
+import {
+  type BlankVideoReading,
+  readBlankBands,
+  recordSimulator,
+  simulatorDisplay,
+} from './blank-video';
 import { printSummary, startProfile } from './hermes-profile';
 import { type OptionPreset, parseOptionPreset, PRESET_TITLE_LINES } from './layout-presets';
 import { type LibraryData, parseLibraryData, writeSplitBackups } from './library';
@@ -24,20 +30,24 @@ import { formatMemory, type MemoryReading, readMemory } from './memory';
 import {
   APP_ID,
   assertInstalled,
+  assertStagingProbeBuild,
   checkout,
   describeDevice,
+  describeReceipt,
   flow,
   holdRefreshRate,
   printTable,
   readProbe,
   reversePorts,
   seconds,
+  seedCredentials,
   signInByAdb,
   type StallCalibration,
   type StallReading,
   startMetro,
   typeByAdb,
   waitForSync,
+  windowWidth,
 } from './native';
 import {
   assertLibraryLinks,
@@ -80,7 +90,14 @@ import {
 // list — then pulled by the device and left to come to rest before anything is
 // measured: a sync still running writes `items` rows the whole time, and every
 // live read on screen re-runs on them. `--release` drives an installed Release
-// build instead of Metro's bundle (docs/e2e.md, _the render leg_). First, per
+// build instead of Metro's bundle (docs/e2e.md, _the render leg_). `--staging`
+// drives an installed staging Release build that carries the probe
+// (`npm run e2e:build:<platform>:staging -- --probe`): no local stack, no
+// restore — it signs in to the seed account that already exists on staging
+// (`plus-<library>`), so nothing is pushed into the deployed tier, and the
+// library, its data and its display options are whatever that account holds.
+// It is how an Android Release build is read at all: one can't reach the local
+// stack (docs/env-files.md, _bracemark-expo_: Android refuses cleartext). First, per
 // layout, the one leg that is NOT at rest:
 //
 //   first-session  per run, a WIPED sign-in to the account (flows/sign-in-settle.yaml
@@ -201,8 +218,14 @@ interface Options {
   profile: boolean;
   // Drive an installed Release build instead of Metro's bundle on the development
   // client: the only reading of absolute smoothness (docs/e2e.md, _the render
-  // leg_). The build has to carry the probe and the local api; no runner makes it.
+  // leg_). On its own the build has to carry the probe and the local api, and no
+  // runner makes it; with `staging` it is a probe build from build-release:staging.
   release: boolean;
+  // `--staging`: the installed build is a staging Release with the probe, checked
+  // against its receipt (`releaseReceipt`, or the newest probe receipt), and the
+  // account is the seed one on staging instead of a restored one.
+  staging: boolean;
+  releaseReceipt?: string;
   // A screen recording of each scroll window, read for blank space (blank-video.ts).
   // iOS simulator only so far; the encoder shares the Mac's CPU with the simulator,
   // so a recorded window's dropped frames are not comparable with an unrecorded one's.
@@ -266,6 +289,9 @@ function parseOptions(argv: string[]): ParsedOptions {
   let repeat = 3;
   let profile = false;
   let release = false;
+  let staging = false;
+  let releaseReceipt: string | undefined;
+  let presetGiven = false;
   let record = false;
   const count = (arg: string, raw: string) => {
     const n = Number(raw.replaceAll('_', ''));
@@ -291,8 +317,10 @@ function parseOptions(argv: string[]): ParsedOptions {
     } else if (arg === '--data') {
       data = parseLibraryData(value());
       dataGiven = true;
-    } else if (arg === '--options') preset = parseOptionPreset(value());
-    else if (arg === '--legs') legs = parseLegs(value());
+    } else if (arg === '--options') {
+      preset = parseOptionPreset(value());
+      presetGiven = true;
+    } else if (arg === '--legs') legs = parseLegs(value());
     else if (arg === '--layouts') {
       const names = value().split(',');
       const unknown = names.find((name) => !(name in LAYOUTS));
@@ -303,6 +331,8 @@ function parseOptions(argv: string[]): ParsedOptions {
     else if (arg === '--repeat') repeat = count(arg, value());
     else if (arg === '--profile') profile = true;
     else if (arg === '--release') release = true;
+    else if (arg === '--staging') staging = true;
+    else if (arg === '--release-receipt') releaseReceipt = value();
     else if (arg === '--record') record = true;
     else throw new Error(`unknown option ${arg}`);
   }
@@ -315,6 +345,21 @@ function parseOptions(argv: string[]): ParsedOptions {
   assertLibraryLinks(library, linksGiven, dataGiven);
   if (record && platform !== 'ios') {
     throw new Error('--record reads an iOS simulator recording; Android has no reader yet');
+  }
+  if (releaseReceipt && !staging) throw new Error('--release-receipt goes with --staging');
+  if (staging) {
+    // Nothing is restored on staging, so nothing a restore would shape can be asked for.
+    if (linksGiven || dataGiven || presetGiven) {
+      throw new Error(
+        '--staging reads the staging seed account as it stands: --links, --data and ' +
+          '--options shape a restore, and a --staging run restores nothing',
+      );
+    }
+    if (legs.includes('late-previews')) {
+      throw new Error('--staging: late-previews restores accounts of its own; leave it out');
+    }
+    release = true;
+    data = 'seed';
   }
   if (release && profile)
     throw new Error('--profile needs Metro, which a --release run has none of');
@@ -332,6 +377,8 @@ function parseOptions(argv: string[]): ParsedOptions {
     repeat,
     profile,
     release,
+    staging,
+    ...(releaseReceipt ? { releaseReceipt } : {}),
     record,
   };
 }
@@ -342,23 +389,28 @@ async function main(): Promise<void> {
     ...parsed,
     deviceId: await resolveDevice(parsed.platform, parsed.deviceId),
   };
-  await assertOriginOwnedByRepo(API_URL, 'bracemark-api', { required: true });
-  await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
-  await assertInstalled(options);
-  if (options.platform === 'android') await reversePorts(options.deviceId);
+  const runId = createRunId(`measure-render-mobile${options.staging ? '-staging' : ''}`);
+  const runDir = join(MEASURE_OUTPUT, runId);
+  await mkdir(runDir, { recursive: true });
+  let receipt: ReleaseReceipt | undefined;
+  if (options.staging) {
+    receipt = await assertStagingProbeBuild(options, runDir, options.releaseReceipt);
+  } else {
+    await assertOriginOwnedByRepo(API_URL, 'bracemark-api', { required: true });
+    await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
+    await assertInstalled(options);
+    if (options.platform === 'android') await reversePorts(options.deviceId);
+  }
   // The probe reads the display's frame rate when the display slows down
   // (native.ts, `holdRefreshRate`), so an Android run holds it at its highest.
   const refresh =
     options.platform === 'android' ? await holdRefreshRate(options.deviceId) : undefined;
   if (refresh) console.log(`display held at ${refresh.hz} Hz for the run`);
-  const width = await deviceWidth(options.platform, options.deviceId);
+  const width = await windowWidth(options);
+  console.log(`window: ${width}`);
   if (width !== 'wide') {
     console.log('a narrow window: the rail is a drawer here, so the rail leg is skipped');
   }
-
-  const runId = createRunId('measure-render-mobile');
-  const runDir = join(MEASURE_OUTPUT, runId);
-  await mkdir(runDir, { recursive: true });
 
   const metro = options.release
     ? { stop: async () => undefined }
@@ -373,7 +425,12 @@ async function main(): Promise<void> {
     }
     // late-previews restores accounts of its own, so a run of it alone stops here.
     const others = options.legs.filter((leg) => leg !== 'late-previews');
-    const credentials = others.length > 0 ? await restoreLibrary(runDir, options) : undefined;
+    const credentials =
+      others.length === 0
+        ? undefined
+        : options.staging
+          ? await seedCredentials(`plus-${options.library}`)
+          : await restoreLibrary(runDir, options);
     if (credentials && options.legs.includes('first-session')) {
       for (const layout of options.layouts) {
         runs.push(...(await measureFirstSessions(runDir, credentials, layout, width, options)));
@@ -420,15 +477,24 @@ async function main(): Promise<void> {
     device,
     width,
     refreshHz: refresh?.hz ?? null,
-    bundle: options.release
-      ? 'the Release build the device has installed'
-      : options.profile
-        ? 'production (--no-dev, unminified) on the development client, PROFILED'
-        : 'production (--no-dev --minify) on the development client',
+    bundle: receipt
+      ? describeReceipt(receipt)
+      : options.release
+        ? 'the Release build the device has installed'
+        : options.profile
+          ? 'production (--no-dev, unminified) on the development client, PROFILED'
+          : 'production (--no-dev --minify) on the development client',
+    environment: options.staging ? 'staging' : 'local',
     library: options.library,
-    links: options.library === 'full' ? options.links : null,
-    data: options.library === 'full' ? options.data : null,
-    options: options.preset,
+    // A --staging run restores nothing: the seed account on staging is read as it
+    // stands, its size, data and display options included.
+    links: options.library === 'full' && !options.staging ? options.links : null,
+    data: options.staging
+      ? 'the staging seed account'
+      : options.library === 'full'
+        ? options.data
+        : null,
+    options: options.staging ? 'the staging seed account’s own' : options.preset,
     flings: options.flings,
     toggles: options.toggles,
     checkout: tree,
@@ -475,9 +541,8 @@ async function signInSettled(
       E2E_WIDTH: width,
     });
   }
-  const started = Date.now();
-  await waitForSync(options);
-  console.log(`  (pulled in ${seconds(Date.now() - started)} — not probed)`);
+  const pulledMs = await waitForSync(options);
+  console.log(`  (pulled in ${seconds(pulledMs)}, seen settled — not probed)`);
   await flow('close-settings.yaml', options);
   // `--data live` and `--data hosts`: the device's extraction mode checked, and set,
   // through the real control (flows/render-extraction-all.yaml). Under `hosts` the
@@ -760,17 +825,58 @@ async function scrollFlow(label: 'scroll' | 'first-session', options: Options): 
 
 // A scroll window under a screen recording when the run asks for one, read for
 // blank bands once it is written (blank-video.ts). The list's band of the screen
-// is below the topbar and above the FAB; the probe's readout and controls sit
-// over its lower leading corner and are masked (measured off an iPhone 17 Pro
-// recording, 2026-12-06: x to 45%, y 57–82%). A band is 15% of the screen —
-// more than a row's height, so a short row's flat margins either side of its ⋯
-// in the masked strip can't make one.
+// is below the topbar and above the FAB. A band is 15% of the screen — more than
+// a row's height, so a short row's flat margins either side of its ⋯ in the
+// masked strip can't make one.
+//
+// The probe's readout and controls sit over the band's lower leading corner and
+// are masked. ⚠ THE MASK IS READ OFF THE SCREEN, NOT FIXED. It was fixed at what
+// an iPhone 17 Pro recording showed (2026-12-06: x to 45%, y 57–82%), but the
+// probe is placed in points from the bottom (`bottom-36`, measure-probe.tsx), so
+// on a shorter screen it sits higher: on the iPhone Duo's outer screen (678 pt
+// against 874) the readout's top rows fell outside that mask, where their text
+// would break every pixel row and hide a blank band behind it. So each window
+// takes the probe's own boxes from the hierarchy, padded upward because the
+// readout grows upward as a reading wraps, and falls back to the measured one.
 const BLANK_BAND = {
   top: 0.14,
   bottom: 0.86,
   minBand: 0.15,
   mask: { right: 0.47, top: 0.57, bottom: 0.82 },
 };
+
+// The band's mask and its trailing edge, off this screen: the probe's own boxes
+// and the list's (`links-list`), as fractions of the screen.
+async function screenBand(
+  options: Options,
+): Promise<Pick<Parameters<typeof readBlankBands>[1], 'mask' | 'right'>> {
+  const root = parseHierarchy(await maestroHierarchy(options));
+  const screen = screenBox(root);
+  const width = screen.right - screen.left;
+  const height = screen.bottom - screen.top;
+  const probe = findNodes(root, (attributes) => {
+    const id = attributes['resource-id'] ?? '';
+    return (
+      id === 'measure-stall-reading' || id === 'measure-end' || id.startsWith('measure-begin-')
+    );
+  }).map(boxOf);
+  const list = findNodes(root, (attributes) => attributes['resource-id'] === 'links-list').map(
+    boxOf,
+  );
+  const right = list.length ? Math.min(1, (list[0].right - screen.left) / width) : undefined;
+  if (probe.length === 0) return { mask: BLANK_BAND.mask, right };
+  const probeRight = Math.max(...probe.map((box) => box.right)) - screen.left;
+  const probeTop = Math.min(...probe.map((box) => box.top)) - screen.top;
+  const probeBottom = Math.max(...probe.map((box) => box.bottom)) - screen.top;
+  return {
+    right,
+    mask: {
+      right: Math.min(1, probeRight / width + 0.03),
+      top: Math.max(0, probeTop / height - 0.08),
+      bottom: Math.min(1, probeBottom / height + 0.02),
+    },
+  };
+}
 
 async function recorded(
   runDir: string,
@@ -782,18 +888,27 @@ async function recorded(
     await run();
     return undefined;
   }
-  const recording = await recordSimulator(options.deviceId, join(runDir, `${name}.mp4`));
+  const [display, band] = [await simulatorDisplay(options.deviceId), await screenBand(options)];
+  const recording = await recordSimulator(options.deviceId, join(runDir, `${name}.mp4`), display);
   try {
     await run();
   } finally {
     await recording.stop();
   }
-  const blank = await readBlankBands(recording.file, BLANK_BAND);
+  const blank = await readBlankBands(recording.file, { ...BLANK_BAND, ...band });
+  const mask = band.mask ?? BLANK_BAND.mask;
   console.log(
     `  blank bands in ${blank.blankFrames}/${blank.frames} frames, tallest ${blank.worstBandPct}% ` +
-      `of the screen${blank.worstStill ? ` (${blank.worstStill})` : ''}`,
+      `of the screen${blank.worstStill ? ` (${blank.worstStill})` : ''}` +
+      `${display ? ` — display ${display}` : ''}, mask x<${pct(mask.right)} ` +
+      `y ${pct(mask.top)}–${pct(mask.bottom)}` +
+      `${band.right === undefined ? '' : `, list x<${pct(band.right)}`}`,
   );
   return blank;
+}
+
+function pct(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`;
 }
 
 // The first-session leg (header), per run: a wiped sign-in, the pull waited out

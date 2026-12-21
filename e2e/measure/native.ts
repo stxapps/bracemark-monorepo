@@ -1,14 +1,23 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { E2E_ROOT } from '../paths';
 import { type NativePlatform } from '../runner/cli';
-import { findNodes, parseHierarchy } from '../runner/hierarchy';
+import { deviceWidth } from '../runner/device';
+import { findNodes, parseHierarchy, screenBox } from '../runner/hierarchy';
 import { maestro, maestroHierarchy } from '../runner/lib';
 import { capture } from '../runner/process';
+import {
+  assertInstalledRelease,
+  latestReleaseReceipt,
+  type ReleaseReceipt,
+} from '../runner/release-artifact';
 import { assertPortFree } from '../runner/stack';
+import { type E2EWidth, widthOf } from '../runner/width';
 import { API_URL, SITE_URL } from '../web/fixtures/env';
+import { simulatorDisplay } from './blank-video';
 
 // What the native measurement runners share — measure/data-mobile.ts (the data
 // path) and measure/render-mobile.ts (the links list): the bundle they measure,
@@ -33,6 +42,11 @@ import { API_URL, SITE_URL } from '../web/fixtures/env';
 // unoptimized. A leg dominated by commits (the render leg's scroll and rail)
 // therefore reads high against a release build; the data path, which is
 // interpreted JS, barely moves. Compare runs with runs on one build.
+//
+// `--staging` (the render and data legs) is the exception that does not push: a
+// staging Release build with the probe (build-release:staging `--probe`), signed
+// in to a seed account that already exists on staging, with nothing restored and
+// no import run (assertStagingProbeBuild, below).
 //
 // ⚠ `--no-dev` MAKES METRO LOAD `.env.production`, which names the PRODUCTION
 // api. The origins are pinned in Metro's own environment (an exported variable
@@ -186,9 +200,18 @@ export async function readProbe(
 // The Data card settled: nothing waiting and "Last synced", three polls in a row
 // — seed/steps.ts `waitForSync`'s rule, for its reason (either half can read
 // settled for a moment before the first live read lands).
-export async function waitForSync(options: DeviceOptions): Promise<void> {
-  const deadline = Date.now() + SYNC_TIMEOUT_MS;
+// Resolves with how long the sync took to be SEEN settled: from the call to the
+// return of the first poll in the settled run, so an upper bound one poll late.
+// ⚠ Not the time to the last of the three: each poll is a Maestro hierarchy dump,
+// 8–12 s apiece on an iOS simulator with a 1,000-link list mounted, so the
+// confirmation alone is ~35–45 s whatever the sync did. On 2026-12-21 that was
+// the whole iOS 26.5 "pull" (its sync cycle took 10 s) and most of iOS 27's
+// (docs/e2e.md, **the sign-in pull is slower on iOS 27**).
+export async function waitForSync(options: DeviceOptions): Promise<number> {
+  const started = Date.now();
+  const deadline = started + SYNC_TIMEOUT_MS;
   let settled = 0;
+  let settledAt = 0;
   let lastReport = '';
   let offScreen = 0;
   while (Date.now() < deadline) {
@@ -213,7 +236,8 @@ export async function waitForSync(options: DeviceOptions): Promise<void> {
     const pending = texts.find((text) => /\d+ changes? waiting to sync/.test(text));
     const synced = texts.some((text) => /Last synced/.test(text));
     if (!pending && synced) {
-      if (++settled >= SETTLED_POLLS) return;
+      if (settled === 0) settledAt = Date.now();
+      if (++settled >= SETTLED_POLLS) return settledAt - started;
     } else {
       settled = 0;
       const report = pending?.match(/\d+ changes? waiting to sync/)?.[0] ?? 'syncing';
@@ -380,6 +404,35 @@ export async function holdRefreshRate(
   };
 }
 
+// The width the app is laid out at, for a measure run — and, on the iPhone Duo,
+// the refusal of a posture Maestro cannot drive.
+//
+// runner/device.ts reads a simulator's width from its device type, which names
+// one screen. ⚠ THE iPHONE DUO HAS TWO, and Maestro can drive only the outer.
+// Half open or open, the lit screen is the inner one (669 × 951 pt), and Maestro
+// reports it through a frame offset from the outer screen's — `[-203,-273]
+// [466,678]` — whichever way up it is held: a `tapOn` reports COMPLETED and
+// lands nowhere, so a leg would wait out its whole budget on a view that never
+// opened. Checked in all three postures, upright and sideways (Xcode 27.2,
+// Maestro 2.8.0, 2026-12-18). A tap by hand in DeviceHub does land there. So a
+// multi-screen simulator is measured folded, on the outer screen (466 pt,
+// narrow), and refused otherwise. Every other device keeps runner/device.ts's
+// upright width.
+export async function windowWidth(options: DeviceOptions): Promise<E2EWidth> {
+  if (options.platform === 'ios' && (await simulatorDisplay(options.deviceId)) !== undefined) {
+    const screen = screenBox(parseHierarchy(await maestroHierarchy(options)));
+    if (screen.left < 0 || screen.top < 0) {
+      throw new Error(
+        `Maestro sees this simulator’s lit screen at an offset frame (${screen.left},${screen.top}), ` +
+          'which is the iPhone Duo half open or open: its taps would land nowhere. Fold it ' +
+          'closed (the first posture button at the foot of DeviceHub’s window) and re-run',
+      );
+    }
+    return widthOf(screen.right - screen.left);
+  }
+  return deviceWidth(options.platform, options.deviceId);
+}
+
 export async function describeDevice(options: DeviceOptions): Promise<string> {
   if (options.platform === 'android') {
     const model = await capture('adb', [
@@ -401,6 +454,83 @@ export async function describeDevice(options: DeviceOptions): Promise<string> {
   const list = await capture('xcrun', ['simctl', 'list', 'devices']);
   const line = list.stdout.split('\n').find((entry) => entry.includes(options.deviceId));
   return `${line?.trim() ?? options.deviceId} (simulator)`;
+}
+
+// A seed account's sign-in, from the gitignored e2e/credentials/accounts.json
+// (docs/e2e.md, _seeding a dev account_), for the runners that sign in to an
+// account that already exists instead of restoring one: the seed accounts exist
+// on staging with the same passwords. Nothing here prints one.
+export async function seedCredentials(
+  key: string,
+): Promise<{ username: string; password: string }> {
+  const accounts = JSON.parse(
+    await readFile(join(E2E_ROOT, 'credentials', 'accounts.json'), 'utf8'),
+  ) as { key: string; username: string; password: string }[];
+  const account = accounts.find((entry) => entry.key === key);
+  if (!account) throw new Error(`no seed account ${key} in e2e/credentials/accounts.json`);
+  return { username: account.username, password: account.password };
+}
+
+// Where the installed app lives, for assertInstalledRelease to hash: the
+// simulator's app bundle, or the base APK's path on the Android device.
+export async function installedAppPath(options: DeviceOptions): Promise<string> {
+  if (options.platform === 'ios') {
+    const container = await capture(
+      'xcrun',
+      ['simctl', 'get_app_container', options.deviceId, APP_ID, 'app'],
+      { allowFailure: true },
+    );
+    const path = container.stdout.trim();
+    if (!path) throw new Error(`${APP_ID} is not installed on ${options.deviceId}`);
+    return path;
+  }
+  const path = (
+    await capture('adb', ['-s', options.deviceId, 'shell', 'pm', 'path', APP_ID], {
+      allowFailure: true,
+    })
+  ).stdout
+    .trim()
+    .split(/\r?\n/)[0];
+  if (!path?.startsWith('package:')) {
+    throw new Error(`${APP_ID} is not installed on ${options.deviceId}`);
+  }
+  return path.replace(/^package:/, '');
+}
+
+// `--staging`'s preflight, the render and data legs' both: the installed app
+// hashed against a probe build's receipt (`receiptPath`, or the newest one under
+// .artifacts/releases), as the suite's staging run checks its own, so a wrong
+// build fails here and not in the first window.
+export async function assertStagingProbeBuild(
+  options: DeviceOptions,
+  workDir: string,
+  receiptPath?: string,
+): Promise<ReleaseReceipt> {
+  const path =
+    receiptPath ??
+    (await latestReleaseReceipt(join(E2E_ROOT, '.artifacts', 'releases'), options.platform, {
+      probe: true,
+    }));
+  console.log(`staging Release receipt: ${path}`);
+  const receipt = await assertInstalledRelease({
+    receiptPath: path,
+    platform: options.platform,
+    deviceId: options.deviceId,
+    installPath: await installedAppPath(options),
+    workDir,
+  });
+  if (!receipt.probe) {
+    throw new Error(
+      `${path} is a build without the probe: \`npm run e2e:build:${options.platform}:staging -- --probe\``,
+    );
+  }
+  return receipt;
+}
+
+// What a --staging run's results.json says it drove.
+export function describeReceipt(receipt: ReleaseReceipt): string {
+  const commit = receipt.checkout.commit.slice(0, 8) + (receipt.checkout.dirty ? '+dirty' : '');
+  return `the staging Release build with the probe, ${commit}, built ${receipt.builtAt}`;
 }
 
 export async function checkout(): Promise<{ commit: string; dirty: boolean }> {

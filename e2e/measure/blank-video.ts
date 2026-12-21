@@ -1,5 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { capture } from '../runner/process';
 
@@ -45,12 +48,91 @@ export interface Recording {
   stop(): Promise<void>;
 }
 
-// Start recording an iOS simulator's screen into FILE. `simctl io recordVideo`
+// Which of a simulator's screens to record: undefined for a one-screen device,
+// which needs no `--display`. ⚠ THE iPHONE DUO HAS TWO, and simctl will not pick
+// one: `screenshot` and `recordVideo` without `--display` fail with "Cannot
+// choose between 2 displays" (Xcode 27.2, 2026-12-18), listing `--display=1  LCD
+// (primary) 1398x2034` (the outer screen) and `--display=3  LCD-1 (primary-1)
+// 2007x2853` (the inner one). `enumerate` reports both powered whichever way the
+// device is folded, so the lit screen is found by looking: the one that is off
+// is flat black. Upright only — a sideways inner screen can't be driven anyway
+// (docs/dependency-upgrades.md, _driving the Duo_).
+export async function simulatorDisplay(deviceId: string): Promise<string | undefined> {
+  const dir = await mkdtemp(join(tmpdir(), 'measure-display-'));
+  try {
+    const probe = await capture(
+      'xcrun',
+      ['simctl', 'io', deviceId, 'screenshot', join(dir, 'probe.png')],
+      { allowFailure: true },
+    );
+    if (!/Cannot choose between/i.test(probe.stderr)) return undefined;
+    const ids = [...probe.stderr.matchAll(/--display=(\S+)\s/g)].map((match) => match[1]);
+    const lit: string[] = [];
+    for (const id of ids) {
+      const file = join(dir, `display-${id}.png`);
+      await capture('xcrun', ['simctl', 'io', deviceId, 'screenshot', `--display=${id}`, file]);
+      if (await isLit(file)) lit.push(id);
+    }
+    if (lit.length !== 1) {
+      throw new Error(
+        `the simulator has ${ids.length} screens and ${lit.length} of them lit ` +
+          `(${ids.join(', ')}); a recording needs exactly one`,
+      );
+    }
+    return lit[0];
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// A screen drawing anything at all: its screenshot, decoded tiny and grey, is
+// not one flat tone.
+async function isLit(image: string): Promise<boolean> {
+  const ffmpeg = spawn(
+    'ffmpeg',
+    ['-hide_banner', '-loglevel', 'error', '-i', image].concat([
+      '-vf',
+      'scale=32:32,format=gray',
+      '-f',
+      'rawvideo',
+      '-',
+    ]),
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  const chunks: Buffer[] = [];
+  ffmpeg.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+  const [code] = (await once(ffmpeg, 'exit')) as [number | null];
+  if (code !== 0) throw new Error(`ffmpeg could not read ${image}`);
+  const pixels = Buffer.concat(chunks);
+  let min = 255;
+  let max = 0;
+  for (const value of pixels) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return pixels.length > 0 && max - min > FLAT_RANGE;
+}
+
+// Start recording an iOS simulator's screen into FILE — DISPLAY's, from
+// `simulatorDisplay`, on a simulator with more than one. `simctl io recordVideo`
 // writes the movie when it gets SIGINT, so `stop()` sends that and waits.
-export async function recordSimulator(deviceId: string, file: string): Promise<Recording> {
+export async function recordSimulator(
+  deviceId: string,
+  file: string,
+  display?: string,
+): Promise<Recording> {
   const child: ChildProcess = spawn(
     'xcrun',
-    ['simctl', 'io', deviceId, 'recordVideo', '--codec=h264', '--force', file],
+    [
+      'simctl',
+      'io',
+      deviceId,
+      'recordVideo',
+      '--codec=h264',
+      ...(display ? [`--display=${display}`] : []),
+      '--force',
+      file,
+    ],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   // It prints "Recording started" on stderr once the first frame is in.
@@ -86,13 +168,18 @@ export async function recordSimulator(deviceId: string, file: string): Promise<R
 // readout and controls (components/measure-probe.tsx), lower leading corner — as
 // fractions of the width and height: a pixel row through it is judged on the
 // columns to its right only. Unmasked, the readout's text broke every pixel row it
-// crossed, and a blank band behind it could never read as flat.
+// crossed, and a blank band behind it could never read as flat. `right` is where
+// the list ends across the screen, as a fraction of the width (1 when absent):
+// columns past it are not judged. The iPhone Duo's outer screen keeps a status
+// strip down its trailing edge, beside the list, and its clock and Wi-Fi icons
+// would break every pixel row they cross.
 export async function readBlankBands(
   video: string,
   band: {
     top: number;
     bottom: number;
     minBand: number;
+    right?: number;
     mask?: { right: number; top: number; bottom: number };
   },
 ): Promise<BlankVideoReading> {
@@ -119,6 +206,7 @@ export async function readBlankBands(
   const maskTop = band.mask ? Math.floor(band.mask.top * BLANK_ROWS) : BLANK_ROWS;
   const maskBottom = band.mask ? Math.ceil(band.mask.bottom * BLANK_ROWS) : BLANK_ROWS;
   const maskRight = band.mask ? Math.ceil(band.mask.right * BLANK_COLUMNS) : 0;
+  const columns = Math.min(BLANK_COLUMNS, Math.floor((band.right ?? 1) * BLANK_COLUMNS));
   const reading: BlankVideoReading = {
     frames: 0,
     blankFrames: 0,
@@ -134,7 +222,7 @@ export async function readBlankBands(
       let max = 0;
       const row = y * BLANK_COLUMNS;
       const from = y >= maskTop && y < maskBottom ? maskRight : 0;
-      for (let x = from; x < BLANK_COLUMNS; x++) {
+      for (let x = from; x < columns; x++) {
         const v = frame[row + x] ?? 0;
         if (v < min) min = v;
         if (v > max) max = v;

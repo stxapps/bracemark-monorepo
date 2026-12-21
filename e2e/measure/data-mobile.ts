@@ -4,9 +4,10 @@ import { pathToFileURL } from 'node:url';
 
 import { MEASURE_OUTPUT } from '../paths';
 import { type NativePlatform } from '../runner/cli';
-import { deviceWidth, resolveDevice } from '../runner/device';
+import { resolveDevice } from '../runner/device';
 import { stageDocumentPickerFile } from '../runner/device-files';
 import { createRunId, provisionAccount, writeJson } from '../runner/lib';
+import { type ReleaseReceipt } from '../runner/release-artifact';
 import { assertOriginOwnedByRepo } from '../runner/stack';
 import { type E2EWidth } from '../runner/width';
 import { API_URL, WEB_URL } from '../web/fixtures/env';
@@ -17,18 +18,23 @@ import { formatMemory, type MemoryReading, readMemory, traceMemory } from './mem
 import {
   APP_ID,
   assertInstalled,
+  assertStagingProbeBuild,
   checkout,
   describeDevice,
+  describeReceipt,
   flow,
   holdRefreshRate,
   printTable,
   readProbe,
   reversePorts,
   seconds,
+  seedCredentials,
+  signInByAdb,
   type StallCalibration,
   type StallReading,
   startMetro,
   waitForSync,
+  windowWidth,
 } from './native';
 
 // How long import and export block bracemark-expo's JS thread, at library sizes
@@ -41,6 +47,7 @@ import {
 //   npm run measure:data:ios -- --device <udid>   # one of several booted
 //   npm run measure:data:android -- --memory-trace  # + memory.jsonl, every 10 s
 //   npm run measure:data:ios -- --memory-trace      # the same, off the simulator
+//   npm run measure:data:android -- --staging       # the exports on a staging Release build
 //
 // NOT A TEST, for measure/data-web.ts's reason. Numbers for a person to read and
 // record in the doc.
@@ -55,6 +62,14 @@ import {
 // outside the probe's windows. The debug native shell makes these numbers higher
 // than a release build's, and the simulator's are the Mac's memory, so compare
 // them run with run, never with a phone. Growth is the reading.
+//
+// `--staging` READS THE EXPORTS ON A RELEASE BUILD: the installed staging Release
+// with the probe (`npm run e2e:build:<platform>:staging -- --probe`), signed in to
+// the seed `plus-full` that already exists on staging, the pull waited out, then
+// the four exports. Exports only, because the imports would push a library into a
+// deployed tier per run (measure/native.ts, _a production bundle on the
+// development client_); an export reads the device's own copy and sends nothing.
+// It is how the debug shell's share of an export is told apart from the JS's.
 
 const EXPORT_FORMATS = [
   { format: 'netscape', label: 'HTML bookmarks' },
@@ -71,6 +86,8 @@ interface Options {
   links: number[];
   exports: boolean;
   memoryTrace: boolean;
+  staging: boolean;
+  releaseReceipt?: string;
 }
 
 // What the command line says; `--device` is optional, as in the e2e runners.
@@ -98,6 +115,9 @@ function parseOptions(argv: string[]): ParsedOptions {
   let links = [1_000, 10_000];
   let exports = true;
   let memoryTrace = false;
+  let linksGiven = false;
+  let staging = false;
+  let releaseReceipt: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -111,6 +131,7 @@ function parseOptions(argv: string[]): ParsedOptions {
       platform = next;
     } else if (arg === '--device') deviceId = value();
     else if (arg === '--links') {
+      linksGiven = true;
       links = value()
         .split(',')
         .map((part) => Number(part.replaceAll('_', '')));
@@ -119,6 +140,8 @@ function parseOptions(argv: string[]): ParsedOptions {
       }
     } else if (arg === '--no-exports') exports = false;
     else if (arg === '--memory-trace') memoryTrace = true;
+    else if (arg === '--staging') staging = true;
+    else if (arg === '--release-receipt') releaseReceipt = value();
     else throw new Error(`unknown option ${arg}`);
   }
   if (!platform) {
@@ -127,7 +150,22 @@ function parseOptions(argv: string[]): ParsedOptions {
         '`npm run measure:data:ios`, `measure:data:android`.',
     );
   }
-  return { platform, deviceId, links, exports, memoryTrace };
+  if (releaseReceipt && !staging) throw new Error('--release-receipt goes with --staging');
+  if (staging && (linksGiven || !exports)) {
+    throw new Error(
+      '--staging runs the exports alone, on the staging seed account as it stands: ' +
+        'no --links, no --no-exports',
+    );
+  }
+  return {
+    platform,
+    deviceId,
+    links,
+    exports,
+    memoryTrace,
+    staging,
+    ...(releaseReceipt ? { releaseReceipt } : {}),
+  };
 }
 
 async function main(): Promise<void> {
@@ -138,41 +176,57 @@ async function main(): Promise<void> {
   const options: Options = {
     ...parsed,
     deviceId,
-    width: await deviceWidth(parsed.platform, deviceId),
+    width: await windowWidth({ platform: parsed.platform, deviceId }),
   };
   // The iPad's Files picker is a remote view: XCUITest sees none of it, so the
   // import flow could neither find the staged file nor tap it (flows/import.yaml).
-  if (options.platform === 'ios' && options.width === 'wide') {
+  if (options.platform === 'ios' && options.width === 'wide' && !options.staging) {
     throw new Error(
       'the data leg imports through the Files picker, which an iPad exposes nothing of to ' +
         'Maestro — run it on an iPhone simulator, or on the tablet AVD',
     );
   }
-  await assertOriginOwnedByRepo(API_URL, 'bracemark-api', { required: true });
-  await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
-  await assertInstalled(options);
-  if (options.platform === 'android') await reversePorts(options.deviceId);
+  const runId = createRunId(`measure-data-mobile${options.staging ? '-staging' : ''}`);
+  const runDir = join(MEASURE_OUTPUT, runId);
+  await mkdir(runDir, { recursive: true });
+  let receipt: ReleaseReceipt | undefined;
+  if (options.staging) {
+    receipt = await assertStagingProbeBuild(
+      { ...options, release: true },
+      runDir,
+      options.releaseReceipt,
+    );
+  } else {
+    await assertOriginOwnedByRepo(API_URL, 'bracemark-api', { required: true });
+    await assertOriginOwnedByRepo(WEB_URL, 'bracemark-web', { required: true });
+    await assertInstalled(options);
+    if (options.platform === 'android') await reversePorts(options.deviceId);
+  }
   // The probe reads the display's frame rate when the display slows down
   // (native.ts, `holdRefreshRate`), so an Android run holds it at its highest.
   const refresh =
     options.platform === 'android' ? await holdRefreshRate(options.deviceId) : undefined;
   if (refresh) console.log(`display held at ${refresh.hz} Hz for the run`);
 
-  const runId = createRunId('measure-data-mobile');
-  const runDir = join(MEASURE_OUTPUT, runId);
-  await mkdir(runDir, { recursive: true });
-
-  const metro = await startMetro(options.platform, runDir);
+  const metro = options.staging
+    ? { stop: async () => undefined }
+    : await startMetro(options.platform, runDir);
   const trace = options.memoryTrace
     ? traceMemory(options.platform, options.deviceId, APP_ID, join(runDir, 'memory.jsonl'))
     : undefined;
   const legs: NativeLeg[] = [];
   const syncs: SyncReading[] = [];
   try {
-    for (const links of options.links) {
-      const size = await measureSize(links, runDir, options);
-      legs.push(...size.legs);
-      if (size.sync) syncs.push(size.sync);
+    if (options.staging) {
+      const staged = await measureStagingExports(options);
+      legs.push(...staged.legs);
+      syncs.push(staged.sync);
+    } else {
+      for (const links of options.links) {
+        const size = await measureSize(links, runDir, options);
+        legs.push(...size.legs);
+        if (size.sync) syncs.push(size.sync);
+      }
     }
   } finally {
     await trace?.stop();
@@ -186,13 +240,48 @@ async function main(): Promise<void> {
     measuredAt: new Date().toISOString(),
     platform: options.platform,
     device,
-    bundle: 'production (--no-dev --minify) on the development client',
+    environment: options.staging ? 'staging' : 'local',
+    bundle: receipt
+      ? describeReceipt(receipt)
+      : 'production (--no-dev --minify) on the development client',
     checkout: tree,
     legs,
     syncs,
   });
   report(legs, syncs);
   console.log(`\nresults: ${resultsPath}`);
+}
+
+// The exports, on the staging seed account: a wiped sign-in, the pull waited out
+// (its reading is the sync's, as the restore's is below), then each format.
+async function measureStagingExports(
+  options: Options,
+): Promise<{ legs: NativeLeg[]; sync: SyncReading }> {
+  const device = { ...options, release: true };
+  const credentials = await seedCredentials('plus-full');
+  console.log('\nsigning in to the staging plus-full…');
+  if (options.platform === 'android') await signInByAdb(device, credentials, options.width);
+  else {
+    await flow('sign-in-settle.yaml', device, {
+      USERNAME: credentials.username,
+      PASSWORD: credentials.password,
+      E2E_WIDTH: options.width,
+    });
+  }
+  const before = await memoryOf(options);
+  const wallMs = await waitForSync(device);
+  const after = await memoryOf(options);
+  console.log(`  (pulled in ${seconds(wallMs)} — not probed)`);
+  const legs: NativeLeg[] = [];
+  for (const { label } of EXPORT_FORMATS) {
+    const leg = `export ${label} (staging plus-full)`;
+    console.log(`\n${leg}`);
+    await flow('export.yaml', device, { FORMAT_LABEL: label });
+    legs.push({ leg, ...(await readProbe(device, 'export')), memory: await memoryOf(options) });
+    await flow('to-data.yaml', device);
+  }
+  // `links` is what the account holds, which no restore here sized: 0 marks unknown.
+  return { legs, sync: { links: 0, wallMs, before, after } };
 }
 
 async function measureSize(
@@ -217,9 +306,8 @@ async function measureSize(
   if (options.exports) {
     await flow('to-data.yaml', options);
     const before = await memoryOf(options);
-    const started = Date.now();
-    await waitForSync(options);
-    sync = { links, wallMs: Date.now() - started, before, after: await memoryOf(options) };
+    const wallMs = await waitForSync(options);
+    sync = { links, wallMs, before, after: await memoryOf(options) };
     console.log(
       `  (the restore synced in ${seconds(sync.wallMs)} — not probed; memory ` +
         `${formatMemory(sync.before)} → ${formatMemory(sync.after)})`,
@@ -296,7 +384,7 @@ function report(legs: NativeLeg[], syncs: SyncReading[]): void {
   printTable(header, rows);
   for (const sync of syncs) {
     console.log(
-      `\nthe ${sync.links.toLocaleString('en-US')}-link restore’s sync: ${seconds(sync.wallMs)}, ` +
+      `\n${sync.links === 0 ? 'the staging sign-in’s pull' : `the ${sync.links.toLocaleString('en-US')}-link restore’s sync`}: ${seconds(sync.wallMs)}, ` +
         `memory ${formatMemory(sync.before)} → ${formatMemory(sync.after)}`,
     );
   }

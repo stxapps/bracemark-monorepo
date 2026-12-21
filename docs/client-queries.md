@@ -256,6 +256,12 @@ layout effect runs. Another is that a scroll the layout asks for itself wins ove
 hold still pending: the hook returns `releaseHold`, and the layout calls it before
 it scrolls (below, _returning from the reader_).
 
+⏸ **Expo has no counterpart, deferred.** It leans on FlashList's own position
+keeping, and that does not hold the row when the tags line is hidden: −36 to
+−181 px on the iOS simulators and off the screen on the Pixel 8 (e2e.md,
+_Readings — SDK 58, iOS 27 and the iPhone Duo_, **hiding the tags line**).
+Deferred on 2026-12-21, with the cause not yet read.
+
 - **The list layout** measures the row itself. Heights cache by `getItemKey`,
   which is the link **path** rather than the default index, so a search or re-sort
   can't leave a measurement describing whichever link used to sit at that

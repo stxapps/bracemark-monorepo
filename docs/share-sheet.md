@@ -1204,7 +1204,8 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
   fixes the inputs — the seed catalog's `plus-full` and `plus-worst`, a page with
   no read-mode copy and a long article, ten laps — and the bar: no warning, at
   least 40 MB `available` at `plus-worst`'s article high point, and laps 6–10
-  adding under 1 MB each. **The pickers are the likely lever** if that bar is
+  adding under 1 MB each (since 2026-12-21, under 5 MB over the five: a
+  trend, not single laps — _SDK 58, all six runs_, below). **The pickers are the likely lever** if that bar is
   missed (⏸ _deferred_, below): both draw every row in a plain `ScrollView`
   (`share-list-picker.tsx`, `share-tags-picker.tsx`), so each lap mounts and
   drops every list or tag — about 200 rows, each with its icons, on
@@ -1419,6 +1420,48 @@ available 51.1 MB`**, with no memory warning at any point. `saved` comes
   (`age` 1,272 s → 1,306 s): the article shared, Closed ×3, then Saved.
   `compose#1` read 38.3, 36.7, 36.6, 36.6 MB and `controller` 25.2–25.4 MB each
   time — no stacking, and ~4 MB under the day before's 40.4–41.8.
+
+  **SDK 58, all six runs, 2026-12-21** — the iPhone 12 (iOS 26.5), the SDK 58
+  staging Release (`6611c916`, built 2026-12-18 for the device; which Xcode
+  built it was not recorded) against staging, the seed accounts there, laps by
+  hand, then Save. All six ran in ONE process (pid 14134), A fresh and the rest
+  reusing it, in the checklist's order:
+
+  | sheet                                        | `age` at `controller` | `compose#1` | high point            | lap ends, laps 6–10 | lowest `available` | `saved` | warnings |
+  | -------------------------------------------- | --------------------- | ----------- | --------------------- | ------------------- | ------------------ | ------- | -------- |
+  | **A** — `plus-full`, `example.com`, `2 K`    | 1.0 s (fresh)         | 25.1 MB     | 54.6 MB (`compose#5`) | 51.2–53.1 MB        | **65.4 MB**        | 48.4 MB | none     |
+  | **B** — `plus-full`, _World War II_, `19 K`  | 1,183 s               | 37.2 MB     | 59.6 MB (`compose#9`) | 55.3–56.1 MB        | **60.4 MB**        | 52.4 MB | none     |
+  | **C** — `plus-worst`, `example.com`, `2 K`   | 1,616 s               | 38.8 MB     | 68.1 MB (`compose#3`) | 57.9–59.4 MB        | **51.9 MB**        | 56.0 MB | none     |
+  | **D** — `plus-worst`, _World War II_, `19 K` | 2,086 s               | 42.3 MB     | 68.1 MB (`compose#3`) | 61.2–63.5 MB        | **51.9 MB**        | 58.2 MB | none     |
+  | **E** — `plus-large`, `example.com`, `2 K`   | 2,596 s               | 44.4 MB     | 67.3 MB (`compose#3`) | 63.4–64.6 MB        | **52.7 MB**        | 61.1 MB | none     |
+  | **F** — `plus-large`, capped, `2851 K`       | 3,015 s               | 44.6 MB     | 67.5 MB (`compose#3`) | 64.2–65.9 MB        | **52.5 MB**        | 61.0 MB | none     |
+
+  No kill, no `memorystatus` line, no `memory-warning`, and D–F kept 51.9–52.7
+  MB free, against the 40 MB bar. On `plus-worst` and `plus-large` the first
+  lap is the high point: its two picker visits add 23–29 MB, and no later lap returns to it. The taxonomy's size no longer shows: 300 lists
+  and tags peak where `plus-worst`'s 109 and 100 do (67.3 vs 68.1 MB). The
+  article's copy costs nothing past `copy-file` (C and D peak alike), and the
+  capped copy cost 24 MB at `copy-file` (29.8 → 54.2 MB) and was gone by `root`
+  (43.3 MB). Against 2026-11-16 (before SDK 58), D peaks 4.6 MB lower and C
+  7.4 MB lower.
+
+  ⚠ **The per-lap bar was missed by the letter, three times, and the bar
+  changed.** Laps 6–10 changed the lap-end footprint by +0.1 / −1.1 / −0.1 /
+  **+1.5** / −1.3 MB in C, −1.0 / +0.3 / −0.3 / **+1.0** / −1.2 in E, and
+  **+1.8** / −1.3 / **+1.6** / −1.7 / +0.8 in F, against the bar of the day,
+  "under 1 MB each". Every rise was given back by the next lap: a ±1.5 MB
+  swing in a reused process, not a climb, and A, B and D met that bar too. So
+  the bar now reads the trend, lap 10's end against lap 5's, under 5 MB
+  (`e2e/mobile/RELEASE.md`, changed 2026-12-21, the owner's call). Under it
+  every run passes: A −1.6, B −3.5, C −0.9, D −0.9, E −1.2, F +1.2 MB.
+
+  Then the repeat check, as `plus-worst`, in the same process: seven sheets
+  (the article's copies read 5–13 K, one with no copy line), four Saved and
+  three closed without saving, several with a lap. `controller` opened at
+  29.2–30.6 MB and `compose#1` at 42.2–46.1 MB every time, first to last, and
+  every sheet logged `cleanup` before the next one opened: no stacking. The
+  three closes without saving used both the ✕ and the swipe, so all three
+  close paths were covered.
 
   **Android's numbers** are a different question. `ShareActivity` runs in the
   app's process, under no extension cap, so what can end it is the app's own

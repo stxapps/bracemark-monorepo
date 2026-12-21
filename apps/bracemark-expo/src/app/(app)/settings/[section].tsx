@@ -42,8 +42,13 @@ export default function SettingsSectionScreen() {
       </SettingsScrollHost>
       {/* Measurement bundles only, null in every other build: the render leg's
           section-switch windows (components/measure-probe.tsx), opened here
-          because the switch happens on this screen. */}
-      <RenderMeasureControls windows={SETTINGS_WINDOWS} />
+          because the switch happens on this screen. ⚠ Not on Data: no window
+          opens there (the data leg's are the import and export hooks', and the
+          view draws its own readout), and on the iPhone Duo's outer screen
+          (678 pt) the Export view scrolled its submit button under these
+          controls, so the data leg's tap opened `settings-about` and the export
+          never started (2026-12-18). */}
+      {section !== 'data' && <RenderMeasureControls windows={SETTINGS_WINDOWS} />}
     </StyledSafeAreaView>
   );
 }

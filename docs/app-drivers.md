@@ -1035,6 +1035,12 @@ checks then stops appearing on every device signed in to that account.
 
 **Run an iOS-simulator leg and an Android-emulator leg one after the other, not
 at once.** On 2026-11-17 Maestro's iOS driver crashed while both ran together.
+The same goes for **two iOS simulators**: don't run Maestro against a second
+simulator, not even a one-off `maestro test` or a hierarchy read, while a leg
+drives the first. On 2026-12-18 a hierarchy read and a tap on the iPhone Duo,
+made while a render run drove the iPhone 17 Pro, left that run reading the Duo's
+screen: it stopped with `no measure-stall-reading on screen` after its first
+window.
 
 #### ⚠ a live text-size change needs a relaunch on the simulator
 

@@ -122,7 +122,11 @@ non-article, F `plus-large` × the capped page — each:
 4. Save. Confirm "Saved to …" and that the sheet closes itself.
 5. Within the next 15 minutes, on the Mac, from `apps/bracemark-expo`:
    `npm run share:memory -- ios` (it asks for sudo: `log collect` needs root to
-   read a device). It prints every `share-memory` line of the window with its
+   read a device, so run it in a terminal). ⚠ The phone must be attached **by
+   USB cable**: one paired over Wi-Fi only fails with "Device not configured
+   (6)". Charging is not enough: if Xcode's device list still shows a globe beside
+   the phone with the cable in, unplug it and plug it in again. Later than 15 minutes, pass the window: `npm run share:memory -- ios
+60`. It prints every `share-memory` line of the window with its
    pid, every memory warning, and the kernel's jetsam line if there was one.
    Keep the output with the release evidence, and the runs' key numbers in
    docs/share-sheet.md's tables.
@@ -170,11 +174,18 @@ process — the worse and the more common case.
   iPhone 12's cap). E and F are the two that failed before the pickers were
   virtualized and the copy moved to a file: 2.4 MB left in E, and F killed twice
   (docs/share-sheet.md, _300 lists and 300 tags, and a copy at the cap_);
-- in every run, laps 6–10 add **under 1 MB each** to the footprint at the end of
-  the lap — `compose` mounts twice a lap (back from each picker), so lap _k_
-  ends at `compose#(2k+1)`: compare `#13`, `#15` … `#21`. Growth that levels off
-  is the allocator's high-water mark; growth that keeps climbing is a leak,
-  whatever the headroom.
+- in every run, laps 6–10 together add **under 5 MB** to the footprint at the
+  end of a lap, 1 MB a lap on average: lap 10's end minus lap 5's. `compose`
+  mounts twice a lap (back from each picker), so lap _k_ ends at
+  `compose#(2k+1)`: compare `#21` with `#11`. Growth that levels off is the
+  allocator's high-water mark; growth that keeps climbing is a leak, whatever
+  the headroom. **A trend, not single laps** (changed 2026-12-21): the rule was
+  "under 1 MB each", and in a process iOS keeps between shares one lap's end
+  swings ±1.5 MB against the next. C, E and F missed the old rule on single
+  laps whose rise the next lap gave back, at −0.9, −1.2 and +1.2 MB over the
+  five (docs/share-sheet.md, _SDK 58, all six runs_). Still read the five lap
+  ends in order: five rises in a row under the total are the start of a climb,
+  so run five more laps before calling it a pass.
 
 **Reading the runs**: B − A is what the article copy costs, C − A and E − C what
 the taxonomy's size costs, F − E what a copy at the cap costs. In each line, `js` is the Hermes heap (live+garbage /

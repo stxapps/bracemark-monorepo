@@ -8,10 +8,37 @@ appId: com.bracemark.app
 - hideKeyboard
 - tapOn:
     id: 'sign-in-submit'
+# ⚠ On a device with a Google account (the Lenovo tablet, a physical phone), Google
+# Password Manager's "Save password to Google?" sheet rises over the links screen,
+# and the wait below would sit behind it for its five minutes. Put it away with
+# Back for as long as the sign-in takes, as memory-sign-in.yaml does: after one
+# "Not now", Google's next sheet offers "Never" in its place, which must not be
+# pressed. The emulators carry no account, so there the loop only waits.
+- repeat:
+    times: 40
+    while:
+      notVisible:
+        id: 'links-screen'
+    commands:
+      - runFlow:
+          when:
+            visible: 'Save password.*'
+          commands:
+            - pressKey: back
+      - extendedWaitUntil:
+          visible:
+            id: 'links-screen'
+          timeout: 3000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: 'links-screen'
     timeout: 300000
+- runFlow:
+    when:
+      visible: 'Save password.*'
+    commands:
+      - pressKey: back
 - runFlow:
     file: ../../mobile/flows/subflows/open-settings.yaml
     env:

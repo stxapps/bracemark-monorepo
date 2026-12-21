@@ -36,6 +36,7 @@
     "measure:data:mobile": "tsx measure/data-mobile.ts",
     "measure:render:web": "tsx measure/render-web.ts",
     "measure:render:mobile": "tsx measure/render-mobile.ts",
+    "measure:memory:release": "tsx measure/memory-release.ts",
     "measure:password-manager": "tsx measure/password-manager.ts",
     "measure:autofill:android": "tsx measure/autofill-android.ts",
     "measure:sync": "tsx measure/sync.ts",
@@ -136,6 +137,9 @@
         "cache": false
       },
       "measure:render:mobile": {
+        "cache": false
+      },
+      "measure:memory:release": {
         "cache": false
       },
       "measure:password-manager": {
