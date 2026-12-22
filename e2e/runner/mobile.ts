@@ -51,6 +51,7 @@ import {
   isInside,
   onlyNode,
   parseHierarchy,
+  readTreeWith,
   rowBoxByText,
   sameRow,
   screenBox,
@@ -402,12 +403,17 @@ async function paintedRows(context: CaseStepContext, urls: string[], label: stri
 // The tree and the keyboard's frame once the keyboard is in the state the step
 // expects, read up to four times a second apart. One read is not enough: with
 // the machine loaded, an iOS hierarchy read came back without the keyboard's
-// node while the checkpoint taken just before it showed the keys up.
-async function settledKeyboard(context: CaseStepContext, expectUp: boolean) {
+// node while the checkpoint taken just before it showed the keys up. A read can
+// lose the whole app that way (iOS 27.2, 2026-12-22), and one of those passes for
+// a keyboard that went down — so a caller waiting for that names a control of the
+// surface, `showing`, and the read has to hold it too.
+async function settledKeyboard(context: CaseStepContext, expectUp: boolean, showing?: string) {
   for (let attempt = 1; ; attempt++) {
     const root = parseHierarchy(await context.hierarchy());
     const keyboard = await keyboardFrame(context, root);
-    if (Boolean(keyboard) === expectUp || attempt === 4) return { root, keyboard };
+    const whole =
+      !showing || findNodes(root, (attributes) => attributes['resource-id'] === showing).length > 0;
+    if ((Boolean(keyboard) === expectUp && whole) || attempt === 4) return { root, keyboard };
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
@@ -453,7 +459,7 @@ async function keyboardGone(
   label: string,
   stillShowing: string,
 ): Promise<null> {
-  const { root, keyboard } = await settledKeyboard(context, false);
+  const { root, keyboard } = await settledKeyboard(context, false, stillShowing);
   if (keyboard) throw new Error(`${label}: the keyboard is still up at ${formatBox(keyboard)}`);
   if (findNodes(root, (attributes) => attributes['resource-id'] === stillShowing).length !== 1) {
     throw new Error(
@@ -1294,10 +1300,14 @@ async function main(): Promise<void> {
       // and at 100ms only starts the dismissal and settles back — which is a
       // step that passes with or without the guard.
       const flick =
-        (label: string, start: (root: HierarchyNode) => { x: number; y: number }) =>
+        (
+          label: string,
+          control: string,
+          start: (control: Box, root: HierarchyNode) => { x: number; y: number },
+        ) =>
         async (context: CaseStepContext) => {
-          const root = parseHierarchy(await context.hierarchy());
-          const from = start(root);
+          const root = await readTreeWith(context, control);
+          const from = start(boxById(root, control), root);
           return writeDragFlow(
             context,
             label,
@@ -1308,9 +1318,9 @@ async function main(): Promise<void> {
         };
       // The header row's empty middle, on the row's top edge: beside the
       // lockup or the back control, never on one.
-      const fromHeader = (control: string) => (root: HierarchyNode) => ({
+      const fromHeader = (control: Box, root: HierarchyNode) => ({
         x: centerOf(screenBox(root)).x,
-        y: boxById(root, control).top,
+        y: control.top,
       });
 
       if (testCase.id === 'SHARE-IOS-003') {
@@ -1325,10 +1335,7 @@ async function main(): Promise<void> {
         //
         // Inside the scroller, one row under the field — the pull a thumb makes
         // on a list already at its top, which is the accident the hold is for.
-        const fromScroller = (input: string) => (root: HierarchyNode) => {
-          const field = boxById(root, input);
-          return { x: centerOf(field).x, y: field.bottom + 40 };
-        };
+        const fromScroller = (field: Box) => ({ x: centerOf(field).x, y: field.bottom + 40 });
         const held = (input: string) => ({
           flow: 'mobile/flows/parts/share-swipe-held.yaml',
           env: { PICKER_INPUT: input },
@@ -1340,17 +1347,17 @@ async function main(): Promise<void> {
             return null;
           },
           'mobile/flows/parts/share-swipe-list.yaml',
-          flick('list-pull', fromScroller('share-list-input')),
+          flick('list-pull', 'share-list-input', fromScroller),
           held('share-list-input'),
-          flick('list-flick', fromHeader('share-back')),
+          flick('list-flick', 'share-back', fromHeader),
           held('share-list-input'),
           'mobile/flows/parts/share-swipe-tags.yaml',
-          flick('tags-pull', fromScroller('share-tag-input')),
+          flick('tags-pull', 'share-tag-input', fromScroller),
           held('share-tag-input'),
-          flick('tags-flick', fromHeader('share-back')),
+          flick('tags-flick', 'share-back', fromHeader),
           held('share-tag-input'),
           'mobile/flows/parts/share-swipe-compose.yaml',
-          flick('compose-flick', fromHeader('share-close')),
+          flick('compose-flick', 'share-close', fromHeader),
           'mobile/flows/parts/share-swipe-dismissed.yaml',
         ];
       }
@@ -1380,7 +1387,7 @@ async function main(): Promise<void> {
             name: 'swipe',
             steps: [
               'mobile/flows/parts/share-memory-open.yaml',
-              flick('compose-flick', fromHeader('share-close')),
+              flick('compose-flick', 'share-close', fromHeader),
               'mobile/flows/parts/share-swipe-dismissed.yaml',
             ],
           },

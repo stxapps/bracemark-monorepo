@@ -27,10 +27,17 @@ export interface Point {
   y: number;
 }
 
+// Maestro pretty-prints the tree, so the root closes at the first line that
+// begins with `}`. What follows on that line is not the tree: Maestro logs to the
+// same stdout, and closing the driver it tries to terminate an app that is not
+// running — always so in the share cases — and appended `Process failed with exit
+// code 3` straight after the brace (2.14.0, iOS 26.5, 2026-12-22).
 export function parseHierarchy(output: string): HierarchyNode {
   const start = output.indexOf('{');
   if (start === -1) throw new Error('maestro hierarchy printed no JSON');
-  return JSON.parse(output.slice(start)) as HierarchyNode;
+  const json = output.slice(start);
+  const close = json.search(/^\}/m);
+  return JSON.parse(close === -1 ? json : json.slice(0, close + 1)) as HierarchyNode;
 }
 
 export function findNodes(
@@ -152,6 +159,27 @@ export async function writeTapFlow(
     'utf8',
   );
   return path;
+}
+
+// The screen read until the control with this `testID` is in it. For the iOS
+// share extension: on iOS 27 a single read can come back with none of the
+// extension's tree, while the sheet is up and a read moments later holds all of
+// it (docs/share-sheet.md, _the sheet on iOS 27_). A control that never shows up
+// still fails, in boxById's words.
+const TREE_WAIT_MS = 30_000;
+
+export async function readTreeWith(
+  context: Pick<CaseStepContext, 'hierarchy'>,
+  id: string,
+  timeoutMs = TREE_WAIT_MS,
+): Promise<HierarchyNode> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const root = parseHierarchy(await context.hierarchy());
+    const found = findNodes(root, (attributes) => attributes['resource-id'] === id);
+    if (found.length > 0 || Date.now() >= deadline) return root;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 // The one node carrying a `testID` — Maestro reports it as `resource-id` on both

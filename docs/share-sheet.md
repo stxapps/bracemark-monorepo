@@ -190,12 +190,19 @@ waits instead of asserting at once: the first snapshot after a flick, taken
 while the sheet is still bouncing back, held none of the extension's tree, and
 one a second later held all of it. So the tree does not leave the
 accessibility hierarchy (the earlier fear for VoiceOver); Maestro looked too
-soon. What still fails, in `003` and `004` alike, is the last check of
-`share-swipe-dismissed.yaml`: after the swipe cancels the extension, Safari
-27's share sheet is back on screen with its Bracemark row in view, and Maestro
-sees none of its labels for the whole wait. That is Maestro and Safari 27's
-sheet, not this one; the e2e simulators stay on iOS 26.5, where all four iOS
-share cases pass.
+soon.
+
+⚠ **On iOS 27 a swipe leaves the system share sheet unreadable, that one and
+the next** (2026-12-22, iOS 27.2 simulator, Maestro 2.14.0). After the swipe
+cancels the extension, Safari's share sheet is back on screen with its Bracemark
+row in view, but its container (`ActivityListView`) is empty in the tree. Close
+it and share again, and the new sheet is drawn in full and is just as empty. A
+wait on the row's label then times out, on a screenshot that shows the row. That
+is the system's sheet, not this one. So `share-swipe-dismissed.yaml` waits on
+the container's id, which is in the tree on 26.5 and 27.2 alike once the
+extension is gone and on neither while it is up. On Safari 27
+`open-system-share.yaml` waits on it too, before its coordinate tap. A flick a
+picker holds off still fails the dismissed check on both.
 
 **The theme had to come from the controller too.** In the iOS 27 extension,
 React Native's Appearance module reported light on a phone in dark (it reads

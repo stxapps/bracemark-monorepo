@@ -1315,9 +1315,11 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   is entered, for
   `SHARE-CREATE-001`'s reason. ⚠ **A swiped-away extension lands on the system
   share sheet, not on Safari** — a swipe cancels the request where the sheet's
-  own Close completes it — so the far-side assertion is that sheet's Bracemark
-  row, and the flow then taps outside the popover to hand the next case a bare
-  Safari.
+  own Close completes it — so the far-side assertion is that sheet's container,
+  `ActivityListView`, and the flow then taps outside the popover to hand the
+  next case a bare Safari. The container and not its Bracemark row, because on
+  iOS 27 the row is drawn but not in the tree
+  ([share-sheet.md](./share-sheet.md), _the sheet on iOS 27_).
 - **Five sheets, one process, a number at the end** (`SHARE-IOS-004`). iOS
   keeps the share extension's process between shares, so a sheet that does not
   free its React Native runtime leaves it resident, and the next sheet opens

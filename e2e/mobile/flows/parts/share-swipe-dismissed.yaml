@@ -4,9 +4,13 @@
 # A swipe is a CANCEL, not a completion: it lands on the system share sheet the
 # extension was launched from, not on Safari's page (measured on iOS 26.5; the
 # sheet's own Close goes all the way back, because `close()` completes the
-# request). So the positive control here is that sheet's Bracemark row — the
-# string open-system-share.yaml waits on — asserted AFTER the share tree is
-# gone, since the extension's lockup reads "Bracemark" too.
+# request). So the positive control here is that sheet, by its container's id.
+#
+# By `ActivityListView` and not by the Bracemark row open-system-share.yaml
+# waits on: on iOS 27 the sheet that comes back has its row on screen, but the
+# container is EMPTY in the tree and stays so, so no label in it can be waited
+# for. The id is in the tree on both once the extension is gone, and on neither
+# while the extension is up (iOS 26.5 and 27.2 simulators, 2026-12-22).
 appId: com.bracemark.app
 ---
 - extendedWaitUntil:
@@ -15,10 +19,9 @@ appId: com.bracemark.app
     timeout: 10000
 - assertNotVisible:
     id: 'share-backdrop'
-# Waited for rather than asserted at once: on iOS 27 the system share sheet's
-# row is on screen before the snapshot carries it (2026-12-16).
 - extendedWaitUntil:
-    visible: 'Bracemark'
+    visible:
+      id: 'ActivityListView'
     timeout: 10000
 - takeScreenshot: share-compose-dismissed
 
@@ -28,6 +31,7 @@ appId: com.bracemark.app
 - tapOn:
     point: '50%,20%'
 - extendedWaitUntil:
-    notVisible: 'Bracemark'
+    notVisible:
+      id: 'ActivityListView'
     timeout: 10000
 - assertVisible: ${SHARE_SOURCE_TEXT}
