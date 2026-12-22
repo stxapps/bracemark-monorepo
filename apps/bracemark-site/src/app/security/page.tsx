@@ -518,11 +518,15 @@ export default function Page() {
             not: the local store is plaintext by decision (docs/locks.md, _the local store
             stays plaintext_), and a lock is a screen, not a cipher.
 
-            WHAT MALWARE GETS is scoped to what the apps keep. None of them stores the
-            password, the recovery code or the DEK, so those are lost only if they are
-            typed or pasted while it is there — which is the difference between "read your
-            library" and "take the key". The remedy has one home, the FAQ's
-            `someone-got-in`, and this links to it rather than repeating it. */}
+            WHAT MALWARE GETS is scoped to what the apps keep, and it comes in two sizes.
+            Each app stores the session token and the data key (session-store.ts, web-react
+            and expo-react), so those can be copied: that reads the library from elsewhere
+            until the session ends. None of them stores the password, the recovery code or
+            the DEK, so those are lost only if a password or code is typed or pasted while
+            it is there, and ending sessions does not undo that (docs/sessions.md, _which
+            tool for which case_). ⚠ Two keys, so each sentence says which: "opens your
+            files" is the data key, "signs you in" is the DEK's. The full remedy has one
+            home, the FAQ's `someone-got-in`, and this links to it. */}
         <section>
           <h2 className={cn('font-display text-2xl font-semibold tracking-tight')}>
             Where the encryption stops: your own device
@@ -536,9 +540,17 @@ export default function Page() {
             </p>
             <p>
               So malware on that device may be able to read your whole library, and nothing we do on
-              our servers changes that. The apps do not store your password or your recovery code,
-              but malware can record either one as you type or paste it. Whoever has one can take
-              your key, and a new password does not change the key.
+              our servers changes that. It may also be able to copy two things the apps store there:
+              the key that opens your files, and the token that keeps the device signed in. With
+              both, someone could read your library from their own computer, including what you save
+              later, until that session ends. To end it, use a different device: change your
+              password there, or use Sign out other devices in Settings. The key that opens your
+              files stays the same, so it still opens any they already copied.
+            </p>
+            <p>
+              The apps do not store your password or your recovery code, but malware can record
+              either one as you type or paste it. Whoever has one can take the key that signs you
+              in, and neither a new password nor Sign out other devices changes that key.
             </p>
             <p>
               If you think this has happened, stop using that device until it has been cleaned or

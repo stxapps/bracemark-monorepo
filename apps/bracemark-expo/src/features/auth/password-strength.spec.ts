@@ -61,6 +61,19 @@ describe('the create-account entropy gate dictionary', () => {
     },
   );
 
+  // What a password manager makes with every symbol allowed. Each has three or more
+  // symbol runs between letters by chance, and was refused while any three counted as a
+  // phrase, separators matching or not.
+  it.each([
+    ['ORj!Tqb]$aZy(*lx0f8!'],
+    ["!'x@iX+-PgP@?dh<cz@7"],
+    ['ey&QZkNM%Ep%XS&xNiQ9'],
+    ['yY@!^MYy#tyyy&ouxkgT'],
+    ["FZp_?ds?]qn|'jKK={rJ~f"],
+  ])('still admits the symbol-heavy random password %s', (password) => {
+    expect(passes(password)).toBe(true);
+  });
+
   it('still admits a long random password', () => {
     expect(passes('Qx7-vT2m_pR9wLd4Zk1B-nH6')).toBe(true);
   });

@@ -25,8 +25,15 @@ describe('withPhraseEstimate', () => {
     );
   });
 
-  it('closes any mix of spaces and punctuation', () => {
-    expect(seen('able-baker_charlie. delta')[1]).toBe('ablebakercharliedelta');
+  it('closes every gap once three share a separator', () => {
+    expect(seen('able-baker-charlie-delta. echo')[1]).toBe('ablebakercharliedeltaecho');
+  });
+
+  // Three gaps that don't match are what a random password's symbols look like, so they
+  // are not a phrase, even between real words.
+  it('leaves gaps with different separators alone', () => {
+    expect(seen('able-baker_charlie. delta')).toHaveLength(1);
+    expect(seen('ORj!Tqb]$aZy(*lx0f8!')).toHaveLength(1);
   });
 
   // Safari's and iOS's own suggestion. Refusing one would leave a user arguing with the

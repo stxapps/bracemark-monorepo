@@ -506,18 +506,36 @@ Rough entropy targets, for calibration:
 > `lib/password-estimate.ts`, wrapped around both platforms' loaders) scores such a
 > phrase as typed and with its gaps closed, adds 1 for guessing the separator, and takes
 > the minimum, so it can only ever refuse more. Measured 2026-12-22 over random samples:
-> four plain words went from 72–74% admitted to 1 in 250; six and seven words were
-> always admitted, as were 800 of 800 Safari-shaped passwords.
+> four plain words went from about 75% admitted to 0.1–0.3%; six and seven words were
+> admitted all but always (one or so in 800 six-word phrases refused), as were 2,000 of
+> 2,000 Safari-shaped passwords.
 >
-> ⚠ **A phrase is three gaps or more, never two.** The strong password Safari and iOS
-> suggest is three groups and two hyphens in exactly 20 characters
-> (`patwo1-hyDhug-cejviq`). Counting a single gap refused about 1.5% of them, which
-> is a user arguing with the password their phone made. Both platforms' specs pin that
-> shape as admitted. What the rule still lets through: four capitalised words with a
-> digit added (about three in four, down from all), digits as the separators
-> (`correct1horse2battery3staple`), and spaced words with fewer than three gaps
-> (`correcthorse battery staple`). It applies when a password is chosen, so no existing
-> password is affected: sign-in never scores one.
+> ⚠ **A phrase is three gaps or more with the SAME separator: never two, and never three
+> of any kind.** Two, because the strong password Safari and iOS suggest is three groups
+> and two hyphens in exactly 20 characters (`patwo1-hyDhug-cejviq`). Counting a single
+> gap refused about 1.5% of them, which is a user arguing with the password their phone
+> made. The same separator, because a random password full of symbols has three gaps by
+> chance (`ORj!Tqb]$aZy(*lx0f8!`), and closing them costs it the length it passes on.
+> Counting mixed gaps refused about 3% of 20-character passwords drawn from every ASCII
+> symbol, and 1% of those drawn from `!@#$%^&*`; matching the separator refuses none that
+> zxcvbn would have passed, over about 1,300. Both platforms' specs pin both shapes as
+> admitted.
+>
+> What the rule still lets through:
+>
+> - five plain words, about two in three (a true 16.6, under the floor);
+> - four capitalised words with a digit at the end, about one in four, and about three in
+>   five with a "!" after the digit;
+> - four words with mixed separators (`correct horse-battery.staple`), digits as the
+>   separators (`correct1horse2battery3staple`) or a separator outside ASCII
+>   (`correct—horse—battery—staple`), all as zxcvbn scores them: about three in four,
+>   or three in five with digits;
+> - some sentences with one-letter words, whose gaps aren't counted or closed
+>   (`once upon a time in a land`);
+> - spaced words with fewer than three gaps (`correcthorse battery staple`).
+>
+> It applies when a password is chosen, so no existing password is affected: sign-in
+> never scores one.
 >
 > **The meter's top band is green, and the field always says something.** The bands
 > run destructive → amber → emerald, bar fill and label sharing one tone per band;

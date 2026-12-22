@@ -7,14 +7,19 @@
 export type PasswordScorer = (password: string, userInputs: string[]) => number;
 
 // A run of spaces or ASCII punctuation with at least two letters on each side, i.e. the
-// gap between two words. Two letters, not one, so the stray symbols in a random password
-// rarely count. The left letters are captured and put back rather than looked behind
-// for: Safari has lookbehind only from 16.4.
-const WORD_GAP = /([A-Za-z]{2})[\s!-/:-@[-`{-~]+(?=[A-Za-z]{2})/g;
+// gap between two words. The left letters are captured and put back rather than looked
+// behind for: Safari has lookbehind only from 16.4.
+const WORD_GAP = /([A-Za-z]{2})([\s!-/:-@[-`{-~]+)(?=[A-Za-z]{2})/g;
 
-// How many gaps make a phrase. Three is four words. ⚠ Not two: the strong password
-// Safari and iOS suggest is three groups joined by two hyphens (`patwo1-hyDhug-cejviq`),
-// and it is only 20 characters, so counting its hyphens as gaps refused some of them.
+// How many gaps WITH THE SAME SEPARATOR make a phrase. Three is four words. ⚠ Not two:
+// the strong password Safari and iOS suggest is three groups joined by two hyphens
+// (`patwo1-hyDhug-cejviq`), and it is only 20 characters, so counting its hyphens as gaps
+// refused some of them.
+//
+// ⚠ And not three of any kind: a random password full of symbols has three gaps by chance
+// (`ORj!Tqb]$aZy(*lx0f8!`), and closing them costs it the length it passes on. Counting
+// mixed gaps refused about 3% of 20-character ones a password manager made. Chance gaps
+// almost never share a separator; a phrase's nearly always do.
 const PHRASE_GAPS = 3;
 
 // What guessing the separator costs, in log10: ten tries, the price zxcvbn itself puts on
@@ -40,12 +45,12 @@ export function withPhraseEstimate(score: PasswordScorer): PasswordScorer {
     const inputs = [...userInputs, ...FAMOUS_PHRASES];
     const asTyped = score(password, inputs);
 
-    let gaps = 0;
-    const joined = password.replace(WORD_GAP, (_, letters: string) => {
-      gaps += 1;
+    const gaps = new Map<string, number>();
+    const joined = password.replace(WORD_GAP, (_, letters: string, separator: string) => {
+      gaps.set(separator, (gaps.get(separator) ?? 0) + 1);
       return letters;
     });
-    if (gaps < PHRASE_GAPS) return asTyped;
+    if (Math.max(0, ...gaps.values()) < PHRASE_GAPS) return asTyped;
 
     return Math.min(asTyped, score(joined, inputs) + SEPARATOR_LOG10);
   };
