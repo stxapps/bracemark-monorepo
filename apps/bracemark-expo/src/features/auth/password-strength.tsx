@@ -1,7 +1,13 @@
 import * as React from 'react';
 import { View } from 'react-native';
 
-import { type FieldMessage, STRENGTH_LABELS, strengthDisplayScore } from '@stxapps/react';
+import {
+  type FieldMessage,
+  type PasswordScorer,
+  STRENGTH_LABELS,
+  strengthDisplayScore,
+  withPhraseEstimate,
+} from '@stxapps/react';
 
 import { Text } from '../../components/ui/text';
 import { cn } from '../../lib/utils';
@@ -38,9 +44,8 @@ import { cn } from '../../lib/utils';
 // `@stxapps/react` (lib/password-strength-bands.ts): the same estimate must light the
 // same meter on both platforms.
 
-type ScoreFn = (password: string, userInputs: string[]) => number;
-
-// Load zxcvbn + both language packs and return the raw scorer — the native twin of
+// Load zxcvbn + both language packs and return the scorer the gate reads, zxcvbn's
+// estimate through the shared `withPhraseEstimate` — the native twin of
 // web-ui's `loadPasswordScorer`, split out for the same reason: which packs are wired
 // in is policy, and this platform gets its own spec asserting it matches web's
 // (password-strength.spec.ts, both sides).
@@ -56,7 +61,7 @@ type ScoreFn = (password: string, userInputs: string[]) => number;
 // share path makes for its heavy modules (expo-react data/share-store.ts, which
 // explains it at length). Still called from an effect, so the several MB of dictionary
 // JSON is not evaluated during the first render of the auth screen.
-export function loadPasswordScorer(): ScoreFn {
+export function loadPasswordScorer(): PasswordScorer {
   const core = require('@zxcvbn-ts/core') as typeof import('@zxcvbn-ts/core');
   const common =
     require('@zxcvbn-ts/language-common') as typeof import('@zxcvbn-ts/language-common');
@@ -66,7 +71,7 @@ export function loadPasswordScorer(): ScoreFn {
     dictionary: { ...common.dictionary, ...en.dictionary },
     graphs: common.adjacencyGraphs,
   });
-  return (pw, inputs) => core.zxcvbn(pw, inputs).guessesLog10;
+  return withPhraseEstimate((pw, inputs) => core.zxcvbn(pw, inputs).guessesLog10);
 }
 
 // Lazily load zxcvbn + both language packs once, then score `password`
@@ -86,7 +91,7 @@ export function usePasswordStrength(
   userInputs: string[] = [],
   minLength = 0,
 ): { guessesLog10: number | null; displayScore: number | null; ready: boolean } {
-  const [scoreFn, setScoreFn] = React.useState<ScoreFn | null>(null);
+  const [scoreFn, setScoreFn] = React.useState<PasswordScorer | null>(null);
 
   // In an effect, so the dictionaries are evaluated after the auth screen's first
   // paint rather than during it. No `alive` flag and no promise: the loader is

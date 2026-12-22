@@ -497,6 +497,28 @@ Rough entropy targets, for calibration:
 > pass. This does not make the estimate sound; it closes the part of the overestimate a
 > shipped dictionary can close. The rest is what the 60-bit headroom is for.
 >
+> **Words with separators are scored twice, and the lower estimate wins.** zxcvbn
+> charges steeply for the number of pieces it splits a password into, and a separator
+> is a piece, so `correct horse battery staple` scored 20.2 and **passed** the 18 floor
+> while `correcthorsebatterystaple` scored 14.4 and was refused. It was not one phrase:
+> of random four-word BIP-39 phrases with a space or a full stop, about three in four
+> passed, at a true 13.2. `withPhraseEstimate` (`@stxapps/react`,
+> `lib/password-estimate.ts`, wrapped around both platforms' loaders) scores such a
+> phrase as typed and with its gaps closed, adds 1 for guessing the separator, and takes
+> the minimum, so it can only ever refuse more. Measured 2026-12-22 over random samples:
+> four plain words went from 72–74% admitted to 1 in 250; six and seven words were
+> always admitted, as were 800 of 800 Safari-shaped passwords.
+>
+> ⚠ **A phrase is three gaps or more, never two.** The strong password Safari and iOS
+> suggest is three groups and two hyphens in exactly 20 characters
+> (`patwo1-hyDhug-cejviq`). Counting a single gap refused about 1.5% of them, which
+> is a user arguing with the password their phone made. Both platforms' specs pin that
+> shape as admitted. What the rule still lets through: four capitalised words with a
+> digit added (about three in four, down from all), digits as the separators
+> (`correct1horse2battery3staple`), and spaced words with fewer than three gaps
+> (`correcthorse battery staple`). It applies when a password is chosen, so no existing
+> password is affected: sign-in never scores one.
+>
 > **The meter's top band is green, and the field always says something.** The bands
 > run destructive → amber → emerald, bar fill and label sharing one tone per band;
 > the top band is a literal green rather than `bg-primary`, which is a chroma-0

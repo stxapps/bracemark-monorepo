@@ -2,7 +2,13 @@
 
 import * as React from 'react';
 
-import { type FieldMessage, STRENGTH_LABELS, strengthDisplayScore } from '@stxapps/react';
+import {
+  type FieldMessage,
+  type PasswordScorer,
+  STRENGTH_LABELS,
+  strengthDisplayScore,
+  withPhraseEstimate,
+} from '@stxapps/react';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
 // The create-account entropy gate (docs/account.md). Callers gate on the returned
@@ -44,13 +50,13 @@ import { cn } from '@stxapps/web-ui/lib/utils';
 // splitting, so there the packs sit in the app bundle either way; the note on the
 // twin (bracemark-expo/src/features/auth/password-strength.tsx) covers it.
 
-type ScoreFn = (password: string, userInputs: string[]) => number;
-
-// Load zxcvbn + both language packs and return the raw scorer. Split out of the
+// Load zxcvbn + both language packs and return the scorer the gate reads: zxcvbn's own
+// estimate, corrected for words with separators between them, which it scores far too
+// high (`withPhraseEstimate`, shared with native). Split out of the
 // effect below so a spec can drive the REAL loader rather than a copy of it —
 // which packs are wired in is policy, and a policy that only exists inside a
 // `useEffect` is one nobody can assert on. See password-strength.spec.ts.
-export async function loadPasswordScorer(): Promise<ScoreFn> {
+export async function loadPasswordScorer(): Promise<PasswordScorer> {
   const [core, common, en] = await Promise.all([
     import('@zxcvbn-ts/core'),
     import('@zxcvbn-ts/language-common'),
@@ -63,7 +69,7 @@ export async function loadPasswordScorer(): Promise<ScoreFn> {
     dictionary: { ...common.dictionary, ...en.dictionary },
     graphs: common.adjacencyGraphs,
   });
-  return (pw, inputs) => core.zxcvbn(pw, inputs).guessesLog10;
+  return withPhraseEstimate((pw, inputs) => core.zxcvbn(pw, inputs).guessesLog10);
 }
 
 // Lazily load zxcvbn + both language packs once, then score `password`
@@ -93,7 +99,7 @@ export function usePasswordStrength(
   ready: boolean;
   failed: boolean;
 } {
-  const [scoreFn, setScoreFn] = React.useState<ScoreFn | null>(null);
+  const [scoreFn, setScoreFn] = React.useState<PasswordScorer | null>(null);
   const [failed, setFailed] = React.useState(false);
   // Bumped to re-run the load effect. Not `failed` itself: a retry has to be
   // distinguishable from the failure that prompted it, or the effect that starts it

@@ -816,6 +816,31 @@ export const FAQ_GROUPS: FaqGroup[] = [
           </>
         ),
       },
+      {
+        // THE ANSWER IS NO, and it says what the No costs before it says why. The easy
+        // wrong turn is "you don't need it": a second factor would stop someone who has
+        // the password from signing in, and nothing here does. What it could not do is
+        // stop the offline guessing, because the wrapped key is served pre-auth
+        // (docs/account.md, _why the wrapped DEK is served pre-auth_). "A code asked for
+        // at sign-in" is scoped to that design on purpose: a server that withheld the
+        // locked key until a code matched would be a different build.
+        //
+        // The passkey door is planned and MUST NOT be hinted at here — no "yet". Same
+        // rule as `change-password`: only what ships.
+        id: 'two-factor',
+        q: 'Do you have two-factor authentication (2FA)?',
+        a: (
+          <>
+            No. Your password or your recovery code is enough to sign in, so anyone who has either
+            one can open your library. What a code at sign-in wouldn’t stop is guessing. Anyone who
+            names your username can download the locked copy of your key and guess at your password
+            on their own computer, without signing in to us at all. That’s why the password we
+            suggest is seven random words. Keep that one, or use one your password manager
+            generates, and don’t use it anywhere else. If your manager has 2FA of its own, turn it
+            on there. <PageLink href="/security">How the lock works</PageLink> has the numbers.
+          </>
+        ),
+      },
     ],
   },
   {

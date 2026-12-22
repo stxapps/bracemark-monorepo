@@ -513,6 +513,49 @@ export default function Page() {
           </div>
         </section>
 
+        {/* THE OTHER END OF THE ROUTE. The sections above are about our servers, and a
+            reader could leave them thinking the encryption covers the device too. It does
+            not: the local store is plaintext by decision (docs/locks.md, _the local store
+            stays plaintext_), and a lock is a screen, not a cipher.
+
+            WHAT MALWARE GETS is scoped to what the apps keep. None of them stores the
+            password, the recovery code or the DEK, so those are lost only if they are
+            typed or pasted while it is there — which is the difference between "read your
+            library" and "take the key". The remedy has one home, the FAQ's
+            `someone-got-in`, and this links to it rather than repeating it. */}
+        <section>
+          <h2 className={cn('font-display text-2xl font-semibold tracking-tight')}>
+            Where the encryption stops: your own device
+          </h2>
+          <div className={cn('mt-4 space-y-4 text-base leading-7 text-muted-foreground')}>
+            <p>
+              On a device you are signed in on, your library is readable, because that is where you
+              read it and search it. The apps do not encrypt that local copy. Your device’s passcode
+              or login, and its disk encryption, are what guard it. The app lock hides the screen
+              and does not encrypt anything.
+            </p>
+            <p>
+              So malware on that device may be able to read your whole library, and nothing we do on
+              our servers changes that. The apps do not store your password or your recovery code,
+              but malware can record either one as you type or paste it. Whoever has one can take
+              your key, and a new password does not change the key.
+            </p>
+            <p>
+              If you think this has happened, stop using that device until it has been cleaned or
+              reset. Then follow{' '}
+              <Link
+                className={cn(
+                  'text-signal underline decoration-signal-line underline-offset-2 hover:decoration-signal',
+                )}
+                href="/faq#someone-got-in"
+              >
+                what to do if someone may have got into your account
+              </Link>{' '}
+              from a device you trust.
+            </p>
+          </div>
+        </section>
+
         <section>
           <h2 className={cn('font-display text-2xl font-semibold tracking-tight')}>
             If our storage fails

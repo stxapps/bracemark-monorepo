@@ -60,6 +60,30 @@ describe('the create-account entropy gate dictionary', () => {
     for (let i = 0; i < 5; i++) expect(passes(generatePassphrase())).toBe(true);
   });
 
+  // WORDS WITH SEPARATORS. zxcvbn charges for each piece it splits a password into, and
+  // a separator is a piece, so these passed on their spaces and hyphens until
+  // `withPhraseEstimate` (`@stxapps/react`). The first is the phrase guides hold up as
+  // the one never to use.
+  it.each([
+    ['correct horse battery staple'],
+    ['correct-horse-battery-staple'],
+    ['Correct.Horse.Battery.Staple!'],
+    ['cabbage window pencil orange'],
+    ['the quick brown fox jumps'],
+  ])('rejects the separated phrase %s', (password) => {
+    expect(passes(password)).toBe(false);
+  });
+
+  // The shape Safari and iOS suggest: three groups, two hyphens, 20 characters. Two
+  // hyphens are not a phrase, and refusing what the user's own phone made is the
+  // failure the three-gap rule exists to avoid.
+  it.each([['patwo1-hyDhug-cejviq'], ['kopfex-Wabqi2-gyzbuv'], ['tuvkyc-ziqDob-3wamxe']])(
+    'still admits the suggested password %s',
+    (password) => {
+      expect(passes(password)).toBe(true);
+    },
+  );
+
   it('still admits a long random password', () => {
     expect(passes('Qx7-vT2m_pR9wLd4Zk1B-nH6')).toBe(true);
   });
