@@ -108,6 +108,14 @@ terminal plus `npm run expo:ios -- --device` in another is a valid iPhone setup,
 and `ios:lan` next to a plain `npm run start` is a silent `localhost` on the
 phone.
 
+**The iOS build uses whichever Xcode `xcode-select` points at**, which is 27
+([dependency-upgrades.md](./dependency-upgrades.md), _Xcode 27 and macOS 27_).
+An older one builds without an error, so `tools/scripts/check-xcode.sh` looks
+first: the four `expo run:ios` scripts (`ios`, `ios:lan`, `ios:release`,
+`ios:release:staging`) warn and carry on, and `ios:bundle` stops before the
+prebuild. A build started inside the Xcode app, or by calling `xcodebuild`
+directly, is not checked.
+
 **On Xcode 26.6 the install step can hang after `Build Succeeded`.** The CLI
 prints _Unexpected devicectl JSON version output from devicectl_ and then sits on
 `Connecting to: <phone>` with no further output; the build itself is good.
@@ -521,14 +529,14 @@ build with, not on this repo.** Apple's first foldable iPhone (on sale October
 _Prepare_ checklist (developer.apple.com/iphone-duo/prepare) ties what an app gets
 on it to the iOS SDK it was built with:
 
-| built with                    | on the iPhone Duo                                                                                                                  |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| iOS 26 SDK — **Xcode 26, us** | runs, doesn't adapt: the inner display shows the app centred with empty space around it; the outer shows it left of the status bar |
-| iOS 27 SDK                    | resizes to fill most of the inner display, still keeping clear of the status bar on the right edge                                 |
-| iOS 27.1 SDK or later         | uses the full display; the SYSTEM's toolbars and tab bars turn vertical, below the status bar                                      |
+| built with                   | on the iPhone Duo                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| iOS 26 SDK — Xcode 26        | runs, doesn't adapt: the inner display shows the app centred with empty space around it; the outer shows it left of the status bar |
+| iOS 27 SDK                   | resizes to fill most of the inner display, still keeping clear of the status bar on the right edge                                 |
+| iOS 27.1 SDK+ — **27.2, us** | uses the full display; the SYSTEM's toolbars and tab bars turn vertical, below the status bar                                      |
 
 So nothing in _wide windows on native_ ([safe-area.md](./safe-area.md)) reaches
-the Duo until the iOS build moves to Xcode 27. SDK 58 builds and launches under
+the Duo until a build made with Xcode 27 ships. SDK 58 builds and launches under
 it, and that release is the next one ([dependency-upgrades.md](./dependency-upgrades.md),
 _what's still open_; the Duo simulator is one of its checks). What is known
 about the 27.1 tier, for when it arrives:
@@ -565,7 +573,7 @@ about the 27.1 tier, for when it arrives:
   since a fold down the middle is not an edge inset — and it repositions
   nothing: the links pane would have to lay out around the frame itself. Three
   things gate it. Its iOS code compiles out below the 27.1 SDK and returns an
-  empty list, so it is inert until the Xcode move above. It asks for RN ≥ 0.80 on
+  empty list, so it needs the Xcode 27 build above. It asks for RN ≥ 0.80 on
   the New Architecture, which RN 0.81 with `newArchEnabled` meets on paper, but
   it is developed against 0.88 release candidates, so prove it on 0.81 first.
   And its same-frame iOS delivery rests on an upstream RN change that 0.81 lacks,

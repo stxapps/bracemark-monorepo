@@ -28,7 +28,7 @@ the share extension's vendoring is `e02df077`.
 | Workers           | wrangler **4.171.1**, hono **5.0.3**, vitest **5.1.2**, `@cloudflare/vitest-plugin` **1.11.3**  |
 | language and lint | TypeScript **5.9.3**, ESLint **9.39.4** (both held, _what's still open_)                        |
 | Node              | **24.23.0** (`engines` asks `>=24`)                                                             |
-| Xcode / macOS     | Xcode **26.6** selected, **27.2** installed beside it; macOS 26.7.2                             |
+| Xcode / macOS     | Xcode **27.2** the default, **26.6** kept beside it for now; macOS 26.7.2                       |
 | Android           | compiles against **API 37**, targets **API 36**: RN 0.88's version catalog; nothing sets it     |
 | bundled TLS       | Conscrypt **2.10.0**, Android app only — its security releases are ours to ship                 |
 | post-quantum      | `@noble/post-quantum` **0.8.0**, exact: it derives keys (_at every ML-DSA bump_)                |
@@ -90,8 +90,8 @@ riding along with it.
 
   **Whether the rule covers macOS is not confirmed here.** If it does,
   `bracemark-macos` (the Safari extension) needs an Xcode 27 build before
-  April too. Then the Xcode move itself: `xcode-select` to 27 (_Xcode 27 and
-  macOS 27_, below).
+  April too. `xcode-select` already points at 27, so its next build uses it
+  (_Xcode 27 and macOS 27_, below).
 
 - **expo-iap 4 → 6, its own change, in the release AFTER the SDK 58 one**
   (re-decided 2026-12-16: that release already carries SDK 58, the Xcode 27
@@ -174,8 +174,8 @@ plugin`). ESLint 9 is maintained (`9.39.5` on its `maintenance` tag). Move
   `SHARE-IOS-MEMORY-RELEASE-001` run above was in, then went to **iOS 27.3**
   (2026-12-21) and ran the gate again the same day. An iOS update is one-way,
   which is why the order mattered. Xcode 26.x cannot deploy to an iOS 27
-  device, so device work now uses Xcode 27: build with `DEVELOPER_DIR` and
-  `xcodebuild` (_Xcode 27 and macOS 27_, below) and install with Xcode 27's
+  device, so device work uses Xcode 27, the default (_Xcode 27 and macOS 27_,
+  below): build with `xcodebuild` and install with Xcode 27's
   `xcrun devicectl device install app`. Xcode 27 offers to download the iOS
   27.3 simulator runtime when it sees the phone. Device work doesn't need it, and the 27.2 runtimes the simulators use (the Duo's included) are the ones to keep.
   The Galaxy S23 is on Android 17 / One UI 9 since 2026-12-08: readings on it
@@ -270,29 +270,46 @@ Release (2026-12-16): its prebuild generates the scene delegate the iOS 27 SDK
 requires, and the pod deployment-target floor no longer trips. The patches an
 SDK 54 build needed under Xcode 27 are retired with it.
 
-**Two Xcodes, side by side, until the release moves.** Xcode 27.2 (27B52) is at
-`/Applications/Xcode-27.app`, from the Apple-signed `.xip`. The `.xip` expands
-to a folder named `Xcode.app`, so rename it **before** it goes into
-`/Applications`, or it replaces 26.6. `xcode-select` stays on `Xcode.app`
-(26.6) until the Xcode move; pick 27 per command:
+**Xcode 27 is this Mac's default, set once with `xcode-select`** (decided
+2026-12-22, ahead of the release, so that what is tested is what ships). Xcode
+27.2 (27B52) is at `/Applications/Xcode-27.app`, from the Apple-signed `.xip`.
 
 ```sh
-X27=/Applications/Xcode-27.app/Contents/Developer
-DEVELOPER_DIR=$X27 xcodebuild -version        # Xcode 27.2
-sudo $X27/usr/bin/xcodebuild -runFirstLaunch  # done once; by path, since sudo drops DEVELOPER_DIR
-DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS
+sudo xcode-select -s /Applications/Xcode-27.app/Contents/Developer
+xcode-select -p                      # the path above
+xcodebuild -version                  # Xcode 27.2
+sudo xcodebuild -runFirstLaunch      # once per Xcode installed
+xcodebuild -downloadPlatform iOS     # the simulator runtime
 ```
 
-- Build with Xcode 27 through `xcodebuild` and `DEVELOPER_DIR`, with its own
-  `-derivedDataPath` so 26.6's build products are left alone. Xcode 27
-  replaced Simulator.app with DeviceHub.app, which broke `expo run:ios` there
-  (expo/expo#46882); untried on SDK 58.
+- **Not in the npm scripts.** `xcode-select` covers `xcrun`, `xcodebuild`, `asc`
+  and Maestro as well as our scripts, and a path under `/Applications` is one
+  Mac's business, not the repo's. The repo only checks the version:
+  `tools/scripts/check-xcode.sh` ([expo-build.md](./expo-build.md), _the npm
+  scripts_). `DEVELOPER_DIR` still outranks it, for one command on another Xcode.
+- **Upgrading Xcode 27.x**: download the `.xip` from developer.apple.com. It
+  expands to a folder named `Xcode.app`, so rename it to `Xcode-27.app`
+  **before** it goes into `/Applications`, or it replaces 26.6 while that is
+  there. At the same path, `xcode-select` needs no change; run `-runFirstLaunch`
+  again. The App Store's copy installs as `Xcode.app`: don't install or update
+  Xcode there.
+- **Xcode 26.6 (`/Applications/Xcode.app`) goes** once the SDK 58 release is out
+  and `bracemark-macos` has built with 27. Its **iOS 26.5 runtime stays**:
+  runtimes are installed apart from Xcode, and that one is the lowest iOS we
+  support.
+- **The Command Line Tools are a separate install**
+  (`/Library/Developer/CommandLineTools`), updated through Software Update.
+  Pointing `xcode-select` at them instead of an Xcode leaves no iOS SDK or
+  `simctl`.
+- Xcode 27 replaced Simulator.app with DeviceHub.app, which broke `expo run:ios`
+  there (expo/expo#46882). The `@expo/cli` 58.1.25 we have looks for DeviceHub
+  too (read in its source, 2026-12-22); not yet run here.
 - Keep the iOS 27.2 runtime `24B8117` and its two simulators, **iPhone 18 Pro**
   and **iPad (A16)**, the counterparts of the narrow and wide e2e simulators.
 - **The iPhone Duo has its own runtime**: `iOS-27-2-iPhone19-4`, build
   `24B91016s`, 8.3 GB. `24B8117` has no Duo device type. Download it by build
   number, since a bare `-downloadPlatform iOS` is for the general runtime:
-  `DEVELOPER_DIR=$X27 xcodebuild -downloadPlatform iOS -buildVersion 24B91016s`.
+  `xcodebuild -downloadPlatform iOS -buildVersion 24B91016s`.
   Installed on 2026-12-17 with one simulator, **iPhone Duo**. Keep it through
   Xcode 27.x: it is the only Duo we have to test on. A new Xcode point release
   replaces both 27.2 runtimes.
@@ -346,10 +363,10 @@ process "DeviceHub" to click at {x, y}'`, at the button's screen point. The
     then `notifyutil -p` the same name, and relaunch the app: it probes
     biometry once, at launch.
 - If Xcode 27 offers "Update to recommended settings" on a tracked project
-  (`bracemark-macos`), decline it until the Xcode move.
+  (`bracemark-macos`), decline it until 26.6 is gone.
 - Xcode 27 debugs iOS 17 and later only.
 
-**macOS 27 waits for the Xcode move.** Xcode 27.2 runs on macOS 26.6+; Xcode
+**macOS 27 waits until nothing needs Xcode 26.6.** Xcode 27.2 runs on macOS 26.6+; Xcode
 26.x stops at macOS 26 (the secondary tables agree; Apple says nothing), and a
 macOS downgrade is an erase-and-reinstall.
 

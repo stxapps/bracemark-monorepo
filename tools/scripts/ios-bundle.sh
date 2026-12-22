@@ -16,6 +16,8 @@
 #   4. tools/scripts/check-native-bundle.mjs on the archive — production
 #      origins only, in the app's bundle and the iOS share extension's.
 #
+# Before any of it, tools/scripts/check-xcode.sh refuses an Xcode older than 27.
+#
 # It stops at the archive ON PURPOSE. Exporting an App Store .ipa is not a local
 # step: Xcode's `-exportArchive` with method app-store-connect asks App Store
 # Connect for the build number and RESERVES it (POST /v1/buildUploads, state
@@ -40,6 +42,7 @@ OUT="$APP_ROOT/build"
 ARCHIVE="$OUT/Bracemark.xcarchive"
 
 command -v asc >/dev/null || die "the asc CLI is not installed (brew install asc)"
+bash "$APP_ROOT/../../tools/scripts/check-xcode.sh"
 cd "$APP_ROOT"
 
 step "prebuild (iOS)"

@@ -130,9 +130,11 @@ function fixture({ versionCode = 4 } = {}) {
     join(repo, 'release-notes/bracemark-expo/9.9.9.md'),
     `${NOTE('App Store')}\n${NOTE('Google Play')}`,
   );
+  write(join(repo, 'release-notes/bracemark-macos/8.8.8.md'), NOTE('Mac App Store'));
   write(join(repo, '.gitignore'), '.output/\nbuild/\nandroid/\n');
   write(join(repo, 'apps/bracemark-extension/package.json'), '{ "version": "1.2.0" }\n');
   write(join(repo, 'apps/bracemark-expo/app.config.ts'), "version: '9.9.9',\n");
+  write(join(repo, 'apps/bracemark-macos/Config/Base.xcconfig'), 'MARKETING_VERSION = 8.8.8\n');
   write(join(repo, 'apps/bracemark-expo/android/app/build.gradle'), GRADLE('1.2.0', 4));
   git(repo, 'add', '.');
   git(repo, 'commit', '--quiet', '-m', 'first');
