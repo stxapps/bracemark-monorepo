@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BLOB_PATH, filesSignEndpoint, opsCommitEndpoint, type SignedUrl } from '@stxapps/shared';
 
@@ -40,6 +40,11 @@ describe('the blob route', () => {
     expect(res.status).toBe(200);
     return ((await res.json()) as { urls: SignedUrl[] }).urls;
   }
+
+  // A read answers `application/octet-stream` — ciphertext, not text — so the
+  // body is read as bytes. `.text()` on it would make workerd warn that the
+  // result "will probably be corrupted", on every run.
+  const bytesAsText = async (res: Response) => new TextDecoder().decode(await res.arrayBuffer());
 
   const transfer = (signed: SignedUrl, init: RequestInit = {}, onEnv: Bindings = env) =>
     app.request(
@@ -113,7 +118,7 @@ describe('the blob route', () => {
     expect(read.status).toBe(200);
     expect(read.headers.get('cache-control')).toBe('no-store');
     expect(read.headers.get('content-type')).toBe('application/octet-stream');
-    await expect(read.text()).resolves.toBe('ciphertext');
+    await expect(bytesAsText(read)).resolves.toBe('ciphertext');
   });
 
   // A browser reads with the token as the body of a POST, never preflighted
@@ -132,7 +137,7 @@ describe('the blob route', () => {
       env,
     );
     expect(read.status).toBe(200);
-    await expect(read.text()).resolves.toBe('ciphertext');
+    await expect(bytesAsText(read)).resolves.toBe('ciphertext');
 
     // A PUT token is a write grant; it reads nothing, by either door.
     const asRead = await app.request(BLOB_PATH, { method: 'POST', body: put.authorization }, env);
@@ -170,9 +175,14 @@ describe('the blob route', () => {
     const auth = await authFor('blob-limit');
     const [get] = await sign(auth, 'get', ['links/a.enc']);
     const deny = { limit: async () => ({ success: false }) };
+    // The blob tier's refusal logs the account (middleware/rate-limit.ts) — the
+    // line is the point there, and noise here, so it is caught and checked.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     expect((await transfer(get, {}, { ...env, API_RATE_LIMIT: deny })).status).toBe(404);
     expect((await transfer(get, {}, { ...env, API_RATE_LIMIT_BLOB: deny })).status).toBe(429);
+    expect(warn).toHaveBeenCalledExactlyOnceWith('rateLimit: blob tier refused blob-limit');
+    warn.mockRestore();
   });
 
   // A PUT answers with an upload receipt, and a commit that carries it records the

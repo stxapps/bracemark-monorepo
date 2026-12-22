@@ -20,6 +20,9 @@ export default defineConfig({
         configPath: './wrangler.jsonc',
         environment: 'development',
       },
+      // TEST-ONLY flag, for Vitest rather than for us: see bracemark-api's
+      // vitest.config.ts for why, and why this is not a parity hole.
+      miniflare: { compatibilityFlags: ['enable_nodejs_inspector_module'] },
     }),
     silenceUrlSourceRootWarning(),
   ],

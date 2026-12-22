@@ -66,6 +66,19 @@ export default defineConfig(async () => {
           environment: 'development',
         },
         miniflare: {
+          // TEST-ONLY, and for Vitest, not for this Worker. Vitest 5's module
+          // runner asks whether a debugger is attached (`isInspectorOpen`, in its
+          // inspector chunk) by requiring `node:inspector` inside workerd, once per
+          // spec file. Without the module the require is caught and nothing fails,
+          // but the plugin's module-fallback service first prints "[vitest-plugin]
+          // "node:inspector" … is not available" and "Fallback service failed to
+          // fetch module" for it, 2 lines × every file. The plugin adds this same
+          // flag itself when coverage uses v8, and already gives the test isolate
+          // `fs`, `http`, `tty`, `v8` and others that the deployed Worker lacks.
+          // So the specs never matched production module for module. Merged into
+          // wrangler.jsonc's flags, not replacing them. Deploy and `wrangler dev`
+          // never read this file. Mirrored in bracemark-extractor.
+          compatibilityFlags: ['enable_nodejs_inspector_module'],
           // Surfaced to the worker as plain-JSON env bindings so the setup file
           // can apply them. Each is a D1Migration[] of { name, queries }.
           bindings: {

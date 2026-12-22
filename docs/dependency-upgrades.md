@@ -365,9 +365,13 @@ macOS downgrade is an erase-and-reinstall.
 - **The proof for any Workers bump**: both suites, lint and typecheck, and
   `wrangler deploy --dry-run` of all six environments; for a runtime-facing one
   (hono, wrangler), the web and iPhone smoke suites against `npm run dev` too.
-- vitest 5 prints `Fallback service failed to fetch module … node:inspector`
-  once per test file (its inspector chunk asking workerd for a Node module it
-  does not have). It fails nothing.
+- vitest 5 asks workerd for `node:inspector` once per test file (its inspector
+  chunk checking for an attached debugger). Both workers' `vitest.config.ts`
+  enable `enable_nodejs_inspector_module` for the test isolate only, so the
+  plugin no longer prints `[vitest-plugin] "node:inspector" … is not available`
+  and `Fallback service failed to fetch module` for every file. If those lines
+  come back after a plugin or vitest bump, check that the flag is still merged
+  into the wrangler flags rather than replacing them.
 - **A Next minor changes the build output**, so it goes alone, and
   [reproducible-builds.md](./reproducible-builds.md) re-measures after it. Both
   apps set `agentRules: false` and `experimental: { agentUpgrade: false }`

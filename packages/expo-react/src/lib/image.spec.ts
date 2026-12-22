@@ -20,8 +20,14 @@
 //
 // The cap and quality are asserted against the SHARED constants, not restated — their whole
 // point is that the same og:image is stored at the same size whichever platform captured it.
+//
+// The manipulator stub saves where the real one does — `ImageManipulator/` under the cache
+// dir — because `resizeImage` hands every saved uri to cache-files' `warnIfNotSwept`. A stub
+// that answered anywhere else would look like a moved module directory and warn on every
+// resize; each spec asserts that it did not.
 
 import { Image } from 'react-native';
+import { Paths } from 'expo-file-system';
 import { SaveFormat } from 'expo-image-manipulator';
 
 import { PREVIEW_JPEG_QUALITY, PREVIEW_MAX_DIMENSION } from '@stxapps/shared';
@@ -33,10 +39,17 @@ const resized: { width: number; height: number }[] = [];
 const saved: { compress?: number; format?: unknown }[] = [];
 let manipulateFails = false;
 
+jest.mock('expo-file-system', () => require('../testing/memory-file-system'));
+
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg', PNG: 'png' },
   ImageManipulator: { manipulate: (uri: string) => mockManipulate(uri) },
 }));
+
+// Where the stub saves `file:///x/hero.jpg`'s resize: the real module's directory, under a
+// name derived from the source so a spec can tell which input it came from.
+const resizedUri = (uri: string) =>
+  `${Paths.cache.uri}/ImageManipulator/${uri.slice(uri.lastIndexOf('/') + 1)}.resized`;
 
 const mockManipulate = (uri: string) => ({
   resize: (size: { width: number; height: number }) => void resized.push(size),
@@ -46,16 +59,24 @@ const mockManipulate = (uri: string) => ({
       saveAsync: async (options: { compress?: number; format?: unknown }) => {
         saved.push(options);
         const last = resized[resized.length - 1];
-        return { uri: `${uri}.resized`, width: last.width, height: last.height };
+        return { uri: resizedUri(uri), width: last.width, height: last.height };
       },
     };
   },
 });
 
+let warn: jest.SpyInstance;
+
 beforeEach(() => {
   resized.length = 0;
   saved.length = 0;
   manipulateFails = false;
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 describe('resizeImage', () => {
@@ -96,7 +117,7 @@ describe('resizeImage', () => {
     });
 
     expect(resized).toEqual([{ width: PREVIEW_MAX_DIMENSION, height: PREVIEW_MAX_DIMENSION / 2 }]);
-    expect(result.uri).toBe('file:///hero.jpg.resized');
+    expect(result.uri).toBe('file:///cache/ImageManipulator/hero.jpg.resized');
     expect(result.width).toBe(PREVIEW_MAX_DIMENSION);
   });
 
