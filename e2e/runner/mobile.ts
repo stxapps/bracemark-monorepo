@@ -503,6 +503,27 @@ function nativeDeepPins(library: ScaleLibrary) {
   return [pins[0], pins[pins.length - 1]];
 }
 
+// Bring the two rows around `pin` wholly inside the list when the scroll that
+// found them left one across its edge. `centerElement` moves by whole swipes and
+// counts a row under the topbar as visible: it read the upper row at y 611, swiped
+// once more, and left it at 106 against a list starting at 118 (docs/e2e.md,
+// _`centerElement` is one-sided_). The drag is slow, so little momentum follows
+// it, and it aims a quarter of the way down, which leaves room for what does.
+// A row that is not mounted is left for assertClosedOver to report.
+function bringIntoList(library: ScaleLibrary, pin: { before: string; after: string }) {
+  return async (context: CaseStepContext): Promise<string | null> => {
+    const root = parseHierarchy(await context.hierarchy());
+    const list = boxById(root, 'links-list');
+    const before = rowBoxByText(root, scaleRow(library, pin.before).texts);
+    const after = rowBoxByText(root, scaleRow(library, pin.after).texts);
+    if (!before || !after || (isInside(before, list) && isInside(after, list))) return null;
+    const target = list.top + Math.round((list.bottom - list.top) / 4);
+    const from = centerOf(list);
+    const to = { x: from.x, y: from.y + target - before.top };
+    return writeDragFlow(context, 'rows-into-list', from, to, 1500);
+  };
+}
+
 // The overlay held for `pin`: the rows dated either side of it are painted
 // back to back inside the list, and the pin itself is mounted nowhere near.
 function assertClosedOver(
@@ -1621,8 +1642,10 @@ async function main(): Promise<void> {
         env.PIN_2 = scaleRow(library, later.url).match;
         steps = [
           testCase.path,
+          bringIntoList(library, first),
           assertClosedOver(library, first),
           'mobile/flows/parts/scale-deeper.yaml',
+          bringIntoList(library, later),
           assertClosedOver(library, later),
         ];
       }

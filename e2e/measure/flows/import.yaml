@@ -62,8 +62,13 @@ appId: com.bracemark.app
     when:
       platform: iOS
     commands:
+      # The file's thumbnail, by its tile and not by screen position, as
+      # import-data.yaml does it.
+      - waitForAnimationToEnd:
+          timeout: 3000
       - tapOn:
-          point: '18%, 30%'
+          id: '.*${IMPORT_FILE_STEM}.*'
+          point: '50%, 25%'
 - runFlow:
     when:
       platform: Android

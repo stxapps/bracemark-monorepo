@@ -814,6 +814,15 @@ The repo-specific gotchas:
   selector can match that breadcrumb and tap the Recent row covering it. The
   import flow scopes both its wait and tap to DocumentsUI's `roots_list`, then
   asserts the staged filename and the app's import receipt.
+- **The iOS document picker: tap the file's thumbnail, by its tile's id.** Two
+  taps look right and select nothing. The centre of the tile is the file name,
+  and a tap there reports COMPLETED. A fixed screen point hits whatever tile is
+  first, and that is not always the staged file: "On My iPhone" gains an empty
+  `Downloads` folder at some point in a simulator's life, and it sorts ahead of
+  `phase5-….zip`. `DATA-IMPORT-NATIVE-001` opened that folder and waited out its
+  60s for an import that never began (iOS 26.5, 2026-12-22). So the import flows
+  match the tile by id and tap at `point: '50%, 25%'`, which is relative to the
+  matched element.
 
 - **`launchApp` resumes, it does not cold-start.** Every flow that assumes a root
   screen needs its state wiped first, or it passes alone and fails in a directory
@@ -946,7 +955,10 @@ The repo-specific gotchas:
   `above: { id: bulk-count }` instead (`flows/bulk-select.yaml`); ⚠ `above` and
   `below` compare top edges only, so anchoring on the pressed row itself would
   allow it under the bar. `subflows/select-row.yaml` still centres, so a row it
-  scrolls is exposed to the same overshoot.
+  scrolls is exposed to the same overshoot. `SCALE-IOS-001` cannot stop on the row
+  below, whose title repeats through the library, so it centres and the runner then
+  drags the pair clear of the edge from their measured bounds (`bringIntoList`).
+  It failed without that on 2026-12-22: upper row at 106, list from 118.
 - **Maestro's text regex is case-insensitive.** `.*<url>.*Pinned.*` matched a url
   whose slug said "bulk-pinned-first" before any pin existed, and every pin wait in
   the flow passed on it. Anchor on what only the state adds — `, Pinned` with its

@@ -57,12 +57,16 @@ tags: [DATA-IMPORT-NATIVE-001, DATA-IMPORT-NATIVE-002, full, online, ios, androi
     when:
       platform: iOS
     commands:
-      # Like the share-sheet boundary, Maestro can see this system-owned tile
-      # but both text and id taps report COMPLETED without selecting it. The
-      # runner stages exactly one file, and the assertion above proves it is the
-      # intended one before this coordinate hits the first grid tile.
+      # The staged file's own tile, and its thumbnail: a tap at the tile's centre
+      # lands on the file name, which reports COMPLETED and selects nothing. Not
+      # a screen coordinate either, since the file is not always the first tile
+      # (docs/e2e.md, _the iOS document picker_). The wait is for the folder's
+      # slide-in, so the bounds are the settled ones.
+      - waitForAnimationToEnd:
+          timeout: 3000
       - tapOn:
-          point: '18%, 30%'
+          id: '.*${IMPORT_FILE_NAME}.*'
+          point: '50%, 25%'
 - runFlow:
     when:
       platform: Android
