@@ -110,9 +110,9 @@ describe('createAccount', () => {
     const name = 'ML-DSA-87' as const;
     const pub = await subtle.importKey('raw-public', key, { name }, false, ['verify']);
     const algorithm = { name, context: utf8(AUTH_PROOF_V2_CONTEXT) } as const;
-    await expect(
-      subtle.verify(algorithm, pub, hexToBytes(mlDsa87), utf8(payload)),
-    ).resolves.toBe(true);
+    await expect(subtle.verify(algorithm, pub, hexToBytes(mlDsa87), utf8(payload))).resolves.toBe(
+      true,
+    );
   });
 
   it('binds the password door to the USERNAME, via the salt', async () => {

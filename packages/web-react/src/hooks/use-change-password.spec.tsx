@@ -42,7 +42,11 @@ const mockCall = jest.fn((endpoint: unknown) => {
 });
 
 const mockDoor = { wrappedDek: new Uint8Array([1]), iv: new Uint8Array([2]) };
-const mockAccount = { publicKey: 'pk', mlDsa87PublicKey: () => Promise.resolve('pq'), signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }) };
+const mockAccount = {
+  publicKey: 'pk',
+  mlDsa87PublicKey: () => Promise.resolve('pq'),
+  signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
+};
 jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) }));
 // A named error, as the crypto package's own are (derive.ts): the hook reads `name`.
 function mockWrongPassword() {

@@ -407,9 +407,9 @@ export default function Page() {
           you, and one <strong>encrypted key blob</strong> for each way you can open the account
           (your password, and a recovery code if you made one). An account has one public key if it
           was made by an older version of the apps, until you next enter your password or recovery
-          code in an updated one; we keep the date the second was added. The blobs are locked with a key derived
-          from your password or recovery code on your device — they are useless to us and to anyone
-          who obtains them.
+          code in an updated one; we keep the date the second was added. The blobs are locked with a
+          key derived from your password or recovery code on your device — they are useless to us
+          and to anyone who obtains them.
         </p>
         {/* The second sentence used to end "we hold nothing that identifies you as
             a person", which the Technical and security data heading two sections

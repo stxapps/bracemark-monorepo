@@ -20,7 +20,7 @@ import {
 
 import { decrypt, encrypt } from './aes';
 import { deriveArgon2Hash } from './argon2';
-import { mlDsa87FromSeed,type MlDsa87Key } from './mldsa';
+import { mlDsa87FromSeed, type MlDsa87Key } from './mldsa';
 
 // The Expo sibling of web-crypto's derive.ts: the SAME derivation pipeline
 // (docs/account.md), same @noble/ed25519 library, same frozen parameters from

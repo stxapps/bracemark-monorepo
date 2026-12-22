@@ -44,11 +44,7 @@ export function usersRepo(db: D1Database) {
 
     // Returns the prepared INSERT so create-account can batch it atomically with
     // the users/account_keys writes.
-    insertStmt(u: {
-      id: string;
-      publicKey: string;
-      mlDsa87Key?: Uint8Array;
-    }): D1PreparedStatement {
+    insertStmt(u: { id: string; publicKey: string; mlDsa87Key?: Uint8Array }): D1PreparedStatement {
       const now = Date.now();
       return db
         .prepare(
