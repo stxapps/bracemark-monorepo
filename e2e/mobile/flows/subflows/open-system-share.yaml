@@ -50,27 +50,36 @@ appId: com.bracemark.app
           visible: 'Share'
           timeout: 30000
       - tapOn: 'Share'
-      - extendedWaitUntil:
-          visible: 'Bracemark'
-          timeout: 30000
 
       # Maestro's semantic tap reports COMPLETED but silently dismisses back to
       # Safari. The measured activity-row coordinate launches the extension;
       # percentages retain the target on the larger supported phone profile.
       # Safari 27's share sheet puts the row lower and further right: measured
       # on the iPhone 18 Pro simulator, iOS 27.2 (2026-12-16). And it is still
-      # sliding up when the label first reads as visible: a tap 10ms later was
+      # sliding up when it first reads as visible: a tap 10ms later was
       # dropped, so wait for it to settle first.
+      #
+      # On 27 the wait is for the sheet's container, not the row's label: once a
+      # swipe has cancelled an extension, every later share sheet draws its rows
+      # but has none of them in the tree (2026-12-22, docs/share-sheet.md). The
+      # wait on SHARE_STATE_ID below is what proves the tap found the row.
       - runFlow:
           when:
             true: ${!output.safari27}
           commands:
+            - extendedWaitUntil:
+                visible: 'Bracemark'
+                timeout: 30000
             - tapOn:
                 point: '61%,74%'
       - runFlow:
           when:
             true: ${output.safari27}
           commands:
+            - extendedWaitUntil:
+                visible:
+                  id: 'ActivityListView'
+                timeout: 30000
             - waitForAnimationToEnd:
                 timeout: 3000
             - tapOn:
