@@ -111,8 +111,41 @@ tags: [BULK-COPY-001, full, online, ios, android]
 - runFlow:
     file: subflows/dismiss-logbox.yaml
 - tapOn: 'Add link'
+# The panel rides the autofocused URL field's keyboard, so both taps below wait
+# for it: a tap aimed mid-rise lands where the control was.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: 'add-link-optional'
+            above:
+              id: 'inputView'
+          timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: 'add-link-optional'
+# iOS: put the keyboard away before reaching for Note, with a tap on the panel's
+# title (chrome, which answers with Keyboard.dismiss). The copy above is what makes
+# this necessary: with a URL on the pasteboard iOS 27 adds a "Paste from Bracemark"
+# strip to the URL keyboard, and the panel's body is then short enough that Note's
+# CENTRE is under the pinned footer. Maestro aims there from the unclipped bounds,
+# so the tap hit the footer, which dropped the keyboard and focused nothing.
+# (Specimen: iPhone 18 Pro, iOS 27.2, 2026-12-22. Note at 461-523, the body
+# clipped at 478, the tap at 492.)
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: 'Add link'
+      - extendedWaitUntil:
+          notVisible:
+            id: 'inputView'
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 5000
 # Focus first, THEN long-press. A long press on an empty, unfocused field places
 # the caret and raises the keyboard instead of the edit menu, so `Paste` never
 # exists to tap — and the flow fails identically whether the platform write
@@ -120,6 +153,19 @@ tags: [BULK-COPY-001, full, online, ios, android]
 # both URLs on the pasteboard, in order, while this step reported the app broken.)
 - tapOn:
     id: 'add-link-note'
+# The keyboard lifts the panel, so the long press waits until Note is clear of it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: 'add-link-note'
+            above:
+              id: 'inputView'
+          timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
 - longPressOn:
     id: 'add-link-note'
 - tapOn: 'Paste'

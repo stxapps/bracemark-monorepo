@@ -991,6 +991,21 @@ tag #N` in the toast. That error is RN-internal and not worth chasing: the app
   field first. The trap is that the step fails identically whether the platform
   write landed or not: measured on iOS 26.5, `xcrun simctl pbpaste` held both
   URLs in display order while the flow reported the app broken.
+- ⚠ **`tapOn` an id aims at the centre of the element's UNCLIPPED bounds**, so a
+  field a scroller cuts off is tapped through whatever covers it, and the tap
+  reports COMPLETED. `scrollUntilVisible` does not help: it read the same bounds as
+  100% visible. `BULK-COPY-001` failed this way on the iPhone 18 Pro, iOS 27.2
+  (2026-12-22, both runs). With a URL on the pasteboard, iOS 27 adds a "Paste from
+  Bracemark" strip to an empty URL field's keyboard (top edge 546, not 573). The add
+  panel's body then ended at y 478 with Note at 461–523, so the tap at 492 hit the
+  footer, which dropped the keyboard and focused nothing. The long press after it
+  met the unfocused field of the rule above. The flow now puts the keyboard away
+  before it taps Note. Typing a URL first removes the strip, which is why
+  `LINK-CLOSE-001` and `VIEWPORT-KEYBOARD-001` tap the same field with the keyboard
+  up and pass.
+- **To wait for a surface to clear the iOS keyboard, assert the field `above`
+  `id: inputView`** (the keyboard's host), then `waitForAnimationToEnd`. The second
+  alone ends on any two matching frames, including two from before the move.
 - **A press made while a surface is still leaving is swallowed.** A row's ⋯
   pressed as soon as the add panel dropped out of the tree opened no menu on iOS,
   so `flows/subflows/add-link.yaml` waits for the saved row and for animations to
