@@ -1,0 +1,27 @@
+# Sign in to an account from before the hybrid proof: one link written on the
+# web, and its ML-DSA key cleared on the server by the runner (e2e/seed/mldsa.ts).
+# The device's first v2 sign-in proof is answered `mldsa_key_required` (409), and
+# it must sign again with the key inside the payload rather than show the 409 as
+# a failed sign-in (docs/account.md, _the hybrid proof_). Every account made before
+# v2 shipped takes this path once. Every other case's account is created with both
+# keys, so this is the only case that takes it.
+#
+# The flow shows the sign-in landed and the library came down. The runner then
+# checks that the stored key is the one the web derived at create-account, and
+# reads the link back from a fresh web profile, which signs in against the key
+# the device registered.
+#
+#   maestro test mobile/flows/mldsa-register.yaml -e USERNAME=… -e PASSWORD=… \
+#     -e KEPT_URL=https://….invalid/pre-v2-kept
+appId: com.bracemark.app
+tags: [ACCOUNT-MLDSA-REGISTER-001, full, online, ios, android]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible: ".*${KEPT_URL.replace('https://', '')}.*"
+    timeout: 60000
+- tapOn:
+    text: 'Dismiss'
+    optional: true
+- takeScreenshot: mldsa-register-signed-in

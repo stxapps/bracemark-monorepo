@@ -22,6 +22,92 @@ real sensor, a real enrolment change or the platform's lockout does to it
 Use an account on Plus (setting a lock is the `locks` lever) and a build installed
 on the device as described in docs/device-testing.md and docs/expo-build.md.
 
+## Which devices, and when
+
+The automated suites are split by width (docs/e2e.md, _narrow and wide_). The OS
+version is a third axis, and they leave it to whichever simulator is booted. No
+script names an OS version, and none should: the simulators and their runtimes
+change every year, and the scripts stay as they are. Boot the one you want and pass
+`--device <udid>` (`xcrun simctl list devices booted`).
+
+**Every release**, on the newest iOS that the store build's Xcode supports:
+
+- `e2e:ios:iphone` (the full suite), `e2e:ios:ipad`, `e2e:contract:ios`, and
+  `e2e:ios:iphone:staging -- --suite smoke` on the Release build;
+- `e2e:android:phone`, `e2e:android:tablet`, `e2e:contract:android`, and
+  `e2e:android:phone:staging -- --suite smoke`;
+- `e2e:web` and `e2e:extension`;
+- `API-PREVIOUS-RELEASE-001`, below.
+
+**Also on the lowest iOS the app supports** (`ios.deploymentTarget` in
+`apps/bracemark-expo/app.config.ts`, on the newest simulator runtime of that
+major): `e2e:ios:iphone` and `e2e:ios:ipad` again, when the release:
+
+- moves the Expo SDK, React Native, or the Xcode that builds it;
+- is the first built after a new iOS major came out;
+- changes something the OS draws or measures for the app: the share sheet, the
+  keyboard, safe areas, the system pickers, an iPad's window controls.
+
+The data path is the same on every iOS version. What differs between them is the
+system's own UI and the sizes it reports to the app. A release with none of the
+changes above would only repeat the newest-iOS run on the older version.
+
+**A new kind of device** (the iPhone Duo, a foldable) is checked by hand, when it
+first appears and when a release changes the layout at the window's edges
+(docs/safe-area.md). It does not get a suite run. Maestro drives only the Duo's
+outer screen, which is a narrow phone the iPhone run already covers.
+
+## The last release against this api
+
+`API-PREVIOUS-RELEASE-001` `release` `online` `ios` `android`
+
+The api is deployed before the store releases the app that needs it, and the
+last release stays on most phones for weeks after. So the api has to keep
+answering the build that is in the stores. The api's specs test it against
+today's clients, and the e2e suites run today's clients. This check is the only
+one that runs an old client against the new api. The hybrid proof is why it
+exists: the builds released before it sign the v1 proof only (docs/account.md,
+_the hybrid proof_).
+
+1. Deploy the api to staging (docs/hosting.md).
+2. Find the staging Release artifact of the build in the stores. Its receipt
+   under `e2e/.artifacts/releases/` names its commit; match that to the store
+   build's tag (docs/hosting.md, _a store release_). Keep that artifact until
+   this check has passed.
+3. ⚠ **Run it with the e2e of that build's commit, not this checkout's.** The
+   flows change with the app: today's taps a test id the old build may not have,
+   and then fails on the sign-in screen with the api never asked. On 2026-12-21,
+   `auth-screen-title` (added in the SDK 58 upgrade) failed the 1.5.1 build that
+   way. So make a worktree at the build's commit and run from there:
+
+   ```sh
+   git worktree add --detach /tmp/bm-release <commit>
+   cd /tmp/bm-release && npm ci
+   ```
+
+4. Install the artifact on the phone simulator (or the AVD), then, from the
+   worktree, run, naming its receipt by absolute path:
+
+   ```sh
+   npm run e2e:ios:iphone:staging -- --suite smoke --release-receipt <path>/release.json
+   npm run e2e:contract:ios:staging -- --release-receipt <path>/release.json
+   ```
+
+   Then the same on Android with the Android artifact.
+
+5. Remove the worktree (`git worktree remove /tmp/bm-release`). The old build
+   can stay on the device: the next local run's preflight refuses it and prints
+   the line that installs a development build (docs/e2e.md, _running it_).
+
+**Pass:** both runs green. The runner creates each account through the deployed
+web app, so **what it proves depends on which web app staging serves**. With the
+web app from before the hybrid proof, each account has an Ed25519 key only, and
+the run checks that existing accounts keep working with the old app. With the
+new web app, today's client creates each account with both keys, and the run
+checks that the old app can still sign in to such an account with v1. That is a
+user who has the new web app and an old phone app. Once the api is deployed,
+run it before the web app's deploy and again after it.
+
 ## iPhone biometric unlock
 
 `LOCK-BIOMETRIC-RELEASE-001` `release` `online` `ios`

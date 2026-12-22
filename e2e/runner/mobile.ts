@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
 import { profileDir } from '../paths';
+import { forgetMlDsaKey, readMlDsaKey } from '../seed/mldsa';
 import { forgetSessions } from '../seed/sessions';
 import { importArchive, waitForSync } from '../seed/steps';
 import { type Credentials, newCredentials } from '../web/fixtures/account';
@@ -775,6 +776,10 @@ async function main(): Promise<void> {
       let extractionLibrary: PendingExtractionLibrary | undefined;
       let scaleLibrary: ScaleLibrary | undefined;
       let keptCopies: KeptCopiesLibrary | undefined;
+      // ACCOUNT-MLDSA-REGISTER-001: the key the account was created with, read
+      // before it is cleared, so the one the device registers can be held to it.
+      let mlDsaCreated: string | undefined;
+      const preV2Url = unresolvableUrl(`${run.runId}-pre-v2-kept`);
       const account = await provisionAccount(`${run.runId}-${testCase.id}`, {
         withRecovery,
         prepare: async (app) => {
@@ -860,6 +865,15 @@ async function main(): Promise<void> {
             await app.page.goto('/links');
             await addLink(app.page, offlineUrl);
             await syncAndWait(app.page);
+          }
+          if (testCase.id === 'ACCOUNT-MLDSA-REGISTER-001') {
+            // A link to read once the device is in, then the account made pre-v2:
+            // its ML-DSA key cleared on the server (seed/mldsa.ts), so the
+            // device's sign-in is the account's first v2 proof.
+            await app.page.goto('/links');
+            await addLink(app.page, preV2Url);
+            await syncAndWait(app.page);
+            mlDsaCreated = await forgetMlDsaKey(app.credentials.username);
           }
         },
       });
@@ -2203,6 +2217,37 @@ async function main(): Promise<void> {
           async () => {
             await readFromWeb(`${run.runId}-${testCase.id}-reader`, credentials, [
               { url: queuedUrl },
+            ]);
+            return null;
+          },
+        ];
+      }
+      if (testCase.id === 'ACCOUNT-MLDSA-REGISTER-001') {
+        // docs/account.md, _the hybrid proof_: the device signs in to an account
+        // from before v2, is asked for its ML-DSA key, and registers it. That key
+        // must be the one the web derived at create-account. If the two platforms'
+        // libraries turned the same seed into different keys, the device would
+        // lock the account out of the web here, and the web read below says so.
+        env.KEPT_URL = preV2Url;
+        steps = [
+          testCase.path,
+          async () => {
+            if (!mlDsaCreated) throw new Error('the ML-DSA key was never cleared');
+            const registered = await readMlDsaKey(credentials.username);
+            if (registered === null) {
+              throw new Error('the device signed in and registered no ML-DSA key');
+            }
+            if (registered !== mlDsaCreated) {
+              throw new Error(
+                'the device registered an ML-DSA key other than the one the web derived ' +
+                  'for this account at create-account',
+              );
+            }
+            return null;
+          },
+          async () => {
+            await readFromWeb(`${run.runId}-${testCase.id}-reader`, credentials, [
+              { url: preV2Url },
             ]);
             return null;
           },

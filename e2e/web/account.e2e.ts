@@ -2,6 +2,7 @@ import { type Page, type Route } from '@playwright/test';
 
 import { profileDir } from '../paths';
 import { IS_STAGING } from '../runner/environment';
+import { forgetMlDsaKey, readMlDsaKey } from '../seed/mldsa';
 import {
   createAccount,
   type Credentials,
@@ -471,6 +472,54 @@ test.describe('account', () => {
       await syncAndWait(page);
       expect(await countPendingOps(page)).toBe(0);
       await expect(linkRow(page, unsynced)).toBeVisible();
+    },
+  );
+
+  // An account from before the hybrid proof has no ML-DSA key on the server, and
+  // every account made before v2 shipped is one (docs/account.md, _the hybrid
+  // proof_). Its first v2 sign-in is answered `mldsa_key_required`, and the client
+  // signs again with its key inside the payload. Every other case's account is
+  // created with both keys, so none of them takes this path. The account is made
+  // pre-v2 on the server (seed/mldsa.ts). The key the sign-in registers must be the
+  // one this account was created with: a client that derived another one would
+  // lock the account out of every client that derives the right one.
+  test(
+    'an account from before the hybrid proof registers its ML-DSA key at its next sign-in',
+    { tag: ['@ACCOUNT-MLDSA-REGISTER-001', '@full', '@online'] },
+    async ({ isolatedApp: app }, testInfo) => {
+      test.setTimeout(4 * 60 * 1000);
+      const { page, credentials } = app;
+      const kept = unresolvableUrl(unique('pre-v2-kept'));
+      await page.goto('/links');
+      await addLink(page, kept);
+      await syncAndWait(page);
+
+      const created = await forgetMlDsaKey(credentials.username);
+
+      const signInStatuses: number[] = [];
+      const fresh = await launchApp(profileDir(`pre-v2-w${testInfo.workerIndex}`), {
+        existing: credentials,
+        // Watched from the context's first request: the asking happens inside
+        // launchApp's own sign-in, before it returns.
+        prepare: async (context) => {
+          context.on('response', (response) => {
+            const request = response.request();
+            if (request.method() === 'POST' && request.url().endsWith('/v1/auth/sign-in')) {
+              signInStatuses.push(response.status());
+            }
+          });
+        },
+      });
+      try {
+        // The api asked once, then took the proof with the key in it.
+        expect(signInStatuses).toEqual([409, 200]);
+        await fresh.page.goto('/links');
+        await syncAndWait(fresh.page);
+        await expect(linkRow(fresh.page, kept)).toHaveCount(1);
+      } finally {
+        await fresh.close();
+      }
+      expect(await readMlDsaKey(credentials.username)).toBe(created);
     },
   );
 

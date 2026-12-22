@@ -1284,7 +1284,13 @@ signatures { ed25519: hex(64), mlDsa87: hex(4627) }
   (`keys: { ed25519, mlDsa87 }`). An account from before v2 **registers** its
   ML-DSA key once: `keys: { mlDsa87 }`, inside the signed payload. Either way the
   key is stored only after it has verified a signature, since storing one nobody
-  holds would lock the account to it.
+  holds would lock the account to it. `ACCOUNT-MLDSA-REGISTER-001` takes that path
+  end to end, on web and on native. It clears a fresh account's key in local D1
+  (`e2e/seed/mldsa.ts`) and signs in. Both require the key the account was created
+  with back in the row; the web case also requires the 409, then the 200, and the
+  native one a web sign-in after the device has registered. `API-PREVIOUS-RELEASE-001`
+  (`e2e/mobile/RELEASE.md`) checks that the build in the stores, which signs v1
+  only, still signs in against a newly deployed api.
 - **The server asks for that key; it never volunteers that one is missing.** A
   client can't know whether its account is registered. The api answers
   `mldsa_key_required` (409) only after the Ed25519 signature has verified against the stored key, and

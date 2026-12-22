@@ -86,6 +86,16 @@
     "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
   },
   {
+    "id": "ACCOUNT-MLDSA-REGISTER-001",
+    "title": "An account from before the hybrid proof (its ML-DSA key cleared on the server) signs in, is asked for the key once, and registers the one it was created with",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online"],
+    "fixture": "empty",
+    "path": "web/account.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "SESSION-RACE-WEB-001",
     "title": "A delayed sign-out and revoked response preserve a resumed session and its unsynced edits in every tab",
     "surface": "web",
@@ -1515,6 +1525,16 @@
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
+    "id": "API-PREVIOUS-RELEASE-001",
+    "title": "The build in the stores still signs in and syncs against a newly deployed staging api",
+    "surface": "native",
+    "tier": "release",
+    "traits": ["online", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/RELEASE.md",
+    "artifacts": ["manual-checklist"]
+  },
+  {
     "id": "SHARE-IOS-MEMORY-RELEASE-001",
     "title": "A release build's iOS share extension survives repeated laps through both pickers on a real iPhone",
     "surface": "native",
@@ -1769,6 +1789,16 @@
     "traits": ["online", "destructive", "ios", "android"],
     "fixture": "small",
     "path": "mobile/flows/session-unknown.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
+    "id": "ACCOUNT-MLDSA-REGISTER-001",
+    "title": "An account from before the hybrid proof (its ML-DSA key cleared on the server) signs in on the device, which registers the key the web derived at create-account, and the web still signs in after",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/flows/mldsa-register.yaml",
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
