@@ -157,13 +157,13 @@ describe('checkDeployed', () => {
   it('passes a host that serves the worker and every entry', async () => {
     respond = faithful;
 
-    assert.deepEqual(await checkDeployed(origin, dir, entries), []);
+    assert.deepEqual(await checkDeployed(origin, dir, entries), { problems: [], unreachable: [] });
   });
 
   it('names a precache URL the host answers 404', async () => {
     respond = except('/links', (response) => response.writeHead(404).end());
 
-    assert.deepEqual(await checkDeployed(origin, dir, entries), [
+    assert.deepEqual((await checkDeployed(origin, dir, entries)).problems, [
       `${origin}/links answered 404, not 200`,
     ]);
   });
@@ -173,7 +173,7 @@ describe('checkDeployed', () => {
       response.writeHead(301, { location: '/sw.js?moved' }).end(),
     );
 
-    assert.deepEqual(await checkDeployed(origin, dir, entries), [
+    assert.deepEqual((await checkDeployed(origin, dir, entries)).problems, [
       `${origin}/sw.js answered 301, not 200`,
     ]);
   });
@@ -183,7 +183,7 @@ describe('checkDeployed', () => {
       response.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>'),
     );
 
-    assert.match((await checkDeployed(origin, dir, entries))[0], /not JavaScript/);
+    assert.match((await checkDeployed(origin, dir, entries)).problems[0], /not JavaScript/);
   });
 
   it('refuses a host still serving another build’s worker', async () => {
@@ -191,6 +191,75 @@ describe('checkDeployed', () => {
       response.writeHead(200, { 'content-type': 'text/javascript' }).end(worker([PAGE])),
     );
 
-    assert.match((await checkDeployed(origin, dir, entries))[0], /still serves another build/);
+    assert.match(
+      (await checkDeployed(origin, dir, entries)).problems[0],
+      /still serves another build/,
+    );
+  });
+
+  // No answer is the network's fault, not the worker's: one reset used to fail a good
+  // deploy with "cannot install".
+  describe('when a connection drops', () => {
+    const options = { retryDelays: [1, 1] };
+    const dropping = (path, times) => {
+      let asked = 0;
+      respond = (request, response) => {
+        if (new URL(request.url, origin).pathname !== path) return faithful(request, response);
+        asked += 1;
+        return asked <= times ? request.socket.destroy() : faithful(request, response);
+      };
+      return () => asked;
+    };
+
+    for (const path of ['/sw.js', '/links']) {
+      it(`asks for ${path} again`, async () => {
+        const asked = dropping(path, 2);
+
+        assert.deepEqual(await checkDeployed(origin, dir, entries, options), {
+          problems: [],
+          unreachable: [],
+        });
+        assert.equal(asked(), 3);
+      });
+
+      it(`says ${path} was not checked, never that it is broken`, async () => {
+        dropping(path, Infinity);
+        const { problems, unreachable } = await checkDeployed(origin, dir, entries, options);
+
+        assert.deepEqual(problems, []);
+        assert.equal(unreachable.length, 1);
+        assert.ok(unreachable[0].startsWith(`${origin}${path} gave no answer in 3 attempts: `));
+      });
+    }
+
+    it('asks for the worker again when its body is cut off', async () => {
+      let asked = 0;
+      respond = except('/sw.js', (response) => {
+        asked += 1;
+        const body = worker([PAGE, PAYLOAD, CHUNK]);
+        response.writeHead(200, {
+          'content-type': 'text/javascript',
+          'content-length': body.length,
+        });
+        if (asked > 1) return response.end(body);
+        return response.write(body.slice(0, 10), () => response.destroy());
+      });
+
+      const { problems, unreachable } = await checkDeployed(origin, dir, entries, options);
+      assert.deepEqual({ problems, unreachable }, { problems: [], unreachable: [] });
+      assert.equal(asked, 2);
+    });
+
+    it('does not ask again for a wrong answer', async () => {
+      let asked = 0;
+      respond = except('/links', (response) => {
+        asked += 1;
+        response.writeHead(503).end();
+      });
+
+      const { problems } = await checkDeployed(origin, dir, entries, options);
+      assert.deepEqual(problems, [`${origin}/links answered 503, not 200`]);
+      assert.equal(asked, 1);
+    });
   });
 });

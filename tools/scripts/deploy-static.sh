@@ -367,12 +367,18 @@ app_origin() {
 }
 
 verify_service_worker_live() {
-  local origin
+  local origin status=0
   origin="$(app_origin)"
   [ -n "$origin" ] || die "$ENV_FILE names no NEXT_PUBLIC_APP_URL — cannot check the deployed worker"
   step "Checking the deployed service worker at $origin"
-  node "$CHECK_SERVICE_WORKER" "$OUT_DIR" --origin "$origin" \
-    || die "the bucket IS updated, but the worker users will fetch cannot install.
+  node "$CHECK_SERVICE_WORKER" "$OUT_DIR" --origin "$origin" || status=$?
+  [ "$status" -ne 0 ] || return 0
+  # 3: no answer, after retries. The upload and the invalidation are done, so there is
+  # nothing to fix or redeploy, only a check to finish.
+  [ "$status" -ne 3 ] || die "the deploy is complete, but its worker is NOT checked: $origin
+       could not be reached from this machine. Check it once it can be:
+       node tools/scripts/check-service-worker.mjs apps/bracemark-$APP/out --origin $origin"
+  die "the bucket IS updated, but the worker users will fetch cannot install.
        Fix and redeploy: until then every installed browser keeps the previous
        worker, and opens the previous build whenever this host is unreachable."
 }

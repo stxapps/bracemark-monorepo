@@ -1144,6 +1144,10 @@ clean-URL function and the keys in the bucket. So `deploy-static.sh` runs
   200, as JavaScript, with no redirect, byte-identical to `out/sw.js`; and every
   manifest URL answers 200. A failure here exits non-zero with the bucket
   **already updated** — fix and redeploy; the message says what is at stake.
+  A request that gets no answer at all (a dropped connection) is retried, since
+  it says nothing about the worker. If the host still can't be reached, the
+  script says the deploy is complete but **not checked**, and prints the command
+  that finishes the check. There is nothing to redeploy then.
 
 `--no-invalidate` and `--no-wait` publish everything **except** `/sw.js`, since
 the edge may still hold the previous build's pages, and skip the second half.

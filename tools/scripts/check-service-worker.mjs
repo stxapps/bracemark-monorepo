@@ -35,6 +35,9 @@
 //   - `<origin>/sw.js` answers 200, as JavaScript, WITHOUT a redirect (a browser
 //     refuses a redirected worker script), byte-identical to the artifact;
 //   - every manifest URL answers 200 there.
+//
+// EXIT CODES: 1, the worker can't install; 3, the host could not be reached, so the
+// deployed half did not finish and says nothing either way. deploy-static.sh reads them.
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -119,46 +122,103 @@ export function checkArtifact(outDir) {
 
 const sameBytes = (a, b) => a.length === b.length && a.every((byte, index) => byte === b[index]);
 
+// A request that gets NO answer says nothing about the worker: a connection reset on the
+// way is this machine's network, and one in 159 requests used to fail a good deploy with
+// "cannot install" (2026-12-22). So those are asked again. An answer never is, whatever
+// its status: a wrong answer is what this check is for.
+const RETRY_DELAYS_MS = [500, 1000, 2000];
+const ATTEMPT_TIMEOUT_MS = 20_000;
+
+class Unreachable extends Error {}
+
+/**
+ * @template T
+ * @param {URL} url
+ * @param {RequestInit} init
+ * @param {(response: Response) => Promise<T>} read - what is needed of the answer; inside
+ *   the retry, because a connection can drop halfway through a body too
+ * @param {number[]} retryDelays
+ * @returns {Promise<T>}
+ */
+async function ask(url, init, read, retryDelays) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const signal = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS);
+      return await read(await fetch(url, { ...init, cache: 'no-store', signal }));
+    } catch (error) {
+      if (attempt === retryDelays.length) {
+        // `fetch failed` alone names nothing; the reason is on `cause`.
+        const reason = error?.cause?.code ?? error?.cause?.message ?? error?.message ?? error;
+        throw new Unreachable(`${url} gave no answer in ${attempt + 1} attempts: ${reason}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+    }
+  }
+}
+
 /**
  * @param {string} origin - e.g. `https://app.bracemark.com`
  * @param {string} outDir - the export that was deployed there
  * @param {{ url: string }[]} entries - its precache manifest
- * @returns {Promise<string[]>} problems
+ * @param {{ retryDelays?: number[] }} [options]
+ * @returns {Promise<{ problems: string[], unreachable: string[] }>} `problems` are wrong
+ *   answers. `unreachable` holds what never answered: with any there, the check did not
+ *   finish, and no problems does not mean a good worker.
  */
-export async function checkDeployed(origin, outDir, entries) {
+export async function checkDeployed(
+  origin,
+  outDir,
+  entries,
+  { retryDelays = RETRY_DELAYS_MS } = {},
+) {
   const problems = [];
+  const unreachable = [];
+  const queue = [...entries];
+
+  // The first URL to stay silent ends the check: it can't pass any more, and a host that
+  // is down would otherwise be waited for once per entry.
+  const asking = async (url, init, read) => {
+    try {
+      return await ask(url, init, read, retryDelays);
+    } catch (error) {
+      if (!(error instanceof Unreachable)) throw error;
+      unreachable.push(error.message);
+      queue.length = 0;
+      return undefined;
+    }
+  };
 
   const workerUrl = new URL('/sw.js', origin);
-  const worker = await fetch(workerUrl, { redirect: 'manual', cache: 'no-store' });
-  const type = worker.headers.get('content-type') ?? '';
-  if (worker.status !== 200) {
+  const worker = await asking(workerUrl, { redirect: 'manual' }, async (response) => ({
+    status: response.status,
+    type: response.headers.get('content-type') ?? '',
+    body: new Uint8Array(await response.arrayBuffer()),
+  }));
+  if (worker && worker.status !== 200) {
     problems.push(`${workerUrl} answered ${worker.status}, not 200`);
-  } else if (!/javascript/i.test(type)) {
-    problems.push(`${workerUrl} is served as '${type}', not JavaScript`);
-  } else if (
-    !sameBytes(new Uint8Array(await worker.arrayBuffer()), readFileSync(join(outDir, 'sw.js')))
-  ) {
+  } else if (worker && !/javascript/i.test(worker.type)) {
+    problems.push(`${workerUrl} is served as '${worker.type}', not JavaScript`);
+  } else if (worker && !sameBytes(worker.body, readFileSync(join(outDir, 'sw.js')))) {
     problems.push(
       `${workerUrl} is not the sw.js in ${outDir} — the CDN still serves another build`,
     );
   }
 
-  const queue = [...entries];
   const probe = async () => {
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
       const url = new URL(entry.url, origin);
-      try {
-        const response = await fetch(url, { cache: 'no-store' });
+      const status = await asking(url, {}, async (response) => {
         await response.body?.cancel();
-        if (response.status !== 200) problems.push(`${url} answered ${response.status}, not 200`);
-      } catch (error) {
-        problems.push(`${url} failed: ${error instanceof Error ? error.message : String(error)}`);
+        return response.status;
+      });
+      if (status !== undefined && status !== 200) {
+        problems.push(`${url} answered ${status}, not 200`);
       }
     }
   };
   await Promise.all(Array.from({ length: 12 }, probe));
 
-  return problems;
+  return { problems, unreachable };
 }
 
 async function main() {
@@ -173,14 +233,24 @@ async function main() {
   }
 
   const { entries, problems } = checkArtifact(outDir);
+  let unreachable = [];
   if (problems.length === 0) {
     console.log(`ok: ${entries.length} precache entries, each a file in ${outDir}`);
     if (origin) {
-      problems.push(...(await checkDeployed(origin, outDir, entries)));
-      if (problems.length === 0) console.log(`ok: ${origin} serves this worker and all of them`);
+      const deployed = await checkDeployed(origin, outDir, entries);
+      problems.push(...deployed.problems);
+      unreachable = deployed.unreachable;
+      if (problems.length + unreachable.length === 0)
+        console.log(`ok: ${origin} serves this worker and all of them`);
     }
   }
-  if (problems.length === 0) return;
+  if (problems.length === 0 && unreachable.length === 0) return;
+
+  if (problems.length === 0) {
+    console.error(`\nNOT CHECKED: ${origin} could not be reached from here.\n`);
+    for (const line of unreachable) console.error(`  ${line}`);
+    process.exit(3);
+  }
 
   console.error(`\nBLOCKED: this worker cannot replace the one users already run.\n`);
   for (const problem of problems.slice(0, 20)) console.error(`  ${problem}`);
