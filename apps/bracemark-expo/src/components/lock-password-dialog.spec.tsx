@@ -132,3 +132,36 @@ test('the field tells the OS it is not the login', async () => {
   expect(field().props.autoComplete).toBe('off');
   expect(field().props.secureTextEntry).toBe(true);
 });
+
+// A keystroke must commit INSIDE the portal only. The portal hands its host what
+// the dialog rendered one commit late, so a password held on this side of it
+// reached the field one keystroke old, and React Native wrote that over the
+// character just typed: locks were set with a letter missing (LOCK-LIST-001,
+// docs/soft-keyboard.md). Jest has no native field to lose the character, so what
+// is pinned is the cause: typing renders nothing on the dialog's own side.
+test('typing re-renders the field inside the portal, never the dialog outside it', async () => {
+  const onDialogRender = jest.fn();
+  await render(
+    <>
+      <React.Profiler id="dialog" onRender={onDialogRender}>
+        <LockPasswordDialog
+          onOpenChange={jest.fn()}
+          title="Lock list"
+          description="Choose a password"
+          submitLabel="Lock"
+          mode="create"
+          onSubmit={jest.fn()}
+        />
+      </React.Profiler>
+      <PortalHost />
+    </>,
+  );
+  await act(() => Promise.resolve());
+  onDialogRender.mockClear();
+
+  await fireEvent.changeText(field(), 'l');
+  await fireEvent.changeText(field(), 'lo');
+
+  expect(field().props.value).toBe('lo');
+  expect(onDialogRender).not.toHaveBeenCalled();
+});

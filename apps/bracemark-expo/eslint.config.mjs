@@ -8,6 +8,30 @@ import baseConfig, {
   ZIP_JS_SYNTAX,
 } from '../../eslint.config.mjs';
 
+// NO TEXT FIELD WRITTEN DIRECTLY INSIDE PORTALED CONTENT, mechanized.
+// @rn-primitives' portal renders its children one commit after the component
+// that wrote them, so a field whose value lives in that component re-renders one
+// keystroke old and React Native writes the stale text over the character just
+// typed. No error, no failing test, and in a masked field nothing to see: locks
+// were set with a letter missing (docs/soft-keyboard.md, _never portal a form…_).
+//
+// The fix is a component of its own, rendered inside the content and holding the
+// field's state (LockPasswordForm in lock-password-dialog.tsx, ListCommand).
+//
+// ⚠ IT READS ONE FILE'S JSX, so it cannot see the same bug through a wrapper: a
+// component inside the content that takes the text and its setter as PROPS passes
+// lint and still drops keystrokes. The field's names are matched by suffix, which
+// also catches the wrappers over Input (PasswordInput, LockedUsernameInput,
+// NewPasswordField).
+const PORTALED_FIELD_SYNTAX = [
+  {
+    selector:
+      'JSXElement[openingElement.name.name=/^((Alert)?Dialog(Content|Overlay|Portal)|DropdownMenu(Sub)?Content|Portal)$/] JSXOpeningElement[name.name=/(Input|Textarea|PasswordField)$/]',
+    message:
+      'A text field written directly in portaled content drops keystrokes: the portal renders a commit late, so the field is handed a value one character old. Move the field AND its state into a component rendered inside the content (LockPasswordForm does this). docs/soft-keyboard.md, _the in-app sheet_.',
+  },
+];
+
 export default [
   ...nx.configs['flat/react'],
   ...baseConfig,
@@ -58,6 +82,7 @@ export default [
         ...TYPOGRAPHY_SYNTAX,
         ...REGEX_SYNTAX,
         ...ZIP_JS_SYNTAX,
+        ...PORTALED_FIELD_SYNTAX,
         {
           selector: 'Literal[value=/(^|\\s)leading-none(\\s|$)/]',
           message:

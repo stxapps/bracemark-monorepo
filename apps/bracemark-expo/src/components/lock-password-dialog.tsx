@@ -29,18 +29,8 @@ import {
 import { Text } from './ui/text';
 import { ErrorText } from './error-text';
 
-export function LockPasswordDialog({
-  onOpenChange,
-  title,
-  description,
-  submitLabel,
-  checkboxLabel,
-  mode = 'verify',
-  onSubmit,
-}: {
+type LockPasswordFormProps = {
   onOpenChange: (open: boolean) => void;
-  title: string;
-  description: string;
   submitLabel: string;
   // Present only on "Lock list" — the "Hide this list while locked" opt-in.
   checkboxLabel?: string;
@@ -49,7 +39,43 @@ export function LockPasswordDialog({
   // unlock and remove). Only 'create' holds its fields still while it saves.
   mode?: 'create' | 'verify';
   onSubmit: (password: string, checked: boolean) => Promise<void>;
+};
+
+export function LockPasswordDialog({
+  title,
+  description,
+  ...form
+}: LockPasswordFormProps & {
+  title: string;
+  description: string;
 }) {
+  return (
+    <Dialog open onOpenChange={form.onOpenChange}>
+      <DialogContent className="w-full max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <LockPasswordForm {...form} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ⚠ The field's state lives HERE, in a component rendered inside DialogContent,
+// and never in LockPasswordDialog above. DialogContent is a portal, which shows
+// its host what the dialog rendered one commit LATE; with the password held
+// outside, the field re-rendered with a value one keystroke old and React Native
+// wrote that back over the character just typed. The field is masked, so nobody
+// saw it: a lock was set with a letter missing and then refused its own password
+// (docs/soft-keyboard.md, _never portal a form…_).
+function LockPasswordForm({
+  onOpenChange,
+  submitLabel,
+  checkboxLabel,
+  mode = 'verify',
+  onSubmit,
+}: LockPasswordFormProps) {
   const [password, setPassword] = useState('');
   // What the field holds now — see lock-pane.tsx, `latestPassword`.
   const latestPassword = useRef('');
@@ -84,90 +110,81 @@ export function LockPasswordDialog({
     }
   };
 
+  // 24 / 16 / 8, one scale down from DialogContent's own gap: 16 between the
+  // form's blocks, 8 inside the field. Every message this dialog can show is
+  // about the PASSWORD — the schema's, and the callers' "Password is not
+  // correct…" — so the error sits in the field's column, under the input it
+  // describes, not as a third block between the checkbox and the buttons where
+  // it took a full 16 on each side.
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+    <View className="gap-4">
+      <View className="gap-2">
+        <PasswordInput
+          testID="lock-dialog-password"
+          autoFocus
+          placeholder="Password"
+          aria-label="Password"
+          // Not this app's login — see lock-pane.tsx. Here it was the save
+          // prompt: setting a lock had iOS offer to replace the saved
+          // sign-in password with the lock's.
+          textContentType="oneTimeCode"
+          value={password}
+          // Non-editable ONLY while frozen: on native that also drops the
+          // keyboard, which a refused password being verified must keep for
+          // the retry (docs/soft-keyboard.md, _a submit drops it_).
+          editable={!frozen}
+          onChangeText={(text) => {
+            // Not a repeat of `editable`: that lands natively a moment after
+            // the state does, and a keystroke already on its way still
+            // arrives here.
+            if (frozen) return;
+            latestPassword.current = text;
+            setPassword(text);
+            if (error) setError(null);
+          }}
+          onSubmitEditing={() => void submit()}
+        />
+        {error && <ErrorText testID="lock-dialog-error">{error}</ErrorText>}
+        {/* After the error and muted, as web's (whose note says why). No
+            `aria-describedby` here: RN drops it silently (docs/accessibility.md),
+            so the hint is read in order after the field. */}
+        {mode === 'create' && (
+          <Text testID="lock-dialog-hint" className="text-sm text-muted-foreground">
+            {LOCK_COPY.createHint}
+          </Text>
+        )}
+      </View>
 
-        {/* 24 / 16 / 8, one scale down from DialogContent's own gap: 16 between the
-            form's blocks, 8 inside the field. Every message this dialog can show is
-            about the PASSWORD — the schema's, and the callers' "Password is not
-            correct…" — so the error sits in the field's column, under the input it
-            describes, not as a third block between the checkbox and the buttons
-            where it took a full 16 on each side. */}
-        <View className="gap-4">
-          <View className="gap-2">
-            <PasswordInput
-              testID="lock-dialog-password"
-              autoFocus
-              placeholder="Password"
-              aria-label="Password"
-              // Not this app's login — see lock-pane.tsx. Here it was the save
-              // prompt: setting a lock had iOS offer to replace the saved
-              // sign-in password with the lock's.
-              textContentType="oneTimeCode"
-              value={password}
-              // Non-editable ONLY while frozen: on native that also drops the
-              // keyboard, which a refused password being verified must keep for
-              // the retry (docs/soft-keyboard.md, _a submit drops it_).
-              editable={!frozen}
-              onChangeText={(text) => {
-                // Not a repeat of `editable`: that lands natively a moment after
-                // the state does, and a keystroke already on its way still
-                // arrives here.
-                if (frozen) return;
-                latestPassword.current = text;
-                setPassword(text);
-                if (error) setError(null);
-              }}
-              onSubmitEditing={() => void submit()}
-            />
-            {error && <ErrorText testID="lock-dialog-error">{error}</ErrorText>}
-            {/* After the error and muted, as web's (whose note says why). No
-                `aria-describedby` here: RN drops it silently (docs/accessibility.md),
-                so the hint is read in order after the field. */}
-            {mode === 'create' && (
-              <Text testID="lock-dialog-hint" className="text-sm text-muted-foreground">
-                {LOCK_COPY.createHint}
-              </Text>
-            )}
-          </View>
+      {checkboxLabel && (
+        <Pressable
+          testID="lock-dialog-checkbox"
+          role="checkbox"
+          aria-checked={checked}
+          disabled={frozen}
+          aria-disabled={frozen}
+          className="flex-row items-center gap-2"
+          onPress={() => setChecked((v) => !v)}
+        >
+          {/* Disabled on its own account: the box is a pressable inside the
+              row's, with its own hit slop, and the row's `disabled` does not
+              reach it. */}
+          <Checkbox
+            checked={checked}
+            disabled={frozen}
+            onCheckedChange={(v) => setChecked(v === true)}
+          />
+          <Text className="min-w-0 flex-1 text-sm">{checkboxLabel}</Text>
+        </Pressable>
+      )}
 
-          {checkboxLabel && (
-            <Pressable
-              testID="lock-dialog-checkbox"
-              role="checkbox"
-              aria-checked={checked}
-              disabled={frozen}
-              aria-disabled={frozen}
-              className="flex-row items-center gap-2"
-              onPress={() => setChecked((v) => !v)}
-            >
-              {/* Disabled on its own account: the box is a pressable inside the
-                  row's, with its own hit slop, and the row's `disabled` does not
-                  reach it. */}
-              <Checkbox
-                checked={checked}
-                disabled={frozen}
-                onCheckedChange={(v) => setChecked(v === true)}
-              />
-              <Text className="min-w-0 flex-1 text-sm">{checkboxLabel}</Text>
-            </Pressable>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onPress={() => onOpenChange(false)}>
-              <Text>Cancel</Text>
-            </Button>
-            <Button testID="lock-dialog-submit" onPress={() => void submit()} disabled={busy}>
-              <Text>{busy ? `${submitLabel}…` : submitLabel}</Text>
-            </Button>
-          </DialogFooter>
-        </View>
-      </DialogContent>
-    </Dialog>
+      <DialogFooter>
+        <Button variant="outline" onPress={() => onOpenChange(false)}>
+          <Text>Cancel</Text>
+        </Button>
+        <Button testID="lock-dialog-submit" onPress={() => void submit()} disabled={busy}>
+          <Text>{busy ? `${submitLabel}…` : submitLabel}</Text>
+        </Button>
+      </DialogFooter>
+    </View>
   );
 }

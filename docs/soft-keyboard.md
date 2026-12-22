@@ -323,7 +323,7 @@ unlock). It replaced `APP_PORTAL_HOST`, which existed for the wide editor's
 Dialog alone.
 
 ⚠ **Never portal a form whose inputs are controlled from outside the portal —
-Android eats keystrokes.** The sheet WAS portaled for a while, to a host in the
+it eats keystrokes.** The sheet WAS portaled for a while, to a host in the
 same place. `@rn-primitives/portal` passes its children to the host through a
 store set from an effect, so the host renders them a commit after the caller
 did, and a controlled `TextInput` in there can re-render with a value one
@@ -333,8 +333,25 @@ Maestro `inputText` of `https://…` arrived as `htps://…` — over and over, 
 the add panel and in the search flows' setup — the second `t` typed onto a
 field just reset to `ht`. No error, no warning; on a phone it reads as a
 fumbled keystroke. The kit's Dialogs keep their portal because their inputs
-keep their own state inside the portaled content. A sheet body's draft is its
-opener's, so the sheet renders in the opener's tree.
+keep their own state inside the portaled content: a component rendered **as a
+child of `DialogContent`**, never the one that renders `<Dialog>`. A sheet body's
+draft is its opener's, so the sheet renders in the opener's tree.
+
+**iOS loses them too, and a masked field hides it.** `LockPasswordDialog` held its
+password beside `<Dialog>` until 2026-12-22. On the iPhone 18 Pro simulator, iOS
+27.2, 4 of 6 `inputText`s of a 22-character password came out one character short
+(`loc-password-…`, read back with the eye), so the lock was set with a password
+nobody typed and later refused the right one. It surfaced as `LOCK-APP-002` and
+`LOCK-LIST-001` failing at the unlock, minutes after the step at fault. The state
+is now in `LockPasswordForm`, inside the content, and
+`lock-password-dialog.spec.tsx` pins that typing renders nothing outside the
+portal.
+
+Lint now refuses a text field written directly inside `DialogContent` or another
+portaled content (`PORTALED_FIELD_SYNTAX`, `apps/bracemark-expo/eslint.config.mjs`).
+⚠ It reads one file's JSX: a component inside the content that takes the text and
+its setter as **props** passes lint and has the same bug. The state has to live in
+the component, not only the field.
 
 **Closing is split in two props**, as the route split it between
 `usePreventRemove` and its own buttons: `onClose` is the deliberate ✕ (a body's
