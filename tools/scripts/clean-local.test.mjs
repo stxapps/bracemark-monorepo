@@ -469,8 +469,12 @@ describe('runs', () => {
 describe('releases', () => {
   const RELEASES = 'e2e/.artifacts/releases';
 
-  function build(root, name, platform, builtAt) {
-    write(root, `${RELEASES}/${name}/release.json`, JSON.stringify({ platform, builtAt }));
+  function build(root, name, platform, builtAt, extra = {}) {
+    write(
+      root,
+      `${RELEASES}/${name}/release.json`,
+      JSON.stringify({ platform, builtAt, ...extra }),
+    );
     write(root, `${RELEASES}/${name}/artifact.bin`);
   }
 
@@ -489,6 +493,20 @@ describe('releases', () => {
     entry.apply();
 
     assert.deepEqual(survivors(root), ['android-only', 'ios-new']);
+  });
+
+  it('keeps the newest ordinary build beside a newer probe build', () => {
+    const root = bare();
+    build(root, 'android-old', 'android', '2026-10-01T00:00:00.000Z');
+    build(root, 'android-new', 'android', '2026-11-01T00:00:00.000Z');
+    build(root, 'probe-old', 'android', '2026-11-02T00:00:00.000Z', { probe: true });
+    build(root, 'probe-new', 'android', '2026-11-03T00:00:00.000Z', { probe: true });
+
+    const entry = one(root, 'releases');
+    assert.equal(entry.summary, '2 older or unfinished release builds (2 kept)');
+    entry.apply();
+
+    assert.deepEqual(survivors(root), ['android-new', 'probe-new']);
   });
 
   it('reads newest from the receipt, not the folder name', () => {

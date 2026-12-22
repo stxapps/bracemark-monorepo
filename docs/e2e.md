@@ -3259,7 +3259,7 @@ npm run clean:local -- gradle --apply               # the Android output, by nam
 | part       | removes                                                                 | keeps                                                                  |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `runs`     | passing runs under `.artifacts/runs/`                                   | failures, whatever a `latest-*.json` names, the rest of `.artifacts`   |
-| `releases` | older and unfinished builds under `.artifacts/releases/`                | the newest build of each platform, by the receipt's `builtAt`          |
+| `releases` | older and unfinished builds under `.artifacts/releases/`                | the newest of each platform, with and without `--probe`, by `builtAt`  |
 | `accounts` | `e2e_<12 hex>` accounts: D1 rows, R2 objects and blobs, Durable Objects | every other account and its sessions: signed-in devices stay signed in |
 | `gradle`   | `android/build` and `.cxx`: `node_modules`, native modules, the app     | sources and `build.gradle`; nothing else in the app's `android/`       |
 
@@ -3276,6 +3276,10 @@ too. Delete either and the next staging run fails with the right app still
 installed. The refusal to delete a failed run is deliberate for a related reason:
 `runs` removes the passing runs that would prove a failure resolved, so a person
 reads each failure and deletes it by name.
+
+A build kept to compare the next SDK against goes in `e2e/baselines/`, which no part
+touches. Left under `.artifacts/releases/`, it goes once a newer build exists
+([dependency-upgrades.md](./dependency-upgrades.md), _at every Expo SDK bump_).
 
 `accounts` is why this is a script and not a line in this file, and it carries the
 one rule worth knowing before changing it. **It goes behind wrangler, into

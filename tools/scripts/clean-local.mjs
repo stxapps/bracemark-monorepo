@@ -11,9 +11,9 @@
 //
 //   runs      passing e2e runs. Failures stay until they are resolved, and so does
 //             any run a `latest-*.json` pointer names: the report command opens it.
-//   releases  staging Release builds, except the newest of each platform: a staging
-//             run re-hashes that one on disk, so deleting it fails the next run even
-//             with the app still installed.
+//   releases  staging Release builds, except the newest of each platform, with and
+//             without the probe: a staging run re-hashes that one on disk, so deleting
+//             it fails the next run even with the app still installed.
 //   accounts  the throwaway `e2e_*` accounts in local D1, R2 and Durable Objects.
 //             Their passwords are never persisted, so nothing can sign into one
 //             again. Every other account keeps its rows and its sessions.
@@ -133,8 +133,9 @@ function planRuns(root) {
 }
 
 // "Newest" is the rule `latestReleaseReceipt` reads (e2e/runner/release-artifact.ts), so
-// what stays here is what a staging run picks up by default. A folder with no readable
-// receipt is a build that never finished, and nothing can select it.
+// what stays here is what a staging run picks up by default. That includes its split: a
+// probe build is a separate line, so it never stands in for the ordinary one. A folder
+// with no readable receipt is a build that never finished, and nothing can select it.
 function planReleases(root, isRunning) {
   const releases = path.join(root, RELEASES_DIR);
   if (!existsSync(releases)) return { summary: 'no release builds', bytes: 0 };
@@ -148,9 +149,10 @@ function planReleases(root, isRunning) {
   const newest = new Map();
   for (const { dir, receipt } of builds) {
     if (typeof receipt?.platform !== 'string' || typeof receipt.builtAt !== 'string') continue;
-    const held = newest.get(receipt.platform);
+    const line = `${receipt.platform}${receipt.probe === true ? ' probe' : ''}`;
+    const held = newest.get(line);
     if (!held || receipt.builtAt > held.builtAt) {
-      newest.set(receipt.platform, { dir, builtAt: receipt.builtAt });
+      newest.set(line, { dir, builtAt: receipt.builtAt });
     }
   }
   const kept = new Set([...newest.values()].map(({ dir }) => dir));

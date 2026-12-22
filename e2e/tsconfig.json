@@ -26,7 +26,7 @@
     "visual.playwright.config.ts",
     "staging/**/*.ts"
   ],
-  "exclude": [".artifacts", "node_modules", "eslint.config.mjs"],
+  "exclude": [".artifacts", "baselines", "node_modules", "eslint.config.mjs"],
   "references": [
     {
       "path": "../packages/shared"

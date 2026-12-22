@@ -83,6 +83,7 @@ riding along with it.
     at ≥ 600 dp, so the tablet, once a build targets 37: the opt-out from
     orientation and resizability limits is gone. Play's expected floor for 37
     is around Aug 2027;
+  - the full native e2e suite on Maestro 2.14.0: not run as of 2026-12-21;
   - not yet run on SDK 58: the iPad and Android tablet suites, `VISUAL-FONT-001`, and
     `ACCESS_LOCAL_NETWORK` on a real phone (the AVD reaches Metro and the api
     through `adb reverse`, which is not the LAN —
@@ -235,7 +236,21 @@ changelog first; this is what it won't tell you.
   Release build moved a fifth. `npm run measure:memory:ios` installs two staging
   artifacts in turn and reads each through the same steps
   ([e2e.md](./e2e.md), _the memory leg_), so keep the last release's artifact
-  until this reading is in.
+  until this reading is in. Keep it in
+  `e2e/baselines/`, which `clean:local` never touches, not in
+  `e2e/.artifacts/releases/`, which it prunes. Both are gitignored, so a build
+  exists only in the clone that made it. Kept for the bump after SDK 58, all of
+  commit `6611c916` (the staging pair with uncommitted changes, so a rebuild
+  won't match them exactly):
+  - `staging-ios-2026-12-18T08-27-09-…` and
+    `staging-android-2026-12-18T11-09-27-…`, each with its `release.json`;
+  - `staging-ios-device-x27-2026-12-21T17-22`, the iPhone app built with
+    Xcode 27.2: the app only, no receipt.
+
+  The SDK 54 pair was deleted on 2026-12-22; its commit was clean, `46fa328e`.
+  When the SDK 58 release ships, keep a staging build of the commit that shipped
+  and delete these.
+
 - **Metro**: restart with `--clear` after an entry or resolver changes
   ([share-sheet.md](./share-sheet.md), _the vendored host_).
 - **After a Node bump**, `npx nx reset`: a running Nx daemon still points at
