@@ -270,7 +270,8 @@ describe('a read in flight', () => {
   });
 
   // …but a row that comes back for the key while it is still being read is
-  // answered by that read, not left waiting for one nobody will queue.
+  // answered, by a read of its own: the one already out predates the listener now
+  // up, so it is dropped as above, and the row isn't left waiting on it.
   it('answers a key re-watched while its read is still out', async () => {
     const { reads, cache } = deferredStore();
     const first = cache.subscribe('a', () => undefined);
@@ -283,12 +284,43 @@ describe('a read in flight', () => {
     const onChange = jest.fn();
     const off = cache.subscribe('a', onChange);
     await settle();
+    // Still one batch at a time.
     expect(reads).toHaveLength(1);
 
     reads[0].resolve({ a: 'A' });
     await settle();
+    expect(reads.map(({ keys }) => keys)).toEqual([['a'], ['a']]);
+    reads[1].resolve({ a: 'A' });
+    await settle();
     expect(cache.peek('a')?.value).toBe('A');
     expect(onChange).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  // Why it can't be answered by the old read: a write between the two watchers
+  // reaches no listener, so an answer from before it would stay until the next
+  // write to the table.
+  it('never serves a read from before a write that nobody was listening for', async () => {
+    const { reads, cache } = deferredStore();
+    const first = cache.subscribe('a', () => undefined);
+    await settle();
+    expect(reads).toHaveLength(1);
+
+    first();
+    expect(mockListeners.size).toBe(0);
+    emit('items');
+    const onChange = jest.fn();
+    const off = cache.subscribe('a', onChange);
+
+    reads[0].resolve({ a: 'old' });
+    await settle();
+    expect(cache.peek('a')).toBeUndefined();
+    expect(onChange).not.toHaveBeenCalled();
+
+    expect(reads).toHaveLength(2);
+    reads[1].resolve({ a: 'new' });
+    await settle();
+    expect(cache.peek('a')?.value).toBe('new');
     off();
   });
 });

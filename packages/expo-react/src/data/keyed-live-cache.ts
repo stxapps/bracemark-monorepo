@@ -35,7 +35,10 @@
 // themselves stay one batch per change.
 //
 // Reads are serialized — one batch in flight at a time — so a batch that started
-// before a write can't land after the batch that started after it.
+// before a write can't land after the batch that started after it. And a batch
+// answers only the listener it started under: one still out when the last watcher
+// leaves is dropped even if a new watcher has arrived by the time it lands, since
+// a write in between reached no listener. That watcher's key is read again.
 
 import { addDatabaseChangeListener } from 'expo-sqlite';
 
@@ -89,6 +92,9 @@ export function createKeyedLiveCache<K, V>(options: {
   let changeTimer: ReturnType<typeof setTimeout> | null = null;
   let missed = false;
   let teardown: (() => void) | null = null;
+  // Counts teardowns, so a batch can tell the listener it started under is gone
+  // even when another is already up in its place.
+  let session = 0;
 
   const notify = (key: K) => {
     const set = watchers.get(key);
@@ -120,10 +126,12 @@ export function createKeyedLiveCache<K, V>(options: {
         const keys = [...queued];
         queued.clear();
         reading = new Set(keys);
+        const startedIn = session;
         try {
           const values = await readMany(keys);
-          // A cache torn down mid-read has nobody to tell.
-          if (teardown === null) return;
+          // Torn down mid-read: a write since then went unheard, so this answer
+          // may predate it. Whoever has come back since is queued, and read next.
+          if (session !== startedIn) continue;
           for (const [key, value] of values) store(key, value);
           evict();
         } catch {
@@ -191,6 +199,10 @@ export function createKeyedLiveCache<K, V>(options: {
       missed = false;
       queued.clear();
       entries.clear();
+      // The batch still out no longer answers for its keys (see `session`), so a
+      // watcher coming back to one has to queue its own read.
+      reading = new Set();
+      session += 1;
     };
   };
 

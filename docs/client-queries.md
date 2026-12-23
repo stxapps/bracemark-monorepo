@@ -997,7 +997,10 @@ changes is mechanical, and only the substrate forces it:
   - **Live, once.** One listener per cache. A write to a watched table re-reads
     the watched keys in one batch and notifies only the keys whose value moved,
     and it honors `holdLiveReads` as `useLiveRead` does. The hook drops
-    notifications under a `LiveReadPause`.
+    notifications under a `LiveReadPause`. The listener goes when the last
+    watcher does, and a read still out at that point is dropped even if a row has
+    come back for its key: a write in between reached nobody, so that row reads
+    again rather than keep an answer from before it.
 
   Nothing flags a per-row read that slips back in: rows render the same and
   every spec stays green. `keyed-live-cache.spec.ts` pins the counts (reads per
