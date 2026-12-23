@@ -248,7 +248,7 @@ export default function Page() {
             before it ships. The second bullet says that half too, so nobody
             reads "will not change this page" as wider than it is.
 
-            22 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 21
+            23 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 22
             January 2027. It is a change to WHAT WE COLLECT: `users` holds a
             second public key and the date it was stored (docs/account.md, _the
             hybrid proof_). "Can now have", and "one or two" under _Your
@@ -261,8 +261,15 @@ export default function Page() {
             outright, and both can change only when the api stops accepting it.
             Deploy bracemark-site BEFORE the web app, the browser extension and
             the mobile releases that send the key.
+            THE THIRD BULLET IS A CORRECTION, not a change: /delete-account
+            already said we delete support email sooner if asked, and _How long
+            we keep it_ did not. The two lines move together. The entry was
+            drafted on 22 December and this bullet on the 23rd, before either
+            was published, so they are one entry (the 20 November note says
+            why). If it goes live on a later day, move the heading, the date
+            above and PRIVACY_UPDATED to that day.
             */}
-        <h2>What changed on 22 December 2026</h2>
+        <h2>What changed on 23 December 2026</h2>
         <ul>
           <li>
             Your account can now have a second public key. The apps used to sign you in with one key
@@ -274,6 +281,12 @@ export default function Page() {
             enter your password or recovery code in an updated app, and we keep the date it was
             added. Like the first, it can check a signature and cannot open anything in your
             library.
+          </li>
+          <li>
+            You can ask us to delete an email you sent to support sooner than we otherwise would.
+            That was already so, and our page on{' '}
+            <Link href="/delete-account">deleting your account</Link> said it.{' '}
+            <em>How long we keep it</em> now says it too.
           </li>
         </ul>
 
@@ -1099,9 +1112,9 @@ export default function Page() {
             afterwards for as long as tax and accounting law requires.
           </li>
           <li>
-            <strong>Support email</strong> — until it is no longer useful for supporting you. The
-            questions we paraphrase from it for help pages and fixes carry no name, email address,
-            or username, and we keep those.
+            <strong>Support email</strong> — until it is no longer useful for supporting you. Ask
+            and we will delete it sooner. The questions we paraphrase from it for help pages and
+            fixes carry no name, email address, or username, and we keep those.
           </li>
           {/* A RULE, NOT A NUMBER, for the same reason the paragraph about
               request data keeps no number: the per-second limiters reset in
