@@ -1,0 +1,102 @@
+# The phone half of the tour footage: one page shared out of Safari and SAVED.
+# `shot/tour.ts` (the `phone` leg) opens the page, records the screen while this
+# runs, and copies the pictures out. share.yaml has the reasoning for every step
+# they have in common — the coachmark, Wikipedia's banner, and why Bracemark is
+# tapped by coordinate in the system sheet.
+#
+# A picture BEFORE each tap, because each one is the state that tap was made in.
+# The last state has no picture here: "Saved" stands for about a second and closes
+# itself, which a settle-then-shoot command cannot be relied on to catch, so the
+# runner takes it from the recording.
+appId: com.bracemark.app
+---
+- runFlow:
+    when:
+      visible: 'Close'
+    commands:
+      - tapOn: 'Close'
+- runFlow:
+    when:
+      visible: 'Download the Wikipedia app'
+    commands:
+      - tapOn:
+          point: '93%,10%'
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - assertNotVisible: 'Download the Wikipedia app'
+
+- takeScreenshot: page
+- tapOn: 'More'
+- extendedWaitUntil:
+    visible: 'Share'
+    timeout: 30000
+- takeScreenshot: menu
+- tapOn: 'Share'
+- extendedWaitUntil:
+    visible: 'Bracemark'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: apps
+- tapOn:
+    point: '61%,74%'
+
+- extendedWaitUntil:
+    visible:
+      id: 'share-add'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: sheet
+- tapOn:
+    id: 'share-list-row'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: lists
+# ⚠ BY ID, NEVER BY NAME. The page behind the sheet is still in the tree Maestro
+# reads, and an article about Lisbon has a link reading exactly "Lisbon": the tap
+# went to it, through the sheet, and the picker stayed open. The rows are also
+# below the picker's fold, so it is dragged up first, inside its own bounds.
+- swipe:
+    start: '50%,86%'
+    end: '50%,66%'
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: 'share-list-${LIST_ID}'
+    timeout: 10000
+- tapOn:
+    id: 'share-list-${LIST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'share-tags-row'
+    timeout: 10000
+- tapOn:
+    id: 'share-tags-row'
+- extendedWaitUntil:
+    visible:
+      id: 'share-tag-input'
+    timeout: 10000
+- swipe:
+    start: '50%,86%'
+    end: '50%,66%'
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: 'share-tag-${TAG_ID}'
+    timeout: 10000
+- tapOn:
+    id: 'share-tag-${TAG_ID}'
+- tapOn:
+    id: 'share-back'
+- assertVisible:
+    id: 'share-add'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: filled
+- tapOn:
+    id: 'share-add'
+- extendedWaitUntil:
+    notVisible:
+      id: 'share-saved'
+    timeout: 20000

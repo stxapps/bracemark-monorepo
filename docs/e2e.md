@@ -3512,7 +3512,7 @@ re-seed.
 
 `e2e/shot/` is the seed's odd cousin, and sits beside it rather than inside it: a
 fifth account whose only job is to be photographed — `npm run shot:account` makes it,
-three `shot:*` legs photograph it. Everything this project publishes a picture of
+the other `shot:*` legs photograph it. Everything this project publishes a picture of
 the product for is made here — the marketing site's figures (the links page under "A private
 library is still a library" on the landing page, and the ones its `/docs` pages
 show), the screenshots `apps/bracemark-web`'s
@@ -3545,6 +3545,8 @@ npm run shot:mobile -- android  # five native Pixel captures; boot it separately
 npm run shot:mobile -- ios --fresh             # …wiping the device first (see below)
 npm run shot:mobile -- ios --tablet            # the same five on the iPad Pro 11", on its side
 npm run shot:mobile -- android --tablet        # …and on the tablet AVD
+npm run shot:tour -- save phone browse         # footage: one link saved, shared, filed, searched
+npm run shot:tour -- clean                     # …and its two links taken out again
 ```
 
 **Why the whole thing is a folder of its own.** It was `seed/shot/` until the
@@ -3553,7 +3555,7 @@ human signs into — and this is an asset pipeline that happens to need an accou
 which is why the paragraph above has always had to call it a cousin. Now `seed/`
 holds only what `seed:fixtures` and `seed:accounts` need, and `shot/` holds the
 fixture (`library.ts`, the 26 URLs), what to photograph (`scenes.ts`), the
-producer and the four legs — and the producer stays with them because every leg
+producer and the legs — and the producer stays with them because every leg
 imports `./library`: moving it alone would have separated one thing from itself
 and left the two folders importing each other.
 
@@ -3569,9 +3571,10 @@ the rule the move bought and the reason `seed:shot` became `shot:account`:
 | `shot:web`       | `shot/web.ts`       | the site figure + the PWA scenes      |
 | `shot:ext`       | `shot/extension.ts` | the browser extension's popup         |
 | `shot:mobile`    | `shot/mobile.ts`    | the native store captures             |
+| `shot:tour`      | `shot/tour.ts`      | the footage: states of one real save  |
 
 `shot:ext` is the one abbreviation. Nothing else needs remembering: `seed/` is the
-dev accounts, `shot/` is the published pictures, and the four `shot:*` legs after
+dev accounts, `shot/` is the published pictures, and the `shot:*` legs after
 `shot:account` are the pipeline in the order you run them.
 
 **Why the producer is its own step.** It is minutes of real network and the same
@@ -3598,6 +3601,26 @@ address — `bracemark://read?link=<id>`, with the id derived by `shotLinkId` �
 so the three before it are taken exactly as they were before it existed. Run iOS and Android separately: iOS uses Safari plus the share
 extension; Android uses Chrome behind `ShareActivity`. These are raw captures,
 not finished store canvases.
+
+**`shot:tour` records footage rather than scenes**, and it is the one leg that
+writes to the account it photographs. It saves a page through the browser
+extension's popup, shares another out of Safari on a booted iPhone simulator, then
+opens their list in the web app and searches it — taking a picture after every
+input, into `e2e/.artifacts/shot/tour/<leg>/`, with a `<leg>.json` that says what
+was pressed and where. A film cut from it shows only states the app was in. Four
+things about it:
+
+- **Run `save phone browse` together, in that order.** `save` starts by removing
+  both links, `browse` needs both, and the rows print how long ago each was saved.
+- **Finish with `clean`**, or the next `shot:web` photographs a library with two
+  links the fixture does not have.
+- **The popup's window is set to the popup's own height**, as the browser would. In
+  a taller one an open picker runs on below the edge and the take presses a row
+  nobody can see.
+- **The phone leg needs `ffmpeg`.** The share sheet's "Saved" closes itself after
+  1.2 seconds, too soon for Maestro, so that frame is cut from the recording. It
+  also needs the app signed in to the account already, which `shot:mobile -- ios`
+  leaves it.
 
 **`--tablet` is the same five scenes on the `wide` device**, written beside the
 phone's as `tablet-<platform>-<scene>.png`. The runner passes `E2E_WIDTH=wide`,

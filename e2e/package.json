@@ -32,6 +32,7 @@
     "shot:web": "tsx shot/web.ts",
     "shot:ext": "tsx shot/extension.ts",
     "shot:mobile": "tsx shot/mobile.ts",
+    "shot:tour": "tsx shot/tour.ts",
     "measure:data:web": "tsx measure/data-web.ts",
     "measure:data:mobile": "tsx measure/data-mobile.ts",
     "measure:render:web": "tsx measure/render-web.ts",
@@ -125,6 +126,9 @@
         "cache": false
       },
       "shot:mobile": {
+        "cache": false
+      },
+      "shot:tour": {
         "cache": false
       },
       "measure:data:web": {

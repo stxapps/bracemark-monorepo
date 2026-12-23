@@ -83,6 +83,7 @@
     "shot:web": "nx shot:web @stxapps/e2e",
     "shot:ext": "nx shot:ext @stxapps/e2e",
     "shot:mobile": "nx shot:mobile @stxapps/e2e",
+    "shot:tour": "nx shot:tour @stxapps/e2e",
     "measure:data:web": "nx measure:data:web @stxapps/e2e",
     "measure:data:ios": "nx measure:data:mobile @stxapps/e2e --platform ios",
     "measure:data:android": "nx measure:data:mobile @stxapps/e2e --platform android",

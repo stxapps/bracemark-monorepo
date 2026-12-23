@@ -398,6 +398,11 @@ const SHOT_LINKS: ShotLink[] = [
   // screenshot.
   { url: 'https://whc.unesco.org/en/list/723/', list: 'Lisbon', tags: ['lisbon'] },
   { url: 'https://en.wikipedia.org/wiki/Alfama', list: 'Lisbon', tags: ['lisbon'] },
+  // TODO(next capture): Britannica started answering the extractor with a 403 — a
+  // Cloudflare "Just a moment..." check, on its home page too, so the page is
+  // probably still there. `shot:preflight` fails on this row. Run it again before
+  // the next capture; if it still fails, replace the row with a Lisbon page from
+  // another host. Left until then because the pictures already taken show it.
   { url: 'https://www.britannica.com/place/Lisbon', list: 'Lisbon', tags: ['lisbon'] },
   { url: 'https://en.wikipedia.org/wiki/Cascais', list: 'Lisbon', tags: ['lisbon'] },
 ];

@@ -1,0 +1,29 @@
+# The phone on the list the tour's two links were filed in, for the frame that shows
+# the same list on both devices. Run by `shot/tour.ts` straight after
+# tour-share.yaml, so the app is signed in and the newest link was saved on this
+# device seconds ago. The waits are for the other one, which arrives by sync.
+appId: com.bracemark.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'links-screen'
+    timeout: 60000
+- tapOn:
+    id: 'links-open-navigation'
+- extendedWaitUntil:
+    visible:
+      id: 'links-nav-list-${LIST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'links-nav-list-${LIST_ID}'
+- extendedWaitUntil:
+    visible: '.*Bairro Alto.*'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: '.*Santa Justa Lift.*'
+    timeout: 60000
+# Covers and favicons land after the rows do (store.yaml, at the same step).
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: library
