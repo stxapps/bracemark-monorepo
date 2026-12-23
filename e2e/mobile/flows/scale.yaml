@@ -21,8 +21,8 @@ tags: [SCALE-IOS-001, SCALE-ANDROID-001, full, online, scale, ios, android]
 ---
 - runFlow:
     file: subflows/sign-in.yaml
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 # Twenty-four lists and forty tags put Show All below the drawer's fold. At the
 # end of that scroll the row sits on the rail's bottom band, where the Pixel 8
 # AVD never reports it 100% visible — measured painted whole at

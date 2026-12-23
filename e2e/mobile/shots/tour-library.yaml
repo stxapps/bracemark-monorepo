@@ -9,8 +9,8 @@ appId: com.bracemark.app
     visible:
       id: 'links-screen'
     timeout: 60000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: ../flows/subflows/open-links-navigation.yaml
 - extendedWaitUntil:
     visible:
       id: 'links-nav-list-${LIST_ID}'

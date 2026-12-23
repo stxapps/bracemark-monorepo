@@ -47,8 +47,8 @@ tags: [TAXONOMY-EDITOR-002, full, online, ios, android]
       below: 'New list name'
     timeout: 10000
 
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-tags'
 - runFlow:
@@ -143,16 +143,16 @@ tags: [TAXONOMY-EDITOR-002, full, online, ios, android]
     timeout: 10000
 
 # --- filed under the renamed list, as the drawer reads it -------------------------
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${RENAMED_LIST}
 - extendedWaitUntil:
     visible: ".*${LINK_URL.replace('https://', '')}.*"
     timeout: 20000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-tag-.*'
     text: ${RENAMED_TAG}

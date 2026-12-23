@@ -34,8 +34,8 @@ tags: [DATA-DELETE-ALL-NATIVE-001, full, online, destructive, ios, android]
 - tapOn:
     id: 'links-open-settings'
 
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-lists'
 - tapOn: 'New list'
@@ -45,8 +45,8 @@ tags: [DATA-DELETE-ALL-NATIVE-001, full, online, destructive, ios, android]
 - assertVisible: ${LIST_NAME}
 - hideKeyboard
 
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-tags'
 - tapOn: 'New tag'
@@ -60,14 +60,14 @@ tags: [DATA-DELETE-ALL-NATIVE-001, full, online, destructive, ios, android]
 # its Manage-lists affordance so the links route remains underneath the stack.
 - tapOn:
     id: 'settings-close'
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - assertVisible: ${LIST_NAME}
 - assertVisible: ${TAG_NAME}
 - tapOn: 'Manage lists'
 
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-data'
 - tapOn:
@@ -86,8 +86,8 @@ tags: [DATA-DELETE-ALL-NATIVE-001, full, online, destructive, ios, android]
 - tapOn:
     id: 'settings-close'
 - assertNotVisible: ".*${LINK_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - assertNotVisible: ${LIST_NAME}
 - assertNotVisible: ${TAG_NAME}
 - assertVisible: 'My List'

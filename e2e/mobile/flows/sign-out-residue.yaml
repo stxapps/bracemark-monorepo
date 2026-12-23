@@ -22,8 +22,8 @@ tags: [SIGN-OUT-RESIDUE-NATIVE-001, full, online, destructive, ios, android]
     optional: true
 # The list has arrived too: its name is one of the three things looked for, and
 # a scan taken before the pull that carries it would fail for the wrong reason.
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - extendedWaitUntil:
     visible: '${LIST_NAME}'
     timeout: 60000

@@ -18,8 +18,8 @@ appId: com.bracemark.app
     id: 'subscription-upgrade-plus'
 - takeScreenshot: plan-granted
 
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: ../subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-misc'
 - scrollUntilVisible:

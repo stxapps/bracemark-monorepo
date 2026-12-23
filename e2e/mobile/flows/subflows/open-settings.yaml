@@ -9,9 +9,8 @@
 # `settings-close` returns to (docs/search.md, _leaving the page and coming back_).
 #
 # On a wide window the settings menu is a docked rail with no button to open it
-# (docs/safe-area.md, _wide windows on native_), so the section is one tap away.
-# The branch is the runner's E2E_WIDTH, never a visibility check: Settings is
-# still sliding in when this step runs, and a check would race it.
+# (docs/safe-area.md, _wide windows on native_), so the section is one tap away:
+# open-settings-navigation.yaml branches on the width.
 appId: com.bracemark.app
 ---
 - tapOn:
@@ -26,10 +25,6 @@ appId: com.bracemark.app
 - waitForAnimationToEnd:
     timeout: 5000
 - runFlow:
-    when:
-      true: ${E2E_WIDTH !== 'wide'}
-    commands:
-      - tapOn:
-          id: 'settings-open-navigation'
+    file: open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-${SECTION}'

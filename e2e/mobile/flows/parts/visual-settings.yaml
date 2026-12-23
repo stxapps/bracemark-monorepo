@@ -11,8 +11,8 @@ appId: com.bracemark.app
       visible:
         id: 'settings-open-navigation'
     commands:
-      - tapOn:
-          id: 'settings-open-navigation'
+      - runFlow:
+          file: ../subflows/open-settings-navigation.yaml
       - tapOn:
           id: 'settings-nav-${SECTION}'
 - runFlow:

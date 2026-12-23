@@ -42,8 +42,8 @@ tags: [IAP-ENTITLEMENT-001, full, online, destructive, ios, android]
     timeout: 10000
 
 # Leave the device on the Subscription section, free, for the part to refresh.
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-subscription'
 - extendedWaitUntil:

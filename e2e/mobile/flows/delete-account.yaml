@@ -22,8 +22,8 @@ tags: [ACCOUNT-DELETE-002, full, online, destructive, ios, android]
     id: 'links-more-options'
 - tapOn:
     id: 'links-open-settings'
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-account'
 

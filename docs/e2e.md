@@ -1003,6 +1003,21 @@ tag #N` in the toast. That error is RN-internal and not worth chasing: the app
   field first. The trap is that the step fails identically whether the platform
   write landed or not: measured on iOS 26.5, `xcrun simctl pbpaste` held both
   URLs in display order while the flow reported the app broken.
+- ⚠ **A drawer row pressed mid-slide is a COMPLETED tap on nothing, on Android.**
+  The press on `links-open-navigation` often returns ~0.2s later, before the
+  drawer has moved (Maestro's log has no "Something has changed" for it), so the
+  next `tapOn` finds its row while the drawer is arriving. Android clips the
+  row's bounds to the part on screen, and Maestro presses the centre of that
+  first reading although its log says "aimed via settled hierarchy". A settled
+  row spans x 116–909 on the Pixel 8 AVD; the reads that failed were `[0,92]`
+  and `[0,193]`, pressed at x 46 and 96, in the gutter left of the rows. A sliver
+  of `[0,395]` lands at 197 and works, which is why the same case passes when it
+  is run again. `LINK-MOVE-001`, `FILTER-001` and `BULK-ACTIONS-001` each failed
+  this way on 2026-12-23, one per run, with the drawer open in the failure
+  screenshot. So a flow never presses the drawer button itself: it runs
+  `subflows/open-links-navigation.yaml` or `subflows/open-settings-navigation.yaml`,
+  which wait for a row to be on screen and then for the slide to end. In that
+  order, since the settle alone can end on two frames from before the slide.
 - ⚠ **`tapOn` an id aims at the centre of the element's UNCLIPPED bounds**, so a
   field a scroller cuts off is tapped through whatever covers it, and the tap
   reports COMPLETED. `scrollUntilVisible` does not help: it read the same bounds as
@@ -2417,11 +2432,10 @@ AutoFill off ([app-drivers.md](./app-drivers.md), _the iPad simulator_).
 **⚠ A flow branches on `E2E_WIDTH`, never on what is visible.** The runner
 passes the run's width to every Maestro invocation (`runner/native-run.ts`), the
 way it passes `E2E_BUILD_VARIANT`, and a flow that differs by width says
-`when: true: ${E2E_WIDTH !== 'wide'}` — `subflows/open-settings.yaml`,
-`subflows/open-links-navigation.yaml`, `subflows/tap-sheet-backdrop.yaml`,
+`when: true: ${E2E_WIDTH !== 'wide'}` — `subflows/open-links-navigation.yaml`,
+`subflows/open-settings-navigation.yaml`, `subflows/tap-sheet-backdrop.yaml`,
 `link-close-guard.yaml`, `search-advanced.yaml`, `lock-list.yaml`,
-`parts/visual-settings.yaml`, `parts/visual-delete-all.yaml`,
-`parts/visual-list-lock.yaml`, `parts/share-create-tag-result.yaml`. A
+`parts/visual-settings.yaml`. A
 `when: visible` on the drawer button instead
 would race the screen it is on: right after Settings is opened the button is
 still sliding in, the check reads false on a phone, the drawer is never opened,

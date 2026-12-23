@@ -51,8 +51,8 @@ tags: [LINK-MOVE-001, full, online, ios, android]
 - extendedWaitUntil:
     notVisible: ".*${ROW_URL.replace('https://', '')}.*"
     timeout: 10000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${ROW_LIST}
@@ -64,8 +64,8 @@ tags: [LINK-MOVE-001, full, online, ios, android]
 - extendedWaitUntil:
     visible: ".*${ROW_URL.replace('https://', '')}.*"
     timeout: 10000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-my-list'
 - extendedWaitUntil:
@@ -123,8 +123,8 @@ tags: [LINK-MOVE-001, full, online, ios, android]
     timeout: 10000
 - assertNotVisible: ".*${BULK_TWO_URL.replace('https://', '')}.*"
 - assertVisible: ".*${KEEP_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${BULK_LIST}

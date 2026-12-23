@@ -45,8 +45,8 @@ tags: [BULK-TRASH-001, full, online, destructive, ios, android]
 - extendedWaitUntil:
     notVisible: ".*${KEPT_URL.replace('https://', '')}.*"
     timeout: 10000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-trash'
 - extendedWaitUntil:
@@ -103,8 +103,8 @@ tags: [BULK-TRASH-001, full, online, destructive, ios, android]
     timeout: 20000
 - assertVisible: ".*${RESTORED_B.replace('https://', '')}.*"
 - assertNotVisible: ".*${DELETED_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-trash'
 - extendedWaitUntil:

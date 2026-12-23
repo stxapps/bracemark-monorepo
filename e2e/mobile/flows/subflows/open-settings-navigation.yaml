@@ -1,0 +1,22 @@
+# Bring the settings sections into reach, from any Settings page. Pulled in with
+# `runFlow`; never run directly.
+#
+# The settings twin of open-links-navigation.yaml, which has the reasoning: the
+# drawer behind the topbar's button on a phone, waited out until it is still,
+# and nothing on a wide window, where the menu is a docked rail. The branch is
+# the runner's E2E_WIDTH, never a visibility check: Settings may still be
+# sliding in when this runs, and a check would race it.
+appId: com.bracemark.app
+---
+- runFlow:
+    when:
+      true: ${E2E_WIDTH !== 'wide'}
+    commands:
+      - tapOn:
+          id: 'settings-open-navigation'
+      - extendedWaitUntil:
+          visible:
+            id: 'settings-nav-.*'
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 5000

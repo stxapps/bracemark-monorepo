@@ -11,8 +11,8 @@ tags: [DATA-IMPORT-NATIVE-001, DATA-IMPORT-NATIVE-002, full, online, ios, androi
     id: 'links-more-options'
 - tapOn:
     id: 'links-open-settings'
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-data'
 - tapOn:
@@ -89,8 +89,8 @@ tags: [DATA-IMPORT-NATIVE-001, DATA-IMPORT-NATIVE-002, full, online, ios, androi
 - tapOn:
     id: 'settings-close'
 - assertVisible: '.*${LINK_TITLE}.*'
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - assertVisible: ${LIST_NAME}
 - assertVisible: ${TAG_NAME}
 - tapOn:

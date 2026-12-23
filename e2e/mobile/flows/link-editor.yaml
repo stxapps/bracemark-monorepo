@@ -83,8 +83,8 @@ tags: [LINK-EDITOR-002, full, online, ios, android]
 # Filed into the new list. The drawer row is matched on its id SHAPE and the
 # list's name together, so it cannot resolve to anything under the open drawer
 # (docs/app-drivers.md, _a text match can resolve to a node under the drawer_).
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${LIST_NAME}
@@ -174,8 +174,8 @@ tags: [LINK-EDITOR-002, full, online, ios, android]
       id: 'links-screen'
     timeout: 30000
 
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${MOVED_LIST_NAME}

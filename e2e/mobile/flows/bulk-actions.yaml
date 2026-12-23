@@ -32,8 +32,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     env:
       NOUN: list
       NAME: ${LIST_NAME}
-- tapOn:
-    id: 'settings-open-navigation'
+- runFlow:
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-tags'
 - runFlow:
@@ -260,8 +260,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     timeout: 10000
 # The added tag is on both, the partial one still on TWO alone, and the shared
 # one on neither.
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-tag-.*'
     text: ${ADDED_TAG}
@@ -271,8 +271,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
 - assertVisible: ".*${TWO_URL.replace('https://', '')}.*"
 - assertNotVisible: ".*${KEEP_URL.replace('https://', '')}.*"
 - takeScreenshot: added-tag-after-retag
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-tag-.*'
     text: ${PARTIAL_TAG}
@@ -280,8 +280,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     visible: ".*${TWO_URL.replace('https://', '')}.*"
     timeout: 10000
 - assertNotVisible: ".*${ONE_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-tag-.*'
     text: ${SHARED_TAG}
@@ -292,8 +292,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     timeout: 10000
 - assertNotVisible: ".*${ONE_URL.replace('https://', '')}.*"
 - assertNotVisible: ".*${TWO_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-my-list'
 - extendedWaitUntil:
@@ -327,8 +327,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     timeout: 10000
 - assertNotVisible: ".*${TWO_URL.replace('https://', '')}.*"
 - assertVisible: ".*${KEEP_URL.replace('https://', '')}.*"
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${LIST_NAME}
@@ -338,8 +338,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
 - assertVisible: ".*${TWO_URL.replace('https://', '')}.*"
 
 # --- Archive over a mixed selection, from Show All --------------------------------------------
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-all'
 - extendedWaitUntil:
@@ -372,8 +372,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
     notVisible:
       id: 'bulk-count'
     timeout: 10000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-archive'
 - extendedWaitUntil:
@@ -383,8 +383,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
 - assertNotVisible: ".*${TWO_URL.replace('https://', '')}.*"
 
 # --- Remove ------------------------------------------------------------------------------------
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-.*'
     text: ${LIST_NAME}
@@ -408,8 +408,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
 - extendedWaitUntil:
     notVisible: ".*${TWO_URL.replace('https://', '')}.*"
     timeout: 10000
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-trash'
 - extendedWaitUntil:
@@ -418,8 +418,8 @@ tags: [BULK-ACTIONS-001, full, online, destructive, ios, android]
 - assertNotVisible: ".*${KEEP_URL.replace('https://', '')}.*"
 
 # The untouched link came through every step unchanged.
-- tapOn:
-    id: 'links-open-navigation'
+- runFlow:
+    file: subflows/open-links-navigation.yaml
 - tapOn:
     id: 'links-nav-list-my-list'
 - extendedWaitUntil:

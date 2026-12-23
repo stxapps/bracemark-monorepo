@@ -111,8 +111,8 @@ appId: com.bracemark.app
     when:
       true: ${E2E_WIDTH !== 'wide'}
     commands:
-      - tapOn:
-          id: 'links-open-navigation'
+      - runFlow:
+          file: ../flows/subflows/open-links-navigation.yaml
       - scrollUntilVisible:
           element:
             text: 'Lists'

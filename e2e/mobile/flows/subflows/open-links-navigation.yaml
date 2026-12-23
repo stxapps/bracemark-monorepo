@@ -12,6 +12,14 @@
 # is still sliding in right after Settings closes, and a check would race it
 # (docs/e2e.md, _narrow and wide_). Unset, as in a hand-run `maestro test`, it
 # reads as narrow.
+#
+# The drawer has to be STILL before a caller aims at a row in it. On Android the
+# press usually returns before the slide starts, and the next `tapOn` then reads
+# a row clipped to the sliver on screen and presses that sliver's centre, which
+# is the gutter left of the rows once the drawer has arrived: a COMPLETED tap
+# that changes nothing (docs/e2e.md, _driving the native apps_). The wait for a
+# drawer node comes first because the settle alone would end on two matching
+# frames from before the slide.
 appId: com.bracemark.app
 ---
 - runFlow:
@@ -20,3 +28,9 @@ appId: com.bracemark.app
     commands:
       - tapOn:
           id: 'links-open-navigation'
+      - extendedWaitUntil:
+          visible:
+            id: 'links-nav-section-lists'
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 5000

@@ -27,11 +27,7 @@ tags: [SEARCH-002, full, online, destructive, ios, android]
       NOUN: list
       NAME: ${LIST_NAME}
 - runFlow:
-    when:
-      true: ${E2E_WIDTH !== 'wide'}
-    commands:
-      - tapOn:
-          id: 'settings-open-navigation'
+    file: subflows/open-settings-navigation.yaml
 - tapOn:
     id: 'settings-nav-tags'
 - runFlow:
