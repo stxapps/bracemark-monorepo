@@ -54,10 +54,13 @@ tags: [LINK-CLOSE-001, full, online, ios, android]
     id: 'add-link-optional'
 # Note can sit below the fold: on a short window with the keyboard up (a tablet
 # on its side leaves ~250dp) the sheet caps itself and scrolls its fields. A
-# no-op wherever Note is already in view.
+# no-op wherever Note is already in view. `above` Save: iOS reports a
+# scrolled-out Note as visible (parts/keyboard-add-note.yaml).
 - scrollUntilVisible:
     element:
       id: 'add-link-note'
+      above:
+        id: 'add-link-save'
     direction: DOWN
 - tapOn:
     id: 'add-link-note'

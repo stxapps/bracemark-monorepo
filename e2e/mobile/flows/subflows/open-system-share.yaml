@@ -54,9 +54,14 @@ appId: com.bracemark.app
       # Maestro's semantic tap reports COMPLETED but silently dismisses back to
       # Safari. The measured activity-row coordinate launches the extension;
       # percentages retain the target on the larger supported phone profile.
-      # Safari 27's share sheet puts the row lower and further right: measured
-      # on the iPhone 18 Pro simulator, iOS 27.2 (2026-12-16). And it is still
-      # sliding up when it first reads as visible: a tap 10ms later was
+      #
+      # On Safari 27 the point is a share of the SHEET, not of the screen. The
+      # sheet is a card whose place depends on the screen: [9,455][393,865] on
+      # the iPhone 18 Pro (402 x 874 pt), [17,240][373,644] on the iPhone Duo's
+      # outer screen (466 x 678 pt). The 18 Pro's screen point, 83%,74%, falls
+      # outside the Duo's card and dismisses it without an error. Within the
+      # card the icon is at 85%,46% on both (iOS 27.2, 2026-12-23). The card is
+      # still sliding up when it first reads as visible: a tap 10ms later was
       # dropped, so wait for it to settle first.
       #
       # On 27 the wait is for the sheet's container, not the row's label: once a
@@ -83,7 +88,8 @@ appId: com.bracemark.app
             - waitForAnimationToEnd:
                 timeout: 3000
             - tapOn:
-                point: '83%,74%'
+                id: 'ActivityListView'
+                point: '85%,46%'
 
 - extendedWaitUntil:
     visible:

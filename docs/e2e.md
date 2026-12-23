@@ -1266,7 +1266,8 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   `simctl openurl` or launches Android's exported `ShareActivity` with a real
   `ACTION_SEND`; committed Maestro parts make every assertion on the system
   sheet, the share tree, or the foregrounded app. On iOS the system row still
-  needs the measured coordinate tap described in [share-sheet.md](./share-sheet.md),
+  needs the measured coordinate tap described in [share-sheet.md](./share-sheet.md)
+  (on Safari 27, measured inside the sheet, not on the screen),
   immediately followed by a `share-*` testID that only the extension renders.
   On Android the helper quotes each `adb shell` word before passing a multi-word
   subject, and the already-running case records the app PID on both sides of the
@@ -1323,9 +1324,12 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   one: with the hold removed, the ~175pt pull from a picker's scroller dismisses
   the sheet at 50ms and at 100ms only starts the dismissal and settles back
   (iOS 26.5, iPhone 17 Pro) — so at 100ms those steps stayed green with no
-  guard at all, which is how the first draft of this case was written. No text
-  is entered, for
-  `SHARE-CREATE-001`'s reason. ⚠ **A swiped-away extension lands on the system
+  guard at all, which is how the first draft of this case was written. ⚠ The
+  header flick never starts within 60pt of the screen's top (`fromHeader`,
+  `runner/mobile.ts`): on the iPhone Duo's outer screen the header begins at
+  y=24, and a flick from there pulls down Notification Center instead, which
+  fails as a picker that went away (iOS 27.2, 2026-12-23). No text is entered,
+  for `SHARE-CREATE-001`'s reason. ⚠ **A swiped-away extension lands on the system
   share sheet, not on Safari** — a swipe cancels the request where the sheet's
   own Close completes it — so the far-side assertion is that sheet's container,
   `ActivityListView`, and the flow then taps outside the popover to hand the
@@ -2439,7 +2443,11 @@ today_, below) — and each fix is written where it bites:
   `SEARCH-002`: the last checklist row under the dialog's footer on the iPad
   upright, so a wide run puts the keyboard away first
   (`flows/search-advanced.yaml`). `VIEWPORT-KEYBOARD-001`: the add panel's Note
-  below the fold on the tablet on its side (`parts/keyboard-add-note.yaml`).
+  below the fold on the tablet on its side (`parts/keyboard-add-note.yaml`), and
+  on the iPhone Duo's outer screen. ⚠ On iOS a field scrolled out of the panel
+  keeps its unclipped frame in the tree, so a bare `scrollUntilVisible` passes at
+  once and the tap lands on whatever covers it, there a key. The scroll asks for
+  Note `above` the footer's Save instead (2026-12-23).
   `LOCK-LIST-001`: a lock pane's keyboard over the docked rail, tablet on its
   side (`flows/lock-list.yaml`).
 - **A point measured as a share of a phone's width.** The LogBox toast's ✕ at

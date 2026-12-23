@@ -1338,10 +1338,14 @@ async function main(): Promise<void> {
           );
         };
       // The header row's empty middle, on the row's top edge: beside the
-      // lockup or the back control, never on one.
+      // lockup or the back control, never on one. But never within 60pt of the
+      // screen's top: on the iPhone Duo's outer screen the header starts at
+      // y=24, and a flick from there pulls down Notification Center over a
+      // sheet that never moved (iOS 27.2, 2026-12-23). 60 is that header's
+      // bottom edge; every other phone's starts lower already.
       const fromHeader = (control: Box, root: HierarchyNode) => ({
         x: centerOf(screenBox(root)).x,
-        y: control.top,
+        y: Math.max(control.top, screenBox(root).top + 60),
       });
 
       if (testCase.id === 'SHARE-IOS-003') {

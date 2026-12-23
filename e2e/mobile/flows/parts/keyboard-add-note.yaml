@@ -10,9 +10,16 @@ appId: com.bracemark.app
 # leaves the dialog about 250dp, so it caps itself and scrolls its fields — the
 # Note row is under Tags, out of view (2026-10-23). The same step as
 # link-close-guard.yaml's; a no-op wherever Note is already in view.
+#
+# `above` the footer's Save, because iOS reports a scrolled-out field at its
+# unclipped place: on the iPhone Duo's outer screen Note "was" at y=399, under
+# the footer and the keys, so a bare wait passed at once and the tap typed a
+# `t` into the URL (iOS 27.2, 2026-12-23).
 - scrollUntilVisible:
     element:
       id: 'add-link-note'
+      above:
+        id: 'add-link-save'
     direction: DOWN
 - tapOn:
     id: 'add-link-note'

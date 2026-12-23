@@ -204,6 +204,17 @@ extension is gone and on neither while it is up. On Safari 27
 `open-system-share.yaml` waits on it too, before its coordinate tap. A flick a
 picker holds off still fails the dismissed check on both.
 
+⚠ **On Safari 27 the tap on the Bracemark row is measured inside the sheet, not
+on the screen** (2026-12-23, iOS 27.2 simulators). The system's sheet is a card,
+and where it sits depends on the screen: `[9,455][393,865]` on the iPhone 18 Pro
+(402 × 874 pt), `[17,240][373,644]` on the iPhone Duo's outer screen (466 × 678
+pt). The 18 Pro's screen point, `83%,74%`, falls outside the Duo's card, so it
+dismissed the sheet, and the flow then waited a minute for `share-add` over
+Safari's page. Inside the card the icon is at 85%, 46% on both, so
+`open-system-share.yaml` taps `ActivityListView` at that point. The row is in
+the fourth place of the apps row on both; a simulator that orders its apps
+differently needs a new measurement.
+
 **The theme had to come from the controller too.** In the iOS 27 extension,
 React Native's Appearance module reported light on a phone in dark (it reads
 `RCTKeyWindow()`, nil in an extension, and its fallback trait collection was
