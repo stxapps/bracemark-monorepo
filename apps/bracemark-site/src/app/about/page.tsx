@@ -185,13 +185,13 @@ const TRADEOFFS: [string, string][] = [
   // the one a whole category of visitor needs.
   //
   // Phrased as LINK ROT, not as "no copy of the page", and the difference is
-  // load-bearing. The second is a promise about something we will never build,
-  // and read mode, screenshot and page copy are all planned rather than declined
-  // (docs/link-extraction.md, _capability tiers_) — a cost we withdraw a year
-  // later reads worse than one we never claimed, and this list's whole standing
-  // rests on being the place we volunteer things. Rot is a property of the web
-  // and stays true whatever ships: a page copy, when it exists, is a per-link
-  // mitigation on a meter, not a guarantee the library outlives the pages in it.
+  // load-bearing. The second is a promise about something we will never build —
+  // and read mode and the screenshot have since shipped, so it would be false
+  // today. A cost we withdraw a year later reads worse than one we never
+  // claimed, and this list's whole standing rests on being the place we
+  // volunteer things. Rot is a property of the web and stays true whatever
+  // ships: a copy is a per-link mitigation on one plan, not a guarantee the
+  // library outlives the pages in it.
   // The landing hero, /terms and the FAQ's offline answer dropped the same
   // negative in the same change.
   // → docs/link-extraction.md for what a save does capture.
@@ -204,9 +204,17 @@ const TRADEOFFS: [string, string][] = [
   // rests on volunteering things cannot quietly understate the product or collapse
   // its asynchronous preview paths. "Any preview data Bracemark extracts" stays
   // open at the right end and says when it exists without inventing one trigger.
+  //
+  // Third pass, once copies shipped (docs/link-extraction-keep.md). The entry
+  // ended "what the library keeps is your record of the web, not the web", for
+  // every link, which a kept copy makes untrue. The copy is named WITH its scope —
+  // the plan, and the browser extension for a screenshot — and the cost keeps the
+  // last word, because this list is of costs and most links have no copy. "As on
+  // Free" is an example of being without one, not a rule: a copy kept on a paid
+  // plan stays readable after it ends.
   [
     'A saved link can rot',
-    'A saved link keeps the address, anything you write about it, and any preview data Bracemark extracts — at save time or later. The page itself is on someone else’s server: if it changes or goes away, what the library keeps is your record of the web, not the web.',
+    `A saved link keeps the address, anything you write about it, and any preview data Bracemark extracts — at save time or later. The page itself is on someone else’s server, where it can change or go away. On ${PLAN_LABELS.plus}, you can keep a read-mode copy of an article, or a screenshot from the browser extension. Without a copy, as on ${PLAN_LABELS.free}, the library keeps your record of the page, not the page.`,
   ],
 ];
 
