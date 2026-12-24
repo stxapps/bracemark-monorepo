@@ -15,12 +15,19 @@
  * worker's own compute against that same KEK — together, "both paths derive the
  * same bytes".
  *
+ * And the one time the default runner leaves the worker: when it could not start.
+ *
  * One thing this runner CANNOT reach: `deriveInWorker` itself. It resolves its
  * worker URL from `import.meta.url`, which babel-jest compiles to CJS and node
  * then rejects as a syntax error, so the module is mocked out here rather than
  * loaded. Its Worker plumbing is covered only by driving the app (docs/e2e.md).
  */
-import { ARGON2_PARAMS, deriveUserSalt } from '@stxapps/shared';
+import {
+  ARGON2_PARAMS,
+  bytesToHex,
+  CRYPTO_CONTRACT_VECTOR as V,
+  deriveUserSalt,
+} from '@stxapps/shared';
 
 const mockDeriveInWorker = jest.fn(async (_password: string, _salt: Uint8Array) =>
   new Uint8Array(ARGON2_PARAMS.hashLength).fill(0x77),
@@ -79,4 +86,49 @@ it('is reversible — selecting the worker again routes back to it', async () =>
   await deriveArgon2Hash('correct horse battery staple', salt);
 
   expect(mockDeriveInWorker).toHaveBeenCalledTimes(1);
+});
+
+describe('a worker that fails', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  // After freshArgon2, whose resetModules gives argon2.ts its own copy of the class:
+  // an error built from any other copy would fail its `instanceof`.
+  const startError = async (message: string) => {
+    const { WorkerStartError } = await import('./worker-start-error');
+    return new WorkerStartError(message);
+  };
+
+  it('to START derives the same bytes on the main thread, and says so', async () => {
+    // The golden KEK, not just "some 32 bytes": a fallback that derived anything else
+    // would create accounts no other client can open.
+    const { deriveArgon2Hash } = await freshArgon2();
+    mockDeriveInWorker.mockRejectedValueOnce(await startError('Unexpected token'));
+
+    const hash = await deriveArgon2Hash(V.password, deriveUserSalt(V.username));
+
+    expect(bytesToHex(hash)).toBe(V.kekHex);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Unexpected token'));
+  });
+
+  it('is tried again next time, so one bad start does not cost every later derivation', async () => {
+    const { deriveArgon2Hash } = await freshArgon2();
+    mockDeriveInWorker.mockRejectedValueOnce(await startError('refused'));
+
+    await deriveArgon2Hash('one', salt);
+    await deriveArgon2Hash('two', salt);
+
+    expect(mockDeriveInWorker).toHaveBeenCalledTimes(2);
+  });
+
+  it('while DERIVING is an error, not a reason to run the same work again', async () => {
+    const { deriveArgon2Hash } = await freshArgon2();
+    mockDeriveInWorker.mockRejectedValueOnce(new Error('out of memory'));
+
+    await expect(deriveArgon2Hash('one', salt)).rejects.toThrow('out of memory');
+    expect(warn).not.toHaveBeenCalled();
+  });
 });

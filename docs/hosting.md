@@ -242,16 +242,17 @@ The constraints baked in:
 - A static export cannot mint per-request nonces, so Next's inline bootstrap
   scripts need either a build-time hash union (regenerated every deploy) or
   `'unsafe-inline'`, with `connect-src` as the load-bearing exfiltration block.
-- `worker-src 'self' blob:` — **both halves are needed, and `'self'` alone
-  silently breaks sign-in.** The serwist service worker registers from a
-  same-origin script, so it needs `'self'`. The Argon2 worker does not: Turbopack
-  never hands `new Worker(new URL('./argon2.worker.ts', import.meta.url))` the
-  chunk's URL. Its runtime builds a small bootstrap `Blob` that `importScripts`
-  the real chunks, and starts the worker from that `blob:` URL (search the
-  emitted `_next/static/chunks/turbopack-*.js` for `createObjectURL`). `'self'`
-  does not match `blob:`, so a policy with only `'self'` blocks the KDF, and every
-  sign-in and account creation hangs, while the service worker registers fine.
-  The chunks the bootstrap imports are same-origin and fall under `script-src`.
+- `worker-src 'self' blob:` — **which half Turbopack's workers need changed in
+  Next 16.2, so keep both.** The serwist service worker registers from a
+  same-origin script, so it needs `'self'`. The Argon2 worker
+  (`new Worker(new URL('./argon2.worker.ts', import.meta.url))`) needed `blob:` up
+  to Next 16.1, whose runtime started it from a small bootstrap `Blob`. Since 16.2
+  it starts from a same-origin file, `_next/static/chunks/turbopack-worker-….js`,
+  and needs `'self'`. `blob:` stays for zip.js's codec workers
+  ([data-lifecycle.md](./data-lifecycle.md)) and for an older build still open or
+  rolled back to. A refused Argon2 worker no longer stops a sign-in: the key is
+  derived on the main thread ([account.md](./account.md), _the derivation
+  pipeline_), so the symptom is a frozen page and a console line.
 - `connect-src` is `'self'`, that tier's api and extractor origins, **and that
   tier's R2 endpoint** — `https://<cloudflare-account-id>.r2.cloudflarestorage.com`.
   R2 is the one that gets forgotten, because it is the one data path that need
@@ -398,13 +399,17 @@ the app. A tight `default-src 'self'` plus its tier's api origin in `connect-src
 is almost the whole policy. Copying bracemark-web's would silently widen the apex
 to every host the app needs, for nothing.
 
-**The one addition is `worker-src blob:`.** The site does run a dedicated worker,
-the bookmark converter's (`src/app/tools/bookmark-converter/`), and Turbopack
-starts it from a `blob:` bootstrap exactly as it does the app's Argon2 worker
-(above). Without a `worker-src`, the browser falls back through `script-src` to
-`default-src 'self'`, which does not match `blob:`. The tool then fails on every
-file with "Could not check this file", and the rest of the site looks fine.
-`'self'` is not needed here: the site has no service worker.
+**The one addition is `worker-src 'self' blob:`.** The site does run a dedicated
+worker, the bookmark converter's (`src/app/tools/bookmark-converter/`), and
+Turbopack starts it exactly as it does the app's Argon2 worker (above): from a
+`blob:` up to Next 16.1, from the site's own origin since 16.2. The policy was
+`worker-src blob:` alone, and the first 16.5 build on staging had every file
+answered with "Could not check this file" while the rest of the site looked fine
+(2026-12-24). Both tiers' headers gained `'self'` the same day; `blob:` stays until no
+older build can be served. The
+converter now falls back to the main thread when its worker is refused
+(`convert-file.ts`), so a wrong header costs a frozen page rather than the tool, and
+`STAGING-CSP-005` is what still fails on it.
 
 **The demo clip needs nothing, and that is why it is a file.** The launch post
 plays an mp4 from `public/video/` (`<DemoClip />`,

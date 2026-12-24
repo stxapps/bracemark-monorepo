@@ -201,7 +201,7 @@ the api and web. `--omit-trait internet` gives
 a run with no third-party network dependency; `online` does not, because every
 stack-backed case carries it.
 
-The PWA target (`PWA-001`–`013`) builds bracemark-web's production export
+The PWA target (`PWA-001`–`014`) builds bracemark-web's production export
 against the local stack itself (`nx build @stxapps/bracemark-web -c
 development`), stages a copy in the run directory, and serves it on
 `localhost:3001` from inside the spec, stopping it to make the origin

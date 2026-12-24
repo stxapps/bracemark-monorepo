@@ -1,5 +1,7 @@
 import { ARGON2_PARAMS } from '@stxapps/shared';
 
+import { WorkerStartError } from './worker-start-error';
+
 // How deriveArgon2Hash runs its ~1–3s Argon2id compute.
 //
 // Default 'worker' runs it in a dedicated worker, off the main thread, so the UI stays
@@ -31,7 +33,22 @@ export async function deriveArgon2Hash(password: string, salt: Uint8Array): Prom
   if (runner === 'main') return deriveOnMainThread(password, salt);
 
   const { deriveInWorker } = await import('./argon2-worker-client');
-  return deriveInWorker(password, salt);
+  try {
+    return await deriveInWorker(password, salt);
+  } catch (error) {
+    // A worker that could not START derives nothing, so the same call runs here:
+    // the page freezes for the KDF's ~1–3s, and the alternative is a user who cannot
+    // sign in at all. Turbopack hands a worker its config in the script URL's
+    // fragment, and in-app browsers (Facebook's, Instagram's) append `?fbclid=…` to
+    // it, which its bootstrap cannot parse (vercel/next.js#99390). Anything the
+    // derivation itself reported is thrown as it is: it would fail here too.
+    //
+    // Said out loud because everything still works: without the line, a worker broken
+    // for everyone would only ever look like a slow sign-in (PWA-014 fails on it).
+    if (!(error instanceof WorkerStartError)) throw error;
+    console.warn(`argon2: the worker did not start, deriving on the main thread: ${error.message}`);
+    return deriveOnMainThread(password, salt);
+  }
 }
 
 // Main-thread path: the SAME Argon2id call the worker makes, run inline. hash-wasm is

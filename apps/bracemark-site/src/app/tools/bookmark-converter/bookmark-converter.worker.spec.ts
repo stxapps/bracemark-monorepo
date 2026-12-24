@@ -14,7 +14,7 @@ import {
   readBackupFixtureContents,
 } from '@stxapps/shared/testing';
 
-import type { ConversionMessage, ConversionRequest } from './bookmark-converter.worker';
+import type { ConversionMessage, ConversionRequest } from './convert-bookmark-file';
 
 const ctx = globalThis as unknown as {
   onmessage: ((event: { data: ConversionRequest }) => void) | null;

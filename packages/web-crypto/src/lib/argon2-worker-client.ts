@@ -1,3 +1,5 @@
+import { WorkerStartError } from './worker-start-error';
+
 type WorkerResult = { ok: true; hash: Uint8Array } | { ok: false; error: string };
 
 // The worker path for deriveArgon2Hash, isolated in its own module so it's only ever
@@ -21,9 +23,11 @@ export function deriveInWorker(password: string, salt: Uint8Array): Promise<Uint
       if (data.ok) resolve(data.hash);
       else reject(new Error(data.error));
     };
+    // The worker answers every failure of its own work with a message
+    // (argon2.worker.ts), so an `error` event means it never got that far.
     worker.onerror = (event) => {
       worker.terminate();
-      reject(new Error(event.message));
+      reject(new WorkerStartError(event.message || 'the worker script did not load'));
     };
     worker.postMessage({ password, salt });
   });

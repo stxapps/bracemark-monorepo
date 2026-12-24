@@ -39,7 +39,7 @@ export function expectedPolicy(
       'script-src': ["'self'", "'unsafe-inline'"],
       'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:'],
-      'worker-src': ['blob:'],
+      'worker-src': ["'self'", 'blob:'],
       'connect-src': ["'self'", origins.api],
     };
   return {

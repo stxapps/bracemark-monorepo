@@ -102,11 +102,11 @@ test(
   },
 );
 
-// The one allowance the site's policy makes beyond `'self'` is `worker-src
-// blob:`, for the bookmark converter: Turbopack starts its worker from a blob
-// bootstrap (docs/hosting.md, _security headers_). Without it the tool answers
-// every file with "Could not check this file" and the rest of the site looks
-// fine, so the conversion itself is the assertion. The pages around it are
+// The site's policy names `worker-src` for one thing, the bookmark converter's
+// worker (docs/hosting.md, _security headers_). A policy that refuses it leaves the
+// rest of the site looking fine, and the converter too: it falls back to the main
+// thread (convert-file.ts). So the violation, not the conversion, is what fails
+// here. The pages around it are
 // walked under the same watcher the app's journeys run under — an anonymous
 // visitor has no fixture to do it for them.
 test(

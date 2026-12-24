@@ -3,7 +3,13 @@ import { rm } from 'node:fs/promises';
 import { expect, type Page, type Response, test, type TestInfo } from '@playwright/test';
 
 import { profileDir } from '../paths';
-import { createAccount, type Credentials, newCredentials } from '../web/fixtures/account';
+import {
+  ARGON2_FALLBACK,
+  createAccount,
+  type Credentials,
+  newCredentials,
+  signIn,
+} from '../web/fixtures/account';
 import { unique, unresolvableUrl } from '../web/fixtures/data';
 import { WEB_URL } from '../web/fixtures/env';
 import { exportPlainTextOffline } from '../web/fixtures/export';
@@ -735,6 +741,53 @@ test.describe('pwa', () => {
           const missing = await page.goto('/e2e-no-such-page');
           expect(missing?.fromServiceWorker()).toBe(true);
           expect(missing?.status()).toBe(404);
+        } finally {
+          await context.close();
+        }
+      } finally {
+        await app.origin.stop();
+        await rm(app.profile, { recursive: true, force: true });
+      }
+    },
+  );
+
+  // docs/offline-mode.md, _a web worker's script_: Argon2id runs in a web worker
+  // whose script the precache holds, and its bootstrap reads its config from the
+  // script URL's FRAGMENT, which a cached response drops. Every other case here
+  // derives its one key while creating the account, before the service worker
+  // controls the page, so none of them starts a worker from the precache.
+  //
+  // The origin is stopped (the api is not) so that nothing but the precache can
+  // answer for the script: with it up, a service worker that sent the script to
+  // the network would pass.
+  test(
+    'signing back in on a page the service worker controls derives the key from the precached worker script',
+    { tag: ['@PWA-014', '@full', '@online', '@pwa'] },
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, testInfo) => {
+      test.setTimeout(4 * 60 * 1000);
+      const app = await installedApp('pwa-derive', testInfo);
+      try {
+        const { context, page } = await openProfile(app.profile);
+        // A worker that cannot start falls back to the main thread (web-crypto
+        // argon2.ts) and the sign-in still lands, so the sign-in alone proves nothing
+        // about the script. The line that fallback logs is what tells them apart.
+        const fellBack: string[] = [];
+        context.on('console', (message) => {
+          if (message.text().includes(ARGON2_FALLBACK)) fellBack.push(message.text());
+        });
+        try {
+          await page.goto('/links');
+          await expect(linkRow(page, app.kept)).toBeVisible();
+          await page.getByRole('button', { name: /^More options/ }).click();
+          await page.getByRole('menuitem', { name: 'Sign out' }).click();
+          await expect(page).not.toHaveURL(/\/links/, { timeout: 60_000 });
+
+          await app.origin.stop();
+          await signIn(page, app.credentials);
+          await expect(linkRow(page, app.kept)).toBeVisible({ timeout: 60_000 });
+          expect(fellBack, 'the key was derived on the main thread, not in the worker').toEqual([]);
+          await checkpoint(page, testInfo, 'pwa-controlled-sign-in');
         } finally {
           await context.close();
         }

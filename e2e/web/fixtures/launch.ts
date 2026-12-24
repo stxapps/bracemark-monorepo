@@ -119,7 +119,7 @@ export async function launchApp(
     ...(options.serviceWorkers ? { serviceWorkers: options.serviceWorkers } : {}),
   });
 
-  // Before the account ceremony: Argon2's wasm and its blob-started worker are
+  // Before the account ceremony: Argon2's wasm and its worker are
   // the first things a policy can refuse.
   await watchCspViolations(context, options.baseURL);
   // And from the same moment, an exception or console error any page of ours

@@ -12,51 +12,10 @@ import {
 } from '@stxapps/shared';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
-import type { ConversionMessage, ConversionRequest } from './bookmark-converter.worker';
+import { convertFile } from './convert-file';
 
 const SAMPLE =
   'url,folder,title,note,tags,created\nhttps://example.com/garden,Reading,Garden notes,Plant in spring,garden,2024-04-01T00:00:00.000Z\nhttps://example.com/recipe,Reading/Recipes,Weekend recipe,Try with lemons,food,2024-05-01T00:00:00.000Z\nhttps://example.com/garden,Projects,Garden notes,,garden,\n';
-
-function convertInWorker(
-  file: File,
-  output: BookmarkOutputFormat,
-  signal: AbortSignal,
-): Promise<BookmarkConversion> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./bookmark-converter.worker.ts', import.meta.url), {
-      type: 'module',
-    });
-    const finish = () => {
-      window.clearTimeout(timeout);
-      signal.removeEventListener('abort', cancel);
-      worker.terminate();
-    };
-    const cancel = () => {
-      finish();
-      reject(new Error('Conversion canceled.'));
-    };
-    const timeout = window.setTimeout(() => {
-      finish();
-      reject(new Error('This file took too long to check. Split the export and try again.'));
-    }, 60_000);
-    signal.addEventListener('abort', cancel, { once: true });
-    worker.onmessage = (event: MessageEvent<ConversionMessage>) => {
-      finish();
-      if (event.data.ok) resolve(event.data.conversion);
-      else reject(new Error(event.data.message));
-    };
-    worker.onerror = worker.onmessageerror = () => {
-      finish();
-      reject(new Error('Could not check this file. Please try again.'));
-    };
-    try {
-      worker.postMessage({ file, output } satisfies ConversionRequest);
-    } catch {
-      finish();
-      reject(new Error('Could not read this file. Please try again.'));
-    }
-  });
-}
 
 function download(name: string, body: string, type: string) {
   const url = URL.createObjectURL(new Blob([body], { type }));
@@ -88,7 +47,7 @@ export function BookmarkConverter({ appImportUrl }: { appImportUrl: string }) {
     setError('');
     setBusy(true);
     try {
-      const result = await convertInWorker(nextFile, nextOutput, controller.signal);
+      const result = await convertFile(nextFile, nextOutput, controller.signal);
       if (!controller.signal.aborted) setConversion(result);
     } catch (cause) {
       if (!controller.signal.aborted)

@@ -261,6 +261,8 @@ below E2E.
 - [x] `WEB-ACCOUNT-001` Existing: session survives a browser reload.
 - [x] `WEB-ACCOUNT-002` Existing: sign-out from a user list leaves for the
       marketing site without a teardown race.
+- [x] `WEB-ACCOUNT-012` A browser that appends to a web worker's URL, as in-app
+      browsers do, can still create an account and sign back in.
 - [x] `NATIVE-ACCOUNT-001` Existing: password sign-in survives a cold restart;
       run on iOS and Android.
 - [x] `NATIVE-ACCOUNT-002` Existing: a wrong recovery code fails and the real one
@@ -591,6 +593,8 @@ case already carries `online`) and are `full`, so they never block a smoke run;
       never answers, and one that answers 500: both open the installed build
       from the precache (the first within seconds), and an unknown path still
       gets the origin's 404.
+- [x] `PWA-014` Sign back in on a page the service worker controls, with the
+      app's origin stopped: the key is derived from the precached worker script.
 - [ ] `PWA-UPGRADE-001` Install from the **previously released** export, then
       serve the candidate and prove the takeover, the new page with the origin
       gone, and an intact library. Every case above replaces a build with one

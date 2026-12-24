@@ -249,7 +249,15 @@ exposed.
 ### the derivation pipeline
 
 One synchronous pass, run inside a Web Worker (Argon2id is ~1–3 s of CPU, kept
-off the main thread). On **sign-in**:
+off the main thread). **A worker that cannot start falls back to the main thread**
+(`packages/web-crypto/src/lib/argon2.ts`): the page freezes for the derivation, and
+the same bytes come out. The case it exists for is Facebook's and Instagram's in-app
+browsers, which append `?fbclid=…` to a worker's URL and break the config Turbopack
+keeps there ([vercel/next.js#99390](https://github.com/vercel/next.js/issues/99390)).
+Only a failure to _start_ falls back; an error the derivation reports is final. The
+fallback logs `argon2: the worker did not start…`, and that line is the only sign of
+it: a worker broken for everyone looks like a slow sign-in, so `PWA-014` fails on the
+line and `WEB-ACCOUNT-012` requires it. On **sign-in**:
 
 ```
 (username, password)

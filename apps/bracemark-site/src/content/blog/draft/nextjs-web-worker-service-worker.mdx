@@ -1,0 +1,119 @@
+If your Next.js app starts a web worker, and a service worker caches your JavaScript, an upgrade past Next 16.1 can stop that worker from loading. The error doesn’t mention a service worker or a cache:
+
+```text
+Uncaught Error: Missing worker bootstrap config
+```
+
+We hit it when we moved our web app from Next 16.1.7 to 16.5.1 this December. The app turns your password into a key inside a web worker, so signing back in failed with “Could not sign in”. Our tests against staging caught it before we released that build.
+
+This post is for people who run both kinds of worker in one app. It covers the cause, a fix of a few lines, and a quieter version of the bug that shows no error at all.
+
+## What changed in Next 16.2
+
+You start a worker like this, and that hasn’t changed:
+
+```ts
+new Worker(new URL('./worker.ts', import.meta.url));
+```
+
+What has changed is the file Turbopack builds from it. Up to 16.1, the worker started from a `blob:` URL. Since 16.2, every worker started this way comes from one small shared file, and the URL’s fragment tells that file which chunks to load:
+
+```text
+/_next/static/chunks/turbopack-worker-3vtdus62b7bdt.js#params=…
+```
+
+The file reads the list back from its own `location`. That works until something other than the network answers the request.
+
+## A cached response brings its own URL
+
+A worker’s `location` isn’t always the URL you passed to `new Worker`. The [HTML standard](https://html.spec.whatwg.org/multipage/workers.html) takes it from the response. When your service worker answers from Cache Storage, that response still has the URL it was stored with.
+
+Precaching stores each file from a plain list of URLs, and nothing in that list has a fragment. So the worker starts with an empty `location.hash`, and Turbopack’s file throws.
+
+## The quieter version runs the wrong worker
+
+Some service workers don’t precache. They store each file the first time a page asks for it. The stored response then keeps the first worker’s fragment, and a cache lookup ignores fragments. When a second worker asks for the same shared file, it gets the first worker’s list of chunks.
+
+We made a blank app to check this. Its worker A answers “A”, and its worker B answers “B”. With Next 16.6.0-canary.34, they answered:
+
+| Service worker                 | Chrome 159      | WebKit 26.5            | Firefox 153 |
+| ------------------------------ | --------------- | ---------------------- | ----------- |
+| Precaches from a list          | Both fail       | A fails, B answers “B” | “A” and “B” |
+| Stores files on first use      | “A” and **“A”** | “A” and **“A”**        | “A” and “B” |
+| Either one, with the fix below | “A” and “B”     | “A” and “B”            | “A” and “B” |
+
+In the second row, worker B ran worker A’s code, and nothing was logged. If your two workers take similar messages, you could be reading wrong answers for a while before you suspect the cache.
+
+Firefox kept the requested fragment in every case. We don’t know why worker B starts in the first WebKit row. The same thing happened each time we ran it.
+
+The first version that fails is 16.2.0-canary.1. The one before it works, and so does a build made with `next build --webpack`. The blank app is [public](https://github.com/0xc22b/next-worker-service-worker-repro), so you can try each case yourself.
+
+## Does yours have it
+
+You need all three of these:
+
+- a Turbopack build from Next 16.2 or later
+- a web worker started with `new Worker(new URL(…))`
+- a service worker that answers for `/_next/static/` from a cache
+
+Serwist’s precache has the first failure. We ran 9.6.0 in the blank app to be sure. Its default runtime rules didn’t cause the second one while we were online. They match on the end of the URL, and the fragment gets in the way. A cache-first rule you wrote yourself may well cause it.
+
+A first visit usually looks fine, because the service worker isn’t in control of the page yet. To check yours, load the page, reload it, and then use the worker.
+
+## The fix
+
+A response you build yourself has no URL. The browser then uses the URL of the request, with the right fragment on it. So copy the cached response into a new one before you hand it to a worker.
+
+With Serwist, add this listener before `serwist.addEventListeners()`:
+
+```ts
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.destination !== 'worker') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.stopImmediatePropagation();
+  event.respondWith(
+    (async () => {
+      const cached = await serwist.matchPrecache(url.origin + url.pathname);
+      if (!cached) return fetch(request);
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers: cached.headers,
+      });
+    })(),
+  );
+});
+```
+
+Keep the headers. A worker takes its Content Security Policy from its own response, so dropping them changes what it is allowed to do. The worker still starts offline, because the file still comes from the precache. [Our version](https://github.com/stxapps/bracemark-monorepo/blob/main/apps/bracemark-web/src/lib/worker-script-response.ts) is one short file with its tests beside it.
+
+In a service worker you wrote by hand, the same `new Response(…)` goes wherever you return a cached file.
+
+## Two more ways the worker can fail to start
+
+While we were fixing this, we found two other causes that a service worker has nothing to do with.
+
+- **In-app browsers.** Facebook’s and Instagram’s add `?fbclid=…` to the end of the worker’s URL. That puts it inside the fragment, and Turbopack’s file can’t parse the result. Someone else reported this as [Next.js issue #99390](https://github.com/vercel/next.js/issues/99390).
+- **Your Content Security Policy.** The bookmark converter on our marketing site allowed `worker-src blob:` and nothing else. The new file comes from your own origin, so the policy now needs `'self'` too.
+
+Our sign-in and the converter now do the work on the main thread if their worker can’t start. The page freezes while it runs, which for a sign-in is about one to three seconds, but the person gets in. We also [log a warning](https://github.com/stxapps/bracemark-monorepo/blob/main/packages/web-crypto/src/lib/argon2.ts) when that happens. Without one, a worker that was broken for everybody would look like a slow sign-in.
+
+## Why our offline tests missed it
+
+We had thirteen tests that ran the production build with its service worker, and all of them passed. Each one creates an account, and that is the only time it uses the worker. At that point the service worker hasn’t taken control of the page.
+
+The new test signs out and signs back in on a page the service worker controls, with the server stopped. It also fails if the main-thread warning appears, so the fallback can’t hide the bug from us. We ran it without the fix first, to see it fail.
+
+If you have a similar suite, look for a test that starts a worker after a reload. That is the state your returning visitors are in.
+
+## What it costs
+
+The fix is one more listener that has to run ahead of Serwist’s, and nothing but a test will tell us if an upgrade makes it unnecessary or breaks it. A change in Next or in Serwist could remove the need for it.
+
+Bracemark is an end-to-end encrypted bookmark manager. Turning a password into a key is slow on purpose, which is why we need a web worker at all. The encryption has its own costs. Search runs on your device, we cannot reset your password, and there are no shared lists.
+
+[The code](https://github.com/stxapps/bracemark-monorepo) is public under the AGPL, and [our design notes on offline mode](https://github.com/stxapps/bracemark-monorepo/blob/main/docs/offline-mode.md) have more on the service worker. They show what we do, though we have no reproducible build that ties what your browser runs to a commit. If this helped you, a star helps other people find it.

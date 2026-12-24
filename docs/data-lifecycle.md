@@ -112,6 +112,10 @@ CRCs, and measures emitted bytes as well as declared sizes. It never fetches
 saved addresses or archive references. Clear/cancel and unmount terminate work;
 changing the output replaces the receipt and download.
 
+If the worker cannot start (an in-app browser that appends to its URL, a CSP that
+refuses it), the same conversion runs on the main thread (`convert-file.ts`): the page
+freezes while it does, and neither the deadline nor a cancel can stop it.
+
 Export reads the **local** store (unsynced edits on this device are included)
 after a pre-export sync refresh; a failed refresh downgrades to a warning —
 "this is this device's copy" — rather than aborting. A server that never answers
@@ -323,7 +327,7 @@ fallback costs more than it gives:
   deflate64 ZIP could not be read.
 
 The native build needs nothing from either policy beyond the `worker-src blob:`
-its codec workers share with Argon2's. Lint holds the line, since nothing
+its codec workers start from. Lint holds the line, since nothing
 else would: both builds share one `index.d.ts` and every spec passes on
 either. The root `eslint.config.mjs` restricts the bare specifier twice,
 statically in `RESTRICTED_IMPORT_PATHS` and dynamically in `ZIP_JS_SYNTAX`

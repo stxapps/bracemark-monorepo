@@ -34,7 +34,7 @@ const site = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  'worker-src blob:',
+  "worker-src 'self' blob:",
   `connect-src 'self' ${origins.api}`,
 ].join('; ');
 
@@ -70,6 +70,15 @@ test('a policy that allows more, or less, than the design is named', () => {
     assert.notEqual(changed, web, from);
     assert.match(policyMismatches(changed, expectedPolicy('web', origins)).join('\n'), expected);
   }
+  // The site's own specimen: the policy it had before Next 16.2 moved Turbopack's
+  // worker off a blob, which refuses the bookmark converter's worker.
+  assert.match(
+    policyMismatches(
+      site.replace("worker-src 'self' blob:", 'worker-src blob:'),
+      expectedPolicy('site', origins),
+    ).join('\n'),
+    /worker-src: missing source 'self'/,
+  );
   // The two apps' policies are not interchangeable in either direction.
   assert.notDeepEqual(policyMismatches(web, expectedPolicy('site', origins)), []);
   assert.notDeepEqual(policyMismatches(site, expectedPolicy('web', origins)), []);

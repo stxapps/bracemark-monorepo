@@ -7,6 +7,11 @@ export interface Credentials {
   password: string;
 }
 
+// What the app logs when Argon2id's web worker could not start and the key was derived
+// on the main thread instead (packages/web-crypto/src/lib/argon2.ts). Nothing on screen
+// differs, so this line is how a case knows which one it exercised.
+export const ARGON2_FALLBACK = 'argon2: the worker did not start';
+
 // A throwaway account per worker. Local api state lives in
 // `apps/bracemark-api/.wrangler/`, and creating a fresh account per run is
 // cheaper and far less brittle than resetting that directory — it also means two

@@ -3,6 +3,7 @@ import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { NetworkOnly, Serwist } from 'serwist';
 
 import { answerNavigation } from './lib/navigation-response';
+import { answerWorkerScript, isWorkerScript } from './lib/worker-script-response';
 
 // This declares the value of `injectionPoint` to TypeScript.
 // `injectionPoint` is the string that will be replaced by the
@@ -96,6 +97,26 @@ self.addEventListener('fetch', (event) => {
         ((await event.preloadResponse) as Response | undefined) ?? fetch(request))(),
       precached: () => serwist.matchPrecache(url.origin + url.pathname),
     }),
+  );
+});
+
+// ⚠ A WEB WORKER'S SCRIPT is answered here too, and never by Serwist's routes: a
+// response straight out of the precache loses the URL fragment the script's
+// bootstrap reads, and every key derivation on a controlled page fails
+// (lib/worker-script-response.ts; docs/offline-mode.md, _a web worker's script_;
+// PWA-014). Ahead of Serwist's listener for the same reason as above.
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (!isWorkerScript(request) || request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.stopImmediatePropagation();
+  event.respondWith(
+    answerWorkerScript(
+      () => serwist.matchPrecache(url.origin + url.pathname),
+      () => fetch(request),
+    ),
   );
 });
 

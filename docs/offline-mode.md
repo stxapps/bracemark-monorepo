@@ -14,7 +14,7 @@ and _schema changes_, which this doc's version-skew rule feeds into),
 [hosting.md](./hosting.md) (the CSP the worker registers under, the
 never-expire-`_next/` rule that old tabs rely on, and the deploy script's worker
 check), [e2e.md](./e2e.md), _the PWA
-target_ (`PWA-001`–`013`, the only run that meets the worker),
+target_ (`PWA-001`–`014`, the only run that meets the worker),
 [data-lifecycle.md](./data-lifecycle.md) (the sign-out teardown),
 [brand-assets.md](./brand-assets.md) (the claim this doc makes true or false).
 
@@ -29,7 +29,7 @@ target_ (`PWA-001`–`013`, the only run that meets the worker),
 > update-required banner. Sign-out keeps the worker, and as a safeguard drops any
 > query-keyed runtime cache entry (none is written today). The app asks for persistent storage after sign-in. The session redesign
 > ([sessions.md](./sessions.md)) has landed too, so nothing on the device wipes it
-> on a clock. `PWA-001`–`013` and `VERSION-SKEW-WEB-001`/`002` cover it
+> on a clock. `PWA-001`–`014` and `VERSION-SKEW-WEB-001`/`002` cover it
 > ([testing](#testing)), and every deploy checks that its worker can install
 > ([`/sw.js` is permanent](#-swjs-is-permanent--three-ways-to-strand-a-device)).
 > **Still open:** whether Safari's 7-day storage cap
@@ -255,7 +255,9 @@ navigation, and stops the event there
 | any of the last three, for an unknown path | whatever the network eventually says          |
 
 Everything that is not a page load — route payloads, icons, chunks named in the
-manifest — is answered from the installed worker's precache, as before.
+manifest — is answered from the installed worker's precache, as before. A web
+worker's script is too, but not by Serwist
+([below](#-a-web-workers-script--never-handed-over-as-cached)).
 
 **Why the network first.** It is what lets a deploy replace a page without the
 installed worker having to update first, and so what keeps a worker that cannot
@@ -304,6 +306,54 @@ new worker cannot install — a new page runs over the old worker's precached
 **route payloads** (the `.txt` files an in-app move fetches). What Next does
 with a payload from the previous build is **not measured here**: the e2e builds
 share one chunk graph ([testing](#testing)).
+
+#### ⚠ a web worker's script — never handed over as cached
+
+Argon2id runs in a web worker (`packages/web-crypto/src/lib/argon2-worker-client.ts`),
+and since Next 16.2 Turbopack's worker bootstrap reads the list of chunks to load
+from its own URL's fragment (`turbopack-worker-….js#params=…`). A worker's
+`location` is its **response's** URL. A response out of Cache Storage carries the
+URL it was **stored with**, and the precache fetches from a list of plain URLs, so a
+precached script handed over as it is starts with nothing to load and throws `Missing
+worker bootstrap config`. Measured (2026-12-24): Chrome 159 and WebKit 26.5 take the
+stored URL; Firefox 153 keeps the requested fragment.
+
+**A script cached at runtime fails worse: it runs the wrong worker.** It was stored
+with the first worker's fragment, a cache lookup ignores fragments, and every
+Turbopack worker shares the one bootstrap file. So a second worker is handed the
+first one's chunk list and runs its code, with no error (same engines, measured in a
+blank app). This app has one worker and never caches its script at runtime, so it
+can't happen today; don't add a runtime rule that would.
+
+This repo met the precache half going from
+16.1.7 to 16.5.1. Next's canary still reads the fragment (checked the same day), and
+no Next or Serwist issue for the service-worker half was found; the nearest,
+[vercel/next.js#99390](https://github.com/vercel/next.js/issues/99390), is about text
+an in-app browser **appends** to the fragment, which this rule does not cover; the
+main-thread fallback does ([account.md](./account.md), _the derivation pipeline_).
+
+A worker script the service worker does **not** precache is safe while online, so a
+new page under the previous build's worker derives normally: the fragment keeps the
+URL from matching `defaultCache`'s `.js` rules, and it goes to the network first
+(measured in all three engines).
+
+The lost fragment broke every key derivation on a page the service worker controls:
+signing back in, creating a second account, the password re-entry before Delete
+account. A browser's **first** sign-in worked, because the service worker
+registers after it. Nothing at build time showed it, and the error names neither
+the service worker nor a cache; the user saw "Could not sign in".
+
+So `sw.ts` answers a request whose `destination` is `worker` or `sharedworker`
+from its own listener, ahead of Serwist's, with a **new** `Response` around the
+precached body and headers (`apps/bracemark-web/src/lib/worker-script-response.ts`).
+A constructed response has no URL, and the browser falls back to the request's,
+fragment included. A script that is not in the precache goes to the network, which
+keeps the fragment by itself.
+
+**Any case that covers this has to derive a key while the page is controlled.**
+`PWA-001`–`013` all passed on Next 16.5 with this broken, because each derives its
+one key while creating the account, before the service worker is there. `PWA-014`
+is the case that does.
 
 #### which build is this page — one stamp, two places
 
@@ -652,6 +702,10 @@ worker:
   opens instantly with or without the timeout.
 - `PWA-013` — an origin answering 500 opens the installed build; an unknown
   path still gets the origin's 404.
+- `PWA-014` — signing back in on a controlled page with the app's origin stopped:
+  the key is derived in a web worker whose script only the precache can answer
+  for. Without `sw.ts`'s worker-script listener the derivation falls back to the main
+  thread and the sign-in still lands, so the case fails on the line that fallback logs.
 - `npm run test:check-service-worker` — the deploy check itself (`tools/scripts/`,
   node's runner): it refuses a manifest it can only read part of, a precached
   URL with no file, a stable name without a revision, and a host that redirects
@@ -659,7 +713,9 @@ worker:
 - Unit specs: `navigation-response.spec.ts` (the network's answer in time; the
   whole timeout for a stall and not a millisecond less; a failure without
   waiting it out; 5xx falls back and 404 stands; nothing precached waits for
-  the network), `service-worker-update-check.spec.ts` (the foreground check's interval,
+  the network), `worker-script-response.spec.ts` (the precached script without its
+  cached URL, headers kept; the network when it is not held),
+  `service-worker-update-check.spec.ts` (the foreground check's interval,
   counted from the load; offline skipped without spending it),
   `update-pill.spec.tsx` (first install vs another build vs the same build, the
   build read at load, an unreadable build, chunk failures,

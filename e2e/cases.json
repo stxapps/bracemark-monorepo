@@ -210,6 +210,17 @@
     "browsers": ["chrome", "firefox"]
   },
   {
+    "id": "WEB-ACCOUNT-012",
+    "title": "In a browser that appends a query to the web worker's URL, as in-app browsers do, creating an account and signing back in derive the key on the main thread",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive"],
+    "fixture": "empty",
+    "path": "web/account.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"],
+    "environments": ["local", "staging"]
+  },
+  {
     "id": "VERSION-SKEW-WEB-001",
     "title": "A newer build upgrading the data database closes the old tab's connection at once, keeps an unsaved editor on screen, and offers the reload",
     "surface": "web",
@@ -1109,6 +1120,16 @@
   {
     "id": "PWA-013",
     "title": "An origin answering 500 opens the installed build from the precache, and an unknown path still gets the origin's 404",
+    "surface": "pwa",
+    "tier": "full",
+    "traits": ["online", "pwa"],
+    "fixture": "small",
+    "path": "pwa/pwa.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report", "checkpoint"]
+  },
+  {
+    "id": "PWA-014",
+    "title": "Signing back in on a page the service worker controls, with the app's origin gone, derives the key from the precached worker script and brings the library back",
     "surface": "pwa",
     "tier": "full",
     "traits": ["online", "pwa"],

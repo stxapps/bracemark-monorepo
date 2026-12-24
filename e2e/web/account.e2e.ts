@@ -4,6 +4,7 @@ import { profileDir } from '../paths';
 import { IS_STAGING } from '../runner/environment';
 import { forgetMlDsaKey, readMlDsaKey } from '../seed/mldsa';
 import {
+  ARGON2_FALLBACK,
   createAccount,
   type Credentials,
   newCredentials,
@@ -707,6 +708,49 @@ test.describe('account', () => {
         ]),
       );
       expect(carried, 'a username left the body of a request to the api').toEqual([]);
+    },
+  );
+
+  // Facebook's and Instagram's in-app browsers append `?fbclid=…` to a web worker's
+  // URL, behind the fragment Turbopack keeps the worker's config in, and its bootstrap
+  // throws before Argon2id can run (vercel/next.js#99390; docs/account.md, _the
+  // derivation pipeline_). Those browsers cannot be driven here, so the case wraps
+  // `Worker` the way they do. The key then has to come from the main thread, under
+  // whatever CSP the tier serves, for the creation and for the sign-in after it.
+  test(
+    'an in-app browser that appends to the worker’s URL can still create an account and sign back in',
+    { tag: ['@WEB-ACCOUNT-012', '@full', '@online', '@destructive'] },
+    async ({ layout }, testInfo) => {
+      test.setTimeout(3 * 60 * 1000);
+      const fellBack: string[] = [];
+      const app = await launchApp(profileDir(`in-app-w${testInfo.workerIndex}`), {
+        viewport: WEB_VIEWPORTS[layout],
+        prepare: async (context) => {
+          context.on('console', (message) => {
+            if (message.text().includes(ARGON2_FALLBACK)) fellBack.push(message.text());
+          });
+          await context.addInitScript(() => {
+            window.Worker = class Worker extends window.Worker {
+              constructor(url: string | URL, options?: WorkerOptions) {
+                super(`${String(url)}?fbclid=e2e`, options);
+              }
+            };
+          });
+        },
+      });
+      try {
+        const { page, credentials } = app;
+        // The control: without it, a worker that shrugged the text off would pass.
+        expect(fellBack, 'creating the account did not use the fallback').toHaveLength(1);
+
+        const site = await stubMarketingSite(page);
+        await signOutToSite(page, site);
+        await signIn(page, credentials);
+        await expect(addLinkButton(page)).toBeVisible();
+        expect(fellBack, 'signing in did not use the fallback').toHaveLength(2);
+      } finally {
+        await app.close();
+      }
     },
   );
 

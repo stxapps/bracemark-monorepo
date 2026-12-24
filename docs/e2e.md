@@ -471,7 +471,9 @@ and Reload lands on the new worker; `PWA-008`–`011`, the same handover between
 builds that **differ** (below); `PWA-012`, that a launch against an origin which
 accepts connections and never answers opens from the precache within seconds;
 `PWA-013`, that an origin answering 500 opens from the precache too, while an
-unknown path still gets the origin's 404. Cut the worker's caching
+unknown path still gets the origin's 404; `PWA-014`, that signing back in on a
+page the service worker controls derives its key from the precached worker script
+([offline-mode.md](./offline-mode.md), _a web worker's script_). Cut the worker's caching
 (`precacheEntries` AND `runtimeCaching` emptied) and `PWA-001` fails at the
 worker assertion. Emptying the precache alone does NOT fail it — the online
 launch the case makes first leaves `defaultCache` holding the document and its
@@ -2018,6 +2020,11 @@ them differently:
   wrapper adds, passes every unit spec. Admitted to staging, where it is also
   the deploy gate for that sentence: a tier still running the GET lookups never
   sends the POSTs the positive controls wait for.
+- **A web worker that cannot start** ([account.md](./account.md), _the derivation
+  pipeline_). `WEB-ACCOUNT-012` wraps `Worker` to append `?fbclid=…` to its URL, as
+  in-app browsers do, and requires the main-thread fallback's console line for both
+  the account's creation and the sign-in after it. Admitted to staging, where the
+  fallback also has to run under the deployed CSP.
 - **A door rotation whose answer is lost** ([api-contracts.md](./api-contracts.md),
   _a timeout does not mean nothing happened_). Each drops an answer at the browser
   with `page.route`, and records whether the save reached the server, which is
