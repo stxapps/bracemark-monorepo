@@ -30,7 +30,7 @@ const config: ExpoConfig = {
   // read "0.0.0 (1)" to the user. The platform overrides are gone so there is
   // one number to bump. `buildNumber`/`versionCode` stay per-platform because
   // they are genuinely different concepts. → docs/expo-build.md, _versions_.
-  version: '1.5.1',
+  version: '1.6.0',
   // Every orientation, on every device — not portrait with tablets excepted.
   // iPadOS requires all four for Split View / Stage Manager unless the app
   // opts out of multitasking (`UIRequiresFullScreen`), Android 16 ignores a
@@ -44,7 +44,6 @@ const config: ExpoConfig = {
   icon: './assets/images/icon.png',
   scheme: 'bracemark',
   userInterfaceStyle: 'automatic',
-  newArchEnabled: true,
   ios: {
     icon: {
       light: './assets/images/ios-light.png',
@@ -58,7 +57,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: 'com.bracemark.app',
     appleTeamId: process.env.APPLE_TEAM_ID,
-    buildNumber: '2',
+    buildNumber: '1',
     // The App Group the app and the iOS share extension share: the snapshot and
     // outbox files live in its container, and its id doubles as the keychain
     // access group for the session mirror (docs/share-sheet.md). Stated here
@@ -78,7 +77,7 @@ const config: ExpoConfig = {
     // No `edgeToEdgeEnabled`: from SDK 58 (targetSdk 37, Android 16+) edge-to-edge
     // is mandatory and the key is ignored, with a prebuild warning.
     package: 'com.bracemark.app',
-    versionCode: 9,
+    versionCode: 10,
     // The local store holds decrypted data. The manifest-policy plugin also
     // excludes device transfer, which allowBackup alone does not always stop.
     allowBackup: false,

@@ -37,7 +37,7 @@ animates with CSS/Tailwind transitions.
   than install it mid-animation. `src/features/settings/drag-sort.tsx` and
   `src/features/links/link-row.tsx` already record, in comments, the exact
   seams a tick would hang off and why they're empty.
-- **New Architecture is on** (`newArchEnabled: true` in `app.config.ts`), with
+- **New Architecture is on** (always, from SDK 58; there is no config key), with
   Reanimated `4.7` and worklets `0.13` — so `scheduleOnRN` (not the
   deprecated `runOnJS`) is correct. Gesture Handler is `~3.3`, but every
   existing gesture surface (the sheet's swipe, the drag-sort tables, the links
@@ -290,8 +290,8 @@ Check these first when "the animation just doesn't run":
 - `GestureHandlerRootView` must wrap the app, or gestures do nothing with no
   error. _(bracemark: already mounted in `src/app/_layout.tsx` — check there
   before adding one.)_
-- Reanimated 4 requires the New Architecture. _(bracemark: on —
-  `newArchEnabled: true` in `app.config.ts`.)_
+- Reanimated 4 requires the New Architecture. _(bracemark: on — SDK 58 has no
+  other.)_
 - **A dev build is not a performance environment.** Judge feel in a release
   build; a dev build's JS thread is slow enough to hide exactly the problems
   you're looking for. _(bracemark: there is no Expo Go here at all — it's a dev
