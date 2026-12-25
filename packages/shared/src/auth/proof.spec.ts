@@ -15,7 +15,7 @@ import { callWithProof, type ProofSigner, signCreateAccountProof } from './proof
 const PQ = 'cd'.repeat(2592);
 const signed: string[] = [];
 const signer: ProofSigner = {
-  publicKey: 'ab'.repeat(32),
+  ed25519PublicKey: 'ab'.repeat(32),
   mlDsa87PublicKey: jest.fn(() => Promise.resolve(PQ)),
   signProof: (payload) => {
     signed.push(payload);
@@ -49,7 +49,7 @@ it('sends the exact string it signed, with no public key in it', async () => {
   const payload: unknown = JSON.parse(sent[0].payload);
   expect(signInPayloadV2Schema.parse(payload)).toEqual(payload);
   expect(signInPayloadSchema.safeParse(payload).success).toBe(false);
-  expect(sent[0].payload).not.toContain(signer.publicKey);
+  expect(sent[0].payload).not.toContain(signer.ed25519PublicKey);
   expect(signer.mlDsa87PublicKey).not.toHaveBeenCalled();
 });
 
@@ -85,6 +85,6 @@ it('carries both keys when it creates an account', async () => {
   expect(signed).toEqual([payload]);
   expect(createAccountPayloadV2Schema.parse(JSON.parse(payload))).toMatchObject({
     ...fields,
-    keys: { ed25519: signer.publicKey, mlDsa87: PQ },
+    keys: { ed25519: signer.ed25519PublicKey, mlDsa87: PQ },
   });
 });

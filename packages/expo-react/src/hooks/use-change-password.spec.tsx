@@ -43,7 +43,7 @@ const mockCall = jest.fn((endpoint: unknown) => {
 
 const mockDoor = { wrappedDek: new Uint8Array([1]), iv: new Uint8Array([2]) };
 const mockAccount = {
-  publicKey: 'pk',
+  ed25519PublicKey: 'pk',
   mlDsa87PublicKey: () => Promise.resolve('pq'),
   signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
 };

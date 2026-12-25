@@ -49,7 +49,7 @@ jest.mock('@stxapps/react', () => ({ useApiClient: () => ({ call: mockCall }) })
 jest.mock('@stxapps/expo-crypto', () => ({
   unlockAccount: () =>
     Promise.resolve({
-      publicKey: 'pk',
+      ed25519PublicKey: 'pk',
       mlDsa87PublicKey: () => mockMlDsaKey(),
       signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
     }),

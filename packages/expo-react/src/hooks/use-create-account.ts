@@ -69,9 +69,9 @@ export function useCreateAccount() {
 
       // Step 2: create the account's keys from (username, password) via the
       // client KDF (Argon2id → HKDF, run native off the JS thread). The root is
-      // a fresh random DEK; the password-KEK wraps it. Yields the publicKey, the
-      // raw AES-256-GCM key bytes (native has no non-extractable handle —
-      // at-rest protection is secure-store's job, see expo-crypto), a `sign`
+      // a fresh random DEK; the password-KEK wraps it. Yields the two public
+      // keys, the raw AES-256-GCM key bytes (native has no non-extractable handle —
+      // at-rest protection is secure-store's job, see expo-crypto), a `signProof`
       // closure, and `passwordDoor` — plus `recoveryDoor` iff a code was set up.
       const account = await createAccount(
         username,

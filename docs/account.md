@@ -89,8 +89,8 @@ never derived from anything. The keypair and encryption key are derived from the
         └────── any one unwraps ──▶ DEK ─────┘
                                      │
                                      ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair
-                                     │                                     ├─ publicKey  (credential, sent)
-                                     │                                     └─ sign()     (private key, never leaves the module)
+                                     │                                     ├─ ed25519PublicKey  (credential, sent)
+                                     │                                     └─ signProof()       (private key, never leaves the module; signs with ML-DSA-87 too)
                                      └─ HKDF(info="bracemark-encryption-key") ──▶ AES-256-GCM key (non-extractable, never sent)
 ```
 
@@ -269,8 +269,8 @@ line and `WEB-ACCOUNT-012` requires it. On **sign-in**:
         ▼
        DEK (32 bytes)
         │
-        ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair → publicKey, sign()
-        ├─ HKDF(info="bracemark-mldsa87-seed") ──▶ ML-DSA-87 keypair → signProof() (with Ed25519)
+        ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair → ed25519PublicKey, signProof()
+        ├─ HKDF(info="bracemark-mldsa87-seed") ──▶ ML-DSA-87 keypair → mlDsa87PublicKey(), signProof() (one call, both signatures)
         └─ HKDF(info="bracemark-encryption-key") ──▶ AES-256-GCM key
 ```
 
@@ -286,7 +286,8 @@ under each chosen door.
   against a focused attacker is Argon2id's memory-hardness, not the salt.
 - **`DEK`** and the derived sub-keys never leave `@stxapps/web-crypto`; only the
   public key / signatures cross the boundary.
-- **`publicKey`** is the Ed25519 public key (hex). It is a **credential**, not an
+- **`ed25519PublicKey`** is the Ed25519 public key (hex; `publicKey` in a v1 proof,
+  `users.public_key` on the server). It is a **credential**, not an
   identifier — see [the two identifiers](#the-two-identifiers). It is not a
   secret, but it is **treated as sensitive**: it is the input to breaking
   Ed25519, so no endpoint returns it, nothing logs it, and the server compares
@@ -1207,10 +1208,10 @@ seconds later, and a format rule is the kind of thing that outlives the format.
 A common source of confusion: an account has **one identifier and one
 credential**, not "two ids."
 
-| name        | what it is                                                                                                                       | derived/stored where                                             | sent to server?        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------- |
-| `userId`    | the account's **stable primary key** — random, server-minted (`newId()`); also the Durable Object address (`idFromName(userId)`) | bracemark-api `users` table                                      | issued _by_ the server |
-| `publicKey` | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key` | yes, in every proof    |
+| name        | what it is                                                                                                                       | derived/stored where                                             | sent to server?                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- |
+| `userId`    | the account's **stable primary key** — random, server-minted (`newId()`); also the Durable Object address (`idFromName(userId)`) | bracemark-api `users` table                                      | issued _by_ the server                            |
+| `publicKey` | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key` | at create-account; a v1 proof sends it every time |
 
 Why keep a separate random `userId` instead of using the `publicKey` as the id:
 

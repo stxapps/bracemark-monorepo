@@ -101,8 +101,8 @@ describe('frozen-contract vectors', () => {
   it('unlocks the contract account through the password door', async () => {
     const account = await unlockAccount(V.username, V.password, door);
 
-    expect(account.publicKey).toBe(V.publicKeyHex);
-    await expect(account.sign(V.signPayload)).resolves.toBe(V.signatureHex);
+    expect(account.ed25519PublicKey).toBe(V.publicKeyHex);
+    expect((await account.signProof(V.signPayload)).ed25519).toBe(V.signatureHex);
     // The proof's other half, from the same DEK: the seed, the key and the pairing.
     const mlDsaKey = hexToBytes(await account.mlDsa87PublicKey());
     expect(createHash('sha256').update(mlDsaKey).digest('hex')).toBe(
@@ -172,7 +172,7 @@ describe('frozen-contract vectors', () => {
     expect(bytesToHex(dekViaRecovery)).toBe(V.dekHex);
 
     // Same argument from the public side of the keypair: authSeedHex is the
-    // Ed25519 seed behind the publicKey/signature the unlock test asserts.
+    // Ed25519 seed behind the ed25519PublicKey/signature the unlock test asserts.
     const authSeed = hexToBytes(V.authSeedHex);
     expect(bytesToHex(await ed25519.getPublicKeyAsync(authSeed))).toBe(V.publicKeyHex);
     expect(bytesToHex(await ed25519.signAsync(utf8(V.signPayload), authSeed))).toBe(V.signatureHex);
@@ -186,7 +186,7 @@ describe('frozen-contract vectors', () => {
     // locked out on another (there is no reset).
     const created = await createAccount(V.username, 'café-secret-42');
     const unlocked = await unlockAccount(V.username, '  café-secret-42  ', created.passwordDoor);
-    expect(unlocked.publicKey).toBe(created.publicKey);
+    expect(unlocked.ed25519PublicKey).toBe(created.ed25519PublicKey);
   });
 
   it('rejects a wrong password as WrongPasswordError', async () => {
@@ -198,14 +198,14 @@ describe('frozen-contract vectors', () => {
   it('createAccount mints a door its own unlockAccount opens', async () => {
     const created = await createAccount(V.username, V.password);
     const unlocked = await unlockAccount(V.username, V.password, created.passwordDoor);
-    expect(unlocked.publicKey).toBe(created.publicKey);
+    expect(unlocked.ed25519PublicKey).toBe(created.ed25519PublicKey);
   });
 
-  it('unlocks the same account through the RECOVERY door (identical publicKey)', async () => {
+  it('unlocks the same account through the RECOVERY door (identical ed25519PublicKey)', async () => {
     const account = await unlockAccountWithRecovery(V.recovery.code, recoveryDoor);
     // Same DEK unwrapped by a different door → same derived credential as the
     // password door above.
-    expect(account.publicKey).toBe(V.publicKeyHex);
+    expect(account.ed25519PublicKey).toBe(V.publicKeyHex);
   });
 
   it('rejects a wrong recovery code as WrongRecoveryCodeError', async () => {
@@ -222,7 +222,7 @@ describe('frozen-contract vectors', () => {
 
     const viaPassword = await unlockAccount(V.username, V.password, created.passwordDoor);
     const viaRecovery = await unlockAccountWithRecovery(code, recoveryDoor);
-    expect(viaRecovery.publicKey).toBe(viaPassword.publicKey);
+    expect(viaRecovery.ed25519PublicKey).toBe(viaPassword.ed25519PublicKey);
   });
 
   it('regenerateRecoveryDoor re-wraps the same DEK under a new code (old code stops working)', async () => {
@@ -235,11 +235,11 @@ describe('frozen-contract vectors', () => {
       door: created.passwordDoor,
     });
     // The returned account is the SAME credential (DEK unchanged).
-    expect(account.publicKey).toBe(created.publicKey);
+    expect(account.ed25519PublicKey).toBe(created.ed25519PublicKey);
 
     // New code opens the same account; the original code no longer fits the new blob.
     const viaNew = await unlockAccountWithRecovery(newCode, rotated);
-    expect(viaNew.publicKey).toBe(created.publicKey);
+    expect(viaNew.ed25519PublicKey).toBe(created.ed25519PublicKey);
     await expect(unlockAccountWithRecovery(V.recovery.code, rotated)).rejects.toBeInstanceOf(
       WrongRecoveryCodeError,
     );

@@ -25,7 +25,7 @@ import {
 import { InvalidCredentialsError } from './use-sign-in';
 
 // Change the password door (Settings → Account → Change password). A TIER-1 door
-// rotation: the DEK is unchanged, so the publicKey, encryptionKey, all data, and
+// rotation: the DEK is unchanged, so the public keys, encryptionKey, all data, and
 // the current session stay valid — only the password door is re-wrapped. The
 // caller proves an EXISTING door to recover the DEK: the current password (the
 // common case) OR the recovery code (the "forgot my old password" case, e.g. just
@@ -127,7 +127,7 @@ export function useChangePassword() {
         if (landed === false) throw err;
         throw new UnconfirmedSaveError({ cause: err });
       }
-      // Nothing to persist locally: the DEK/publicKey/encryptionKey and the
+      // Nothing to persist locally: the DEK/public keys/encryptionKey and the
       // session are all unchanged by a door rotation.
     },
   });

@@ -24,7 +24,7 @@ import { InvalidCredentialsError } from './use-sign-in';
 
 // The expo sibling of web-react's hooks/use-change-password.ts, verbatim in
 // contract (see there for the full rationale): a TIER-1 door rotation — the DEK
-// is unchanged, so the publicKey, encryptionKey, all data, and the current
+// is unchanged, so the public keys, encryptionKey, all data, and the current
 // session stay valid; only the password door is re-wrapped. The caller proves an
 // EXISTING door (current password or recovery code); a live session is
 // deliberately NOT sufficient. Only the platform seams differ — expo-crypto's
@@ -124,7 +124,7 @@ export function useChangePassword() {
         if (landed === false) throw err;
         throw new UnconfirmedSaveError({ cause: err });
       }
-      // Nothing to persist locally: the DEK/publicKey/encryptionKey and the
+      // Nothing to persist locally: the DEK/public keys/encryptionKey and the
       // session are all unchanged by a door rotation.
     },
   });

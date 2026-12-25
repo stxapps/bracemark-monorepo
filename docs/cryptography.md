@@ -205,9 +205,10 @@ Three consequences shape the plan:
   out of analytics, exports and support tooling. The three checks against the
   stored key (sign-in, a door change, delete account) compare it in constant
   time (`lib/timing-safe.ts`), so a caller with a keypair of their own can't
-  read it out byte by byte. It still crosses the wire in every proof; the hybrid
-  proof is the place to stop that. What an attacker can't see, they can't
-  start on.
+  read it out byte by byte. A v1 proof, which older builds send, still carries
+  it every time; a v2 proof carries it only at create-account
+  ([account.md](./account.md), _the hybrid proof_). What an attacker can't see,
+  they can't start on.
 
 ### the doors against a harvest
 

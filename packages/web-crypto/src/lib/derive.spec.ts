@@ -87,7 +87,7 @@ describe('createAccount', () => {
       createAccount(V.username, PASSWORD),
     ]);
 
-    expect(a.publicKey).not.toBe(b.publicKey);
+    expect(a.ed25519PublicKey).not.toBe(b.ed25519PublicKey);
     expect(a.passwordDoor.wrappedDek).not.toEqual(b.passwordDoor.wrappedDek);
     expect(await sharesEncryptionKey(a, b)).toBe(false);
   });
@@ -110,19 +110,19 @@ describe('createAccount', () => {
     expect('recoveryDoor' in created).toBe(false);
   });
 
-  it('mints a keypair whose signatures verify under its own publicKey', async () => {
+  it('mints a keypair whose signatures verify under its own ed25519PublicKey', async () => {
     // The contract vector pins ONE seed's key and signature; this pins the
-    // pairing itself, for a random DEK. If `sign` and `publicKey` ever came from
+    // pairing itself, for a random DEK. If `signProof` and `ed25519PublicKey` ever came from
     // different halves of the pipeline, every authenticated request would fail
     // server-side with nothing client-side to point at.
     const account = await createAccount(V.username, PASSWORD);
-    const signature = await account.sign('bracemark-request-body');
+    const { ed25519: signature } = await account.signProof('bracemark-request-body');
 
     await expect(
       ed25519.verifyAsync(
         hexToBytes(signature),
         utf8('bracemark-request-body'),
-        hexToBytes(account.publicKey),
+        hexToBytes(account.ed25519PublicKey),
       ),
     ).resolves.toBe(true);
   });
@@ -131,8 +131,9 @@ describe('createAccount', () => {
     const account = await createAccount(V.username, PASSWORD);
     const payload = V.proofV2.payload;
     const { ed25519: ed, mlDsa87 } = await account.signProof(payload);
-    // The Ed25519 half is the one `sign` makes, which the test above verifies.
-    expect(ed).toBe(await account.sign(payload));
+    await expect(
+      ed25519.verifyAsync(hexToBytes(ed), utf8(payload), hexToBytes(account.ed25519PublicKey)),
+    ).resolves.toBe(true);
     const key = hexToBytes(await account.mlDsa87PublicKey());
     expect(
       ml_dsa87.verify(hexToBytes(mlDsa87), utf8(payload), key, {
@@ -158,7 +159,7 @@ describe('unlockAccount', () => {
     const created = await createAccount(V.username, PASSWORD);
     const unlocked = await unlockAccount(V.username, PASSWORD, created.passwordDoor);
 
-    expect(unlocked.publicKey).toBe(created.publicKey);
+    expect(unlocked.ed25519PublicKey).toBe(created.ed25519PublicKey);
     expect(await sharesEncryptionKey(created, unlocked)).toBe(true);
   });
 
@@ -204,14 +205,14 @@ describe('unlockAccountWithRecovery', () => {
     if (!recoveryDoor) throw new Error('expected a recovery door');
 
     const viaRecovery = await unlockAccountWithRecovery(code, recoveryDoor);
-    expect(viaRecovery.publicKey).toBe(created.publicKey);
+    expect(viaRecovery.ed25519PublicKey).toBe(created.ed25519PublicKey);
 
     // …and typed back without the cosmetic grouping, or in lower case.
     const retyped = await unlockAccountWithRecovery(
       code.replace(/-/g, '').toLowerCase(),
       recoveryDoor,
     );
-    expect(retyped.publicKey).toBe(created.publicKey);
+    expect(retyped.ed25519PublicKey).toBe(created.ed25519PublicKey);
   });
 
   it('opens the same encryption key as the password door', async () => {
@@ -236,7 +237,7 @@ describe('changePasswordDoor', () => {
     });
 
     const unlocked = await unlockAccount(V.username, NEW_PASSWORD, passwordDoor);
-    expect(unlocked.publicKey).toBe(created.publicKey);
+    expect(unlocked.ed25519PublicKey).toBe(created.ed25519PublicKey);
     await expect(unlockAccount(V.username, PASSWORD, passwordDoor)).rejects.toBeInstanceOf(
       WrongPasswordError,
     );
@@ -260,7 +261,7 @@ describe('changePasswordDoor', () => {
       door: created.passwordDoor,
     });
 
-    expect(account.publicKey).toBe(created.publicKey);
+    expect(account.ed25519PublicKey).toBe(created.ed25519PublicKey);
     const plaintext = await decryptEntity(account.encryptionKey, alreadySynced, 'links/a1.enc');
     expect(new TextDecoder().decode(plaintext)).toBe('an existing link');
   });
@@ -278,7 +279,7 @@ describe('changePasswordDoor', () => {
     });
 
     const viaRecovery = await unlockAccountWithRecovery(V.recovery.code, recoveryDoor);
-    expect(viaRecovery.publicKey).toBe(created.publicKey);
+    expect(viaRecovery.ed25519PublicKey).toBe(created.ed25519PublicKey);
   });
 
   it('accepts a RECOVERY opener — the forgot-password path sets a new password', async () => {
@@ -292,9 +293,9 @@ describe('changePasswordDoor', () => {
       door: recoveryDoor,
     });
 
-    expect(account.publicKey).toBe(created.publicKey);
+    expect(account.ed25519PublicKey).toBe(created.ed25519PublicKey);
     await expect(unlockAccount(V.username, NEW_PASSWORD, passwordDoor)).resolves.toEqual(
-      expect.objectContaining({ publicKey: created.publicKey }),
+      expect.objectContaining({ ed25519PublicKey: created.ed25519PublicKey }),
     );
   });
 
@@ -330,10 +331,10 @@ describe('regenerateRecoveryDoor', () => {
       door: created.passwordDoor,
     });
 
-    expect(account.publicKey).toBe(created.publicKey);
+    expect(account.ed25519PublicKey).toBe(created.ed25519PublicKey);
     expect(recoveryDoor.doorType).toBe(DOOR_RECOVERY);
     await expect(unlockAccountWithRecovery(code, recoveryDoor)).resolves.toEqual(
-      expect.objectContaining({ publicKey: created.publicKey }),
+      expect.objectContaining({ ed25519PublicKey: created.ed25519PublicKey }),
     );
   });
 
@@ -350,7 +351,7 @@ describe('regenerateRecoveryDoor', () => {
     });
 
     await expect(unlockAccountWithRecovery(newCode, recoveryDoor)).resolves.toEqual(
-      expect.objectContaining({ publicKey: created.publicKey }),
+      expect.objectContaining({ ed25519PublicKey: created.ed25519PublicKey }),
     );
     await expect(unlockAccountWithRecovery(V.recovery.code, recoveryDoor)).rejects.toBeInstanceOf(
       WrongRecoveryCodeError,
@@ -368,7 +369,7 @@ describe('regenerateRecoveryDoor', () => {
     });
 
     const unlocked = await unlockAccount(V.username, PASSWORD, created.passwordDoor);
-    expect(unlocked.publicKey).toBe(created.publicKey);
+    expect(unlocked.ed25519PublicKey).toBe(created.ed25519PublicKey);
   });
 
   it('refuses to rotate a door the opener cannot open', async () => {

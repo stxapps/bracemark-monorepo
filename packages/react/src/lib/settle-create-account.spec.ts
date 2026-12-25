@@ -22,7 +22,7 @@ const SENT: SettleCreateAccountInput = {
   username: 'alice',
   passwordDoor: { wrappedDek: 'a1b2c3', iv: 'd4e5f6' },
   signer: {
-    publicKey: 'pk',
+    ed25519PublicKey: 'pk',
     mlDsa87PublicKey: () => Promise.resolve('pq'),
     signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),
   },

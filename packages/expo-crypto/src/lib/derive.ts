@@ -40,21 +40,19 @@ ed25519.hashes.sha512 = (message: Uint8Array) => sha512(message) as Uint8Array<A
 export interface Account {
   // Ed25519 public key (hex) — the credential the server verifies us by, not an
   // identifier (the server mints its own stable userId). Safe to send.
-  publicKey: string;
+  ed25519PublicKey: string;
+  // The hybrid proof (docs/account.md, _the hybrid proof_; shared's `ProofSigner`): the
+  // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
+  // is made on the first use of either, so opening an account just to test a door costs
+  // nothing more. Both private keys are captured in closures and never leave the module:
+  // callers get signatures, not keys, and no way to sign with Ed25519 alone.
+  mlDsa87PublicKey: () => Promise<string>;
+  signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
   // Raw AES-256-GCM key bytes. Unlike web (a non-extractable CryptoKey), native
   // has no unreadable key handle — at-rest protection is expo-secure-store's
   // job (Keychain / Android Keystore); in memory the bytes live here and feed
   // aes.ts and the BracemarkFileCrypto native module.
   encryptionKey: Uint8Array;
-  // Signs a payload with the Ed25519 private key. The key is captured in this
-  // closure and never leaves the module — callers get signatures, not the key.
-  sign: (payload: string) => Promise<string>;
-  // The hybrid proof (docs/account.md, _the hybrid proof_; shared's `ProofSigner`): the
-  // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
-  // is made on the first use of either, so opening an account just to test a door costs
-  // nothing more.
-  mlDsa87PublicKey: () => Promise<string>;
-  signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
 }
 
 // One door's persisted record (an `account_keys` row) — see web-crypto's Door.
@@ -121,7 +119,7 @@ function hkdf(master: Uint8Array, info: string, bytes: number): Uint8Array {
 // door) funnel through here, so the derived keys are identical regardless of
 // which door opened the DEK.
 //
-//   DEK --HKDF(auth-seed)------> Ed25519 keypair (publicKey + sign)
+//   DEK --HKDF(auth-seed)------> Ed25519 keypair (the proof's first signature)
 //       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
 //       `--HKDF(encryption-key)-> AES-256-GCM key
 //
@@ -132,22 +130,21 @@ function deriveFromDek(dek: Uint8Array): Account {
   const mlDsaSeed = hkdf(dek, HKDF_INFO_MLDSA87_SEED, 32);
   const encryptionKey = hkdf(dek, HKDF_INFO_ENCRYPTION_KEY, 32);
 
-  const publicKeyBytes = ed25519.getPublicKey(authSeed);
+  const ed25519PublicKeyBytes = ed25519.getPublicKey(authSeed);
 
-  const sign = async (payload: string) => bytesToHex(ed25519.sign(utf8(payload), authSeed));
+  const signEd25519 = async (payload: string) => bytesToHex(ed25519.sign(utf8(payload), authSeed));
 
   let mlDsa: Promise<MlDsa87Key> | undefined;
   const mlDsaKey = () => (mlDsa ??= mlDsa87FromSeed(mlDsaSeed));
 
   return {
-    publicKey: bytesToHex(publicKeyBytes),
-    encryptionKey,
-    sign,
+    ed25519PublicKey: bytesToHex(ed25519PublicKeyBytes),
     mlDsa87PublicKey: async () => bytesToHex((await mlDsaKey()).publicKey),
     signProof: async (payload: string) => ({
-      ed25519: await sign(payload),
+      ed25519: await signEd25519(payload),
       mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
     }),
+    encryptionKey,
   };
 }
 
@@ -188,7 +185,7 @@ async function wrapDek(kek: Uint8Array, doorType: DoorType, dek: Uint8Array): Pr
 //   password-KEK = Argon2id(password, salt)               (native, off the JS thread)
 //   passwordDoor = AES-256-GCM(password-KEK, DEK, aad = doorType)
 //   recoveryDoor = AES-256-GCM(recovery-KEK, DEK, aad = doorType)   [optional]
-//   DEK --HKDF--> Ed25519 keypair (publicKey + sign) + AES-256-GCM key
+//   DEK --HKDF--> Ed25519 + ML-DSA-87 keypairs + AES-256-GCM key
 export async function createAccount(
   username: string,
   password: string,
@@ -254,7 +251,7 @@ export async function unlockAccount(
 
 // sign-in via the RECOVERY door — the escape hatch when the password is lost.
 // The recovery code unwraps the SAME DEK and derives the SAME keys (identical
-// publicKey), so the resulting session is indistinguishable from a password
+// public keys), so the resulting session is indistinguishable from a password
 // sign-in. A wrong code fails as WrongRecoveryCodeError — same contract as
 // web-crypto's unlockAccountWithRecovery.
 export async function unlockAccountWithRecovery(
@@ -268,7 +265,7 @@ export async function unlockAccountWithRecovery(
 // Change the password door: prove an existing door (current password OR recovery
 // code) to recover the DEK, then re-wrap it under a NEW password-KEK — the same
 // TIER-1 door rotation as web-crypto's changePasswordDoor (see there: the DEK is
-// unchanged, so the keypair, publicKey, encryptionKey, and any live session all
+// unchanged, so the keypairs, encryptionKey, and any live session all
 // stay valid; only the password-door `account_keys` row is replaced). Returns
 // BOTH the new door to persist AND the derived `account`, so the caller can sign
 // the change-password proof without opening the DEK a second time.

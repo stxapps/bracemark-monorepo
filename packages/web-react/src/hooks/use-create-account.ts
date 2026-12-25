@@ -74,9 +74,9 @@ export function useCreateAccount() {
       // client KDF (Argon2id → HKDF, run off-thread in a worker). The root is a
       // fresh random DEK; the password-KEK (Argon2id over the username salt, so
       // two users with the same password get different keys) wraps it. Yields the
-      // publicKey (the Ed25519 key the server verifies us by, not an identifier —
-      // the server mints its own userId), a non-extractable AES-256-GCM key for
-      // data, a `sign` closure over the private key (which never leaves
+      // two public keys (Ed25519 and ML-DSA-87: what the server verifies us by, not
+      // identifiers — it mints its own userId), a non-extractable AES-256-GCM key
+      // for data, a `signProof` closure over the private keys (which never leave
       // @stxapps/web-crypto), and `passwordDoor` — the wrapped DEK to persist
       // server-side.
       const account = await createAccount(

@@ -57,7 +57,7 @@ jest.mock('@stxapps/react', () => ({
 jest.mock('@stxapps/web-crypto', () => ({
   createAccount: () =>
     Promise.resolve({
-      publicKey: 'pk',
+      ed25519PublicKey: 'pk',
       encryptionKey: 'ek',
       mlDsa87PublicKey: () => Promise.resolve('pq'),
       signProof: () => Promise.resolve({ ed25519: 'sig', mlDsa87: 'pqsig' }),

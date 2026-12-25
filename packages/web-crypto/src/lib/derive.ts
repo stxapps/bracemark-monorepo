@@ -23,19 +23,17 @@ import type { MlDsa87Key } from './mldsa';
 export interface Account {
   // Ed25519 public key (hex) — the credential the server verifies us by, not an
   // identifier (the server mints its own stable userId). Safe to send.
-  publicKey: string;
-  // AES-256-GCM key, non-extractable: usable for encrypt/decrypt but its raw
-  // bytes can't be read back out of JS, so XSS can use it but not exfiltrate it.
-  encryptionKey: CryptoKey;
-  // Signs a payload with the Ed25519 private key. The key is captured in this
-  // closure and never leaves the module — callers get signatures, not the key.
-  sign: (payload: string) => Promise<string>;
+  ed25519PublicKey: string;
   // The hybrid proof (docs/account.md, _the hybrid proof_; shared's `ProofSigner`): the
   // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
   // is made on the first use of either, so opening an account just to test a door costs
-  // nothing more.
+  // nothing more. Both private keys are captured in closures and never leave the module:
+  // callers get signatures, not keys, and no way to sign with Ed25519 alone.
   mlDsa87PublicKey: () => Promise<string>;
   signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
+  // AES-256-GCM key, non-extractable: usable for encrypt/decrypt but its raw
+  // bytes can't be read back out of JS, so XSS can use it but not exfiltrate it.
+  encryptionKey: CryptoKey;
 }
 
 // One door's persisted record (an `account_keys` row): a wrapped copy of the DEK
@@ -121,7 +119,7 @@ async function hkdf(
 // door) funnel through here, so the derived keys are identical regardless of
 // which door opened the DEK.
 //
-//   DEK --HKDF(auth-seed)------> Ed25519 keypair (publicKey + sign)
+//   DEK --HKDF(auth-seed)------> Ed25519 keypair (the proof's first signature)
 //       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
 //       `--HKDF(encryption-key)-> AES-256-GCM key
 //
@@ -134,7 +132,7 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
   const mlDsaSeed = await hkdf(master, HKDF_INFO_MLDSA87_SEED, 32);
   const encryptionKeyBytes = await hkdf(master, HKDF_INFO_ENCRYPTION_KEY, 32);
 
-  const publicKeyBytes = await ed25519.getPublicKeyAsync(authSeed);
+  const ed25519PublicKeyBytes = await ed25519.getPublicKeyAsync(authSeed);
 
   const encryptionKey = await crypto.subtle.importKey(
     'raw',
@@ -144,7 +142,7 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
     ['encrypt', 'decrypt'],
   );
 
-  const sign = async (payload: string) =>
+  const signEd25519 = async (payload: string) =>
     bytesToHex(await ed25519.signAsync(utf8(payload), authSeed));
 
   // Its own chunk: this module is in every page's bundle, through the auth provider, and
@@ -154,14 +152,13 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
     (mlDsa ??= import('./mldsa').then(({ mlDsa87FromSeed }) => mlDsa87FromSeed(mlDsaSeed)));
 
   return {
-    publicKey: bytesToHex(publicKeyBytes),
-    encryptionKey,
-    sign,
+    ed25519PublicKey: bytesToHex(ed25519PublicKeyBytes),
     mlDsa87PublicKey: async () => bytesToHex((await mlDsaKey()).publicKey),
     signProof: async (payload: string) => ({
-      ed25519: await sign(payload),
+      ed25519: await signEd25519(payload),
       mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
     }),
+    encryptionKey,
   };
 }
 
@@ -255,7 +252,7 @@ async function openDek(opener: DoorOpener): Promise<Uint8Array<ArrayBuffer>> {
 //   password-KEK = Argon2id(password, salt)              (off-thread, in a worker)
 //   passwordDoor = AES-256-GCM(password-KEK, DEK, aad = doorType)
 //   recoveryDoor = AES-256-GCM(recovery-KEK, DEK, aad = doorType)   [optional]
-//   DEK --HKDF--> Ed25519 keypair (publicKey + sign) + AES-256-GCM key
+//   DEK --HKDF--> Ed25519 + ML-DSA-87 keypairs + AES-256-GCM key
 //
 // Returns the live keys plus the wrapped door(s) to persist server-side (the
 // `account_keys` rows). The DEK and KEKs never leave this module — only the
@@ -300,7 +297,7 @@ export async function unlockAccount(
 
 // sign-in via the RECOVERY door — the escape hatch when the password is lost. The
 // recovery code unwraps the SAME DEK and derives the SAME keys (identical
-// publicKey), so the resulting session is indistinguishable from a password
+// public keys), so the resulting session is indistinguishable from a password
 // sign-in. A wrong code fails as WrongRecoveryCodeError. The UI that uses this
 // should land the user in set-a-new-password (changePasswordDoor), since the
 // reason they're here is a forgotten password.
@@ -314,13 +311,13 @@ export async function unlockAccountWithRecovery(
 
 // Change the password door: prove an existing door (current password OR recovery
 // code) to recover the DEK, then re-wrap it under a NEW password-KEK. This is a
-// TIER-1 door rotation (docs/account.md) — the DEK is unchanged, so the keypair,
-// publicKey, encryptionKey, and any live session all stay valid; only the
+// TIER-1 door rotation (docs/account.md) — the DEK is unchanged, so the keypairs,
+// encryptionKey, and any live session all stay valid; only the
 // password-door `account_keys` row is replaced.
 //
-// Returns BOTH the new door to persist AND the derived `account` (same publicKey /
-// keys as always), so the caller can sign the change-password proof with the
-// DEK-derived key without opening the DEK a second time.
+// Returns BOTH the new door to persist AND the derived `account` (same keys
+// as always), so the caller can sign the change-password proof with the
+// DEK-derived keys without opening the DEK a second time.
 export async function changePasswordDoor(
   username: string,
   newPassword: string,

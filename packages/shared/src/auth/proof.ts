@@ -23,7 +23,7 @@ import {
 // web-crypto and expo-crypto lib/derive.ts). Structural, so this stays agnostic.
 export interface ProofSigner {
   /** Ed25519, hex. */
-  publicKey: string;
+  ed25519PublicKey: string;
   /** ML-DSA-87, hex. */
   mlDsa87PublicKey: () => Promise<string>;
   /** Both signatures over the payload's exact UTF-8 bytes. */
@@ -51,7 +51,7 @@ export async function signCreateAccountProof(
   signer: ProofSigner,
   fields: Omit<CreateAccountPayloadV2, Filled>,
 ): Promise<AuthProofV2Request> {
-  const keys = { ed25519: signer.publicKey, mlDsa87: await signer.mlDsa87PublicKey() };
+  const keys = { ed25519: signer.ed25519PublicKey, mlDsa87: await signer.mlDsa87PublicKey() };
   return signProof(signer, { ...fields, keys });
 }
 

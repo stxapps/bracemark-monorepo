@@ -106,9 +106,9 @@ function ContractVectorsRunner() {
           name: 'password-door',
           run: async () => {
             const account = await unlockAccount(V.username, V.password, door);
-            expectHex(account.publicKey, V.publicKeyHex);
+            expectHex(account.ed25519PublicKey, V.publicKeyHex);
             expectHex(bytesToHex(account.encryptionKey), V.encryptionKeyHex);
-            expectHex(await account.sign(V.signPayload), V.signatureHex);
+            expectHex((await account.signProof(V.signPayload)).ed25519, V.signatureHex);
             const mlDsaKey = hexToBytes(await account.mlDsa87PublicKey());
             const hash = createHash('sha256').update(mlDsaKey).digest('hex');
             expectHex(String(hash), V.proofV2.mlDsa87PublicKeySha256Hex);
@@ -118,7 +118,7 @@ function ContractVectorsRunner() {
           name: 'recovery-door',
           run: async () => {
             const account = await unlockAccountWithRecovery(V.recovery.code, recoveryDoor);
-            expectHex(account.publicKey, V.publicKeyHex);
+            expectHex(account.ed25519PublicKey, V.publicKeyHex);
           },
         },
         {
