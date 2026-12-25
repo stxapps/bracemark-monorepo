@@ -53,7 +53,7 @@ export function useRecoveryCode() {
       );
 
       // Step 3: sign the action-bound proof (carrying the new door) and POST it.
-      const signed = {
+      const fields = {
         action: 'put-recovery-door',
         username,
         recoveryDoor: {
@@ -63,7 +63,7 @@ export function useRecoveryCode() {
       } as const;
 
       try {
-        await callWithProof(api, putRecoveryDoorEndpoint, account, signed);
+        await callWithProof(api, putRecoveryDoorEndpoint, account, fields);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
         if (isNoAnswer(err)) throw new UnconfirmedSaveError({ cause: err });

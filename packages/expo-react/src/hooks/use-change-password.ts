@@ -101,7 +101,7 @@ export function useChangePassword() {
       // Step 3: sign the action-bound proof (carrying the new door, so the
       // signature covers what gets stored) and POST it. The bearer token rides
       // along via authFetch; the server requires both.
-      const signed = {
+      const fields = {
         action: 'change-password',
         username,
         passwordDoor: {
@@ -111,7 +111,7 @@ export function useChangePassword() {
       } as const;
 
       try {
-        await callWithProof(api, changePasswordEndpoint, account, signed);
+        await callWithProof(api, changePasswordEndpoint, account, fields);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidCredentialsError();
         if (!isNoAnswer(err)) throw err;

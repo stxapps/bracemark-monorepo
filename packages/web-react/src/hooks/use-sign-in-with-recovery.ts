@@ -63,14 +63,14 @@ export function useSignInWithRecovery() {
 
       // Step 3: prove possession of the DEK-derived key and exchange for a session —
       // identical to a password sign-in from here (same keys, same 'sign-in' action).
-      const signed = {
+      const fields = {
         action: 'sign-in',
         username,
       } as const;
 
       let session;
       try {
-        session = await callWithProof(api, signInEndpoint, account, signed);
+        session = await callWithProof(api, signInEndpoint, account, fields);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) throw new InvalidRecoveryCodeError();
         throw err;

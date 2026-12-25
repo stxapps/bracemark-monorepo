@@ -70,7 +70,7 @@ export function useDeleteAccount() {
       // Step 3: sign the action-bound proof and POST it. The bearer token rides
       // along via authFetch — the server requires BOTH (the session names the
       // account, the proof proves the key).
-      const signed = {
+      const fields = {
         action: 'delete-account',
         username,
       } as const;
@@ -94,7 +94,7 @@ export function useDeleteAccount() {
       const deletion = beginSignOut({ username });
       try {
         try {
-          await callWithProof(api, deleteAccountEndpoint, account, signed);
+          await callWithProof(api, deleteAccountEndpoint, account, fields);
           deletion.answered(true);
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) throw new SubscriptionActiveError();

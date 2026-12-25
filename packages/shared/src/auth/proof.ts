@@ -55,7 +55,7 @@ export async function signCreateAccountProof(
   return signProof(signer, { ...fields, keys });
 }
 
-export type ExistingAccountProof =
+export type ExistingAccountProofFields =
   | Omit<SignInPayloadV2, Filled>
   | Omit<DeleteAccountPayloadV2, Filled>
   | Omit<ChangePasswordPayloadV2, Filled>
@@ -71,13 +71,14 @@ export async function callWithProof<TPath extends string, TResponse extends z.Zo
   api: ApiClient,
   endpoint: ApiEndpoint<'POST', TPath, typeof authProofRequestSchema, TResponse>,
   signer: ProofSigner,
-  fields: ExistingAccountProof,
+  fields: ExistingAccountProofFields,
 ): Promise<z.infer<TResponse>> {
   try {
     return await api.call(endpoint, await signProof(signer, fields));
   } catch (err) {
     if (apiErrorCode(err) !== AUTH_PROOF_ERROR.mlDsaKeyRequired) throw err;
   }
+  // Still v2: the same proof, now also registering the ML-DSA key.
   const keys = { mlDsa87: await signer.mlDsa87PublicKey() };
   return api.call(endpoint, await signProof(signer, { ...fields, keys }));
 }

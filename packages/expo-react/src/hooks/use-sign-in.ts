@@ -69,14 +69,14 @@ export function useSignIn() {
       // action-bound payload, then POST it to exchange for a session.
       // callWithProof signs with both keys, and registers the ML-DSA one if this
       // account has none yet (docs/account.md, _the hybrid proof_).
-      const signed = {
+      const fields = {
         action: 'sign-in',
         username,
       } as const;
 
       let session;
       try {
-        session = await callWithProof(api, signInEndpoint, account, signed);
+        session = await callWithProof(api, signInEndpoint, account, fields);
       } catch (err) {
         // 401 = the key didn't match the stored credential (or a stale/forged
         // proof) — a credential miss either way.
