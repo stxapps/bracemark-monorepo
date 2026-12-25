@@ -46,7 +46,7 @@ In the second row, worker B ran worker A’s code, and nothing was logged. If yo
 
 Firefox kept the requested fragment in every case. We don’t know why worker B starts in the first WebKit row. The same thing happened each time we ran it.
 
-The first version that fails is 16.2.0-canary.1. The one before it works, and so does a build made with `next build --webpack`. The blank app is [public](https://github.com/0xc22b/next-worker-service-worker-repro), so you can try each case yourself.
+The first version that fails is 16.2.0-canary.1. The one before it works, and so does a build made with `next build --webpack`. The blank app is [public](https://github.com/0xc22b/next-worker-service-worker-repro), so you can try each case yourself. We reported the bug as [Next.js issue #103847](https://github.com/vercel/next.js/issues/103847).
 
 ## Does yours have it
 
