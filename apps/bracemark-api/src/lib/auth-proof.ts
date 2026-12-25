@@ -13,11 +13,18 @@ import {
 
 import { HttpError } from './errors';
 
-// Proof-of-possession for the auth flows. A client proves it holds the private
-// key for the `publicKey` it presents by signing a JSON payload; we verify that
-// signature over the EXACT bytes received, then check the payload is fresh and
-// for the expected action. See "the load-bearing sign-in check" in
-// docs/account.md.
+// Proof-of-possession for the auth flows. A client proves it holds the account's
+// private keys by signing a JSON payload, which is always verified over the EXACT
+// bytes received, and must be fresh and for the expected action. Which key verifies it
+// depends on the version:
+//
+// - v1: one Ed25519 signature, verified here against the `publicKey` the payload
+//   presents. services/credential.ts then compares that key with the stored one.
+// - v2: an Ed25519 and an ML-DSA-87 signature. For an existing account this file only
+//   reads the proof, and services/credential.ts verifies it against the stored keys.
+//   Create-account has none stored, so its proof carries both and is verified here.
+//
+// See "the load-bearing sign-in check" and _the hybrid proof_ in docs/account.md.
 
 // How far the signed timestamp may drift from server time, each way. Bounds replay
 // of a captured payload without demanding tight client-clock accuracy.

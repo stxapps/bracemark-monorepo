@@ -28,7 +28,9 @@ export interface Account {
   // ML-DSA-87 public key (hex), and both signatures over a v2 payload. The ML-DSA keypair
   // is made on the first use of either, so opening an account just to test a door costs
   // nothing more. Both private keys are captured in closures and never leave the module:
-  // callers get signatures, not keys, and no way to sign with Ed25519 alone.
+  // callers get signatures, not keys. There is no Ed25519-only method, but `signProof`
+  // signs whatever string it is given and returns the halves apart, so the Ed25519 half
+  // over a v1 payload is a valid v1 proof. Build payloads in shared's auth/proof.ts only.
   mlDsa87PublicKey: () => Promise<string>;
   signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
   // AES-256-GCM key, non-extractable: usable for encrypt/decrypt but its raw

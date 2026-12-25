@@ -153,7 +153,8 @@ export const createAccountPayloadV2Schema = z.object({
 });
 export type CreateAccountPayloadV2 = z.infer<typeof createAccountPayloadV2Schema>;
 
-// POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature.
+// POST body: the signed payload as a raw JSON STRING plus its signature (v1) or
+// signatures (v2).
 // `payload` is a string (not a nested object) on purpose — the server must verify
 // the signature over the same bytes the client signed, and re-serializing a parsed
 // object could reorder keys and break verification.
@@ -176,7 +177,7 @@ export type CreateAccountResponse = z.infer<typeof createAccountResponseSchema>;
 
 // POST /v1/auth/create-account → { token }
 // Registers an account: verifies proof-of-possession, claims the username, stores
-// the publicKey + wrapped DEK (password door), and returns a fresh session. The
+// the public key(s) + wrapped DEK (password door), and returns a fresh session. The
 // directory claim re-checks uniqueness server-side to close the type→submit race.
 export const createAccountEndpoint = defineEndpoint({
   method: 'POST',
@@ -268,9 +269,9 @@ export const signInPayloadV2Schema = z.object({
 });
 export type SignInPayloadV2 = z.infer<typeof signInPayloadV2Schema>;
 
-// POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature —
-// a string (not a nested object) for the same reason as create-account: the server
-// must verify the signature over the same bytes the client signed.
+// POST body: the signed payload as a raw JSON STRING plus its signature (v1) or
+// signatures (v2) — a string (not a nested object) for the same reason as
+// create-account: the server must verify over the same bytes the client signed.
 export const signInRequestSchema = authProofRequestSchema;
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 
@@ -281,8 +282,8 @@ export const signInResponseSchema = z.object({
 export type SignInResponse = z.infer<typeof signInResponseSchema>;
 
 // POST /v1/auth/sign-in → { token }
-// Verifies proof-of-possession, confirms the presented publicKey matches the
-// stored credential for the username, and returns a fresh session.
+// Verifies proof-of-possession against the keys stored for the username (v1: the
+// presented publicKey must match the stored one), and returns a fresh session.
 export const signInEndpoint = defineEndpoint({
   method: 'POST',
   path: `${API_V1}/auth/sign-in`,
@@ -411,9 +412,9 @@ export const deleteAccountPayloadV2Schema = z.object({
 });
 export type DeleteAccountPayloadV2 = z.infer<typeof deleteAccountPayloadV2Schema>;
 
-// POST body: the signed payload as a raw JSON STRING plus its Ed25519 signature —
-// a string (not a nested object) for the same reason as create-account/sign-in:
-// the server must verify the signature over the same bytes the client signed.
+// POST body: the signed payload as a raw JSON STRING plus its signature (v1) or
+// signatures (v2) — a string (not a nested object) for the same reason as
+// create-account/sign-in: the server must verify over the same bytes the client signed.
 export const deleteAccountRequestSchema = authProofRequestSchema;
 export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
 
@@ -443,8 +444,8 @@ export const deleteAccountEndpoint = defineEndpoint({
 // --- door management (authed) -------------------------------------------------
 //
 // Change the password door and generate/regenerate the recovery door. Both are
-// TIER-1 door rotations (docs/account.md): the DEK is unchanged, so the publicKey,
-// derived keys, all data, and any live session stay valid — only one
+// TIER-1 door rotations (docs/account.md): the DEK is unchanged, so the public
+// keys, derived keys, all data, and any live session stay valid — only one
 // `account_keys` row is re-wrapped.
 //
 // Both are DOUBLE-guarded exactly like delete-account: requireAuth names the

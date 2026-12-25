@@ -88,9 +88,9 @@ never derived from anything. The keypair and encryption key are derived from the
         │                 │                  │              stored server-side (ciphertext)
         └────── any one unwraps ──▶ DEK ─────┘
                                      │
-                                     ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair
-                                     │                                     ├─ ed25519PublicKey  (credential, sent)
-                                     │                                     └─ signProof()       (private key, never leaves the module; signs with ML-DSA-87 too)
+                                     ├─ HKDF(info="bracemark-auth-seed") ──▶ Ed25519 keypair ──▶ ed25519PublicKey (credential, sent)
+                                     ├─ HKDF(info="bracemark-mldsa87-seed") ──▶ ML-DSA-87 keypair ──▶ mlDsa87PublicKey() (its other half, sent)
+                                     │    (the private keys never leave the module; signProof() signs with both)
                                      └─ HKDF(info="bracemark-encryption-key") ──▶ AES-256-GCM key (non-extractable, never sent)
 ```
 
@@ -293,6 +293,10 @@ under each chosen door.
   Ed25519, so no endpoint returns it, nothing logs it, and the server compares
   it in constant time ([cryptography.md](./cryptography.md), _harvest now,
   decrypt later_).
+- **`mlDsa87PublicKey()`** is the ML-DSA-87 public key (hex; `keys.mlDsa87` in a v2
+  proof, `users.mldsa_public_key` on the server): the same credential's post-quantum
+  half. A function, because its keypair is made on first use. An account from before
+  v2 has none stored until it registers one (_the hybrid proof_, below).
 
 These parameters are a **frozen cross-platform contract** in `crypto/params.ts`:
 web, extension, and the Expo client must all use the exact same
@@ -1206,12 +1210,15 @@ seconds later, and a format rule is the kind of thing that outlives the format.
 ### the two identifiers
 
 A common source of confusion: an account has **one identifier and one
-credential**, not "two ids."
+credential**, not "two ids." The credential has two halves, an Ed25519 key and an
+ML-DSA-87 key, both derived from the one DEK. Below, `publicKey` is the Ed25519 half
+(`ed25519PublicKey` in code).
 
-| name        | what it is                                                                                                                       | derived/stored where                                             | sent to server?                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- |
-| `userId`    | the account's **stable primary key** — random, server-minted (`newId()`); also the Durable Object address (`idFromName(userId)`) | bracemark-api `users` table                                      | issued _by_ the server                            |
-| `publicKey` | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key` | at create-account; a v1 proof sends it every time |
+| name               | what it is                                                                                                                       | derived/stored where                                                                          | sent to server?                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `userId`           | the account's **stable primary key** — random, server-minted (`newId()`); also the Durable Object address (`idFromName(userId)`) | bracemark-api `users` table                                                                   | issued _by_ the server                            |
+| `publicKey`        | the **credential** — Ed25519 public key the server verifies signatures against                                                   | derived on the client from the DEK; stored as `users.public_key`                              | at create-account; a v1 proof sends it every time |
+| `mlDsa87PublicKey` | the credential's **post-quantum half** — ML-DSA-87 public key, checked beside the Ed25519 one in a v2 proof                      | derived on the client from the DEK; stored as `users.mldsa_public_key`, NULL until registered | at create-account, or once to register it         |
 
 Why keep a separate random `userId` instead of using the `publicKey` as the id:
 
@@ -1228,16 +1235,16 @@ Why keep a separate random `userId` instead of using the `publicKey` as the id:
 
 **One credential, many doors — and why that's not a contradiction.** There are
 now several doors, but they are about **decryption** (unwrapping the DEK), not
-**authentication**. The server still verifies exactly one thing: a signature
-from the DEK-derived `publicKey`. So `publicKey` stays a single **column** on
+**authentication**. The server still verifies exactly one thing: a proof signed
+with the DEK-derived keys. So each public key stays a single **column** on
 `users`, not a 1:N `credentials` table — the multiplicity lives in the
 `account_keys` table (one wrapped-DEK row per door), not in server credentials.
 A passkey or
-recovery code unwraps the DEK, after which the client derives the same keypair
-and authenticates with it; no door is its own server credential.
+recovery code unwraps the DEK, after which the client derives the same keypairs
+and authenticates with them; no door is its own server credential.
 
 So: identify by `userId` (and the human-facing `username`), **authenticate** by
-a signature the `publicKey` verifies. The client proves ownership by signing a
+signatures the stored keys verify. The client proves ownership by signing a
 timestamped payload with the keys its DEK derives. What follows is v1, which older
 builds send; v2 signs with two keys and presents neither (_the hybrid proof_, below).
 
@@ -1280,8 +1287,8 @@ builds send; v2 signs with two keys and presents neither (_the hybrid proof_, be
 > (`crypto/params.ts`) and the DEK/door model are untouched.
 
 > **STATUS — built:** create-account and sign-in are both wired end-to-end. The
-> DEK indirection, wrapped-blob storage, and the `users.public_key` column exist
-> (`services/account.ts`); the client derives `publicKey` and signs at both
+> DEK indirection, wrapped-blob storage, and the `users` key columns exist
+> (`services/account.ts`); the client derives both keypairs and signs at both
 > create-account (`use-create-account.ts`) and sign-in (`use-sign-in.ts`). The
 > three-step sign-in check above is implemented: POST `/v1/auth/read-password-door`
 > serves the blob (step 1), `unlockAccount` unwraps + signs client-side (step 2),
