@@ -59,9 +59,9 @@ export type CreateAccountDoor = {
 
 export type CreateAccountInput = {
   username: string;
-  publicKey: string;
+  ed25519PublicKey: string;
   // Absent when an app that signs v1 proofs made the account; it registers later.
-  mlDsa87Key?: Uint8Array;
+  mlDsa87PublicKey?: Uint8Array;
   doors: CreateAccountDoor[];
 };
 
@@ -106,8 +106,8 @@ export async function createAccount(
     await shard.batch([
       users.insertStmt({
         id: userId,
-        publicKey: input.publicKey,
-        mlDsa87Key: input.mlDsa87Key,
+        ed25519PublicKey: input.ed25519PublicKey,
+        mlDsa87PublicKey: input.mlDsa87PublicKey,
       }),
       ...input.doors.map((d) =>
         keys.insertStmt({ userId, doorType: d.doorType, wrappedDek: d.wrappedDek, iv: d.iv }),
@@ -249,7 +249,7 @@ async function authorizeDoorRotation(
 // Change the password door (authed + fresh proof). Tier-1 rotation: the client
 // recovered the DEK by opening an existing door (current password OR recovery
 // code — never seen here), re-wrapped it under the new password's KEK, and signed.
-// We only replace the 'password' door row; the DEK, publicKey, and data are
+// We only replace the 'password' door row; the DEK, public keys, and data are
 // untouched.
 //
 // And we EXPIRE every OTHER session (keeping this one — the UI stays signed in on

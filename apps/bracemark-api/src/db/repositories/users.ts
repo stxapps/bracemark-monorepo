@@ -8,10 +8,10 @@
 export type UserEntity = {
   id: string;
   // Ed25519 credential (hex). Stable across password changes under the DEK model.
-  publicKey: string;
+  ed25519PublicKey: string;
   // The ML-DSA-87 half of the same credential, or null until the account registers
   // it (docs/account.md, _the hybrid proof_).
-  mlDsa87Key: Uint8Array | null;
+  mlDsa87PublicKey: Uint8Array | null;
   createdAt: number;
 };
 
@@ -26,8 +26,8 @@ type UserRow = {
 function toEntity(r: UserRow): UserEntity {
   return {
     id: r.id,
-    publicKey: r.public_key,
-    mlDsa87Key: r.mldsa_public_key && new Uint8Array(r.mldsa_public_key),
+    ed25519PublicKey: r.public_key,
+    mlDsa87PublicKey: r.mldsa_public_key && new Uint8Array(r.mldsa_public_key),
     createdAt: r.created_at,
   };
 }
@@ -44,7 +44,11 @@ export function usersRepo(db: D1Database) {
 
     // Returns the prepared INSERT so create-account can batch it atomically with
     // the users/account_keys writes.
-    insertStmt(u: { id: string; publicKey: string; mlDsa87Key?: Uint8Array }): D1PreparedStatement {
+    insertStmt(u: {
+      id: string;
+      ed25519PublicKey: string;
+      mlDsa87PublicKey?: Uint8Array;
+    }): D1PreparedStatement {
       const now = Date.now();
       return db
         .prepare(
@@ -52,7 +56,14 @@ export function usersRepo(db: D1Database) {
              (id, public_key, created_at, updated_at, mldsa_registered_at, mldsa_public_key)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .bind(u.id, u.publicKey, now, now, u.mlDsa87Key ? now : null, u.mlDsa87Key ?? null);
+        .bind(
+          u.id,
+          u.ed25519PublicKey,
+          now,
+          now,
+          u.mlDsa87PublicKey ? now : null,
+          u.mlDsa87PublicKey ?? null,
+        );
     },
 
     // Store the account's ML-DSA key, only where there is none. False means one is

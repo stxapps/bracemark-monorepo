@@ -86,7 +86,9 @@ export const authRoutes = new Hono<AppEnv>()
       // Proof-of-possession: verify the signature (both, in v2) over the exact signed
       // bytes, and that the payload is fresh and for this action, BEFORE provisioning
       // anything.
-      const { proof, publicKey, mlDsa87Key } = await readCreateAccountProof(c.req.valid('json'));
+      const { proof, ed25519PublicKey, mlDsa87PublicKey } = await readCreateAccountProof(
+        c.req.valid('json'),
+      );
 
       // The day's cap for the caller's network (services/signup-cap.ts): after the
       // proof, so a malformed request costs no counter write; before the claim, so
@@ -95,8 +97,8 @@ export const authRoutes = new Hono<AppEnv>()
 
       const result = await createAccount(c.env, {
         username: proof.username,
-        publicKey,
-        mlDsa87Key,
+        ed25519PublicKey,
+        mlDsa87PublicKey,
         // The password door is always present; the recovery door is optional (the
         // ceremony lets users skip it). Both arrive hex-encoded in the signed
         // payload, so the signature covers exactly what we persist.

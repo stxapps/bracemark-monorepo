@@ -157,7 +157,7 @@ describe('auth routes', () => {
     const kp = await newKeyPair();
     await createAccount(env, {
       username,
-      publicKey: kp.publicKey,
+      ed25519PublicKey: kp.publicKey,
       doors: [{ doorType: 'password', ...door }],
     });
     return kp;
@@ -479,7 +479,7 @@ describe('auth routes', () => {
       const kp = await newKeyPair();
       const { userId, session } = await createAccount(env, {
         username,
-        publicKey: kp.publicKey,
+        ed25519PublicKey: kp.publicKey,
         doors: [{ doorType: 'password', ...door }],
       });
       return {
@@ -738,7 +738,7 @@ describe('auth routes', () => {
     const kp = await newKeyPair();
     const { userId, session } = await createAccount(env, {
       username,
-      publicKey: kp.publicKey,
+      ed25519PublicKey: kp.publicKey,
       doors: [
         { doorType: 'password', ...door },
         ...(withRecovery ? [{ doorType: 'recovery' as const, ...door }] : []),
@@ -807,7 +807,7 @@ describe('auth routes', () => {
       expect(stored?.wrappedDek).toEqual(newDoor.wrappedDek);
       expect(stored?.version).toBe(2); // bumped from 1 on the re-wrap
       expect(await usersRepo(env.ACCOUNTS_DB_1).findById(acct.userId)).toMatchObject({
-        publicKey: acct.publicKey,
+        ed25519PublicKey: acct.publicKey,
       });
     });
 

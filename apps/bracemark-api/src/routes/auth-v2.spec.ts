@@ -120,7 +120,7 @@ async function seedV1(username: string): Promise<Keys> {
   const keys = await newKeys();
   await createAccount(env, {
     username,
-    publicKey: keys.edHex,
+    ed25519PublicKey: keys.edHex,
     doors: [{ doorType: 'password', wrappedDek: new Uint8Array(48), iv: new Uint8Array(12) }],
   });
   return keys;
@@ -147,7 +147,7 @@ async function row(username: string) {
   return {
     shard,
     user,
-    key: user?.mlDsa87Key ? bytesToHex(user.mlDsa87Key) : null,
+    key: user?.mlDsa87PublicKey ? bytesToHex(user.mlDsa87PublicKey) : null,
     registeredAt: raw?.at ?? null,
   };
 }
@@ -163,7 +163,7 @@ describe('v2 proofs', () => {
     expect((await createV2('hybrid-new', keys)).status).toBe(201);
 
     const stored = await row('hybrid-new');
-    expect(stored.user?.publicKey).toBe(keys.edHex);
+    expect(stored.user?.ed25519PublicKey).toBe(keys.edHex);
     expect(stored.key).toBe(keys.pqHex);
     expect(stored.registeredAt).toBeGreaterThan(0);
 
@@ -300,7 +300,7 @@ describe('v2 proofs', () => {
       vi.spyOn(console, 'error').mockReturnValue(undefined);
 
       const { payload, signatures } = await proofV2('sign-in', 'lost-race', keys, register(keys));
-      const credential = { v: 2, payload, signatures, mlDsa87Key: keys.pqHex } as const;
+      const credential = { v: 2, payload, signatures, mlDsa87PublicKey: keys.pqHex } as const;
       // `before.user` still says "no key", which is what the losing request read.
       await expect(checkCredential(before.shard, before.user, credential)).rejects.toMatchObject({
         status: 401,

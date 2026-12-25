@@ -32,14 +32,14 @@ export async function checkCredential(
     // v1 only. Until that ends, the second signature protects nobody from a forged
     // Ed25519 one (docs/account.md, _the hybrid proof_, "accept v1 and v2, then
     // require v2").
-    if (!timingSafeEqualHex(credential.publicKey, user.publicKey)) throw invalid();
+    if (!timingSafeEqualHex(credential.ed25519PublicKey, user.ed25519PublicKey)) throw invalid();
     return;
   }
 
-  const { payload, signatures, mlDsa87Key: presented } = credential;
-  if (!(await verifyEd25519(user.publicKey, payload, signatures.ed25519))) throw invalid();
+  const { payload, signatures, mlDsa87PublicKey: presented } = credential;
+  if (!(await verifyEd25519(user.ed25519PublicKey, payload, signatures.ed25519))) throw invalid();
 
-  let stored = user.mlDsa87Key;
+  let stored = user.mlDsa87PublicKey;
   if (!stored) {
     if (!presented) {
       throw new HttpError(
@@ -54,7 +54,7 @@ export async function checkCredential(
     const users = usersRepo(shard);
     if (await users.registerMlDsa87Key(user.id, key)) return;
     // Another proof registered one in between. From here it is an ordinary check.
-    stored = (await users.findById(user.id))?.mlDsa87Key ?? null;
+    stored = (await users.findById(user.id))?.mlDsa87PublicKey ?? null;
     if (!stored) throw invalid();
   }
 

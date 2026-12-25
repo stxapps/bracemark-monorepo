@@ -24,7 +24,7 @@ function uniquePublicKey(): string {
 function input(overrides: Partial<CreateAccountInput> = {}): CreateAccountInput {
   return {
     username: 'alice',
-    publicKey: uniquePublicKey(),
+    ed25519PublicKey: uniquePublicKey(),
     doors: [
       {
         doorType: 'password',
@@ -49,7 +49,7 @@ describe('createAccount', () => {
     const shard = accountsDb(env, '1');
     expect(await usersRepo(shard).findById(userId)).toMatchObject({
       id: userId,
-      publicKey: args.publicKey,
+      ed25519PublicKey: args.ed25519PublicKey,
     });
     const doors = await accountKeysRepo(shard).findByUserId(userId);
     expect(doors).toHaveLength(1);
@@ -96,7 +96,7 @@ describe('createAccount', () => {
     expect(await usernamesRepo(env.DIRECTORY_DB).findByUsername('carol')).toBeNull();
     const { results } = await accountsDb(env, '1')
       .prepare(`SELECT id FROM users WHERE public_key = ?`)
-      .bind(args.publicKey)
+      .bind(args.ed25519PublicKey)
       .all();
     expect(results).toHaveLength(0);
   });

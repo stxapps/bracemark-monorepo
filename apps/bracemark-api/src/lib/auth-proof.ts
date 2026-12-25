@@ -114,13 +114,13 @@ function assertFresh(timestamp: number): void {
 // v2: nothing is verified yet. The proof carries no key to verify with, which is the
 // point: the stored keys are the only ones it can be checked against.
 export type ProofCredential =
-  | { v: 1; publicKey: string }
+  | { v: 1; ed25519PublicKey: string }
   | {
       v: 2;
       payload: string;
       signatures: AuthProofV2Request['signatures'];
       /** The ML-DSA key the client asks to register, hex. */
-      mlDsa87Key?: string;
+      mlDsa87PublicKey?: string;
     };
 
 // Read a signed proof of either version, for every flow whose account already exists.
@@ -136,7 +136,7 @@ export async function readAuthProof<
 ): Promise<{ proof: V1 | V2; credential: ProofCredential }> {
   if (!('signatures' in request)) {
     const proof = await verifyAuthProofV1(request.payload, request.signature, v1);
-    return { proof, credential: { v: 1, publicKey: proof.publicKey } };
+    return { proof, credential: { v: 1, ed25519PublicKey: proof.publicKey } };
   }
   const proof = parsePayload(request.payload, v2);
   assertFresh(proof.timestamp);
@@ -146,7 +146,7 @@ export async function readAuthProof<
       v: 2,
       payload: request.payload,
       signatures: request.signatures,
-      mlDsa87Key: proof.keys?.mlDsa87,
+      mlDsa87PublicKey: proof.keys?.mlDsa87,
     },
   };
 }
@@ -161,17 +161,17 @@ export async function readCreateAccountProof(request: AuthProofRequest) {
       request.signature,
       createAccountPayloadSchema,
     );
-    return { proof, publicKey: proof.publicKey, mlDsa87Key: undefined };
+    return { proof, ed25519PublicKey: proof.publicKey, mlDsa87PublicKey: undefined };
   }
   const { payload, signatures } = request;
   const proof = parsePayload(payload, createAccountPayloadV2Schema);
-  const mlDsa87Key = hexToBytes(proof.keys.mlDsa87);
+  const mlDsa87PublicKey = hexToBytes(proof.keys.mlDsa87);
   if (
     !(await verifyEd25519(proof.keys.ed25519, payload, signatures.ed25519)) ||
-    !verifyMlDsa87(mlDsa87Key, payload, signatures.mlDsa87)
+    !verifyMlDsa87(mlDsa87PublicKey, payload, signatures.mlDsa87)
   ) {
     throw new HttpError(401, 'invalid_signature', 'Signature does not match the public key');
   }
   assertFresh(proof.timestamp);
-  return { proof, publicKey: proof.keys.ed25519, mlDsa87Key };
+  return { proof, ed25519PublicKey: proof.keys.ed25519, mlDsa87PublicKey };
 }

@@ -25,7 +25,7 @@
 -- DEK; a proof never replaces one that is stored (docs/account.md, _the hybrid proof_).
 CREATE TABLE IF NOT EXISTS users (
   id         TEXT PRIMARY KEY,
-  public_key TEXT NOT NULL UNIQUE,
+  public_key TEXT NOT NULL UNIQUE,       -- Ed25519, hex; `ed25519PublicKey` in code
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   mldsa_registered_at INTEGER,           -- when mldsa_public_key was stored (0002)
