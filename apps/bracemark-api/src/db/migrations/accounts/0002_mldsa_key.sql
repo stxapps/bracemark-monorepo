@@ -6,8 +6,9 @@
 -- still sign in with it alone. NULL until the account registers the key, at its next
 -- v2 proof. Accounts created with a v2 proof have it from the start.
 --
--- The date comes first so that counting registered accounts never reads past it into
--- the 2,592-byte key, which spills to an overflow page.
+-- The 2,592-byte key is stored inline: a registered row is about 2.7 KB, so it fits on
+-- one 4,096-byte page with no overflow, and a scan of `users` (counting registered
+-- accounts) reads about one page per registered account.
 --
 -- Append-only, and no existing row changes. Apply it before deploying the Worker that
 -- reads the columns.
