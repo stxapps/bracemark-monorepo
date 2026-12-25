@@ -39,8 +39,8 @@ import { deleteAllUserData } from './sync';
 // the claim↔account link is non-transactional, with the orphan reclaimable.
 //
 // STATUS: wired end-to-end. POST /v1/auth/create-account (routes/auth.ts) verifies
-// proof-of-possession + the signed contract (verifyAuthProof over the shared
-// createAccountPayloadSchema), then calls this to claim + write. This service owns
+// proof-of-possession + the signed contract (readCreateAccountProof, for a v1 or a
+// v2 proof), then calls this to claim + write. This service owns
 // only the claim-then-write; the route owns transport + proof. The orphan-claim
 // sweeper is still open — see docs/account.md "what’s still open".
 
@@ -77,7 +77,7 @@ export async function createAccount(
   input: CreateAccountInput,
 ): Promise<CreateAccountResult> {
   // Proof-of-possession and contract/door validation already happened upstream in
-  // the route (verifyAuthProof + the zod request schema), so this trusts its typed
+  // the route (readCreateAccountProof + the zod request schema), so this trusts its typed
   // input and owns only the claim-then-write.
 
   const directory = usernamesRepo(env.DIRECTORY_DB);
@@ -353,8 +353,8 @@ export async function signIn(
   return { userId: user.id, session };
 }
 
-// The full account teardown (POST /v1/auth/delete-account). The route verified
-// the fresh signed proof (verifyAuthProof over deleteAccountPayloadSchema) and
+// The full account teardown (POST /v1/auth/delete-account). The route read
+// the fresh signed proof (readAuthProof: its shape, freshness and action) and
 // resolved the bearer session; this owns the proof→account binding, the
 // load-bearing credential check, the subscription gate, and the teardown itself.
 // See docs/data-lifecycle.md.

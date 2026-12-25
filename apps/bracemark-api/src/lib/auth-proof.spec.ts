@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { bytesToHex, signInPayloadSchema } from '@stxapps/shared';
 
-import { verifyAuthProof, verifyEd25519 } from './auth-proof';
+import { verifyAuthProofV1, verifyEd25519 } from './auth-proof';
 
 // Proof-of-possession, in isolation. routes/auth.spec.ts drives the FLOWS this
 // backs (sign-in, delete-account, change-password) and pins the two checks a
@@ -37,7 +37,7 @@ async function sign(keyPair: CryptoKeyPair, payload: string): Promise<string> {
   return bytesToHex(new Uint8Array(sig));
 }
 
-describe('verifyAuthProof', () => {
+describe('verifyAuthProofV1', () => {
   afterEach(() => vi.restoreAllMocks());
 
   function freezeClock(): void {
@@ -45,7 +45,7 @@ describe('verifyAuthProof', () => {
   }
 
   // The canonical happy payload: a real sign-in proof, signed over the exact
-  // string handed to verifyAuthProof.
+  // string handed to verifyAuthProofV1.
   async function proof(overrides: Record<string, unknown> = {}) {
     const { keyPair, publicKey } = await newKeyPair();
     const raw = JSON.stringify({
@@ -62,7 +62,7 @@ describe('verifyAuthProof', () => {
     freezeClock();
     const { raw, signature, publicKey } = await proof();
 
-    await expect(verifyAuthProof(raw, signature, signInPayloadSchema)).resolves.toEqual({
+    await expect(verifyAuthProofV1(raw, signature, signInPayloadSchema)).resolves.toEqual({
       action: 'sign-in',
       username: 'proofholder',
       publicKey,
@@ -82,7 +82,7 @@ describe('verifyAuthProof', () => {
     const raw = `{\n  "clientVersion": "1.4.0",\n  "timestamp": ${NOW},\n  "publicKey": "${publicKey}",\n  "username": "proofholder",\n  "action": "sign-in"\n}`;
 
     await expect(
-      verifyAuthProof(raw, await sign(keyPair, raw), signInPayloadSchema),
+      verifyAuthProofV1(raw, await sign(keyPair, raw), signInPayloadSchema),
     ).resolves.toMatchObject({ username: 'proofholder' });
   });
 
@@ -93,17 +93,19 @@ describe('verifyAuthProof', () => {
     // parses, so only the signature check can catch it.
     const tampered = raw.replace('proofholder', 'proofholdeR');
 
-    await expect(verifyAuthProof(tampered, signature, signInPayloadSchema)).rejects.toMatchObject({
-      status: 401,
-      code: 'invalid_signature',
-    });
+    await expect(verifyAuthProofV1(tampered, signature, signInPayloadSchema)).rejects.toMatchObject(
+      {
+        status: 401,
+        code: 'invalid_signature',
+      },
+    );
   });
 
   it('rejects a payload older than the window (401 stale_request)', async () => {
     freezeClock();
     const { raw, signature } = await proof({ timestamp: NOW - WINDOW_MS - 1 });
 
-    await expect(verifyAuthProof(raw, signature, signInPayloadSchema)).rejects.toMatchObject({
+    await expect(verifyAuthProofV1(raw, signature, signInPayloadSchema)).rejects.toMatchObject({
       status: 401,
       code: 'stale_request',
     });
@@ -115,7 +117,7 @@ describe('verifyAuthProof', () => {
     freezeClock();
     const { raw, signature } = await proof({ timestamp: NOW + WINDOW_MS + 1 });
 
-    await expect(verifyAuthProof(raw, signature, signInPayloadSchema)).rejects.toMatchObject({
+    await expect(verifyAuthProofV1(raw, signature, signInPayloadSchema)).rejects.toMatchObject({
       status: 401,
       code: 'stale_request',
     });
@@ -127,10 +129,10 @@ describe('verifyAuthProof', () => {
     const future = await proof({ timestamp: NOW + WINDOW_MS });
 
     await expect(
-      verifyAuthProof(past.raw, past.signature, signInPayloadSchema),
+      verifyAuthProofV1(past.raw, past.signature, signInPayloadSchema),
     ).resolves.toMatchObject({ timestamp: NOW - WINDOW_MS });
     await expect(
-      verifyAuthProof(future.raw, future.signature, signInPayloadSchema),
+      verifyAuthProofV1(future.raw, future.signature, signInPayloadSchema),
     ).resolves.toMatchObject({ timestamp: NOW + WINDOW_MS });
   });
 
@@ -141,7 +143,7 @@ describe('verifyAuthProof', () => {
     const raw = 'not-json';
 
     await expect(
-      verifyAuthProof(raw, await sign(keyPair, raw), signInPayloadSchema),
+      verifyAuthProofV1(raw, await sign(keyPair, raw), signInPayloadSchema),
     ).rejects.toMatchObject({ status: 400, code: 'invalid_payload' });
   });
 
@@ -153,7 +155,7 @@ describe('verifyAuthProof', () => {
     const raw = JSON.stringify({ action: 'sign-in', username: 'proofholder', publicKey });
 
     await expect(
-      verifyAuthProof(raw, await sign(keyPair, raw), signInPayloadSchema),
+      verifyAuthProofV1(raw, await sign(keyPair, raw), signInPayloadSchema),
     ).rejects.toMatchObject({ status: 400, code: 'invalid_payload' });
   });
 });

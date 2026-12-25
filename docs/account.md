@@ -1285,8 +1285,8 @@ builds send; v2 signs with two keys and presents neither (_the hybrid proof_, be
 > create-account (`use-create-account.ts`) and sign-in (`use-sign-in.ts`). The
 > three-step sign-in check above is implemented: POST `/v1/auth/read-password-door`
 > serves the blob (step 1), `unlockAccount` unwraps + signs client-side (step 2),
-> and POST `/v1/auth/sign-in` runs `verifyAuthProof` then `signIn`, which compares
-> `payload.publicKey === users.public_key` (step 3). Still open: the
+> and POST `/v1/auth/sign-in` runs `readAuthProof` then `signIn`, which checks the
+> proof against the stored keys (`services/credential.ts`, step 3). Still open: the
 > **orphan-claim sweeper**. (Username existence is observable **by design** —
 > `POST /v1/auth/check-username` requires it for signup — so the pre-auth blob
 > fetch is rate-limited but deliberately not existence-masked; that's an accepted

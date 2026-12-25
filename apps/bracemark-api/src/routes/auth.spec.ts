@@ -342,7 +342,7 @@ describe('auth routes', () => {
     it('rejects a create-account proof replayed at sign-in (action mismatch)', async () => {
       const { keyPair, publicKey } = await seedAccount('replayer');
       // action 'create-account' fails signInPayloadSchema's z.literal('sign-in')
-      // inside verifyAuthProof → 400, never reaching the credential lookup.
+      // inside verifyAuthProofV1 → 400, never reaching the credential lookup.
       const payload = JSON.stringify({
         action: 'create-account',
         username: 'replayer',

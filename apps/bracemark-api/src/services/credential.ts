@@ -1,9 +1,8 @@
 import { AUTH_PROOF_ERROR, bytesToHex, hexToBytes } from '@stxapps/shared';
 
 import { type UserEntity, usersRepo } from '../db/repositories/users';
-import { type ProofCredential, verifyEd25519 } from '../lib/auth-proof';
+import { type ProofCredential, verifyEd25519, verifyMlDsa87 } from '../lib/auth-proof';
 import { HttpError } from '../lib/errors';
-import { verifyMlDsa87 } from '../lib/mldsa';
 import { timingSafeEqualHex } from '../lib/timing-safe';
 
 // THE load-bearing check (docs/account.md, _the load-bearing sign-in check_ and _the

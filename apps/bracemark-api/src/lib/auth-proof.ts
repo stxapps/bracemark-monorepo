@@ -1,6 +1,8 @@
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import type { z } from 'zod';
 
 import {
+  AUTH_PROOF_V2_CONTEXT,
   type AuthProofRequest,
   type AuthProofV2Request,
   createAccountPayloadSchema,
@@ -10,22 +12,20 @@ import {
 } from '@stxapps/shared';
 
 import { HttpError } from './errors';
-import { verifyMlDsa87 } from './mldsa';
 
 // Proof-of-possession for the auth flows. A client proves it holds the private
 // key for the `publicKey` it presents by signing a JSON payload; we verify that
 // signature over the EXACT bytes received, then check the payload is fresh and
 // for the expected action. See "the load-bearing sign-in check" in
 // docs/account.md.
-//
-// Ed25519 via Web Crypto — a global in the Workers runtime (no Node, no @noble
-// dependency on the server), interoperable with the client's @noble/ed25519
-// signatures (both are PureEdDSA over the raw message).
 
 // How far the signed timestamp may drift from server time, each way. Bounds replay
 // of a captured payload without demanding tight client-clock accuracy.
 const TIMESTAMP_WINDOW_MS = 5 * 60 * 1000;
 
+// Ed25519 via Web Crypto — a global in the Workers runtime, so this half needs no
+// library — interoperable with the client's @noble/ed25519 signatures (both are
+// PureEdDSA over the raw message).
 export async function verifyEd25519(
   publicKeyHex: string,
   message: string,
@@ -41,12 +41,34 @@ export async function verifyEd25519(
   return crypto.subtle.verify('Ed25519', key, hexToBytes(signatureHex), utf8(message));
 }
 
-// Validate + authenticate a signed auth payload. Returns the typed payload, or
-// throws an HttpError (400/401) the global handler renders. The schema must yield a
-// `publicKey` (verified against) and a `timestamp` (freshness-checked); the schema
-// also enforces `action` (a z.literal), which binds the signature to one operation
-// so a create-account proof can't be replayed as a sign-in.
-export async function verifyAuthProof<T extends { publicKey: string; timestamp: number }>(
+// The post-quantum half of a v2 proof (docs/account.md, _the hybrid proof_). @noble
+// because Web Crypto in Workers has no ML-DSA; pinned exactly, like the web clients'
+// copy (docs/cryptography.md, _the sign-in key_).
+//
+// The clients' randomized signatures and this check agree on the context string, so a
+// signature the same key made for anything else is not a proof.
+const ML_DSA_CONTEXT = utf8(AUTH_PROOF_V2_CONTEXT);
+
+export function verifyMlDsa87(
+  publicKey: Uint8Array,
+  message: string,
+  signatureHex: string,
+): boolean {
+  return ml_dsa87.verify(hexToBytes(signatureHex), utf8(message), publicKey, {
+    context: ML_DSA_CONTEXT,
+  });
+}
+
+// Validate + authenticate a v1 proof: one Ed25519 signature, checked against the
+// `publicKey` the payload itself presents. Returns the typed payload, or throws an
+// HttpError (400/401) the global handler renders. The schema must yield that
+// `publicKey` and a `timestamp` (freshness-checked); it also enforces `action` (a
+// z.literal), which binds the signature to one operation so a create-account proof
+// can't be replayed as a sign-in.
+//
+// There is no V2 twin: for an existing account, a v2 proof can only be checked against
+// the stored keys, which is services/credential.ts's job.
+export async function verifyAuthProofV1<T extends { publicKey: string; timestamp: number }>(
   rawPayload: string,
   signatureHex: string,
   schema: z.ZodType<T>,
@@ -113,7 +135,7 @@ export async function readAuthProof<
   v2: z.ZodType<V2>,
 ): Promise<{ proof: V1 | V2; credential: ProofCredential }> {
   if (!('signatures' in request)) {
-    const proof = await verifyAuthProof(request.payload, request.signature, v1);
+    const proof = await verifyAuthProofV1(request.payload, request.signature, v1);
     return { proof, credential: { v: 1, publicKey: proof.publicKey } };
   }
   const proof = parsePayload(request.payload, v2);
@@ -134,7 +156,7 @@ export async function readAuthProof<
 // storing an ML-DSA key nobody proved they hold would lock the account to it.
 export async function readCreateAccountProof(request: AuthProofRequest) {
   if (!('signatures' in request)) {
-    const proof = await verifyAuthProof(
+    const proof = await verifyAuthProofV1(
       request.payload,
       request.signature,
       createAccountPayloadSchema,
