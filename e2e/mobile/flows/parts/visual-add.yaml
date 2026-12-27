@@ -12,9 +12,12 @@ appId: com.bracemark.app
       TEXT: ${DRAFT_URL}
 - tapOn:
     id: 'add-link-optional'
+# The list, the first of the optional fields, and not the note, the last: on the
+# tablet on its side at the large text size the note is below the panel's fold,
+# with the keyboard up, so waiting for it never ended.
 - extendedWaitUntil:
     visible:
-      id: 'add-link-note'
+      id: 'add-link-list'
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 5000

@@ -53,8 +53,8 @@ riding along with it.
   the 1.5.1 (2) that was submitted (`ios/1.5.1-2`) is the SDK 54 build from
   before the upgrade. Give the SDK 58 release its own version and build number
   before archiving it for upload. Still to do before the upload:
-  - the rest of `WINDOW-CONTROLS-IOS-001`, by hand on the iPad (A16)
-    simulator: only it shows that safe-area-context reports the corner the
+  - the rest of `WINDOW-CONTROLS-IOS-001`, a wide window and Stage Manager:
+    **done by hand by the owner** (reported 2026-12-27). Only it shows that safe-area-context reports the corner the
     deleted `bracemark-window` module did ([ipad-window.md](./ipad-window.md));
   - `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 (iOS 26.5): **run on
     2026-12-21** on the SDK 58 staging Release of `6611c916` (not that
@@ -84,8 +84,13 @@ riding along with it.
     orientation and resizability limits is gone. Play's expected floor for 37
     is around Aug 2027;
   - the full native e2e suite on Maestro 2.14.0: not run as of 2026-12-21;
-  - not yet run on SDK 58: the iPad and Android tablet suites, `VISUAL-FONT-001`, and
-    `ACCESS_LOCAL_NETWORK` on a real phone (the AVD reaches Metro and the api
+  - the iPad and Android tablet suites: **run by the owner, both passed**
+    (reported 2026-12-27);
+  - `VISUAL-FONT-001`: **passed on 2026-12-27**, Debug, 1.6.0, on the iPhone 18
+    Pro and iPad (A16) simulators (iOS 27.2) and the phone and tablet AVDs
+    (Android 16). All 59 captures were read for clipping and none had any. They
+    were not accepted as baselines;
+  - not yet run on SDK 58: `ACCESS_LOCAL_NETWORK` on a real phone (the AVD reaches Metro and the api
     through `adb reverse`, which is not the LAN —
     [device-testing.md](./device-testing.md)).
 

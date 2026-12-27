@@ -1,0 +1,90 @@
+{/* DRAFT, not published. Publish once 1.6.0 is live on the App Store, after updating the text to match what shipped. */}
+
+{/* Manifest entry for index.ts: slug 'dependency-upgrades-december-2026'; title 'Upgrading what Bracemark is built on'; description 'Our phone and tablet app moves to Expo 58, and our web app and servers get new libraries. What you’ll notice, a crash only release builds had, and what waits.'; publishedAt: the day it goes live. */}
+
+Bracemark is built on code that other people write and update. This week we moved the iPhone, iPad, and Android app from version 54 of Expo, the framework it’s built on, to version 58. That brought new versions of React Native and React with it. We also moved the web app and this site to a newer Next.js, and our servers to new versions of the libraries they run on.
+
+None of the apps has it yet. Each one gets it in its next release. This post explains why we moved now, what you’ll notice, what our testing found before any of it shipped, and what we’re holding back on purpose.
+
+## Why now, and why one change at a time
+
+From April 2027, Apple will only accept iPhone and iPad apps built with Xcode 27, its newest tools. Our app on Expo 54 could be built with Xcode 27 only with patches of our own. Expo 58 builds with it cleanly. April is a deadline, and we want this build out well before it.
+
+Expo 58 is four versions past 54. What held us at 54 was the iOS share extension, the sheet that opens when you share a page to Bracemark. Its code came from an outside package whose last stable version stopped at Expo 54. In November we copied that code into our own project so we could move it forward ourselves. [Saving a link without leaving what you’re reading](/blog/saving-from-the-share-sheet) explains how the sheet works.
+
+We made each upgrade its own change. The web framework moved first, on its own. Then Expo. Then our build tools, and then each of the two server libraries, one after the other. If a change that bundles five upgrades breaks something, it can’t tell you which upgrade did it, and you can’t undo just that one.
+
+## What changes in the app
+
+If you change your phone’s text size while Bracemark is open, the links you could already see kept their old height but drew their text at the new size. Titles ran into the web address under them, until you closed the app and opened it again. Links that came into view after the change were fine.
+
+The cause was a setting inside React Native that was switched off in the version we used. A later version switches it on. We could have forced it on ourselves, but only through a part of React Native that isn’t meant for apps to touch, to fix something a restart already cleared. So we waited for the upgrade. On an Android emulator, with the app open, we raised the text size from 1.0 to 1.5. Every row resized to fit its text. We set it back to 1.0, and every row resized again. We haven’t checked whether iOS had the same problem.
+
+The upgrade also let us delete two pieces of our own code, because the libraries under them now do the same job:
+
+- **Long titles in an empty field.** When you edit a link on Android, the Title field shows the page’s own title until you type one. A long one would wrap onto a second line, so we wrote a small piece of Android code to cut it off with “…”. React Native now does that itself. We checked it on the emulator, before and after typing a character and clearing it.
+- **The iPad’s window controls.** On an iPad running apps in windows, the system’s controls in the top-left corner used to cover the button that opens the sidebar. Version 1.5.1 of the app moves our buttons out of the way with code of our own. A library we already use now tells the app where those controls are, so the same fix uses that instead. On the iPad simulator, in a small upright window, the sidebar button now starts about 14 points to the right of the controls. We also checked a wide window and Stage Manager by hand.
+
+## The share sheet on iOS 27
+
+Our share sheet floats as a panel over the page you’re sharing from. A setting asks iOS to keep its older look for the share extension, and with it iOS draws nothing behind our panel. Apple ignores that setting in apps built with Xcode 27. So an app built with the new tools and running on iOS 27 gets a card from iOS that fills the screen behind our panel, and our panel sits at the bottom of an empty card.
+
+We tried seven ways to clear that card or make it shorter. Each one ran, and each left the card exactly as it was. iOS draws the card outside the share extension, and full height is the only size iOS gives a share extension.
+
+So on iOS 27, the sheet now fills the card. A bar along the top holds Close, Bracemark’s name, and Save. The rest of the sheet starts under it. When you pick a list or tags, Done moves up into that bar too, and the list runs to the bottom of the screen.
+
+That has costs. The page you’re sharing from no longer shows behind the sheet. And Save is now at the top of a tall screen, further from your thumb. We chose that over a button left by itself at the bottom, below a whole screen of lists. The top is also where iOS’s own full-screen sheets put that button, as Mail does when you write a message.
+
+This applies only on iOS 27, and only once you have a version built with Xcode 27. On iOS 26 the setting still works, so the sheet floats as it does today. Android keeps its floating panel too. The version you have now, built with the older tools, still floats on iOS 27. We checked that on the simulator.
+
+## What testing found before release
+
+**A share sheet that crashed every time it opened.** All of our automated tests run a debug build, the kind we use while we write code. The version in the store is a release build, which leaves out the tools for finding problems. Our share extension asked for one of those tools and assumed it would always get one. In a release build it doesn’t exist, so the sheet crashed as it opened, while every test passed. We found it when we first built a release version with the new tools. The share extension now checks before it asks, and a test makes sure that check stays in place. Opening the share sheet from a release build is now a step in every Expo upgrade.
+
+**An Android app that didn’t build, and then didn’t start.** Android’s newest build tools no longer create a file that our payment library reads, unless the library asks for it. Ours doesn’t ask, so we added a step that asks for it. After that, the app closed as soon as it started, because two Android modules of our own were still set up the way older versions of Expo expected. We set them up the new way.
+
+**A blank links screen.** The new version of the library that moves you between screens shows only the screens an app declares up front, and we hadn’t declared ours. Now we have.
+
+None of the three reached a release.
+
+[Sharing link after link on iPhone](/blog/sharing-links-in-a-row) describes a test that shares five times in a row and checks how much memory each sheet holds. On Expo 58 it passes. On the iPhone simulator the five sheets opened at 21.6, 53.4, 54.5, 55.1, and 55.6 MiB, no more than 2.2 MiB above the second. The test allows 10. These numbers come from a debug build on a Mac, so read them as comparisons, not as what your phone will show.
+
+During the upgrade itself, we didn’t run every test. On the iPhone simulator we ran 27 of the 51 we had then, the ones that cover what the upgrade touched: signing in, creating and deleting an account, editing links, lists and tags, search, selecting many links at once, the share sheet, and using the app offline. On an Android emulator we ran 14, and two of them failed the first time. Both failed while waiting for the app to start, with the Mac running an iPhone simulator, a local copy of our servers, and the emulator at once. Run again with the iPhone simulator and the other build tools closed, both passed the first time.
+
+We also ran the tests that check encryption between apps. A link encrypted by the web app opens on the phone, and one encrypted on the phone opens in the web app, on iPhone and Android. Our tests for buying a plan passed too.
+
+## The web app, this site, and our servers
+
+The web app and this site both moved from Next.js 16.1 to 16.5. Both are plain files that your browser loads, and 16.5 writes fewer of them: the web app went from 250 files to 183, and this site from 653 to 414. The web app keeps a copy of its files on your device so it can open without a connection. Our tests for that passed, including moving between pages while offline.
+
+Our API is the service behind sign-in, sync, and billing. It and the link-extraction service are both built on a library called Hono. They moved from version 4 to 5, and so did the tool that runs their tests. Neither needed a line of code changed. Their 459 and 184 tests pass, and the web app’s and the iPhone app’s quick tests passed against a copy of the servers running on the new version. The servers get it at their next update.
+
+## What we’re holding back
+
+**The payment library.** The library that handles buying a plan in the mobile app has a newer version, and we’re not moving to it in this release. This release already carries the Expo upgrade, the new build tools, and the iOS 27 share sheet. If buying a plan broke in a release with that much in it, it would be hard to tell which change caused it, so that upgrade gets a release of its own, the one after this. The version we use passes our purchase tests on Expo 58.
+
+**The newest version of our code checker.** We use ESLint to check our code for problems before it ships, including 18 checks for accessibility. Two add-ons, including the one that provides those checks, don’t work with ESLint 10 yet. The tool that upgrades our workspace would remove them, and the checks would quietly stop. The checker would still pass, because the checks it skipped no longer existed. We’re staying on ESLint 9 until those add-ons support 10.
+
+**TypeScript 7**, the language our code is written in. Three of the tools we build with don’t accept it yet, so it waits for them. Version 6 comes first, as its own change.
+
+## What we checked before the release
+
+The tests above ran during the upgrade. Before we sent the new version to the App Store and Google Play, or on the day we did, we also checked:
+
+- **The iPad’s window controls**, by hand, in a wide window and in Stage Manager.
+- **The share sheet on a real iPhone 12**, with a release build. We shared seven times in a row on iOS 26.5, and seven more on iOS 27.3. iOS never closed the sheet, and memory didn’t build up from one share to the next.
+- **Both screens of the iPhone Duo**, on the simulator. On the outer screen, the share sheet’s Save button sat under the camera and the clock, and the sidebar cut list names short. We fixed both. We haven’t tried two apps side by side on the inner screen.
+- **Tablets.** We ran our full iPad and Android tablet tests on the upgraded app, and they passed.
+- **Large text.** A test sets the text to the largest size our app uses and takes screenshots of sign-in, adding and editing a link, advanced search, and Settings. We ran it on an iPhone, an iPad, an Android phone, and an Android tablet, all simulated, and looked through all 59 screenshots. No text was cut off or ran into other text. The test can’t open the iPad’s share sheet, so that one isn’t covered.
+
+Android 17 has new rules for apps on tablets, but they apply only to apps built to target it. Ours still targets Android 16, so they don’t affect this release.
+
+We haven’t confirmed whether Apple’s April rule also covers our Safari extension on Mac. If it does, that needs a build with the new tools too.
+
+## What it costs to build it this way
+
+Copying the share extension’s code into our own project is what let us move to Expo 58 at all. It also means that when a new Xcode changes how a share extension is put together, the fix is ours to write. Making one upgrade at a time costs time too. The payment library and TypeScript wait for a later release, even though they could have gone in this one.
+
+Bracemark encrypts each link on your device before it syncs, and that choice has costs of its own. Search runs on each device, over the copy of your library that device has synced. We cannot reset your password, because we hold no key that opens your library. Your recovery code is the second way in. And there are no shared lists. [How encryption and search work](/docs/how-encryption-and-search-work) explains why.
+
+If something looks or works differently after you update, [tell us](/support) which device you’re using and what changed.

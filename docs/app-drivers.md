@@ -504,7 +504,8 @@ the guest, the host process at ~4 GB RSS. Cold boot 32 s the first time, 15 s
 after. Disk **2.0 GB** after a full boot/shutdown cycle, read the way the phone's
 is read above.
 
-**⚠ Boot only the device a leg runs on — it is memory, not the foreground.**
+**⚠ Boot only the device a leg runs on, and build nothing beside it — it is memory
+and CPU, not the foreground.**
 This Mac has 16 GB, and the four e2e devices booted together (both AVDs, the
 iPhone and the iPad simulators) beside `npm run dev`, Metro and a browser put it
 8.2 GB into a 9.2 GB swap file. The emulators' own CPU read 8–11%: their guests
@@ -517,6 +518,14 @@ swapped out. Steps slow until a fixed wait — a 10s `extendedWaitUntil` — run
 out under one, and that red reads as a flake. Shut the others down between legs
 (`xcrun simctl shutdown <udid>`, `adb -s <serial> emu kill`). Whether a window
 in the background costs anything on top, once memory is free, was not measured.
+
+**Two devices are already too many, with memory to spare.** On 2026-12-27 a Pixel
+leg and an iPad leg started together, beside `npm run dev` and Metro: 36% of
+memory was free, but the load average passed 280 on 8 cores. Android put "System
+UI isn't responding" over the app and the Pixel's first tap failed. (That AVD was
+also at nice 5, the `&` trap above.) Alone, and at nice 0, it passed. A Gradle
+build beside an iPhone leg took the load to 236 the same day. So run the legs one
+after another, and finish native builds first.
 
 **⚠ It boots with no software keyboard.** `hw.keyboard = yes` (the phone table,
 for Maestro's `inputText`) reads as a physical keyboard, and on the tablet,

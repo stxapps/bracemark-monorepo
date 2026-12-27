@@ -2629,6 +2629,15 @@ into a frozen status bar** (_the published screenshots_, below) — the freeze i
 re-entered after each one. That freeze now lives in `runner/status-bar.ts`,
 shared by this target and the store captures.
 
+⚠ **On the tablet AVD, Gboard answers a text size change with a banner that
+covers the form.** "Keyboard font size updated" sits on top of the keyboard until
+its OK is pressed, and on the tablet on its side it hides `sign-in-password`, so
+`VISUAL-FONT-001` stops at sign-in with "Element not found" (2026-12-27; the
+phone AVD passed without help). It comes back on each change to 1.3. The way
+round it: set `font_scale` to 1.3 by hand, focus any text field, press OK, then
+start the run, which finds the size already set. Put it back to 1.0 afterwards,
+since the runner restores what it found.
+
 **A dark capture that is not darker than its light twin fails the run.** It is
 the one thing a flip can get wrong silently: the screen holds perfectly still
 in the OLD appearance for a frame or two after the switch, and a stability

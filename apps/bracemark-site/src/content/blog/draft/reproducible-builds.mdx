@@ -1,0 +1,91 @@
+{/* DRAFT, not published. docs/reproducible-builds.md says to announce nothing until this ships, and /security still says we are not promising it. Publish only once all four steps below hold, in the same change as the claim-surface rewrite that doc lists: brand-assets.md's claim boundary first, then /security, /about, /faq, /privacy, README.md, and SECURITY.md. If that is later than 18 December, the date moves with it. */}
+
+{/* 1. A production deploy of the web app made after Next's build ID started following BUILD_ID is live. */}
+
+{/* 2. The verify-build workflow has passed on Linux for all four targets (web, chrome, edge, firefox), on that deploy's tag push and on a daily run. */}
+
+{/* 3. Every TODO below is filled with what was measured, and the store versions and file counts are re-read from the latest runs. */}
+
+{/* 4. brand-review has been run again on the final text. It was run on this draft on 2026-12-16, and its five findings were fixed: "turns into keys" became the key that encrypts your library; the service names became our API and our link-extraction service, with our API never seeing the library in plaintext; "the copy you're given" became the copy our server or a store hands out, since the check says nothing about your own copy; a targeted attack is caught only if the person it's aimed at compares, not anyone; and a missing serial comma. */}
+
+{/* Manifest entry for index.ts: slug 'reproducible-builds'; title 'Checking that what we serve was built from our source'; description 'You can now rebuild our web app and browser extension from public source and compare every file with what we serve. Here’s what that checks, and what it can’t.'; publishedAt '2026-12-18T00:00:00Z'. */}
+
+## The short answer
+
+Our source code is public. You could always read what the apps do, but you couldn’t check that what we serve was built from that code. Nothing tied a file on our servers to a commit in the repository.
+
+For the web app and the browser extension, that’s now something you can check. One command rebuilds what we serve from the commit it names and compares every file with the copy our server or a store hands out. This post explains what that checks, what we had to change, how to run it, and what it still can’t tell you.
+
+## What reading the source couldn’t tell you
+
+Public source answers one question: what does the code do? It doesn’t answer a second one: is the code a server sends you built from that source?
+
+That gap matters for an app like ours. Our web app keeps [the key that encrypts your library](/docs/how-encryption-and-search-work) in your browser, and the code that uses that key comes from our server. A common objection to encrypted web apps is that the server can send different code. If our deploy machine were compromised, or a build step added code the repository doesn’t contain, every user would get that build. From the outside, it would look like any other release.
+
+A reproducible build closes most of that. If the same source, built the same way, always gives the same bytes, then anyone can build it and compare. A build that doesn’t match the source it claims stops looking like every other release.
+
+## What we had to change
+
+**The browser extension needed nothing.** The tool we build it with writes no timestamps or random values into its output. On 16 December we downloaded what the Chrome Web Store, Microsoft Edge Add-ons, and Firefox Add-ons each serve, version 1.3.2 in all three. We rebuilt that version from the commit it was tagged with when we submitted it, and every one of the 20 files matched. The only differences were the ones the stores add themselves: their signature files, and, in Chrome and Edge, an update address in the manifest.
+
+**The web app needed one change.** Its JavaScript already came out the same on every build. Two strings didn’t:
+
+- **Our build stamp.** Each build records the moment it started. The app uses it to tell you when an update is ready to load.
+- **Next.js’s build ID.** The framework we build the web app with makes up a random ID on every build. It writes that ID into every page, into every file the app loads when you move between screens, into the name of a folder, and so into the service worker that keeps the app working offline.
+
+We made Next.js’s ID follow our stamp, so each build now has one label instead of two. To check a build, you read that stamp from the live site, at `/build.json`, and build with it. That isn’t a gap in the check. The stamp is a label, not code, and every byte of code around it is still compared.
+
+We didn’t use the commit as the label, which might seem the obvious choice. The update notice compares the label, so a new one on every commit would tell you to reload after every deploy, even one that changed nothing in the app.
+
+## The first comparison with the live site
+
+On 16 December we ran the check against production, which was still built the old way. 85 of its 250 files matched, and 165 didn’t. We traced every one of the 165 to Next.js’s random ID:
+
+- 161 files became identical once we swapped the live ID for ours.
+- 3 files weren’t found, because they sit in a folder named after the ID.
+- The service worker held the same 223 entries on both sides. They came in a different order, because the ID is part of their paths, and that also changed the short variable names the minifier picked.
+
+So apart from the one string we’ve now fixed, production was already a faithful build of its commit.
+
+{/* TODO: after the first deploy with the change, replace or follow the paragraph above with what the check found then: "On <date> we deployed …, and the check matched all <n> files." */}
+
+## Checking it yourself
+
+You need `git`, a network connection, and the version of Node named in the repository’s `.nvmrc` file. From a copy of [the repository](https://github.com/stxapps/bracemark-monorepo):
+
+```bash
+node tools/scripts/verify-build.mjs web                    # the web app
+node tools/scripts/verify-build.mjs chrome edge firefox    # the browser extension in each store
+```
+
+For the web app, the script:
+
+1. Reads which commit is live from `/deploy.json`, and the build stamp from `/build.json`.
+2. Checks out that commit in a new folder of its own, so no file from your copy can slip into the build.
+3. Installs the exact dependency versions the repository lists and builds the web app.
+4. Fetches every file it built from `app.bracemark.com` and compares the two, byte for byte.
+
+For each store, it downloads the package that store serves, reads its version, rebuilds that version from its tag, and compares every file except the store’s own additions.
+
+It takes a few minutes, most of it installing dependencies. It ends by saying either that every file matched or which files didn’t. For each file that didn’t, it shows where the difference starts and the text around it on both sides, so you can judge it yourself.
+
+## We run it too
+
+The same script runs on GitHub after every deploy of the web app and once a day for the web app and all three stores. Its results are public on the repository’s Actions page.
+
+{/* TODO: the date and result of the first Linux runs, e.g. "Our deploys are built on a Mac, and the first runs on Linux, on <date>, matched as well." If a difference had to be fixed first, say what it was. */}
+
+The daily run matters for two reasons. A store starts serving a new version only after review, which can take days, and nothing tells us when that happens. And a change to the web app’s files that didn’t come through a deploy wouldn’t trigger anything, but the daily run would catch it the next day.
+
+A check we run is still us checking ourselves. It catches our own mistakes early. What makes it worth more than our word is that you can run it without us.
+
+## What it doesn’t prove
+
+- **What your browser ran on a given visit.** The check compares the files our server sent to whoever ran it, when they ran it. A server can still send different code to one person, or for one request, and no rebuild can see that. That’s a much narrower attack than a bad build for everyone. It means controlling how files are served, it has to be aimed at someone, and it’s caught if the person it’s aimed at happens to compare what they got. But it’s still possible, and the check doesn’t rule it out.
+- **That the code is safe.** A rebuild reproduces whatever is in the source, including a harmful dependency. Reading the code and its dependency list is a different check, and this one doesn’t replace it.
+- **Our servers.** Our API, the service behind sign-in, sync, and billing, and our link-extraction service run on Cloudflare, which doesn’t let anyone outside see the code it runs. So there’s nothing to compare. Our API never sees your library in plaintext. The exception is server previews: if you turn them on, the addresses of your links go to our link-extraction service ([who sees a link when Bracemark fetches its preview](/blog/link-preview-privacy)). There, reading the source is all you can do.
+- **The iPhone and Android apps, the Safari extension for Mac, and this website.** Apple encrypts each iPhone and iPad app for the device it’s installed on, so there’s nothing you could compare. Google Play signs the Android app again and splits it per device, so comparing it is possible but hard, and we haven’t done it. We haven’t set up the check for the Safari extension on Mac. This website holds no keys, and we haven’t set it up here either.
+
+So the claim is narrow, and that’s on purpose. For the web app and the browser extension, anyone can check that what we serve was built from a named commit. It doesn’t mean what you ran on a given visit was checked, and it doesn’t make any code safe to run.
+
+[Our design record](https://github.com/stxapps/bracemark-monorepo/blob/main/docs/reproducible-builds.md) has the details, including what the check skips and why. If you run it and something doesn’t match, please [tell us](/support).
