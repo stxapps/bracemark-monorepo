@@ -475,10 +475,11 @@ function ShareSheetFrame({ children, holdSwipe }: { children: ReactNode; holdSwi
 //   - a SUB-SCREEN'S header — a back control labelled with the screen you are
 //     on, since there is exactly one place back goes.
 //
-// `dismissible` drops the close control for the screens that already end in a
-// Close button (ShareNotice, the quota banner) — the X and that button say the
-// same word, and the reason the X exists at all is that the compose screen has
-// no other way out. The lockup stays on every one of them: a sheet telling you
+// `dismissible` drops the floating panel's close control on the screens that
+// end in a Close button there (ShareNotice, the quota banner) — the X and that
+// button say the same word, and the reason the X exists at all is that the
+// compose screen has no other way out. The system's card ignores it: no screen
+// has a Close button there, so the ✕ is on every one (below). The lockup stays on every one of them: a sheet telling you
 // to go and sign in is precisely a sheet that has to say whose it is.
 //
 // When the system draws the card (`systemCard`) the header is a TOP BAR, the
@@ -613,19 +614,20 @@ export function ShareHeader({
     );
   }
 
-  const close = dismissible ? (
-    <TopBarIconButton
-      testID="share-close"
-      icon={X}
-      label="Close"
-      onPress={closeShareSheet}
-      className={systemCard ? '-ml-2' : '-mr-2'}
-    />
-  ) : undefined;
+  const close =
+    systemCard || dismissible ? (
+      <TopBarIconButton
+        testID="share-close"
+        icon={X}
+        label="Close"
+        onPress={closeShareSheet}
+        className={systemCard ? '-ml-2' : '-mr-2'}
+      />
+    ) : undefined;
 
   // The top bar (above). Three columns, the outer two `flex-1` so the lockup
-  // sits on the card's centre line whatever is on either side of it — or
-  // nothing, on the notices, which have no close (`dismissible`) and no action.
+  // sits on the card's centre line whatever is on either side of it: Close is
+  // always on the left, and only the compose screen has an action.
   if (systemCard) {
     return (
       <View className="h-9 flex-row items-center">
@@ -715,6 +717,22 @@ export function ShareRow({
 // a title, a sentence that says what to do next — because it is the same kind of
 // moment, and because the bare centred sentence this replaces explained nothing
 // and offered nothing.
+//
+// On the system's full-height card (`systemCard`) it is that EmptyState's
+// layout too: the message sits in the middle of the card, and the way out is
+// the top bar's ✕, in the slot every other screen has it. The floating panel's
+// shape — the message, then a full-width Close at the panel's foot — left both
+// at the top of the card over a screen of nothing, and on an iPad stretched
+// Close across the form sheet. Pinning Close to the card's floor instead would
+// put the way out in a different place on this one screen, and beside the ✕ it
+// would be a second button for one action (ShareHeader, above).
+//
+// The spacers are 2:3 rather than even, so the message sits just above the
+// middle, where a short block in a tall box looks centred. They are spacers and
+// not a fixed offset because the card's height is not ours: ~800pt on a phone,
+// 640 on an iPad, far less on a phone on its side, where they give way first.
+// The body is `max-w-xs` there, so it breaks the same way on a phone's card and
+// an iPad's: at `max-w-sm` the iPad left one word on the last line.
 export function ShareNotice({
   testID,
   icon,
@@ -726,22 +744,46 @@ export function ShareNotice({
   title: string;
   children: ReactNode;
 }) {
+  const message = (
+    <View testID={testID} className={cn('items-center gap-3', !systemCard && 'py-6')}>
+      <View className="size-11 items-center justify-center rounded-full bg-muted">
+        <Icon as={icon} className="size-5 text-muted-foreground" />
+      </View>
+      <View className="gap-1">
+        <Text className="text-center text-base font-medium">{title}</Text>
+        {typeof children === 'string' ? (
+          <Text
+            className={cn(
+              'text-center text-sm text-muted-foreground',
+              systemCard ? 'max-w-xs' : 'max-w-sm',
+            )}
+          >
+            {children}
+          </Text>
+        ) : (
+          children
+        )}
+      </View>
+    </View>
+  );
+
+  if (systemCard) {
+    return (
+      <ShareSheet memoryLabel={testID}>
+        <ShareHeader />
+        <View className="min-h-0 flex-1">
+          <View style={{ flex: 2 }} />
+          {message}
+          <View style={{ flex: 3 }} />
+        </View>
+      </ShareSheet>
+    );
+  }
+
   return (
     <ShareSheet memoryLabel={testID}>
       <ShareHeader dismissible={false} />
-      <View testID={testID} className="items-center gap-3 py-6">
-        <View className="size-11 items-center justify-center rounded-full bg-muted">
-          <Icon as={icon} className="size-5 text-muted-foreground" />
-        </View>
-        <View className="gap-1">
-          <Text className="text-center text-base font-medium">{title}</Text>
-          {typeof children === 'string' ? (
-            <Text className="max-w-sm text-center text-sm text-muted-foreground">{children}</Text>
-          ) : (
-            children
-          )}
-        </View>
-      </View>
+      {message}
       <Button variant="outline" size="lg" onPress={closeShareSheet}>
         <Text>Close</Text>
       </Button>

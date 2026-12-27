@@ -177,6 +177,19 @@ all of it keyed on one flag, `systemCard`:
   group. On the card it is a row inside `ShareRowGroup`, in the List row's
   geometry, its chevron turned to a check: the box the user chose a list in
   stays put and becomes the answer.
+- **The terminal screens close from the top bar, and a notice sits in the
+  middle of the card**
+  (2026-12-27). `ShareNotice` (signed out, no link) kept the floating panel's
+  shape at first: the message, then a full-width Close right under it, both at
+  the top of an empty card, and on an iPad the button ran the width of the form
+  sheet. Now it is laid out like the app's own empty states, centred (a little
+  above the middle), and its way out is the ✕ in the left slot, where every
+  other screen has it. A Close at the card's floor was the other option: it
+  would move the way out on this one screen, or be a second button for the ✕'s
+  action. The link-cap screen lost its full-width Close for the same reason. It
+  stays top-aligned, because it opens on the page, as compose does. The header
+  draws the ✕ on every screen of the card whatever `dismissible` says, so no
+  screen can be left without one.
 
 Android and every iOS below the condition keep the floating panel unchanged.
 `share-system-card.spec.tsx` pins the card shape in jest; the e2e flows find
@@ -1818,7 +1831,10 @@ xcodebuild` for `generic/platform=iOS`, installed with Xcode 27's
   the user files a link that was never going to be saved. There is no upgrade
   CTA on it, because neither host can route into the app's subscription screen
   (Android's `BracemarkShare` module exposes `close()` and nothing else); the
-  banner's own sentence is the direction.
+  banner's own sentence is the direction. That sentence is the sheet's own
+  (`inShareSheet`, 2026-12-27): it says first that this link wasn't saved, then
+  to open Bracemark, then that everything already saved stays and keeps syncing. The app's sentence, written to sit above an upgrade button,
+  named two acts the sheet can't do and never said the link was refused.
 
   `saveSharedDraft` still returns `'quota'`, and the sheet still handles it, as
   the backstop for the count moving underneath the gate — Android re-counts

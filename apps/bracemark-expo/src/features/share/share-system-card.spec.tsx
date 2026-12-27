@@ -11,6 +11,7 @@ import type { TestInstance } from 'test-renderer';
 import { loadShareTaxonomy, saveSharedDraft } from '@stxapps/expo-react/data/share-store';
 import { MY_LIST_ID } from '@stxapps/shared';
 
+import { closeShareSheet } from './share-host';
 import { ShareScreen } from './share-screen';
 
 jest.mock('./share-keyboard', () => ({
@@ -44,6 +45,7 @@ const TAXONOMY = {
 };
 
 beforeEach(() => {
+  (closeShareSheet as jest.Mock).mockReset();
   mockScrollerClasses.length = 0;
   (loadShareTaxonomy as jest.Mock).mockReset().mockResolvedValue(TAXONOMY);
   (saveSharedDraft as jest.Mock).mockReset().mockResolvedValue('saved');
@@ -113,4 +115,22 @@ test.each([
 
   await fireEvent.press(screen.getByTestId('share-back'));
   expect(await screen.findByTestId(row)).toBeTruthy();
+});
+
+// A terminal screen's way out is the top bar's, like every other screen's on the
+// card: one Close, and no button under the message.
+test.each([
+  ['share-signed-out', { ...TAXONOMY, owner: null }, 'https://example.com/a'],
+  ['share-no-url', TAXONOMY, null],
+  ['share-quota', { ...TAXONOMY, linkCount: 200, maxLinks: 200 }, 'https://example.com/a'],
+])('%s closes from the top bar, and only there', async (testID, taxonomy, url) => {
+  (loadShareTaxonomy as jest.Mock).mockResolvedValue(taxonomy);
+  await render(<ShareScreen url={url} />);
+  await screen.findByTestId(testID);
+
+  expect(screen.queryByText('Close')).toBeNull();
+  expect(screen.getAllByLabelText('Close')).toHaveLength(1);
+
+  await fireEvent.press(screen.getByTestId('share-close'));
+  expect(closeShareSheet).toHaveBeenCalledTimes(1);
 });

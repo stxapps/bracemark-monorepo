@@ -394,16 +394,22 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
         <ShareSpecimen url={url} title={title} />
         <View testID="share-quota">
           <LinkQuotaBanner
+            inShareSheet
             count={taxonomy.linkCount}
             max={taxonomy.maxLinks}
             // No upgrade CTA: neither host can route into the app's
             // /settings/subscription screen (Android's BracemarkShare module
             // exposes close() and nothing else), and a button that opens the
             // app somewhere else would be worse than the banner's own sentence.
+            // Close is here on the floating panel only: on the system's card
+            // it is the top bar's ✕, as on every screen (share-kit.tsx,
+            // ShareHeader).
             action={
-              <Button variant="outline" size="lg" onPress={closeShareSheet}>
-                <Text>Close</Text>
-              </Button>
+              systemCard ? null : (
+                <Button variant="outline" size="lg" onPress={closeShareSheet}>
+                  <Text>Close</Text>
+                </Button>
+              )
             }
           />
         </View>

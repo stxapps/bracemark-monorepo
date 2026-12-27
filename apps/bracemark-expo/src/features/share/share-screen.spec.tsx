@@ -85,7 +85,11 @@ test('shows the no-url notice when nothing shareable arrived', async () => {
 test('replaces the form with the quota banner at the plan’s link cap', async () => {
   loadShareTaxonomyMock.mockResolvedValue({ ...TAXONOMY, linkCount: 200, maxLinks: 200 });
   const { findByTestId, queryByTestId } = await render(<ShareScreen url="https://example.com" />);
-  expect(await findByTestId('share-quota')).toBeTruthy();
+  // The sheet's own sentence: this link wasn't saved, and the way to fix that is
+  // in the app, not here.
+  expect(await findByTestId('share-quota')).toHaveTextContent(
+    /This link wasn’t saved\. You’ve used 200 of 200 links on the Free plan\. Open Bracemark to upgrade, or empty some of the Trash to free up room\. Everything you’ve already saved stays, and keeps syncing\./,
+  );
   expect(queryByTestId('share-add')).toBeNull();
 });
 
