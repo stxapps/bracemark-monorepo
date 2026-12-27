@@ -18,7 +18,7 @@ import type { SeedLibrary } from '../seed/library';
 
 // The library behind the landing page's screenshot — the list layout in the
 // "A private library is still a library" band
-// (apps/bracemark-site/src/app/page.tsx, `SCREENSHOT`).
+// (apps/bracemark-site/src/components/library-figure.tsx, `SCREENSHOT`).
 //
 // Sized for a frame that shows SEVEN of these links, not thirty: the capture
 // is 1000x760 over a virtualized list (web.ts counts the geometry), so the top

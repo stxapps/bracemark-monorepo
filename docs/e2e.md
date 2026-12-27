@@ -3620,7 +3620,7 @@ prerequisites — a booted simulator, Playwright's Chromium, one platform at a t
 
 Out comes one PNG per scene in `e2e/.artifacts/shot/`, and for `library-list` the
 run also prints the `tools/scripts/make-image-variants.sh` line that turns it into
-the `.webp` variants `SCREENSHOT` in `apps/bracemark-site/src/app/page.tsx` points
+the `.webp` variants `SCREENSHOT` in `apps/bracemark-site/src/components/library-figure.tsx` points
 at — likewise for `search-advanced` and its entry in
 `apps/bracemark-site/src/content/figures.ts`; the other docs figures are cut the
 same way, at the widths their entries there list. The mobile runner freezes the platform status bar, captures four app scenes
@@ -3832,11 +3832,11 @@ picture ends up.
 ⚠ **A scene's geometry is a contract with something off-stage, and nothing in this
 repo checks both ends.** `library-list` answers to the marketing site:
 
-| where                   | what                    | why                                                                                                                                       |
-| ----------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `viewport.width` = 1000 | the capture's CSS width | sets the type size in the figure (1088/1000 ≈ 1.09x) **and** the air between a title and the date column, which grows straight with width |
-| `viewport.height` = 760 | `56 + 6*107 + 62`       | six whole rows, the seventh cut past its host line and before its tags                                                                    |
-| `aspect-[25/19]`        | the frame, in page.tsx  | the capture's own ratio, so `object-cover` crops nothing                                                                                  |
+| where                   | what                          | why                                                                                                                                       |
+| ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewport.width` = 1000 | the capture's CSS width       | sets the type size in the figure (1088/1000 ≈ 1.09x) **and** the air between a title and the date column, which grows straight with width |
+| `viewport.height` = 760 | `56 + 6*107 + 62`             | six whole rows, the seventh cut past its host line and before its tags                                                                    |
+| `aspect-[25/19]`        | the frame, library-figure.tsx | the capture's own ratio, so `object-cover` crops nothing                                                                                  |
 
 Move one and the other two are wrong — silently. A frame that no longer matches
 the capture just starts slicing the bottom row somewhere ugly, and a width change

@@ -50,7 +50,7 @@ convention: the site has no auth stack, no data layer, and its own origin (see
   app; a site → app bounce can't undo that, so an installed sign-out stays here
   on `/sign-in` (`AuthGuard`'s `isInstalled`).
 - **bracemark-site** — Next.js marketing site, served at the apex
-  `bracemark.com`: the landing page, `/pricing`, `/about`, `/docs`, `/blog`,
+  `bracemark.com`: the landing page, `/link-saver`, `/pricing`, `/about`, `/docs`, `/blog`,
   `/tools/bookmark-converter`,
   `/terms`, `/privacy`, `/support`, `/contact`, `/delete-account` (the URL
   Play's Data safety form asks for). Static export like bracemark-web, and

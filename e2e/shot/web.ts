@@ -143,7 +143,7 @@ async function main(): Promise<void> {
         `    apps/bracemark-site/public/screenshots/library-list`,
     );
     console.log(
-      '  then check SCREENSHOT in apps/bracemark-site/src/app/page.tsx: `widths` is what\n' +
+      '  then check SCREENSHOT in apps/bracemark-site/src/components/library-figure.tsx: `widths` is what\n' +
         '  the script prints, and the frame ratio must still match the scene\u2019s viewport.',
     );
   }

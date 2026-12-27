@@ -43,7 +43,7 @@ export const DOC_GROUPS: DocGroup[] = [
         slug: 'save-links',
         title: 'Save links',
         description:
-          'Save a URL from the web app, phone apps, or browser extension, with a list, tags, and a note if you want.',
+          'Save links online from the web app, phone apps, or browser extension, with a list, tags, and a note if you want.',
       },
     ],
   },

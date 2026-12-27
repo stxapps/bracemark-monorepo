@@ -210,7 +210,7 @@ function DemoClip() {
  * on the entry is for the two captures that is wrong for: a dialog, whose
  * radius is larger, and a box that carries its own border.
  */
-function Figure({ name }: { name: FigureName }) {
+export function Figure({ name }: { name: FigureName }) {
   // tsc never reads the MDX, so a misspelt name must fail the build rather than
   // ship an `<img>` with no source. (`StoreLink` above, same reason.)
   const figure: DocFigure | undefined = FIGURES[name];
@@ -219,7 +219,7 @@ function Figure({ name }: { name: FigureName }) {
 
   return (
     <figure className={cn('mt-8')}>
-      {/* Not next/image, for the landing page's reason (app/page.tsx, above
+      {/* Not next/image, for the landing page's reason (library-figure.tsx, above
           SCREENSHOT): the export is unoptimized, so it would emit this same
           tag. `src` is the 1x file — what a browser without `srcSet` gets. */}
       <img

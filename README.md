@@ -20,7 +20,7 @@ Safari on Mac.
 [firefox]: https://addons.mozilla.org/en-US/firefox/addon/bracemark/
 
 <!-- Same file and same alt text as the landing page's library band
-     (apps/bracemark-site/src/app/page.tsx, SCREENSHOT). Re-read the alt text here
+     (apps/bracemark-site/src/components/library-figure.tsx, SCREENSHOT). Re-read the alt text here
      whenever that picture is re-taken. -->
 
 <img src="apps/bracemark-site/public/screenshots/library-list-1600.webp" width="800" alt="The list layout in Bracemark: saved links one per row, each with a small preview image, its title, its site, and its tags, beside a sidebar of lists — one nested under another — and tags.">

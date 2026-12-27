@@ -33,6 +33,7 @@ import { SITE_URL } from '../lib/site';
 // `generateStaticParams` read, so a page added there is listed here too.
 const PATHS = [
   '/',
+  '/link-saver',
   '/about',
   '/pricing',
   '/faq',
