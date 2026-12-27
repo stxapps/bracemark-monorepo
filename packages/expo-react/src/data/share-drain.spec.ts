@@ -19,6 +19,7 @@ import {
   opsCommitEndpoint,
   opsListEndpoint,
   pathFromId,
+  TAGS_PREFIX,
   utf8,
 } from '@stxapps/shared';
 
@@ -89,6 +90,11 @@ let log: Map<string, { op: 'put' | 'delete'; path: string; updatedAt: number }>;
 function serverPut(path: string, entity: object): void {
   blobs.set(path, JSON.stringify(entity));
   log.set(path, { op: 'put', path, updatedAt: ++clock });
+}
+
+function serverDelete(path: string): void {
+  blobs.delete(path);
+  log.set(path, { op: 'delete', path, updatedAt: ++clock });
 }
 
 const onServer = (path: string) => JSON.parse(blobs.get(path) ?? 'null');
@@ -248,4 +254,108 @@ it('leaves a share alone in a list only the other device’s edit knows', async 
 
   expect(onServer(LINK).listId).toBe('list-not-here-yet');
   expect(blobs.has(pathFromId('list-not-here-yet', LISTS_PREFIX))).toBe(false);
+});
+
+// What a share creates is uploaded with it, so another device can delete that too. A
+// deleted tag's id stays on its links (it is skipped at read time), so writing the tag
+// again would put it back on every one of them.
+describe('a list or tag the share created', () => {
+  const tag = { id: 't_new', name: 'typo', rank: 'a1' };
+  const list = { id: 'list-new', name: 'Trips', rank: 'a1' };
+  const TAG = pathFromId(tag.id, TAGS_PREFIX);
+  const LIST = pathFromId(list.id, LISTS_PREFIX);
+  const created = { listId: list.id, tagIds: [tag.id], newTags: [tag], newLists: [list] };
+
+  it('is created with a share whose upload never landed', async () => {
+    seedOutbox(created);
+
+    await sync();
+    await drainShareOutbox();
+    await sync();
+
+    expect(onServer(TAG)).toMatchObject(tag);
+    expect(onServer(LIST)).toMatchObject(list);
+    expect(onServer(LINK)).toMatchObject({ listId: list.id, tagIds: [tag.id] });
+  });
+
+  it('stays deleted when another device deleted it', async () => {
+    serverPut(LINK, { ...uploaded, tagIds: [tag.id], updatedAt: SHARED_AT + 1 });
+    serverDelete(TAG);
+    serverDelete(LIST);
+    seedOutbox(created);
+
+    await sync();
+    await drainShareOutbox();
+    await sync();
+
+    expect(onServer(TAG)).toBeNull();
+    expect(onServer(LIST)).toBeNull();
+    expect(onServer(LINK).listId).toBe(DEFAULT_LIST_ID);
+  });
+
+  // A list can't be deleted while it holds a link, so this is a list that was lost.
+  it('is created again for a link that is still in the list', async () => {
+    serverPut(LINK, { ...uploaded, listId: list.id });
+    seedOutbox(created);
+
+    await sync();
+    await drainShareOutbox();
+    await sync();
+
+    expect(onServer(LIST)).toMatchObject(list);
+    expect(onServer(LINK).listId).toBe(list.id);
+  });
+});
+
+// The upload leaves the read-mode copy to the app, so by the drain another device may
+// have taken its own, or taken one and deleted it.
+describe('the read-mode copy of a share it already has', () => {
+  const NAME = '0A1B2C3D-0000-4000-8000-000000000001.json';
+
+  function seedCopy(): void {
+    const { Directory, File } =
+      jest.requireMock<typeof import('../testing/memory-file-system')>('expo-file-system');
+    const dir = new Directory('file:///document/group/share/copies');
+    dir.create({ intermediates: true, idempotent: true });
+    const block = { id: 'b0', kind: 'paragraph', runs: [{ text: 'Words.' }] };
+    const doc = { version: 1, capturedAt: 1, blocks: [block] };
+    new File(dir, NAME).writeSync(JSON.stringify(doc));
+    seedOutbox({ readModeFile: NAME });
+  }
+
+  const extraction = (fields: object, readMode?: object) => ({
+    id: draft.id,
+    title: 'From the page',
+    ...fields,
+    facets: readMode ? { readMode } : {},
+    createdAt: SHARED_AT,
+    updatedAt: SHARED_AT,
+  });
+  const done = { status: 'done', extractedAt: SHARED_AT, extractedBy: 'extension:fg', attempts: 0 };
+
+  it('is stored when there is none', async () => {
+    serverPut(LINK, uploaded);
+    serverPut(EXTRACTION, extraction({}));
+    seedCopy();
+
+    await sync();
+    await drainShareOutbox({ keepReadMode: true });
+
+    expect((await local(EXTRACTION)).readModeId).toEqual(expect.any(String));
+  });
+
+  it.each([
+    ['taken', { readModeId: 'f_theirs' }, done],
+    ['deleted', {}, { ...done, removedAt: SHARED_AT + 1 }],
+  ])('leaves one another device has %s', async (_what, fields, facet) => {
+    serverPut(LINK, uploaded);
+    serverPut(EXTRACTION, extraction(fields, facet));
+    seedCopy();
+
+    await sync();
+    await drainShareOutbox({ keepReadMode: true });
+
+    expect(await local(EXTRACTION)).toEqual(extraction(fields, facet));
+    expect(outbox().list()).toEqual([]);
+  });
 });

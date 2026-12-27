@@ -1090,10 +1090,6 @@ describe('saveSharedDraft — the draft’s account', () => {
   });
 });
 
-// The snapshot names the account it was built for, and a pass that began
-// before a sign-out must not write the old account's snapshot back after the
-// wipe deleted it — the sheet would offer that account's lists again, and every
-// draft saved from it would be refused.
 // A RUN OF iOS SHARES with the app never opened between them. The snapshot is the main
 // app's to write, so what one sheet creates is only in its outbox draft until the next
 // drain. The next sheet has to offer it anyway, or the user types the name again and
@@ -1292,6 +1288,10 @@ it('dates a drained link by when it was shared, not by the drain', async () => {
   ]);
 });
 
+// The snapshot names the account it was built for, and a pass that began
+// before a sign-out must not write the old account's snapshot back after the
+// wipe deleted it — the sheet would offer that account's lists again, and every
+// draft saved from it would be refused.
 describe('refreshShareTaxonomy', () => {
   const currentSession = getSession as jest.Mock;
   const { readLists } = jest.requireMock<typeof import('./queries')>('./queries');

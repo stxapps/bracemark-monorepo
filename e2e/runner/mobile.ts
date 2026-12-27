@@ -68,6 +68,7 @@ import {
   assertMainAppStopped,
   mainAppPid,
   openSystemShare,
+  queueIosShare,
   startPlainTextShareSource,
 } from './share';
 import { assessShareSheets, parseShareMemoryLog, readShareMemoryLog } from './share-memory';
@@ -1466,16 +1467,33 @@ async function main(): Promise<void> {
           'mobile/flows/parts/share-quota.yaml',
         ];
       }
-      if (testCase.id === 'SHARE-CREATE-001') {
+      if (testCase.id === 'SHARE-CREATE-001' || testCase.id === 'SHARE-IOS-005') {
+        // Either way the sheet saves into a list and tag the app has not seen, and the
+        // app must end up with one of each. On Android they are typed into the sheet. On
+        // iOS an earlier share, still in the outbox, created them, and this sheet has to
+        // offer them (docs/share-sheet.md, _a run of shares_).
+        const waiting = testCase.id === 'SHARE-IOS-005';
         steps = [
           testCase.path,
           async () => {
+            if (waiting) {
+              await queueIosShare(run.deviceId, {
+                owner: account.username,
+                url: unresolvableUrl(`${run.runId}-waiting-share`),
+                listName: env.LIST_NAME,
+                tagName: env.TAG_NAME,
+              });
+            }
             await openShare();
             return null;
           },
-          'mobile/flows/parts/share-create-list.yaml',
-          'mobile/flows/parts/share-create-tag.yaml',
-          'mobile/flows/parts/share-create-save.yaml',
+          ...(waiting
+            ? ['mobile/flows/parts/share-pick.yaml', 'mobile/flows/parts/share-save.yaml']
+            : [
+                'mobile/flows/parts/share-create-list.yaml',
+                'mobile/flows/parts/share-create-tag.yaml',
+                'mobile/flows/parts/share-create-save.yaml',
+              ]),
           'mobile/flows/parts/share-create-list-result.yaml',
           async (context) => {
             const root = parseHierarchy(await context.hierarchy());

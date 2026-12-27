@@ -1,0 +1,10 @@
+# SHARE-IOS-005 setup: a run of shares with the app never opened between them. The
+# runner then leaves the first share's draft in the App Group outbox (runner/share.ts,
+# queueIosShare), opens a real second share, and picks the list and tag that only the
+# waiting draft knows. Foregrounding this app drains both.
+appId: com.bracemark.app
+tags: [SHARE-IOS-005, full, online, ios]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- pressKey: Home

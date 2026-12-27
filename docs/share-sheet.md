@@ -863,7 +863,8 @@ allowed. Uploading sooner doesn't help, because the sheet never reads the server
 Not chosen: the extension writing the snapshot (two processes writing one file in
 place, and the app's next rewrite, from a store that hasn't drained yet, would
 drop the addition), and fetching the taxonomy in the sheet (slow, nothing
-offline, and memory the extension doesn't have).
+offline, and memory the extension doesn't have). `SHARE-IOS-005` drives a second sheet
+over a waiting draft ([e2e.md](./e2e.md)).
 
 What it leaves open:
 
@@ -904,16 +905,24 @@ when the phone was next opened. It takes both halves to prevent:
   draft's list when that list is gone moves to My List, because the upload can't check
   lists. Android's Save still overwrites, since a link already there is the same sheet's
   failed attempt.
+- ⚠ **With the link already here, the drain creates none of the draft's tags**, and a
+  list only if the link is still in it. They were uploaded with the link, so a missing one
+  was deleted on another device. Deleting a tag leaves its id on every link, so creating it
+  again would put it back on all of them.
+- **A read-mode copy is stored only if the link has none.** Another device may have taken
+  its own since the upload, or taken one and deleted it.
 
 `share-drain.spec.ts` runs the drain against the real store and engine;
-`share-bridge.spec.tsx` covers the order and the deadline.
+`share-bridge.spec.tsx` covers the order, the deadline, and that passes never overlap, even
+when the sync re-runs the effect mid-drain.
 
 What it leaves open:
 
 - **A sync that fails or passes the deadline** drains without the edit, as before.
 - **A link permanently deleted on another device before this app opens comes back.** The
   pull has no row to delete, so the drain sees a link that never arrived. Moving it to
-  Trash is an edit, and is kept.
+  Trash is an edit, and is kept. Its tags and list come back with it, and so does a deleted
+  one that a later share in the run uses, if that share's own upload never landed.
 
 ### the drain never destroys what it couldn't read
 

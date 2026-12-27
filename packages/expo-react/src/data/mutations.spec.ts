@@ -149,10 +149,6 @@ it('ends a path repeated within one call as its last entry, as one write at a ti
   expect(await listPendingOps(USER)).toHaveLength(2);
 });
 
-// writeFile puts a PLAINTEXT blob on disk (file-store.ts), outside anything a
-// transaction can roll back. Copied before the ownership check, it would land for
-// an account that had already signed out — after clearData's wipe, with no row to
-// find it by.
 describe('writeLink', () => {
   const stored = async (n: number) => {
     const row = await getItem(linkPath(n));
@@ -174,6 +170,10 @@ describe('writeLink', () => {
   });
 });
 
+// writeFile puts a PLAINTEXT blob on disk (file-store.ts), outside anything a
+// transaction can roll back. Copied before the ownership check, it would land for
+// an account that had already signed out — after clearData's wipe, with no row to
+// find it by.
 describe('writeFile', () => {
   const picked = 'file:///cache/picked.png';
   const bytes = new Uint8Array([1, 2, 3]);

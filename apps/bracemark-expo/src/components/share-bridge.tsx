@@ -103,6 +103,10 @@ export function ShareBridge() {
   const entitled = isKnown ? entitlements.keptCopies : true;
   const entitledRef = useRef(entitled);
   entitledRef.current = entitled;
+  // One pass at a time. Two side by side would drain the same files, and each would trip
+  // over the ones the other had deleted. A ref, not the effect's own variable: the sync a
+  // drain waits on can re-run the effect while that drain is still going.
+  const lastPassRef = useRef(Promise.resolve());
 
   useEffect(() => {
     let live = true;
@@ -170,11 +174,8 @@ export function ShareBridge() {
         fetchPreviewsNow(applied);
       }
     };
-    // One pass at a time. Two that waited on the same cycle would drain the same files
-    // side by side, and each would trip over the ones the other had deleted.
-    let last = Promise.resolve();
     const pass = () => {
-      last = last.then(run).catch(() => undefined);
+      lastPassRef.current = lastPassRef.current.then(run).catch(() => undefined);
     };
     pass();
     const sub = AppState.addEventListener('change', (state) => {

@@ -61,6 +61,7 @@ import {
   compareRank,
   DEFAULT_LIST_ID,
   entitlementsOf,
+  type Extraction,
   EXTRACTIONS_PREFIX,
   extractionSchema,
   flattenTree,
@@ -665,6 +666,11 @@ async function uploadQueuedDraft(api: AuthApiClient, draft: ShareDraft): Promise
 
 // --- the main app's half ---------------------------------------------------------
 
+async function readStoredExtraction(linkId: string): Promise<Extraction | undefined> {
+  const row = await itemStore().getItem(pathFromId(linkId, EXTRACTIONS_PREFIX));
+  return projection().parseBlob(row?.data ?? undefined, extractionSchema);
+}
+
 // Land one draft through the write edge: create the new lists (top-level, the
 // editors' `parentId: null` rule), then the new tags, then the link, then seed
 // the provisional extraction title. Ranks come from the draft VERBATIM — minted
@@ -677,9 +683,10 @@ async function uploadQueuedDraft(api: AuthApiClient, draft: ShareDraft): Promise
 // `keepExisting` is the drain's. The share extension has usually uploaded the draft by
 // then, so a link already here may carry an edit made on another device since, and
 // writing the draft over it would queue a write that sync lets win
-// (docs/share-sheet.md, _the drain never undoes an edit_). Android's Save leaves it off:
-// there a link already here is this same sheet's failed attempt, and the retry's
-// pickers are the newer answer.
+// (docs/share-sheet.md, _the drain never undoes an edit_). The same goes for the lists
+// and tags the draft creates: they were uploaded with the link, so with the link here, a
+// missing one was deleted. Android's Save leaves it off: there a link already here is this
+// same sheet's failed attempt, and the retry's pickers are the newer answer.
 async function applyShareDraft(
   username: string,
   draft: ShareDraft,
@@ -688,8 +695,13 @@ async function applyShareDraft(
   // readLists() already folds in the system defaults, so the validity set below
   // needs no separate SYSTEM_LIST_IDS spread.
   const existingLists = await queries().readLists();
+  const linkPath = pathFromId(draft.id, LINKS_PREFIX);
+  const existingRow = keepExisting ? await itemStore().getItem(linkPath) : undefined;
+  const existing = projection().parseBlob(existingRow?.data ?? undefined, linkSchema);
 
   for (const newList of draft.newLists) {
+    // A link still in the list needs it: a list with links in it can't be deleted.
+    if (existingRow && existing?.listId !== newList.id) continue;
     if (await itemStore().getItem(pathFromId(newList.id, LISTS_PREFIX))) continue;
     await mutations().writeList(
       username,
@@ -706,7 +718,9 @@ async function applyShareDraft(
     );
   }
 
-  for (const newTag of draft.newTags) {
+  // Not even for a link that still names the tag: deleting a tag leaves its id on every
+  // link, so creating it again would put it back on all of them.
+  for (const newTag of existingRow ? [] : draft.newTags) {
     if (await itemStore().getItem(pathFromId(newTag.id, TAGS_PREFIX))) continue;
     await mutations().writeTag(
       username,
@@ -730,13 +744,10 @@ async function applyShareDraft(
   const listId =
     listIds.has(draft.listId) && draft.listId !== TRASH_ID ? draft.listId : DEFAULT_LIST_ID;
 
-  const linkPath = pathFromId(draft.id, LINKS_PREFIX);
-  const existingRow = keepExisting ? await itemStore().getItem(linkPath) : undefined;
   if (existingRow) {
     // The one repair: the upload can't check the list, so it may have put the link in
     // one that is gone. Only while the link is still where the draft put it. A list this
     // device doesn't know otherwise is another device's edit whose list hasn't arrived.
-    const existing = projection().parseBlob(existingRow.data ?? undefined, linkSchema);
     if (existing && existing.listId === draft.listId && listId !== draft.listId) {
       await mutations().writeLink(
         username,
@@ -767,12 +778,10 @@ async function applyShareDraft(
   // The share's title is provisional, so it never replaces one already there. Checked
   // apart from the link: a drain that died between the two writes still owes the title.
   const title = cleanTitle(draft.title);
-  const extractionRow =
-    keepExisting && title !== undefined
-      ? await itemStore().getItem(pathFromId(draft.id, EXTRACTIONS_PREFIX))
-      : undefined;
   const hasTitle =
-    projection().parseBlob(extractionRow?.data ?? undefined, extractionSchema)?.title !== undefined;
+    keepExisting &&
+    title !== undefined &&
+    (await readStoredExtraction(draft.id))?.title !== undefined;
   if (title !== undefined && !hasTitle) {
     // The title is a nicety on a link that is saved. An extraction this device could not
     // open (UnreadablePathError) takes no write, and that must not undo the save.
@@ -918,8 +927,13 @@ export async function drainShareOutbox(
       }
       throw err;
     }
-    // Read only when the account keeps it.
-    const readMode = options.keepReadMode ? readCopyFile(group, draft.readModeFile) : undefined;
+    // Read only when the account keeps it, and the link has none: another device may have
+    // taken a copy since the upload, or taken one and deleted it (`done` either way).
+    const keepCopy =
+      options.keepReadMode === true &&
+      draft.readModeFile !== undefined &&
+      (await readStoredExtraction(draft.id))?.facets.readMode?.status !== 'done';
+    const readMode = keepCopy ? readCopyFile(group, draft.readModeFile) : undefined;
     if (readMode !== undefined) {
       await storeReadMode().storeReadModeCopy(session.username, draft.id, readMode, {
         images: options.keepReadModeImages === true,

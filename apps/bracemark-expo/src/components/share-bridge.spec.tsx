@@ -27,6 +27,8 @@ import { ShareBridge } from './share-bridge';
 let mockStoreStatus: StoreStatus = 'ready';
 const mockRequestSync = jest.fn();
 const mockExtractNow = jest.fn();
+// What the hook hands back: a test swaps it to re-run the bridge's effect.
+let mockFetchPreviewsNow: (paths: string[]) => void = mockExtractNow;
 const mockSyncAndWait = jest.fn<Promise<void>, []>();
 const mockHasQueuedShares = jest.fn<boolean, []>();
 const mockDrainShareOutbox = jest.fn<Promise<string[]>, [{ keepReadMode?: boolean }?]>();
@@ -55,7 +57,7 @@ jest.mock('@stxapps/expo-react', () => ({
     requestSync: mockRequestSync,
     syncAndWait: mockSyncAndWait,
   }),
-  useLinkPreviews: () => ({ fetchPreviewsNow: mockExtractNow }),
+  useLinkPreviews: () => ({ fetchPreviewsNow: mockFetchPreviewsNow }),
 }));
 
 const DRAFT_PATH = 'links/l_shared.enc';
@@ -83,6 +85,7 @@ async function foreground() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockStoreStatus = 'ready';
+  mockFetchPreviewsNow = mockExtractNow;
   mockDrainShareOutbox.mockResolvedValue([DRAFT_PATH]);
   mockHasQueuedShares.mockReturnValue(true);
   mockSyncAndWait.mockResolvedValue(undefined);
@@ -222,6 +225,26 @@ describe('the sync a drain runs behind', () => {
     let landFirst!: (paths: string[]) => void;
     mockDrainShareOutbox.mockReturnValueOnce(new Promise((resolve) => (landFirst = resolve)));
     finish();
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+
+    landFirst([DRAFT_PATH]);
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(2);
+  });
+
+  // The sync can bring the settings blob, which changes `fetchPreviewsNow` and re-runs
+  // the effect while the drain that waited on it is still going (it may be fetching a
+  // copy's images). Side by side, the second trips over files the first has deleted.
+  it('runs one pass at a time when the effect is re-run during a drain', async () => {
+    let landFirst!: (paths: string[]) => void;
+    mockDrainShareOutbox.mockReturnValueOnce(new Promise((resolve) => (landFirst = resolve)));
+    const view = await render(<ShareBridge />);
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+
+    mockFetchPreviewsNow = jest.fn();
+    await view.rerender(<ShareBridge />);
     await settle();
     expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
 

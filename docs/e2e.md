@@ -1308,6 +1308,12 @@ InputMethod` reports while the window is visible. Every "reachable" claim is a
   existing taxonomy pickers, save, outbox drain and cross-client upload; the
   shared create state machine stays at component level. Do not replace the
   missing iOS gesture with screen coordinates and call it a pass.
+  `SHARE-IOS-005` covers what comes after that gesture on iOS: a host step writes the
+  first share's draft into the App Group outbox (`queueIosShare`), and a real second
+  sheet has to offer the list and tag only that draft knows
+  ([share-sheet.md](./share-sheet.md), _a run of shares_). The draft's shape is a copy of
+  share-store's `shareDraftSchema`: a field that becomes required there is needed here too,
+  and the case then fails with the list missing from the picker.
   The `SHARE-EXTRACT-*` pair is the killed-app shape with the one thing every
   other share case avoids: a page the device can fetch (example.com, so
   `internet`). Its subject is the page fetch a share is owed at the default

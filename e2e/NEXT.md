@@ -463,6 +463,9 @@ and calling it E2E.
 - [x] `SHARE-IOS-004` Open five iOS share extension sheets in one process, closed
       by Save, Close and a swipe down, and prove from the controller's own memory
       marks that each tore down and that none opened higher than the last.
+- [x] `SHARE-IOS-005` With an earlier share still in the outbox, prove the next iOS
+      share extension sheet offers the list and tag it created, and that the main app
+      ends up with one of each.
 - [x] `SHARE-IOS-MEMORY-RELEASE-001` (manual, `mobile/RELEASE.md`) On a real
       iPhone running a release build, lap both pickers five times and save,
       proving the extension is never killed at its memory cap — which no

@@ -1546,6 +1546,16 @@
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
+    "id": "SHARE-IOS-005",
+    "title": "The iOS share extension offers a list and tag an earlier waiting share created, and the main app ends up with one of each",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "ios"],
+    "fixture": "empty",
+    "path": "mobile/flows/share-ios-run.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
     "id": "API-PREVIOUS-RELEASE-001",
     "title": "The build in the stores still signs in and syncs against a newly deployed staging api",
     "surface": "native",
