@@ -592,8 +592,11 @@ export const EDGE_ADDONS = {
   ],
 
   /**
-   * The Submit page's Notes for certification. Optional, and read only by the
-   * reviewer. It says how to get an account, because the browser extension does
+   * The Submit page's Notes for certification, read only by the reviewer. Partner
+   * Center wants them with EVERY submission and starts the box empty each time.
+   * Don't copy the source below, which has placeholders in it:
+   * docs/browser-extension.md, _releasing to the stores_, has the command that
+   * copies the finished text. It says how to get an account, because the browser extension does
    * nothing without one. It also says which features need a paid plan, so a
    * reviewer on the free plan doesn't report them as broken. No version number:
    * the same notes go with every submission.

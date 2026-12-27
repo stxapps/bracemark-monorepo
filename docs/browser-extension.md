@@ -576,6 +576,15 @@ Its permission list is a copy of this manifest's, and no test can compare the
 two, because `shared` cannot import an app. Change both together. The name and
 short description come from the manifest, as on the Web Store.
 
+**Edge asks for the reviewer notes again at every submission.** The Submit page
+starts empty each time. Choose _Yes, I need to provide credentials, accounts, or
+other info for testers_, run this from the workspace root, and paste into _Notes
+for certification_ (2,000 characters at most):
+
+```bash
+npx tsx -e "import { EDGE_ADDONS } from './packages/shared/src/stores/listing-copy'; process.stdout.write(EDGE_ADDONS.certificationNotes)" | pbcopy
+```
+
 **Partner Center's API cannot make a first submission.** It has no endpoint to
 create a product or to edit a listing's text and pictures. It can only upload a
 package to a product that already exists and submit it. So the first release, and every
