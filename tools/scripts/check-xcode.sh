@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# Is the selected Xcode new enough to build the iOS app? Whichever Xcode
+# Is the selected Xcode new enough to build the iOS and macOS apps? Whichever Xcode
 # `xcode-select` (or DEVELOPER_DIR) points at is the one that builds, and an older
-# one builds without a word: the app just comes out linked against the older iOS
-# SDK. docs/dependency-upgrades.md, _Xcode 27 and macOS 27_.
+# one builds without a word: the app just comes out linked against the older SDK.
+# docs/dependency-upgrades.md, _Xcode 27 and macOS 27_.
 #
-#   check-xcode.sh           stops. ios-bundle.sh, because that archive ships.
-#   check-xcode.sh --warn    says so and carries on. The `expo run:ios` scripts.
+#   check-xcode.sh           stops. ios-bundle.sh and `macos-app.sh bundle`,
+#                            because those archives ship.
+#   check-xcode.sh --warn    says so and carries on. The `expo run:ios` scripts and
+#                            `macos-app.sh staging`.
 
 set -euo pipefail
 
@@ -28,7 +30,7 @@ else
   printf '\033[31merror:\033[0m ' >&2
 fi
 cat >&2 <<MSG
-Bracemark's iOS app is built with Xcode $MIN_MAJOR or later; the selected one is ${FOUND:-not a usable Xcode} ($SELECTED).
+Bracemark's Apple apps are built with Xcode $MIN_MAJOR or later; the selected one is ${FOUND:-not a usable Xcode} ($SELECTED).
   Select it for this Mac:  sudo xcode-select -s /Applications/Xcode-27.app/Contents/Developer
 MSG
 [[ -z "${DEVELOPER_DIR:-}" ]] || echo "  DEVELOPER_DIR is set in this shell and outranks xcode-select: unset it too." >&2

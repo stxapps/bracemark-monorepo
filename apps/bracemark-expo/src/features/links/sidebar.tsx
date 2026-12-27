@@ -83,7 +83,7 @@ import { Text } from '../../components/ui/text';
 import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { useProgressiveCount } from '../../lib/use-progressive-count';
 import { cn } from '../../lib/utils';
-import { useCornerPadding } from '../../lib/window-corner';
+import { CORNER_GAP, useCornerPadding } from '../../lib/window-corner';
 import { type Selection, useLinksPage } from './page-provider';
 
 const StyledSafeAreaView = withUniwind(SafeAreaView);
@@ -688,8 +688,8 @@ export function Sidebar({
   const scrollsToTop = useScrollsToTop();
   const lists = useLists();
   // The rail and the drawer both open at the window's left edge, so the lockup
-  // starts where an iPad window's controls end (docs/ipad-window.md).
-  const cornerPadding = useCornerPadding(16);
+  // starts just past an iPad window's controls (docs/ipad-window.md).
+  const cornerPadding = useCornerPadding(16, -CORNER_GAP);
   // Pending kept apart from empty for the "No tags yet" line below: lists need
   // no such care, as the system three make a loaded tree never empty.
   const loadedTags = useTagsOrUndefined();

@@ -15,25 +15,25 @@ stranger has), [browser-extension.md](./browser-extension.md) (_releasing to the
 stores_), [expo-build.md](./expo-build.md) (why the store apps are a different
 problem).
 
-> **STATUS — built, not yet passing everywhere, and not promised.** The check
-> exists: `tools/scripts/verify-build.mjs`, run by
+> **STATUS — every target has matched on a second machine; not promised.** The
+> check is `tools/scripts/verify-build.mjs`, run by
 > `.github/workflows/verify-build.yml` ([how to run it](#checking-it-yourself)).
-> Results so far, all from **one machine** (macOS), on 2026-12-16:
+> Deploys and store builds are made on macOS; the workflow rebuilds on Linux.
+> As of 2026-12-27:
 >
 > - **Browser extension: passes.** The Chrome Web Store, Edge Add-ons and
->   Firefox Add-ons each serve a package that matches a rebuild at its tag
->   ([below](#bracemark-extension--it-already-matches-the-store)).
-> - **Web app, two local builds: match.** Since Next's build ID now follows
->   `BUILD_ID` ([below](#bracemark-web--two-builds-now-match)), two production
->   builds with the same supplied `BUILD_ID` are byte-identical, 183 files,
->   `sw.js` included.
-> - **Web app against the live site: fails, as expected, until the next
->   deploy.** The live deploy predates that change, so its Next build ID is
->   random. Every one of the 165 mismatches traces back to that ID and nothing
->   else ([below](#the-first-run-against-the-live-site)). The first production
->   deploy after the change is the first that can pass.
+>   Firefox Add-ons packages (1.3.2) each matched in all ten daily runs from
+>   2026-12-17 to 2026-12-26
+>   ([below](#bracemark-extension--it-already-matches-the-store)). 1.4.0 has been
+>   submitted; the daily run checks it once a store serves it.
+> - **Web app: passes, once.** `web/20261227-034135`, the first production
+>   deploy whose Next build ID follows `BUILD_ID`
+>   ([below](#bracemark-web--two-builds-now-match)), matched on its tag push: 184
+>   files, `sw.js` included. The ten daily runs before it failed, against the
+>   earlier deploy and its random ID
+>   ([below](#the-first-run-against-the-live-site)). A passing **daily** run of
+>   the web app is still to come.
 >
-> Nothing has run on a second machine yet; the workflow's first run is that.
 > `/security` says "We are not promising either one is coming", so ⚠ **nothing
 > public changes until this ships**
 > ([the claim](#the-claim--what-changes-when-it-ships)).
@@ -185,8 +185,9 @@ What is expected to differ, and nothing else:
 
 That makes this the strongest platform for the claim in the
 [table above](#per-platform--what-it-is-worth-what-it-costs), and close to the
-cheapest. What is still missing is the second machine, which the first
-scheduled run of the workflow is ([keeping it true](#keeping-it-true)).
+cheapest. The second machine agrees: the workflow's daily run, on Linux, has
+matched all three since its first, on 2026-12-17
+([keeping it true](#keeping-it-true)).
 
 ### what a stranger needs to rebuild
 
@@ -214,9 +215,10 @@ scheduled run of the workflow is ([keeping it true](#keeping-it-true)).
   Bump `.nvmrc` when the deploy machine's Node moves, or every check compares
   builds from two Nodes. The root `package.json`'s `engines` (`>=24.0.0`) is
   the floor for development, a different thing.
-- **An OS.** Unmeasured too. The deploys run on macOS, and a verifier is as
-  likely to be on Linux. Absolute paths, file-ordering and line endings are the
-  usual suspects.
+- **An OS.** macOS or Linux: the deploys run on macOS, and the workflow's Linux
+  rebuilds match them, for the web app and the browser extension. Windows is
+  unmeasured; absolute paths, file-ordering and line endings are the usual
+  suspects.
 
 ### comparing against the live site
 
@@ -257,7 +259,8 @@ Every mismatch traced back to Next's random build ID:
   and the list it inlines shifts them.
 
 So apart from the one string the change now fixes, production was already a
-faithful build of its commit.
+faithful build of its commit. The next deploy confirmed it: on 2026-12-27
+`web/20261227-034135` matched on all 184 files, rebuilt on Linux.
 
 ### checking it yourself
 
@@ -313,10 +316,9 @@ notices. A one-off measurement is worth nothing a month later. So:
   changes the bucket between deploys.
 - **That one workflow is also the second machine.** The runner is Linux, with
   the Node from `.nvmrc`, and with none of the deploy machine's gitignored files.
-  So its first run is the cross-machine measurement, the `.env*.local` check
-  ([above](#what-a-stranger-needs-to-rebuild)) and the post-deploy check, all at
-  once. If that first run differs, the cause is OS or Node drift, and fixing it
-  is the work. Re-run it by hand (`workflow_dispatch`) on each Node, Next, Vite
+  So each run is the cross-machine measurement, the `.env*.local` check
+  ([above](#what-a-stranger-needs-to-rebuild)) and, on a tag push, the
+  post-deploy check, all at once. Re-run it by hand (`workflow_dispatch`) on each Node, Next, Vite
   or WXT major ([dependency-upgrades.md](./dependency-upgrades.md)).
 - **The comparison is one script, and the workflow only calls it.** A stranger
   runs the same script on their own machine with the same arguments, so the
@@ -379,17 +381,14 @@ happens.
    run by hand against production from a fresh worktree. It fails only on
    Next's random ID, which step 1 removes
    ([above](#the-first-run-against-the-live-site)).
-3. **The workflow and an exact Node — written, not yet run.** `.nvmrc` pins
-   24.23.0, and `.github/workflows/verify-build.yml` runs the script on each
-   `web/*` tag and daily ([keeping it true](#keeping-it-true)). It runs once it
-   is pushed. Its first runs are the cross-machine measurement.
-4. **bracemark-extension — done on one machine (2026-12-16).** The Chrome Web
+3. **The workflow and an exact Node — done (running since 2026-12-17).** `.nvmrc`
+   pins 24.23.0, and `.github/workflows/verify-build.yml` runs the script on each
+   `web/*` tag and daily ([keeping it true](#keeping-it-true)).
+4. **bracemark-extension — done (2026-12-16; on Linux since 2026-12-17).** The Chrome Web
    Store, Edge Add-ons and Firefox Add-ons each match a rebuild at their tag
    ([above](#bracemark-extension--it-already-matches-the-store)). The daily run
    keeps checking.
-5. **Next: a production deploy of the web app**, so that what is live has
-   Next's ID following `BUILD_ID`. Then confirm that the tag-push run and a
-   daily run both pass, for every target, on Linux. Until both have, there is
-   no second machine behind any of this.
+5. **A production deploy of the web app — done (2026-12-27).** Its tag-push run
+   passed on Linux. **Next:** see a daily run pass for all four targets.
 6. **Then the claim**, per platform, on every surface at once.
 7. **Android and iOS:** not planned. Name them in the claim as not covered.

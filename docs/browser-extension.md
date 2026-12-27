@@ -620,6 +620,10 @@ Extension" target copies that folder into the appex. From
 - `npm run upload`, then once it is submitted for review `npm run tag` (`macos/<version>-<build>`,
   [hosting.md](./hosting.md#which-build-is-in-a-store--store-tags)).
 
+The first two look at the selected Xcode before building
+(`tools/scripts/check-xcode.sh`): older than 27, `app:staging` warns and `bundle`
+stops.
+
 **What works unchanged:** the popup and options page draw as in Chrome; sign-in,
 including the Argon2id KDF in WASM under `'wasm-unsafe-eval'` (WebKit once broke
 that directive in extensions, bug 290153); the non-extractable key across

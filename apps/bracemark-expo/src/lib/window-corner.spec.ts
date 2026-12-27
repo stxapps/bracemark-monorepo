@@ -1,4 +1,4 @@
-import { cornerPadding, type WindowCornerReport } from './window-corner';
+import { CORNER_GAP, cornerPadding, type WindowCornerReport } from './window-corner';
 
 // The reports below are the probe's own, from the iPad (A16) simulator on
 // iOS 26.5 (docs/ipad-window.md, _measured_).
@@ -48,10 +48,19 @@ describe('cornerPadding', () => {
   it("starts the bar's first element where the window controls end", () => {
     // A `-ml-1` button: padding 70, so the button's box starts at 66.
     expect(cornerPadding(SMALL_WINDOW, 12, -4)).toBe(70);
-    // A sidebar lockup with no offset.
+    // Padding with no offset.
     expect(cornerPadding(SMALL_WINDOW, 16)).toBe(66);
     // A `pl-1` title: padding 62, so the text starts at 66.
     expect(cornerPadding(SMALL_WINDOW, 12, 4)).toBe(62);
+  });
+
+  it('gives a bare mark or title air past the window controls, and only in a window', () => {
+    expect(cornerPadding(SMALL_WINDOW, 16, -CORNER_GAP)).toBe(76);
+    // The reader's `pl-1` title: padding 72, so the text starts at 76 too.
+    expect(cornerPadding(SMALL_WINDOW, 12, 4 - CORNER_GAP)).toBe(72);
+    expect(cornerPadding(FULL_SCREEN, 12, 4 - CORNER_GAP)).toBe(12);
+    expect(cornerPadding(FULL_SCREEN, 16, -CORNER_GAP)).toBe(16);
+    expect(cornerPadding(STALE_FULL_SCREEN, 16, -CORNER_GAP)).toBe(16);
   });
 
   it('ignores a stale corner on a screen-sized window', () => {

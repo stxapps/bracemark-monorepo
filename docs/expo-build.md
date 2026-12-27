@@ -113,7 +113,7 @@ phone.
 An older one builds without an error, so `tools/scripts/check-xcode.sh` looks
 first: the four `expo run:ios` scripts (`ios`, `ios:lan`, `ios:release`,
 `ios:release:staging`) warn and carry on, and `ios:bundle` stops before the
-prebuild. A build started inside the Xcode app, or by calling `xcodebuild`
+prebuild. The Mac app's scripts do the same: `app:staging` warns, `bundle` stops. A build started inside the Xcode app, or by calling `xcodebuild`
 directly, is not checked.
 
 **On Xcode 26.6 the install step can hang after `Build Succeeded`.** The CLI
@@ -536,9 +536,9 @@ on it to the iOS SDK it was built with:
 | iOS 27.1 SDK+ — **27.2, us** | uses the full display; the SYSTEM's toolbars and tab bars turn vertical, below the status bar                                      |
 
 So nothing in _wide windows on native_ ([safe-area.md](./safe-area.md)) reaches
-the Duo until a build made with Xcode 27 ships. SDK 58 builds and launches under
-it, and that release is the next one ([dependency-upgrades.md](./dependency-upgrades.md),
-_what's still open_; the Duo simulator is one of its checks). What is known
+the Duo until a build made with Xcode 27 is live. The first, 1.6.0 (1), was
+submitted on 2026-12-27 ([dependency-upgrades.md](./dependency-upgrades.md),
+_what's still open_). What is known
 about the 27.1 tier, for when it arrives:
 
 - **Our bars are our own** — both topbars are hand-built `View`s, so they stay
@@ -593,8 +593,11 @@ sizes. On the outer screen, upright, iOS 27.2 shows the status bar as a strip
 down the trailing edge: camera, clock and Wi-Fi, stacked. An iOS 27.2 SDK Release
 build kept its sign-in screen clear of that strip. App Store
 Connect also takes iPhone Duo screenshots (2007 × 2853 for the inner display) and
-badges the product page "optimized for iPhone Duo" when they are present —
-optional, and only honest once the app is built at the 27.1 tier.
+badges the product page "optimized for iPhone Duo" when they are present, which
+is only honest once the app is built at the 27.1 tier. ⚠ **From April 2027 every
+submission must include them** (Apple, 2026-10-05,
+developer.apple.com/news/?id=kkphp5qo; the day not given). Until then they are
+optional.
 
 **`supportsTablet: true` is one-way.** Once a build with iPad support ships, App
 Store Connect rejects any later build that drops it. It also makes **iPad

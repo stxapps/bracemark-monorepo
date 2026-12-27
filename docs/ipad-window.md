@@ -79,7 +79,9 @@ The pieces:
   window's left edge. It is the larger of the bar's own padding and the corner,
   measured past the plain safe area that the screen's `SafeAreaView` already
   pays. `contentOffset` moves the bar's first element, not its padding edge, to
-  the corner: `-4` for a `-ml-1` button, `+4` for a `pl-1` title.
+  the corner: `-4` for a `-ml-1` button, `+4` for a `pl-1` title. A bare
+  mark or title subtracts `CORNER_GAP` (10) as well (_the gap past the
+  controls_, below).
   `window-corner.spec.ts` holds the measured reports below.
 - **The bars that use it**: the links topbar unless the rail is docked
   (`features/links/topbar.tsx`), the settings topbar on a narrow window
@@ -165,6 +167,17 @@ iOS 27.2, from an Xcode 27 Debug build, in Windowed Apps:
 So the SDK 58 corner is right where it was checked, and the rest of the case is
 still by hand before a release: on an iPad, or on this simulator with the
 pointer.
+
+### the gap past the controls (2026-12-27)
+
+Starting an element where the corner ends is enough for a button, whose own
+padding keeps its glyph clear, and too tight for a bare mark or text. In a
+window on its side (iPad (A16) simulator, iOS 27.2) the topbars' menu glyph stood
+14pt from the controls, both sidebars' lockup 3.5pt, which the owner saw as
+crowded, and the reader's and the capture screen's title about 4pt. `CORNER_GAP`
+moves the last three 10pt further, so they all start where the menu glyph does.
+Checked for the lockup in the drawer and docked, and for the title in a wide
+window; full screen, none of them moved.
 
 ### the keyboard in a window
 

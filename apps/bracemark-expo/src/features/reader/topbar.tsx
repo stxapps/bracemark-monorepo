@@ -37,7 +37,7 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
-import { useCornerPadding } from '../../lib/window-corner';
+import { CORNER_GAP, useCornerPadding } from '../../lib/window-corner';
 
 export type ReaderTopbarAction = {
   label: string;
@@ -71,9 +71,9 @@ export function ReaderTopbar({
   const shown = locked ? [] : actions;
   const label = !locked && host ? host : fallback;
   // A full-screen modal, so its left edge is the window's: in an iPad window
-  // the title starts where the controls end. `+4` is the title's `pl-1`
+  // the title starts just past the controls. `4` is the title's `pl-1`
   // (docs/ipad-window.md).
-  const cornerPadding = useCornerPadding(12, 4);
+  const cornerPadding = useCornerPadding(12, 4 - CORNER_GAP);
 
   return (
     <View

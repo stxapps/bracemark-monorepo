@@ -14,6 +14,9 @@
 # The extension's code is never built by Xcode. This script builds it with WXT
 # (through Nx, so a cached build is reused) and copies the output to build/extension,
 # and the "Bracemark Extension" target copies that folder into the appex.
+#
+# Before either, check-xcode.sh looks at the selected Xcode: older than 27, `bundle`
+# stops and `staging` warns.
 
 set -euo pipefail
 
@@ -42,6 +45,12 @@ esac
 
 [[ -f "$APP_ROOT/Config/Local.xcconfig" ]] ||
   die "no apps/bracemark-macos/Config/Local.xcconfig — create it with one line, DEVELOPMENT_TEAM = <your team id> (the APPLE_TEAM_ID in apps/bracemark-expo/.env.local)"
+
+if [[ "$MODE" == bundle ]]; then
+  bash "$REPO_ROOT/tools/scripts/check-xcode.sh"
+else
+  bash "$REPO_ROOT/tools/scripts/check-xcode.sh" --warn
+fi
 
 step "browser extension: $TARGET"
 (cd "$REPO_ROOT" && npx nx run-many -t "$TARGET" -p @stxapps/bracemark-extension --output-style=stream)

@@ -583,9 +583,10 @@ drawers; on its side, widen it past 768 for the docked rails.
 
 1. **Narrow, upright.** The links topbar's drawer button and the list name sit
    right of the controls, with clear space between. Press the drawer button's
-   glyph: the drawer opens, and its Bracemark lockup sits right of the controls.
+   glyph: the drawer opens, and its Bracemark lockup sits right of the controls,
+   as far from them as the glyph was.
    Settings (the ⋯ menu): its topbar and its drawer, the same. A link's ⋯ →
-   Read: the reader's title sits right of the controls.
+   Read: the reader's title sits right of the controls, at the same distance.
 2. **Wide, on its side.** The docked rail's lockup sits right of the controls.
    Hide the rail: the topbar's Show button does too, and opens the rail.
 3. **Stage Manager**, a small window: step 1 again. Then maximise it: no

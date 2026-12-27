@@ -26,12 +26,22 @@ export type WindowCornerReport = {
 };
 
 /**
+ * The air a bar's first element leaves past the window controls when it is a bare
+ * mark or text: subtract it from `contentOffset`. Started where the corner ends,
+ * the sidebars' lockup and the reader's title sat about 4pt from the controls,
+ * where the topbars' menu glyph, inside a button, has 14. With this they all
+ * start together (docs/ipad-window.md).
+ */
+export const CORNER_GAP = 10;
+
+/**
  * The leading padding for a bar whose left edge is the window's: `base` as it
  * is, or more where the window controls need the corner.
  *
  * `contentOffset` is where the bar's first element starts relative to the
  * padding edge — `-4` for a `-ml-1` button, `+4` for a `pl-1` title — so that
- * the element itself, not the padding edge, starts where the corner ends.
+ * the element itself, not the padding edge, starts where the corner ends. Lower
+ * it further to leave a gap there (`CORNER_GAP`).
  *
  * Measured from the plain safe area, which the screen's `SafeAreaView` already
  * pays. Full screen, the corner region is only the display's rounding (7.5 on

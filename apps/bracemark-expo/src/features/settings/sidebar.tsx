@@ -52,7 +52,7 @@ import { Icon } from '../../components/ui/icon';
 import { Text } from '../../components/ui/text';
 import { useScrollsToTop } from '../../lib/status-bar-scroll';
 import { cn } from '../../lib/utils';
-import { useCornerPadding } from '../../lib/window-corner';
+import { CORNER_GAP, useCornerPadding } from '../../lib/window-corner';
 import { SETTINGS_SECTIONS, type SettingsSection } from './sections';
 
 const StyledSafeAreaView = withUniwind(SafeAreaView);
@@ -111,9 +111,9 @@ function NavItem({
 
 export function Sidebar({ closeDrawer }: { closeDrawer: () => void }) {
   const scrollsToTop = useScrollsToTop();
-  // At the window's left edge, docked or as the drawer: the lockup starts where
-  // an iPad window's controls end (docs/ipad-window.md).
-  const cornerPadding = useCornerPadding(16);
+  // At the window's left edge, docked or as the drawer: the lockup starts just
+  // past an iPad window's controls (docs/ipad-window.md).
+  const cornerPadding = useCornerPadding(16, -CORNER_GAP);
 
   return (
     // `bg-popover` + `border-r`: the drawer's lifted fill and its one edge, the

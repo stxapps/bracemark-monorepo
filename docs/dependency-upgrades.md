@@ -18,7 +18,7 @@ measurements) stays in git: `git log -p -- docs/dependency-upgrades.md`. The
 SDK 54 → 58 move, Next 16.5, Nx 24, vitest 5 and hono 5 are all in `32872fc6`;
 the share extension's vendoring is `e02df077`.
 
-#### where things stand (2026-12-16)
+#### where things stand (2026-12-27)
 
 | area              | now                                                                                             |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
@@ -44,66 +44,37 @@ riding along with it.
 
 #### what's still open, in order
 
-- **Ship the SDK 58 release, built with Xcode 27.** From April 2027, iOS and
-  iPadOS uploads must be built with the **iOS 27 SDK** (Apple, 2026-09-09; the
-  day not given, so plan for April 1). That is the deadline, not the plan: ship
-  as soon as the gates below pass. SDK 58's Release built clean with Xcode 27.2
-  and a test archive passed `check-native-bundle.mjs` (2026-12-16). That
-  archive still carried 1.5.1 (2), because the version was not bumped for it;
-  the 1.5.1 (2) that was submitted (`ios/1.5.1-2`) is the SDK 54 build from
-  before the upgrade. Give the SDK 58 release its own version and build number
-  before archiving it for upload. Still to do before the upload:
-  - the rest of `WINDOW-CONTROLS-IOS-001`, a wide window and Stage Manager:
-    **done by hand by the owner** (reported 2026-12-27). Only it shows that safe-area-context reports the corner the
-    deleted `bracemark-window` module did ([ipad-window.md](./ipad-window.md));
-  - `SHARE-IOS-MEMORY-RELEASE-001` on the iPhone 12 (iOS 26.5): **run on
-    2026-12-21** on the SDK 58 staging Release of `6611c916` (not that
-    archive; which Xcode built the phone's copy was not recorded). No kill, no
-    warning, 51.9 MB or more free in D–F, and the repeat check clean. The
-    per-lap bar ("under 1 MB each") was missed in C, E and F by single laps
-    of +1.0 to +1.8 MB that the next lap gave back, so the bar now reads the
-    trend: lap 10's end against lap 5's, under 5 MB (changed 2026-12-21).
-    Every run passes it (−3.5 to +1.2 MB), so **the gate is passed** on iOS
-    26.5 ([share-sheet.md](./share-sheet.md), _SDK 58, all six runs_);
-    **and on iOS 27.3 (2026-12-21), shortened**: A, D, E, F and the repeat
-    check, on the same commit rebuilt with Xcode 27.2, B and C skipped. All
-    pass, but every point reads 4–8 MB higher than on 26.5, and F kept only
-    **44.7 MB** free against the 40 MB bar ([share-sheet.md](./share-sheet.md),
-    _iOS 27, the shortened set_). B and C have not been run on iOS 27;
-  - the iPhone Duo simulator: **done on 2026-12-17**, Debug, `plus-full`, both
-    screens, a fold with the add panel open, the app lock's Touch ID wording,
-    and the share sheet. It found two side-inset bugs, both fixed in that
-    change ([safe-area.md](./safe-area.md), _wide windows on native_). Not
-    done: Split View on the inner screen, and the Release share sheet on the
-    Duo;
-  - ⚠ Android 17's target-37 rules are not yet in force: the app compiles
-    against API 37 but targets API 36 (React Native 0.88's
-    `libs.versions.toml`, `targetSdk = "36"`; `app.config.ts` sets neither),
-    read off the built APKs with `aapt2 dump badging` on 2026-12-18. They bite
-    at ≥ 600 dp, so the tablet, once a build targets 37: the opt-out from
-    orientation and resizability limits is gone. Play's expected floor for 37
-    is around Aug 2027;
-  - the full native e2e suite on Maestro 2.14.0: not run as of 2026-12-21;
-  - the iPad and Android tablet suites: **run by the owner, both passed**
-    (reported 2026-12-27);
-  - `VISUAL-FONT-001`: **passed on 2026-12-27**, Debug, 1.6.0, on the iPhone 18
-    Pro and iPad (A16) simulators (iOS 27.2) and the phone and tablet AVDs
-    (Android 16). All 59 captures were read for clipping and none had any. They
-    were not accepted as baselines;
-  - not yet run on SDK 58: `ACCESS_LOCAL_NETWORK` on a real phone (the AVD reaches Metro and the api
-    through `adb reverse`, which is not the LAN —
-    [device-testing.md](./device-testing.md)).
+- **The SDK 58 release was submitted on 2026-12-27**: iOS 1.6.0 (1) and Android
+  1.6.0 (10), at `ios/1.6.0-1` and `android/1.6.0-10`. A tag means submitted, not
+  live ([hosting.md](./hosting.md), _which build is in a store_). From April 2027,
+  iOS and iPadOS uploads must be built with the **iOS 27 SDK** (Apple,
+  2026-09-09; the day not given, so plan for April 1). `ios:bundle` refuses an
+  Xcode older than 27, so our uploads meet it.
+  - **The rule doesn't name macOS**: Apple's list is iOS and iPadOS, tvOS,
+    visionOS and watchOS (read 2026-12-27,
+    developer.apple.com/news/?id=k1mtkt1k). `bracemark-macos` (the Safari
+    extension) meets it anyway: the archive behind `macos/1.1.0-4`, submitted the
+    same day, was built with Xcode 27.2 (`DTXcodeBuild` 27B52, SDK `macosx27.2`,
+    read from the app and its extension). Since then its `bundle` script refuses
+    an older Xcode, as `ios:bundle` does.
+  - **Still not run on SDK 58**: runs B and C of `SHARE-IOS-MEMORY-RELEASE-001` on
+    iOS 27, skipped on 2026-12-21. The rest passed, with F keeping **44.7 MB**
+    free against the 40 MB bar ([share-sheet.md](./share-sheet.md), _iOS 27, the
+    shortened set_).
+  - The other checks this doc listed as open for SDK 58 (the full native e2e
+    suite, `ACCESS_LOCAL_NETWORK` on a real phone, and the iPhone Duo's Split View
+    and Release share sheet) were **run by the owner** (reported 2026-12-27).
+- ⚠ **Android 17's target-37 rules are not yet in force**: the app compiles
+  against API 37 but targets API 36 (React Native 0.88's `libs.versions.toml`,
+  `targetSdk = "36"`; `app.config.ts` sets neither), read off the built APKs with
+  `aapt2 dump badging` on 2026-12-18. They bite at ≥ 600 dp, so the tablet, once a
+  build targets 37: the opt-out from orientation and resizability limits is gone.
+  Play's expected floor for 37 is around Aug 2027.
 
-  **Whether the rule covers macOS is not confirmed here.** If it does,
-  `bracemark-macos` (the Safari extension) needs an Xcode 27 build before
-  April too. `xcode-select` already points at 27, so its next build uses it
-  (_Xcode 27 and macOS 27_, below).
-
-- **expo-iap 4 → 6, its own change, in the release AFTER the SDK 58 one**
-  (re-decided 2026-12-16: that release already carries SDK 58, the Xcode 27
-  build, two crash fixes and the iOS 27 sheet, and a payment-library major on
-  top would break one-change-at-a-time on the path where a break costs money;
-  4.7.0 passes the purchase cases on SDK 58 with
+- **expo-iap 4 → 6, its own change, in the next app release** (decided
+  2026-12-16: it was kept out of the SDK 58 release, because a payment-library
+  major on top would break one-change-at-a-time on the path where a break costs
+  money; 4.7.0 passes the purchase cases on SDK 58 with
   `plugins/with-android-library-buildconfig.js`). 4.x has
   had no release since 4.7.2 (2026-07-27); 6.7.3 is current (2026-12-10) and
   declares its own `buildConfig`, so `with-android-library-buildconfig.js`
@@ -114,8 +85,8 @@ riding along with it.
   `IAP-NATIVE-001`, `IAP-ENTITLEMENT-001`, and the by-hand
   `IAP-APPLE-RELEASE-001` / `IAP-PLAY-RELEASE-001` in that release's
   qualification.
-- **Gesture Handler's builder → its hooks, one change of its own, after the
-  SDK 58 release** (decided 2026-12-16). SDK 58 brought
+- **Gesture Handler's builder → its hooks, one change of its own** (decided
+  2026-12-16, to follow the SDK 58 release). SDK 58 brought
   react-native-gesture-handler 3 (`~3.3.0`), which deprecates the
   `Gesture.Pan()` builder ("will be removed in a future version"; typed
   `LegacyPanGesture` and so on) in favour of hooks (`usePanGesture`, …). 3.3
@@ -147,7 +118,8 @@ riding along with it.
     double-tap on a screenshot. Then update the `expo-animation` skill to say
     the hooks are the API.
   - Move sooner only if a Gesture Handler release announces the removal.
-- **TypeScript 6.0 — its own change, after Nx 24. TypeScript 7 is blocked.**
+- **TypeScript 6.0 — its own change, free to go now Nx 24 is in. TypeScript 7 is
+  blocked.**
   As of 2026-12-15 `typescript`'s `latest` is `7.0.2`, but `typescript-eslint`
   `8.76.0` peers `typescript >=4.8.4 <6.1.0`, every `@nx/*@24.1.1` that names it
   peers `^5.8.0 || ^6.0.0`, and `ts-jest` `29.4.15` peers `<7`. So 7 waits for
@@ -174,10 +146,9 @@ plugin`). ESLint 9 is maintained (`9.39.5` on its `maintenance` tag). Move
   under the plugin and the specs run on a workerd a few days newer than
   `wrangler dev` and deploy. Test-only. After the bump, `npm ls workerd`
   should show one version.
-- **After the Xcode 27 release: macOS 27**, once nothing that ships still needs
-  Xcode 26.6 (_Xcode 27 and macOS 27_, below).
+- **macOS 27**, once nothing that ships still needs Xcode 26.6 (_Xcode 27 and macOS 27_, below).
 - **Test devices.** The iPhone 12 stayed on iOS 26.5 until its
-  `SHARE-IOS-MEMORY-RELEASE-001` run above was in, then went to **iOS 27.3**
+  `SHARE-IOS-MEMORY-RELEASE-001` run on SDK 58 was in, then went to **iOS 27.3**
   (2026-12-21) and ran the gate again the same day. An iOS update is one-way,
   which is why the order mattered. Xcode 26.x cannot deploy to an iOS 27
   device, so device work uses Xcode 27, the default (_Xcode 27 and macOS 27_,
@@ -261,8 +232,9 @@ changelog first; this is what it won't tell you.
     Xcode 27.2: the app only, no receipt.
 
   The SDK 54 pair was deleted on 2026-12-22; its commit was clean, `46fa328e`.
-  When the SDK 58 release ships, keep a staging build of the commit that shipped
-  and delete these.
+  The SDK 58 release was submitted at `8794742d` (2026-12-27), and these three
+  were still what is kept that day. Make a staging build of that commit for each
+  platform, then delete these.
 
 - **Metro**: restart with `--clear` after an entry or resolver changes
   ([share-sheet.md](./share-sheet.md), _the vendored host_).
@@ -321,8 +293,8 @@ xcodebuild -downloadPlatform iOS     # the simulator runtime
   there. At the same path, `xcode-select` needs no change; run `-runFirstLaunch`
   again. The App Store's copy installs as `Xcode.app`: don't install or update
   Xcode there.
-- **Xcode 26.6 (`/Applications/Xcode.app`) goes** once the SDK 58 release is out
-  and `bracemark-macos` has built with 27. Its **iOS 26.5 runtime stays**:
+- **Xcode 26.6 (`/Applications/Xcode.app`) goes** once the SDK 58 release is live
+  (submitted 2026-12-27). `bracemark-macos` already builds with 27. Its **iOS 26.5 runtime stays**:
   runtimes are installed apart from Xcode, and that one is the lowest iOS we
   support.
 - **The Command Line Tools are a separate install**
