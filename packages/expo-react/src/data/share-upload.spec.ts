@@ -80,8 +80,9 @@ describe('buildDraftEntities', () => {
       url: draft.url,
       listId: draft.listId,
       tagIds: draft.tagIds,
-      createdAt: NOW,
-      updatedAt: NOW,
+      // When it was shared, not when it is sent: the drain writes the same link later.
+      createdAt: draft.sharedAt,
+      updatedAt: draft.sharedAt,
     });
     expect(entities[3].entity).toEqual({
       id: draft.id,

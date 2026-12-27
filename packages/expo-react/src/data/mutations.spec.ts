@@ -31,7 +31,14 @@ import {
 import { getDb, items, itemTagIds, rowsPerStatement, syncMeta } from './db';
 import { dataFileFor } from './file-store';
 import { getItem, putItemsTx } from './item-store';
-import { bulkDeletePins, bulkWriteEntities, bulkWritePins, writeFile, writePin } from './mutations';
+import {
+  bulkDeletePins,
+  bulkWriteEntities,
+  bulkWritePins,
+  writeFile,
+  writeLink,
+  writePin,
+} from './mutations';
 import { listPendingOps } from './pending-store';
 import { parseBlob, toItemRecord } from './projection';
 import { readPins } from './queries';
@@ -146,6 +153,27 @@ it('ends a path repeated within one call as its last entry, as one write at a ti
 // transaction can roll back. Copied before the ownership check, it would land for
 // an account that had already signed out — after clearData's wipe, with no row to
 // find it by.
+describe('writeLink', () => {
+  const stored = async (n: number) => {
+    const row = await getItem(linkPath(n));
+    return [row?.itemCreatedAt, row?.itemUpdatedAt];
+  };
+  const fresh = (n: number) => ({ ...link(n), path: linkPath(n), createdAt: 0, updatedAt: 0 });
+
+  // The columns the links list sorts by. A share landing late passes the time it was shared.
+  it('dates a link by the time it is given, and by the clock otherwise', async () => {
+    const sharedAt = 1_700_000_000_000;
+    await writeLink(USER, { ...fresh(1), createdAt: sharedAt }, {}, sharedAt);
+    expect(await stored(1)).toEqual([sharedAt, sharedAt]);
+
+    const before = Date.now();
+    await writeLink(USER, fresh(2), {});
+    const [createdAt, updatedAt] = await stored(2);
+    expect(createdAt).toBeGreaterThanOrEqual(before);
+    expect(updatedAt).toBe(createdAt);
+  });
+});
+
 describe('writeFile', () => {
   const picked = 'file:///cache/picked.png';
   const bytes = new Uint8Array([1, 2, 3]);

@@ -61,8 +61,11 @@ import {
   compareRank,
   DEFAULT_LIST_ID,
   entitlementsOf,
+  EXTRACTIONS_PREFIX,
+  extractionSchema,
   flattenTree,
   LINKS_PREFIX,
+  linkSchema,
   type List,
   LIST_NO_CHILDREN_IDS,
   LISTS_PREFIX,
@@ -98,6 +101,7 @@ import { getSession, loadSession, loadSharedSession } from './session-store';
 const engine = (): typeof import('../sync/engine') => require('../sync/engine');
 const itemStore = (): typeof import('./item-store') => require('./item-store');
 const mutations = (): typeof import('./mutations') => require('./mutations');
+const projection = (): typeof import('./projection') => require('./projection');
 const queries = (): typeof import('./queries') => require('./queries');
 const reviewPrompts = (): typeof import('./review-prompt-store') =>
   require('./review-prompt-store');
@@ -121,8 +125,9 @@ export type ShareNewEntity = z.infer<typeof shareNewEntitySchema>;
 
 // One Add, as minted by the sheet. `tagIds` is the link's FINAL tag order and
 // already includes the ids in `newTags` (which just says which of those must be
-// created). `newLists` is the list counterpart — at most one in practice (the
-// sheet's create-and-select), `parentId` pinned null at apply (the editors'
+// created). On iOS those can include an earlier waiting draft's, when this one uses it
+// (withUsedWaitingEntities). `newLists` is the list counterpart — at most one in
+// practice (the link's destination), `parentId` pinned null at apply (the editors'
 // top-level-only create rule — docs/editors.md). It carries no `.default([])`,
 // for the same reason `rank` above is required: the default only ever covered
 // drafts from a build predating the field, and no such build shipped. `title`
@@ -208,6 +213,13 @@ export type ShareTaxonomy = z.infer<typeof shareTaxonomySchema>;
 export type ShareTaxonomyList = ShareTaxonomy['lists'][number];
 export type ShareTaxonomyTag = ShareTaxonomy['tags'][number];
 
+// The lists and tags the outbox's drafts create, by id: what the snapshot can't show
+// until the app drains them (readWaitingEntities).
+interface WaitingEntities {
+  lists: Map<string, ShareNewEntity>;
+  tags: Map<string, ShareNewEntity>;
+}
+
 // A signed-out / snapshot-missing taxonomy — what the sheet shows its "open
 // Bracemark and sign in first" state for. `maxLinks: null` keeps the cap gate
 // failing open on this path too, though nothing reaches it: the sheet checks
@@ -252,6 +264,28 @@ export function buildShareTags(tags: Tag[]): ShareTaxonomyTag[] {
     .slice()
     .sort(compareRank)
     .map((tag) => ({ id: tag.id, name: tag.name, rank: tag.rank }));
+}
+
+// The snapshot's rows with what waiting drafts create added, each where its rank puts
+// it (docs/share-sheet.md, _a run of shares_). A row the snapshot already has wins: it
+// is the store's, and may have been renamed since. New lists are always top-level, so
+// one goes in front of the first root that sorts after it — never between a root and
+// its children.
+export function withWaitingEntities(
+  taxonomy: ShareTaxonomy,
+  waiting: WaitingEntities,
+): ShareTaxonomy {
+  const lists = taxonomy.lists.slice();
+  const listIds = new Set(lists.map((list) => list.id));
+  for (const { id, name, rank } of waiting.lists.values()) {
+    if (listIds.has(id)) continue;
+    const row = { id, name, rank, depth: 0 };
+    const at = lists.findIndex((list) => list.depth === 0 && compareRank(row, list) < 0);
+    lists.splice(at === -1 ? lists.length : at, 0, row);
+  }
+  const tagIds = new Set(taxonomy.tags.map((tag) => tag.id));
+  const newTags = [...waiting.tags.values()].filter((tag) => !tagIds.has(tag.id));
+  return { ...taxonomy, lists, tags: [...taxonomy.tags, ...newTags].sort(compareRank) };
 }
 
 // Defensive parses for what crosses the App Group container (the other process
@@ -395,14 +429,64 @@ function readSnapshot(): ShareTaxonomy | null {
   return parseShareTaxonomy(file.textSync());
 }
 
+// What `owner`'s waiting drafts create. READ ONLY: a file it can't read, or another
+// account's, is skipped and left for the drain, which owns what happens to it. Never
+// throws, since a share must not fail over what an earlier one left behind.
+function readWaitingEntities(owner: string): WaitingEntities {
+  const waiting: WaitingEntities = { lists: new Map(), tags: new Map() };
+  try {
+    const group = appGroupDir();
+    const dir = group && outboxDir(group);
+    if (!dir || !dir.exists) return waiting;
+    for (const entry of dir.list()) {
+      if (!(entry instanceof File)) continue;
+      const draft = readDraft(entry);
+      if (draft?.owner !== owner) continue;
+      for (const list of draft.newLists) waiting.lists.set(list.id, list);
+      for (const tag of draft.newTags) waiting.tags.set(tag.id, tag);
+    }
+  } catch {
+    // What was read still counts; the rest shows once the app drains it.
+  }
+  return waiting;
+}
+
+// The draft with every waiting list and tag it USES added to the ones it creates, same
+// id and rank. A draft has to be complete on its own: the outbox drains in file-name
+// order, so this one can land before the draft that made the list, and a link whose list
+// doesn't exist falls back to My List for good (applyShareDraft). The upload builds from
+// the draft alone too, and the earlier one's may have failed. Writing the same entity
+// twice converges (the header). Nothing to add once the app has drained the other draft:
+// the store has the entity by then.
+function withUsedWaitingEntities(draft: ShareDraft): ShareDraft {
+  const waiting = readWaitingEntities(draft.owner);
+  const list = waiting.lists.get(draft.listId);
+  const created = new Set(draft.newTags.map((tag) => tag.id));
+  const tags = draft.tagIds.flatMap((id) => {
+    const tag = created.has(id) ? undefined : waiting.tags.get(id);
+    return tag ? [tag] : [];
+  });
+  const newLists =
+    list && !draft.newLists.some((own) => own.id === list.id)
+      ? [...draft.newLists, list]
+      : draft.newLists;
+  return { ...draft, newLists, newTags: [...draft.newTags, ...tags] };
+}
+
 // --- the sheet's surface ---------------------------------------------------------
 
 // What the share sheet renders its pickers from. iOS: the snapshot (missing/
-// stale-schema snapshot reads as signed-out — the sheet then points at the app).
+// stale-schema snapshot reads as signed-out — the sheet then points at the app), plus
+// what this account's waiting drafts create: only the app writes the snapshot, so a
+// share taken since it last ran is in the outbox alone.
 // Android: hydrate the session mirror (this may be the process's first code to
 // run) and read live.
 export async function loadShareTaxonomy(): Promise<ShareTaxonomy> {
-  if (Platform.OS === 'ios') return readSnapshot() ?? EMPTY_TAXONOMY;
+  if (Platform.OS === 'ios') {
+    const snapshot = readSnapshot();
+    if (!snapshot?.owner) return EMPTY_TAXONOMY;
+    return withWaitingEntities(snapshot, readWaitingEntities(snapshot.owner));
+  }
   await loadSession();
   const session = getSession();
   if (!session) return EMPTY_TAXONOMY;
@@ -511,12 +595,13 @@ export async function saveSharedDraft(
     if (!group) throw new Error('saveSharedDraft: no App Group container');
     const dir = outboxDir(group);
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    new File(dir, `${draft.id}.json`).writeSync(JSON.stringify(draft));
+    const complete = withUsedWaitingEntities(draft);
+    new File(dir, `${draft.id}.json`).writeSync(JSON.stringify(complete));
     // Best-effort encrypt + PUT on top of the durable outbox write
     // (share-upload.ts) — buys cross-device freshness when it lands, loses
     // nothing when it doesn't (offline, no mirrored session, process reaped
     // after close()): the drain re-uploads the same ids and LWW converges.
-    void uploadQueuedDraft(api, draft);
+    void uploadQueuedDraft(api, complete);
     return 'queued';
   }
   const session = getSession();
@@ -586,10 +671,20 @@ async function uploadQueuedDraft(api: AuthApiClient, draft: ShareDraft): Promise
 // in the sheet (see the header), which keeps this byte-identical with what the
 // extension may have already uploaded, so LWW converges without shuffling
 // anyone's order. Idempotent per the header: an existing row short-circuits its
-// create; re-writing the link converges under LWW. A listId that stopped
-// existing between share and apply (list deleted on another device) falls back
-// to the default inbox rather than dangling.
-async function applyShareDraft(username: string, draft: ShareDraft): Promise<void> {
+// create. A listId that stopped existing between share and apply (list deleted on
+// another device) falls back to the default inbox rather than dangling.
+//
+// `keepExisting` is the drain's. The share extension has usually uploaded the draft by
+// then, so a link already here may carry an edit made on another device since, and
+// writing the draft over it would queue a write that sync lets win
+// (docs/share-sheet.md, _the drain never undoes an edit_). Android's Save leaves it off:
+// there a link already here is this same sheet's failed attempt, and the retry's
+// pickers are the newer answer.
+async function applyShareDraft(
+  username: string,
+  draft: ShareDraft,
+  { keepExisting = false }: { keepExisting?: boolean } = {},
+): Promise<void> {
   // readLists() already folds in the system defaults, so the validity set below
   // needs no separate SYSTEM_LIST_IDS spread.
   const existingLists = await queries().readLists();
@@ -635,21 +730,50 @@ async function applyShareDraft(username: string, draft: ShareDraft): Promise<voi
   const listId =
     listIds.has(draft.listId) && draft.listId !== TRASH_ID ? draft.listId : DEFAULT_LIST_ID;
 
-  await mutations().writeLink(
-    username,
-    {
-      path: pathFromId(draft.id, LINKS_PREFIX),
-      url: draft.url,
-      listId,
-      tagIds: draft.tagIds,
-      createdAt: 0,
-      updatedAt: 0,
-    },
-    {},
-  );
+  const linkPath = pathFromId(draft.id, LINKS_PREFIX);
+  const existingRow = keepExisting ? await itemStore().getItem(linkPath) : undefined;
+  if (existingRow) {
+    // The one repair: the upload can't check the list, so it may have put the link in
+    // one that is gone. Only while the link is still where the draft put it. A list this
+    // device doesn't know otherwise is another device's edit whose list hasn't arrived.
+    const existing = projection().parseBlob(existingRow.data ?? undefined, linkSchema);
+    if (existing && existing.listId === draft.listId && listId !== draft.listId) {
+      await mutations().writeLink(
+        username,
+        { ...existing, path: linkPath },
+        { listId },
+        existing.updatedAt,
+      );
+    }
+  } else {
+    await mutations().writeLink(
+      username,
+      {
+        path: linkPath,
+        url: draft.url,
+        listId,
+        tagIds: draft.tagIds,
+        createdAt: draft.sharedAt,
+        updatedAt: draft.sharedAt,
+      },
+      {},
+      // Dated by when it was shared. The links list sorts by these, and a drain lands a
+      // run of shares together, in no particular order, maybe days later
+      // (docs/share-sheet.md, _a link is dated by its share_).
+      draft.sharedAt,
+    );
+  }
 
+  // The share's title is provisional, so it never replaces one already there. Checked
+  // apart from the link: a drain that died between the two writes still owes the title.
   const title = cleanTitle(draft.title);
-  if (title !== undefined) {
+  const extractionRow =
+    keepExisting && title !== undefined
+      ? await itemStore().getItem(pathFromId(draft.id, EXTRACTIONS_PREFIX))
+      : undefined;
+  const hasTitle =
+    projection().parseBlob(extractionRow?.data ?? undefined, extractionSchema)?.title !== undefined;
+  if (title !== undefined && !hasTitle) {
     // The title is a nicety on a link that is saved. An extraction this device could not
     // open (UnreadablePathError) takes no write, and that must not undo the save.
     try {
@@ -698,6 +822,16 @@ function quarantine(group: Directory, entry: File): void {
   } catch {
     // Leave it where it is; the next drain will try again.
   }
+}
+
+// Whether the iOS outbox holds anything: what decides if a drain is worth a sync first
+// (ShareBridge). Any file counts, readable or not. False on Android.
+export function hasQueuedShares(): boolean {
+  if (Platform.OS !== 'ios') return false;
+  const group = appGroupDir();
+  if (!group) return false;
+  const dir = outboxDir(group);
+  return dir.exists && dir.list().some((entry) => entry instanceof File);
 }
 
 // Drain the iOS outbox into the local store — called by the main app on launch
@@ -772,7 +906,7 @@ export async function drainShareOutbox(
       continue;
     }
     try {
-      await applyShareDraft(session.username, draft);
+      await applyShareDraft(session.username, draft, { keepExisting: true });
     } catch (err) {
       // The write edge refused the draft's link: this id is a path the pull could not open,
       // so the server already holds something there. One such draft must not stop every

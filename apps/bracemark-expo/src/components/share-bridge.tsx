@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import {
   drainShareOutbox,
+  hasQueuedShares,
   readSettingsGeneral,
   refreshShareTaxonomy,
   takeShareHandoffs,
@@ -10,7 +11,7 @@ import {
   useLinkPreviews,
   useSync,
 } from '@stxapps/expo-react';
-import { coerceDeviceExtractionMode, keepOnSaveOf } from '@stxapps/shared';
+import { coerceDeviceExtractionMode, keepOnSaveOf, withTimeout } from '@stxapps/shared';
 
 // The MAIN APP's half of the share sheet (docs/share-sheet.md), as a renderless
 // component mounted inside <SyncProvider> (it reads useSync): keeps the two App
@@ -19,9 +20,9 @@ import { coerceDeviceExtractionMode, keepOnSaveOf } from '@stxapps/shared';
 //  - INBOUND (outbox → store): drain the iOS share extension's queued drafts
 //    through the write edge on mount and on every return to foreground — the
 //    moments the user comes back after sharing — ONCE THE STORE IS READY (see
-//    the effect). A drain that landed drafts calls
-//    requestSync(), so the pending ops push now and the read edge shows the
-//    user their own share immediately (localWriteNonce semantics). It also
+//    the effect), and behind a sync when a draft is waiting. A drain that landed
+//    drafts calls requestSync(), so the pending ops push now and the read edge
+//    shows the user their own share at once (localWriteNonce semantics). It also
 //    hands the landed paths to `fetchPreviewsNow`: a share IS a save gesture made on
 //    this device, so its page fetch needs no opt-in (docs/link-extraction.md —
 //    _the stance_); the outbox is simply the only door it can arrive through,
@@ -71,8 +72,13 @@ async function readModeOnSave(): Promise<{ copy: boolean; images: boolean }> {
   }
 }
 
+// How long a drain waits for the sync it runs behind. Long enough for an ordinary cycle
+// on a phone network, short enough that a share made offline still shows up soon after
+// the app opens.
+const SYNC_BEFORE_DRAIN_MS = 5_000;
+
 export function ShareBridge() {
-  const { storeStatus, lastSyncAt, localWriteNonce, requestSync } = useSync();
+  const { storeStatus, lastSyncAt, localWriteNonce, requestSync, syncAndWait } = useSync();
   const { fetchPreviewsNow } = useLinkPreviews();
   const { entitlements, isKnown, isFetching } = useEntitlements();
   // THE DRAIN ALSO WAITS FOR THE PLAN — but only while an answer is on its way.
@@ -99,69 +105,90 @@ export function ShareBridge() {
   entitledRef.current = entitled;
 
   useEffect(() => {
+    let live = true;
+    const run = async () => {
+      // SYNC FIRST, when a draft is waiting. The share extension has usually uploaded
+      // it already, and another device may have edited the link since; the drain keeps
+      // a link that is already here, so the edit has to be here before it looks
+      // (docs/share-sheet.md, _the drain never undoes an edit_). A cycle that fails or
+      // runs long doesn't hold the share back: past the deadline it drains anyway.
+      if (canDrain && hasQueuedShares()) {
+        await withTimeout(syncAndWait(), SYNC_BEFORE_DRAIN_MS, 'sync before drain').catch(
+          () => undefined,
+        );
+      }
+      // The effect was re-run or torn down during a wait. Its replacement has a pass of
+      // its own, with the current `fetchPreviewsNow` and store status; this one's are stale.
+      if (!live) return;
+      // THE DRAIN WAITS FOR A READY STORE; the drafts wait in the outbox, where
+      // they are durable. This component is mounted above InitialSyncGate, so it
+      // is live through the whole first sync, and everything a drain hands on is
+      // inert until that finishes: `fetchPreviewsNow` returns at once
+      // (link-previews-provider), and by the time it would not, the outbox is empty
+      // and nothing offers the link again — at extraction mode `saves` that was
+      // a share with no page fetch, ever. The sync kick is declined too (the
+      // engine runs no cycle before the first sync is done — sync/engine.ts
+      // carries what happened when it did), and the draft's list is checked
+      // against a store that is still filling. `canDrain` is a dependency, so the
+      // pass that was skipped runs the moment the gate opens. (It also holds
+      // while the plan's first answer is in flight — see above.)
+      //
+      // "Not ready" is not only a first sync. The status starts at `checking`
+      // on EVERY launch, for as long as one read of the bookkeeping row takes,
+      // and the mount pass runs inside that window, closed over the
+      // `fetchPreviewsNow` of that first render. Draining there handed every share
+      // a cold start found — the usual way one is found — to an `fetchPreviewsNow`
+      // that returned at once.
+      //
+      // The Android handoff waits on the same line, for the same reason.
+      //
+      // The snapshot is NOT held back: its existence is what tells the sheet
+      // there is a session at all (share-store's loadShareTaxonomy).
+      //
+      // A draft from Safari can carry the page's read-mode copy. Whether it is
+      // kept is the account's call, made HERE at the drain: the plan
+      // (`keptCopies`, from the entitlement hook's last-known copy — or kept when
+      // there is no answer at all, above — read through a ref so a status change
+      // doesn't re-run the drain) and the synced save
+      // setting, read from the STORE now rather than a render's copy that answers
+      // the defaults until it loads (docs/link-extraction-keep.md, the
+      // read-at-the-save tripwire). A read that fails keeps nothing.
+      const keep =
+        canDrain && entitledRef.current ? await readModeOnSave() : { copy: false, images: false };
+      const applied = canDrain
+        ? [
+            ...(await drainShareOutbox({
+              keepReadMode: keep.copy,
+              keepReadModeImages: keep.images,
+            })),
+            ...takeShareHandoffs(),
+          ]
+        : [];
+      await refreshShareTaxonomy();
+      if (applied.length > 0) {
+        requestSync();
+        fetchPreviewsNow(applied);
+      }
+    };
+    // One pass at a time. Two that waited on the same cycle would drain the same files
+    // side by side, and each would trip over the ones the other had deleted.
+    let last = Promise.resolve();
     const pass = () => {
-      void (async () => {
-        // THE DRAIN WAITS FOR A READY STORE; the drafts wait in the outbox, where
-        // they are durable. This component is mounted above InitialSyncGate, so it
-        // is live through the whole first sync, and everything a drain hands on is
-        // inert until that finishes: `fetchPreviewsNow` returns at once
-        // (link-previews-provider), and by the time it would not, the outbox is empty
-        // and nothing offers the link again — at extraction mode `saves` that was
-        // a share with no page fetch, ever. The sync kick is declined too (the
-        // engine runs no cycle before the first sync is done — sync/engine.ts
-        // carries what happened when it did), and the draft's list is checked
-        // against a store that is still filling. `canDrain` is a dependency, so the
-        // pass that was skipped runs the moment the gate opens. (It also holds
-        // while the plan's first answer is in flight — see above.)
-        //
-        // "Not ready" is not only a first sync. The status starts at `checking`
-        // on EVERY launch, for as long as one read of the bookkeeping row takes,
-        // and the mount pass runs inside that window, closed over the
-        // `fetchPreviewsNow` of that first render. Draining there handed every share
-        // a cold start found — the usual way one is found — to an `fetchPreviewsNow`
-        // that returned at once.
-        //
-        // The Android handoff waits on the same line, for the same reason.
-        //
-        // The snapshot is NOT held back: its existence is what tells the sheet
-        // there is a session at all (share-store's loadShareTaxonomy).
-        //
-        // A draft from Safari can carry the page's read-mode copy. Whether it is
-        // kept is the account's call, made HERE at the drain: the plan
-        // (`keptCopies`, from the entitlement hook's last-known copy — or kept when
-        // there is no answer at all, above — read through a ref so a status change
-        // doesn't re-run the drain) and the synced save
-        // setting, read from the STORE now rather than a render's copy that answers
-        // the defaults until it loads (docs/link-extraction-keep.md, the
-        // read-at-the-save tripwire). A read that fails keeps nothing.
-        const keep =
-          canDrain && entitledRef.current ? await readModeOnSave() : { copy: false, images: false };
-        const applied = canDrain
-          ? [
-              ...(await drainShareOutbox({
-                keepReadMode: keep.copy,
-                keepReadModeImages: keep.images,
-              })),
-              ...takeShareHandoffs(),
-            ]
-          : [];
-        await refreshShareTaxonomy();
-        if (applied.length > 0) {
-          requestSync();
-          fetchPreviewsNow(applied);
-        }
-      })().catch(() => undefined);
+      last = last.then(run).catch(() => undefined);
     };
     pass();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') pass();
     });
-    return () => sub.remove();
-    // requestSync is identity-stable (sync-provider); fetchPreviewsNow changes only
+    return () => {
+      live = false;
+      sub.remove();
+    };
+    // requestSync and syncAndWait are identity-stable (sync-provider); fetchPreviewsNow changes only
     // when the session/store readiness or the extraction opt-in does, and a
     // re-run is harmless — the drain is idempotent, and an empty outbox or an
     // empty handoff is a no-op.
-  }, [canDrain, requestSync, fetchPreviewsNow]);
+  }, [canDrain, requestSync, syncAndWait, fetchPreviewsNow]);
 
   useEffect(() => {
     // Skip the initial render (nothing synced/edited yet — the mount pass above

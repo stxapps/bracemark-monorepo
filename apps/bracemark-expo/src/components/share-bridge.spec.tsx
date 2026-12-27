@@ -27,6 +27,8 @@ import { ShareBridge } from './share-bridge';
 let mockStoreStatus: StoreStatus = 'ready';
 const mockRequestSync = jest.fn();
 const mockExtractNow = jest.fn();
+const mockSyncAndWait = jest.fn<Promise<void>, []>();
+const mockHasQueuedShares = jest.fn<boolean, []>();
 const mockDrainShareOutbox = jest.fn<Promise<string[]>, [{ keepReadMode?: boolean }?]>();
 let mockKeptCopies = false;
 let mockPlanKnown = true;
@@ -37,6 +39,7 @@ const mockRefreshShareTaxonomy = jest.fn<Promise<void>, []>();
 
 jest.mock('@stxapps/expo-react', () => ({
   drainShareOutbox: (options?: { keepReadMode?: boolean }) => mockDrainShareOutbox(options),
+  hasQueuedShares: () => mockHasQueuedShares(),
   readSettingsGeneral: () => mockReadSettingsGeneral(),
   useEntitlements: () => ({
     entitlements: { keptCopies: mockKeptCopies },
@@ -50,6 +53,7 @@ jest.mock('@stxapps/expo-react', () => ({
     lastSyncAt: null,
     localWriteNonce: 0,
     requestSync: mockRequestSync,
+    syncAndWait: mockSyncAndWait,
   }),
   useLinkPreviews: () => ({ fetchPreviewsNow: mockExtractNow }),
 }));
@@ -80,6 +84,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockStoreStatus = 'ready';
   mockDrainShareOutbox.mockResolvedValue([DRAFT_PATH]);
+  mockHasQueuedShares.mockReturnValue(true);
+  mockSyncAndWait.mockResolvedValue(undefined);
   mockKeptCopies = false;
   mockPlanKnown = true;
   mockPlanFetching = false;
@@ -158,6 +164,81 @@ it('kicks nothing when the outbox was empty and nothing was handed off', async (
   expect(mockTakeShareHandoffs).toHaveBeenCalledTimes(1);
   expect(mockRequestSync).not.toHaveBeenCalled();
   expect(mockExtractNow).not.toHaveBeenCalled();
+});
+
+// The share extension uploads as it saves, so another device may have edited the link
+// before this app opens. The drain keeps a link that is already here, which only protects
+// that edit if the sync that brings it ran first. share-drain.spec.ts (expo-react) has the
+// drain's half, against the real store and engine.
+describe('the sync a drain runs behind', () => {
+  // A cycle the test ends itself.
+  function holdSync(): () => void {
+    let finish!: () => void;
+    mockSyncAndWait.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    return finish;
+  }
+
+  it('drains only once the sync has settled', async () => {
+    const finish = holdSync();
+    await render(<ShareBridge />);
+    await settle();
+    expect(mockSyncAndWait).toHaveBeenCalledTimes(1);
+    expect(mockDrainShareOutbox).not.toHaveBeenCalled();
+
+    finish();
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+    expect(mockExtractNow).toHaveBeenCalledWith([DRAFT_PATH]);
+  });
+
+  it('drains anyway when the sync runs past its deadline', async () => {
+    jest.useFakeTimers();
+    try {
+      holdSync();
+      await render(<ShareBridge />);
+      await act(() => jest.advanceTimersByTimeAsync(4_900));
+      expect(mockDrainShareOutbox).not.toHaveBeenCalled();
+      await act(() => jest.advanceTimersByTimeAsync(200));
+      expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('asks for no sync when nothing is waiting', async () => {
+    mockHasQueuedShares.mockReturnValue(false);
+    await render(<ShareBridge />);
+    await settle();
+    expect(mockSyncAndWait).not.toHaveBeenCalled();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs one pass at a time when the app returns during the wait', async () => {
+    const finish = holdSync();
+    await render(<ShareBridge />);
+    await foreground();
+    expect(mockSyncAndWait).toHaveBeenCalledTimes(1);
+
+    let landFirst!: (paths: string[]) => void;
+    mockDrainShareOutbox.mockReturnValueOnce(new Promise((resolve) => (landFirst = resolve)));
+    finish();
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(1);
+
+    landFirst([DRAFT_PATH]);
+    await settle();
+    expect(mockDrainShareOutbox).toHaveBeenCalledTimes(2);
+  });
+
+  it('drains nothing after a wait the bridge did not outlive', async () => {
+    const finish = holdSync();
+    const view = await render(<ShareBridge />);
+    await settle();
+    await view.unmount();
+    finish();
+    await settle();
+    expect(mockDrainShareOutbox).not.toHaveBeenCalled();
+  });
 });
 
 // A Safari share can carry the page's read-mode copy; whether it is kept is the

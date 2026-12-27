@@ -127,9 +127,10 @@ interface SyncContextValue {
   // grace window, so the refresh pill never lit for another device's rows
   // (e2e SYNC-REFRESH-PILL-*, docs/client-queries.md).
   syncNow: () => void;
-  // The same cycle again, for the one caller that WAITS on it: the sign-out
-  // flow, which pushes the pending queue before it asks about erasing it
-  // (docs/data-lifecycle.md, _the press, and the wait_). Settles when the cycle
+  // The same cycle again, for the callers that WAIT on it: the sign-out flow,
+  // which pushes the pending queue before it asks about erasing it
+  // (docs/data-lifecycle.md, _the press, and the wait_), and the share drain, which
+  // pulls before it looks (docs/share-sheet.md, _the drain never undoes an edit_). Settles when the cycle
   // has, and never rejects — how it went is on `bgSyncStatus` as for any other
   // cycle, and the caller re-reads the queue rather than trusting a verdict.
   // Resolves at once where no cycle can run (an expired session, no session).

@@ -179,6 +179,12 @@ export class File extends FileSystemNode {
     return decoder.decode(readFileBytes(this.uri));
   }
 
+  // The sync read the outbox drain uses (data/share-store.ts). Throws for a missing
+  // file, as the native one does.
+  textSync(): string {
+    return decoder.decode(readFileBytes(this.uri));
+  }
+
   copySync(destination: File | Directory): void {
     writeFileBytes(targetOf(this.uri, destination), readFileBytes(this.uri));
   }

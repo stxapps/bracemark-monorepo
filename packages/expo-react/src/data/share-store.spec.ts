@@ -31,7 +31,7 @@ import {
 } from '@stxapps/shared';
 
 import { runIncrementalSync } from '../sync/engine';
-import { writeLink } from './mutations';
+import { writeLink, writeList, writeTag } from './mutations';
 import { countLinks } from './queries';
 import { getSession, loadSharedSession } from './session-store';
 import {
@@ -40,6 +40,7 @@ import {
   clearShareData,
   drainShareOutbox,
   isAtLinkCap,
+  loadShareTaxonomy,
   parseShareDraft,
   parseShareTaxonomy,
   refreshShareTaxonomy,
@@ -1093,6 +1094,204 @@ describe('saveSharedDraft — the draft’s account', () => {
 // before a sign-out must not write the old account's snapshot back after the
 // wipe deleted it — the sheet would offer that account's lists again, and every
 // draft saved from it would be refused.
+// A RUN OF iOS SHARES with the app never opened between them. The snapshot is the main
+// app's to write, so what one sheet creates is only in its outbox draft until the next
+// drain. The next sheet has to offer it anyway, or the user types the name again and
+// gets a second tag (docs/share-sheet.md, _a run of shares_).
+describe('a run of iOS shares — what earlier drafts create', () => {
+  const upload = uploadShareDraft as jest.Mock;
+  const sharedSession = loadSharedSession as jest.Mock;
+  const api = mockApi();
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const root = (id: string, rank: string) => ({ id, name: id, depth: 0, rank });
+  const freshTag = { id: 'tag-new', name: 'fresh', rank: 'Zz' };
+  const freshList = { id: 'list-new', name: 'Trips', rank: 'Zz' };
+
+  function makeDraft(id: string, fields: Partial<ShareDraft> = {}): ShareDraft {
+    return {
+      id,
+      owner: 'alice',
+      url: `https://example.com/${id}`,
+      listId: MY_LIST_ID,
+      tagIds: [],
+      newTags: [],
+      newLists: [],
+      sharedAt: 1_700_000_000_000,
+      ...fields,
+    };
+  }
+
+  function seedOutbox(draft: ShareDraft): void {
+    mockDirs.add('group/share/outbox');
+    mockFiles.set(`group/share/outbox/${draft.id}.json`, JSON.stringify(draft));
+  }
+
+  const queued = (id: string) =>
+    parseShareDraft(mockFiles.get(`group/share/outbox/${id}.json`) ?? '');
+
+  // The first share of the run: it created both a tag and a list.
+  const first = makeDraft('link-1', {
+    listId: freshList.id,
+    tagIds: [freshTag.id],
+    newTags: [freshTag],
+    newLists: [freshList],
+  });
+
+  beforeEach(() => {
+    mockFiles.clear();
+    mockDirs.clear();
+    upload.mockClear();
+    sharedSession.mockReset().mockResolvedValue(null);
+    (writeLink as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (writeList as jest.Mock).mockClear();
+    (writeTag as jest.Mock).mockClear();
+    seedSnapshot('alice', {
+      lists: [root(MY_LIST_ID, 'a0'), { ...root('child', 'a0'), depth: 1 }, root('later', 'a5')],
+      tags: [{ id: 'tag-old', name: 'old', rank: 'a0' }],
+    });
+  });
+
+  it('offers a waiting draft’s tag and list, where their ranks put them', async () => {
+    seedOutbox(first);
+    // Between two roots: it must not split a root from its own children.
+    seedOutbox(makeDraft('link-2', { newLists: [{ id: 'mid', name: 'Mid', rank: 'a3' }] }));
+
+    const { tags, lists } = await loadShareTaxonomy();
+
+    expect(tags).toEqual([freshTag, { id: 'tag-old', name: 'old', rank: 'a0' }]);
+    expect(lists.map(({ id, depth }) => [id, depth])).toEqual([
+      ['list-new', 0],
+      [MY_LIST_ID, 0],
+      ['child', 1],
+      ['mid', 0],
+      ['later', 0],
+    ]);
+  });
+
+  it('takes the snapshot’s row over a draft’s for an entity the app already holds', async () => {
+    // The upload can bring the tag back through a pull before the drain, and the app can
+    // have renamed it since. One row, with the app's name.
+    seedOutbox(first);
+    seedSnapshot('alice', { tags: [{ ...freshTag, name: 'renamed' }] });
+
+    expect((await loadShareTaxonomy()).tags).toEqual([{ ...freshTag, name: 'renamed' }]);
+  });
+
+  it('offers one row for an entity two waiting drafts carry', async () => {
+    seedOutbox(first);
+    seedOutbox(makeDraft('link-2', { tagIds: [freshTag.id], newTags: [freshTag] }));
+
+    expect((await loadShareTaxonomy()).tags.map((tag) => tag.id)).toEqual(['tag-new', 'tag-old']);
+  });
+
+  it('offers nothing from another account’s draft, and survives one it cannot read', async () => {
+    seedOutbox({ ...first, owner: 'bob' });
+    mockFiles.set('group/share/outbox/broken.json', '{ not json');
+
+    const taxonomy = await loadShareTaxonomy();
+
+    expect(taxonomy.tags.map((tag) => tag.id)).toEqual(['tag-old']);
+    expect(taxonomy.lists.map((list) => list.id)).toEqual([MY_LIST_ID, 'child', 'later']);
+    // Reading never moves or deletes a draft: that is the drain's.
+    expect(mockFiles.has('group/share/outbox/broken.json')).toBe(true);
+  });
+
+  it('reads as signed out with no snapshot, whatever is waiting', async () => {
+    seedOutbox(first);
+    mockFiles.delete('group/share/taxonomy.json');
+
+    expect(await loadShareTaxonomy()).toMatchObject({ owner: null, lists: [], tags: [] });
+  });
+
+  it('saves a draft that carries the waiting entities it uses, and uploads the same one', async () => {
+    seedOutbox(first);
+    sharedSession.mockResolvedValue({
+      username: 'alice',
+      encryptionKey: new Uint8Array(32),
+      state: 'active',
+      generation: 'g1',
+    });
+
+    const second = makeDraft('link-2', {
+      listId: freshList.id,
+      tagIds: ['tag-old', freshTag.id, 'tag-2'],
+      newTags: [{ id: 'tag-2', name: 'two', rank: 'Zy' }],
+    });
+    expect(await saveSharedDraft(second, api)).toBe('queued');
+    await settle();
+
+    const written = queued('link-2');
+    expect(written?.newLists).toEqual([freshList]);
+    // Its own tag and the waiting one; `tag-old` is the store's, so nothing carries it.
+    expect(written?.newTags.map((tag) => tag.id).sort()).toEqual(['tag-2', 'tag-new']);
+    expect(written?.tagIds).toEqual(second.tagIds);
+    expect(upload).toHaveBeenCalledWith(expect.anything(), written);
+  });
+
+  it('carries nothing a draft does not use', async () => {
+    seedOutbox(first);
+    const plain = makeDraft('link-2', { tagIds: ['tag-old'] });
+
+    await saveSharedDraft(plain, api);
+
+    expect(queued('link-2')).toEqual(plain);
+  });
+
+  // The outbox is listed by file name, a random id, so a later share can be drained first.
+  // A link whose list does not exist yet falls back to My List, for good.
+  it('lands a later share in the waiting list even when it is drained first', async () => {
+    seedOutbox(first);
+    await saveSharedDraft(makeDraft('link-2', { listId: freshList.id }), api);
+    const later = mockFiles.get('group/share/outbox/link-2.json') ?? '';
+    mockFiles.delete('group/share/outbox/link-1.json');
+    mockFiles.delete('group/share/outbox/link-2.json');
+    mockFiles.set('group/share/outbox/link-2.json', later);
+    seedOutbox(first);
+
+    await drainShareOutbox();
+
+    const landed = (writeLink as jest.Mock).mock.calls.map(([, link]) => [link.path, link.listId]);
+    expect(landed).toEqual([
+      ['links/link-2.enc', freshList.id],
+      ['links/link-1.enc', freshList.id],
+    ]);
+  });
+});
+
+// The links list sorts by these dates (newest `updatedAt` first by default), and a drain
+// lands a whole run of shares at once, in file-name order. Dated by the drain, the run
+// showed up in that order, above links edited after it was shared.
+it('dates a drained link by when it was shared, not by the drain', async () => {
+  mockFiles.clear();
+  mockDirs.clear();
+  mockDirs.add('group/share/outbox');
+  const write = jest.mocked(writeLink);
+  write.mockReset().mockResolvedValue(undefined);
+  const sharedAt = { 'link-a': 1_700_000_009_000, 'link-b': 1_700_000_001_000 };
+  for (const [id, at] of Object.entries(sharedAt)) {
+    const draft: ShareDraft = {
+      id,
+      owner: 'alice',
+      url: `https://example.com/${id}`,
+      listId: MY_LIST_ID,
+      tagIds: [],
+      newTags: [],
+      newLists: [],
+      sharedAt: at,
+    };
+    mockFiles.set(`group/share/outbox/${id}.json`, JSON.stringify(draft));
+  }
+
+  await drainShareOutbox();
+
+  // The write edge stamps `updatedAt` itself, from the time it is given.
+  expect(write.mock.calls.map(([, link, , at]) => [link.path, link.createdAt, at])).toEqual([
+    ['links/link-a.enc', sharedAt['link-a'], sharedAt['link-a']],
+    ['links/link-b.enc', sharedAt['link-b'], sharedAt['link-b']],
+  ]);
+});
+
 describe('refreshShareTaxonomy', () => {
   const currentSession = getSession as jest.Mock;
   const { readLists } = jest.requireMock<typeof import('./queries')>('./queries');

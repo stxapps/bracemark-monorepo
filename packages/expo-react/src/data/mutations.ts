@@ -302,13 +302,15 @@ export async function bulkWriteLinks(username: string, edits: LinkEdit[]): Promi
 
 // Apply a patch to a link and write it — create (new `links/{id}.enc`) or edit.
 // Same body as web's writeLink: stamps `updatedAt` now (and `createdAt` on
-// first write), validates against `linkSchema` before the write.
+// first write), validates against `linkSchema` before the write. `now` is a parameter
+// for one caller, a shared link landing after the fact, whose time is when it was
+// shared (share-store's applyShareDraft).
 export async function writeLink(
   username: string,
   link: WithPath<Link>,
   patch: LinkPatch,
+  now: number = Date.now(),
 ): Promise<void> {
-  const now = Date.now();
   const next: WithPath<Link> = {
     // `toLinkItem` first — web mutations.ts's rule: a caller's row snapshot is a
     // `LinkView`, and its joined display fields must not enter the blob.

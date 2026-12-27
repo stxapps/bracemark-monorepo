@@ -54,7 +54,7 @@ from it:
 
 |                          | Android (same process)                               | iOS (separate process)                                                                                                      |
 | ------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| taxonomy for the pickers | read live from sqlite                                | **snapshot** JSON in the App Group container                                                                                |
+| taxonomy for the pickers | read live from sqlite                                | **snapshot** JSON in the App Group container, plus what waiting drafts create                                               |
 | saving the link          | the real write edge (mutations → items + pending op) | **outbox** JSON file in the App Group container                                                                             |
 | sync after Save          | inline `runIncrementalSync` (process is alive)       | best-effort upload from the extension + main app drains outbox on next launch/foreground                                    |
 | page fetch after Save    | a **handoff** marker the main app collects           | the outbox drain returns the link it landed                                                                                 |
@@ -819,9 +819,9 @@ so a throw between them plus a freshly minted id would file the page twice. Any
 path can retry (drain crash between item write and file delete, upload + later
 drain, the user tapping Save again) and converge on the same entities
 instead of duplicating or shuffling — the drain applies the draft's ranks
-verbatim, so it re-writes byte-identical taxonomy entities to what the
-extension may already have uploaded. Same reason the drain is a plain
-re-`writeLink`: last write wins on identical content.
+verbatim, so an entity it has to write matches what the extension may already have
+uploaded. A link that is already in the store is the exception to re-writing: the
+drain leaves it as it is (_the drain never undoes an edit_).
 
 Minting a rank against the sheet's taxonomy (live on Android, a possibly-stale
 snapshot on iOS) is safe because an equal-key **tie is an anticipated,
@@ -841,6 +841,79 @@ boundary like any other malformed input — for the snapshot that means reading 
 signed-out, which points the user at the app, and the app rewrites it
 (`refreshShareTaxonomy`). Both pickers mint at **index 0** (the create-position
 rule — [editors.md](./editors.md)), against the head of the group.
+
+### a run of shares — the snapshot plus what's waiting
+
+Only the main app writes the snapshot, so a tag or list created in one iOS sheet
+wasn't in the next one until the app had run. Typing the name again minted a
+second tag with a second id, and nothing merges those: two tags with one name is
+allowed. Uploading sooner doesn't help, because the sheet never reads the server.
+(Found 2026-12-27. Android reads sqlite live and never had it.)
+
+- **The sheet reads the snapshot plus the outbox.** `loadShareTaxonomy` adds the
+  `newLists` and `newTags` of this account's waiting drafts, each at its rank. The
+  snapshot's row wins for an id both have. It only reads: an unreadable or
+  other-account file is skipped and left to the drain.
+- ⚠ **A draft carries every waiting list and tag it uses**, not only the ones its
+  own sheet created, with the same id and rank (`withUsedWaitingEntities`, at
+  Save). The outbox drains in file-name order, and the names are random ids, so a
+  later share can land first. Without its list, that link falls back to My List
+  for good. It also keeps the upload whole when the earlier draft's failed.
+
+Not chosen: the extension writing the snapshot (two processes writing one file in
+place, and the app's next rewrite, from a store that hasn't drained yet, would
+drop the addition), and fetching the taxonomy in the sheet (slow, nothing
+offline, and memory the extension doesn't have).
+
+What it leaves open:
+
+- **A sheet opened in the moment between the drain and the snapshot's rewrite**
+  can miss the entity: the draft is gone and the snapshot is still the old one.
+  The next sheet has it.
+- **A rename made on another device before the app drains can be undone** by a
+  later share's upload, which sends the entity under the name it was created
+  with. The drain itself syncs first (_the drain never undoes an edit_).
+- **The link cap still counts from the snapshot alone** (_the plan's link cap_).
+
+### a link is dated by its share
+
+A shared link's `createdAt` and `updatedAt` are the draft's `sharedAt`, the moment
+Save was tapped, in both the drain and the share extension's upload. The links list
+sorts by those dates (newest `updatedAt` first by default). Until 2026-12-27 the
+drain stamped its own time, so a run of shares showed up in the outbox's
+file-name order, which is random, above links edited since. Both dates have to
+move: `createdAt` alone changes nothing on the default sort. Sync is unaffected,
+because it orders writes by the server's stamp and never by these
+([local-first-sync.md](./local-first-sync.md)). New lists and tags keep the
+writer's time; they sort by `rank`.
+
+### the drain never undoes an edit
+
+The share extension uploads as it saves, so a shared link can be edited on another
+device before this app opens. ⚠ Sync keeps a queued local write over the server's copy
+([local-first-sync.md](./local-first-sync.md), _conflict policy_), so a drain that writes
+the draft again undoes that edit, and nothing reports it. Until 2026-12-27 it did: a
+share moved to Archive on the web went back to My List, and lost any title typed there,
+when the phone was next opened. It takes both halves to prevent:
+
+- **`ShareBridge` syncs before it drains**, when `hasQueuedShares()` says a draft is
+  waiting, so the edit is in the store by the time the drain looks. It waits at most
+  5 seconds, and a failed cycle doesn't stop it: a share made offline still has to show up.
+- **`drainShareOutbox` leaves a link alone that is already in the store**, and doesn't
+  replace a title its extraction already has. One repair remains: a link still in the
+  draft's list when that list is gone moves to My List, because the upload can't check
+  lists. Android's Save still overwrites, since a link already there is the same sheet's
+  failed attempt.
+
+`share-drain.spec.ts` runs the drain against the real store and engine;
+`share-bridge.spec.tsx` covers the order and the deadline.
+
+What it leaves open:
+
+- **A sync that fails or passes the deadline** drains without the edit, as before.
+- **A link permanently deleted on another device before this app opens comes back.** The
+  pull has no row to delete, so the drain sees a link that never arrived. Moving it to
+  Trash is an edit, and is kept.
 
 ### the drain never destroys what it couldn't read
 
@@ -1716,8 +1789,8 @@ xcodebuild` for `generic/platform=iOS`, installed with Xcode 27's
   the first root list for a list and before the first tag for a tag, matching
   web's create-at-index-0; several new tags chain off each other, so they
   stack newest-first), so the upload can push complete entities and
-  the drain re-writes the identical ones (see _the draft is idempotent_,
-  above). Both pickers draw a pending entity where that rank will put it — the
+  the drain writes the identical ones if they aren't here yet (see _the draft is
+  idempotent_, above). Both pickers draw a pending entity where that rank will put it — the
   top rows, above the snapshot's — so the sheet shows the order the app will
   after Save. A new list exists only as the share's destination: creating selects
   it, and selecting another list discards the pending create.
@@ -1843,7 +1916,8 @@ component mounted inside `<LinkPreviewsProvider>` — and so inside `<SyncProvid
 the app-side pump for both App Group artifacts:
 
 - **inbound**: `drainShareOutbox()` on mount and on every return to foreground
-  — **once the store is ready**, below;
+  — **once the store is ready**, below, and behind a sync when a draft is waiting
+  (_the drain never undoes an edit_);
   a drain that landed drafts calls `requestSync()` so the pending ops push
   immediately and the read edge shows the user their own share without a
   refresh pill, and hands the landed links to `fetchPreviewsNow` — a share is a save
@@ -1948,8 +2022,8 @@ Keeping the outbox even when the upload "works" is what makes the share
 outbox is always the thing the main app drains on next open (local write +
 upload) as the fallback. It's safe to have both fire because the design is
 **idempotent by id** (minted in the sheet): extension uploads → main app later
-drains the same outbox item → re-uploads under the same id → last-write-wins,
-no duplicate.
+syncs, then drains the same outbox item → finds the link already there and keeps it,
+or writes and uploads it under the same id → no duplicate.
 
 **What the upload actually buys — and what it doesn't.** For the _sharing
 device itself_ it buys nothing the next-open drain wouldn't: the phone

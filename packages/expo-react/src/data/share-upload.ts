@@ -19,9 +19,9 @@
 // sort — share-store's header). That's the point of the upload: another device
 // sees the link IN its new list WITH its new tag chips without waiting for the
 // phone app to be reopened. Rank is required on the draft, so there is no
-// partial-entity case to handle here. The drain later re-writes the same
-// entities with the same ranks (applyShareDraft uses the draft verbatim), so
-// LWW converges byte-stable.
+// partial-entity case to handle here. The drain later keeps what it finds already
+// synced, and writes whatever this didn't deliver with the same ids and ranks
+// (applyShareDraft).
 
 import { encryptEntity } from '@stxapps/expo-crypto';
 import {
@@ -64,8 +64,8 @@ export interface DraftEntity {
 
 // Build the uploadable entities from a draft — the extension-side twin of
 // share-store's applyShareDraft, minus everything that needs the store (the
-// deleted-list fallback: an uploaded `listId` that no longer exists converges
-// when the drain re-writes the link). Pure, so it's spec-able; `now` is injected
+// deleted-list fallback: an uploaded `listId` that no longer exists is
+// moved to the inbox when the app drains the draft). Pure, so it's spec-able; `now` is injected
 // for the same reason. New lists/tags carry a sheet-minted rank (header) and
 // `parentId` pinned null, the editors' top-level-only create. Taxonomy entities
 // go first so the batch commits referenced-before-referencing. The share-payload
@@ -108,8 +108,9 @@ export function buildDraftEntities(draft: ShareDraft, now: number): DraftEntity[
     url: draft.url,
     listId: draft.listId,
     tagIds: draft.tagIds,
-    createdAt: now,
-    updatedAt: now,
+    // The drain's dates, so both write the same link (share-store's applyShareDraft).
+    createdAt: draft.sharedAt,
+    updatedAt: draft.sharedAt,
   };
   if (!linkSchema.safeParse(link).success) {
     throw new Error(`buildDraftEntities: invalid link ${draft.id}`);
