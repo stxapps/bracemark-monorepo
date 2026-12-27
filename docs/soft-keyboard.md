@@ -653,9 +653,9 @@ edge and none of it cares how wide the panel is. The iPad (A16) simulator, iOS
   be put into those modes from a script (no assistive access for its menu, and a
   relaunch with Connect Hardware Keyboard on still showed the full keyboard), so
   the bullet above rests on keyboard-controller's source, not on a capture. A
-  NARROW window on an iPad (Slide Over, a narrow Split View) still gets the
-  sheet and so still inherits that error. Answering it there needs an overlap
-  computed from the frame's origin, which keyboard-controller does not report.
+  NARROW window on an iPad still gets the sheet, so a floating or split keyboard
+  can still misplace it there. A docked one no longer does (_a window that ends
+  above the screen_, below).
 - **Unexplained: a picker that vanished as its search field took focus.** It was
   seen by hand with Connect Hardware Keyboard on: open List or Tags from the
   panel, tap the picker's search, watch the keyboard start up and the picker
@@ -670,6 +670,75 @@ edge and none of it cares how wide the panel is. The iPad (A16) simulator, iOS
   trigger scrolled under the pinned footer, so a tap at its coordinates landed
   on the panel's chrome, whose `Keyboard.dismiss` drops the keyboard and opens
   nothing. That looks like a dialog opening and closing, and it is not one.
+
+### a window that ends above the screen
+
+⚠ **In an iPad window, the keyboard's height is not how much of the window it
+covers.** The keyboard's frame ends at the SCREEN's bottom edge, and in Windowed
+Apps or Stage Manager the window can end above it. keyboard-controller 1.22.7
+reports the frame's height on iOS, so everything that lifted by it lifted too
+far, by the part of the keyboard below the window. Nothing reports this: every
+phone and every full-screen iPad has the two numbers equal.
+
+Found by the owner and measured on the iPad (A16) simulator, iOS 27.2, on its
+side in Windowed Apps, 2026-12-27:
+
+| the window        | the keyboard | its top in the window | covers | the library says |
+| ----------------- | ------------ | --------------------- | ------ | ---------------- |
+| 375 × 665 at y 32 | 422 tall     | 366                   | 299    | 422              |
+
+"Move to" stopped 123pt too high with its list squeezed to one row. Every dialog
+and sheet with a field shares its avoider, edit link's included.
+
+**The fix is `lib/window-keyboard.ts`**, used by the capped avoider (so by
+`Dialog` and `Sheet`) and by the sheet's bottom inset:
+
+- **The number comes from react-native's own `Keyboard` events.**
+  `RCTKeyboardObserver` converts the frame to the key window's coordinates, so
+  `endCoordinates.screenY` is the keyboard's top edge in the WINDOW, and the
+  covered part is `window height − screenY`. (In the share extension the same
+  event is all zeros, above, so none of this applies there.)
+- **`progress` is rescaled too.** The library's per-frame positions are already
+  measured in the window, on iOS 26 and later through `keyboardLayoutGuide`, but
+  its `progress` divides them by the keyboard's full height. Unscaled, the lift
+  would climb to 299/422 of the way and jump at the end. A recording of the edit
+  sheet showed it on the keyboard's edge throughout, with no jump.
+- **Only while the window is smaller than the screen.** Otherwise the library's
+  number is used as it is, so a rotation of a full-screen iPad keeps the
+  behaviour `WINDOW-ROTATE-IOS-001` holds.
+
+Driven: "Move to" and edit link (Title, then Note) in that window, and "Move to"
+in Full Screen Apps on its side. In both modes the dialog rests 8pt above the
+keys.
+
+⚠ **`KeyboardAwareScrollView` still has the bug**: the auth screens, settings and
+the lock pane read the library's height directly. Focusing a first field only
+scrolls further than it needs to. Moving to another field with the keyboard up
+scrolls by the full error, which puts the field's bottom edge at `window height −
+keyboard height − 16`. Driven on the same simulator, 2026-12-27, in the smallest
+window a drag on the grip would give (485pt tall, so that edge is at 47):
+
+- **Change password**: from Current password to New password, the focused field
+  went out of sight behind the settings topbar.
+- **Sign in**: from Username to Password, the field stopped at the top of the
+  window, partly under the window controls, still visible. There is no topbar.
+
+In the 665pt window the first focus kept its field in view; the move between
+fields was not driven there. Left for the library's own fix.
+
+**Lowering `bottomOffset` by the error was tried and dropped** (2026-12-27). A
+wrapper did it once the keyboard was up, because the library starts scrolling
+before react-native's event has brought the number. New password then stayed in
+view after Current password. But a changed `bottomOffset` makes the library
+scroll to the field again from where it started: focusing New password first, the
+form snapped back about 120pt as the keyboard settled, the field dropped behind
+the keys, and it slid up again. Without the wrapper that first focus is smooth.
+
+**Upstream fixed it at the source** on 2026-12-19
+([#1841](https://github.com/kirillzyusko/react-native-keyboard-controller/pull/1841)),
+after 1.25.1, the latest release on 2026-12-27. That covers the scroll views as
+well, and with it `window-keyboard.ts` changes nothing and can go
+([dependency-upgrades.md](./dependency-upgrades.md), _at every Expo SDK bump_).
 
 ## dismissal — how the user gets it back off
 

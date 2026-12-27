@@ -86,7 +86,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { BackHandler, Keyboard, View } from 'react-native';
+import { BackHandler, Keyboard, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, {
@@ -107,6 +107,7 @@ import { useAppCovered } from '../../contexts/app-cover';
 import type { FocusedFieldReveal } from '../../lib/use-focused-field-reveal';
 import { cn } from '../../lib/utils';
 import { useWideWindow } from '../../lib/window-class';
+import { keyboardCover, useKeyboardTop } from '../../lib/window-keyboard';
 import { Button } from './button';
 import { Icon } from './icon';
 import { KeyboardAvoidingView } from './keyboard-avoiding-view';
@@ -310,6 +311,8 @@ export function Sheet({
 
   const insets = useSafeAreaInsets();
   const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+  const { height: windowHeight } = useWindowDimensions();
+  const keyboardTop = useKeyboardTop();
   // Live, so a rotation or a Split View drag across 768 re-shapes an open sheet
   // — the tree is the same in both, so nothing in it is lost.
   const wide = useWideWindow();
@@ -342,7 +345,14 @@ export function Sheet({
   // screen and contains the home indicator, so the inset on top of the
   // avoider's full lift is ~34pt of empty background between the footer and the
   // keys (the share sheet's formula, docs/share-sheet.md). The sheet pays it
-  // inside its own fill, the card as the gutter beneath it.
+  // inside its own fill, the card as the gutter beneath it. Off the part of the
+  // keyboard that covers the window, not its height: an iPad window can end above
+  // the keyboard, and then it keeps its inset (lib/window-keyboard.ts).
+  const bottomInset = () => {
+    'worklet';
+    const cover = keyboardCover(-keyboardHeight.get(), windowHeight, keyboardTop.get());
+    return Math.max(insets.bottom - cover, 0);
+  };
   // A downward drag on the header, the narrow shape's swipe-to-dismiss (the
   // header's gesture, below). Added to the arrival's translate in POINTS — the
   // arrival is a percentage of the panel's own height, the drag follows the
@@ -352,7 +362,7 @@ export function Sheet({
     wide
       ? { opacity: enter.get() }
       : {
-          paddingBottom: Math.max(insets.bottom + keyboardHeight.get(), 0),
+          paddingBottom: bottomInset(),
           transform: [{ translateY: `${(1 - enter.get()) * 100}%` }, { translateY: drag.get() }],
         },
   );
@@ -385,7 +395,7 @@ export function Sheet({
       drag.set(withSpring(0, { duration: SHEET_MS, dampingRatio: 1 }));
     });
   const gutterStyle = useAnimatedStyle(() => ({
-    paddingBottom: wide ? Math.max(insets.bottom + keyboardHeight.get(), 0) + 8 : 0,
+    paddingBottom: wide ? bottomInset() + 8 : 0,
   }));
 
   // The dim's own value, driven once at the arrival like `enter`. NOT a

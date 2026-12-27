@@ -233,6 +233,14 @@ changelog first; this is what it won't tell you.
   the contract runs).
 - **React Native flags we wait on**: `preventShadowTreeCommitExhaustion`, still
   off in 0.88 ([editors.md](./editors.md), the drag layer's one-frame flash).
+- **react-native-keyboard-controller past 1.25.1**: check that it has
+  [#1841](https://github.com/kirillzyusko/react-native-keyboard-controller/pull/1841),
+  the height of the part of the keyboard that covers an iPad window. Then
+  `lib/window-keyboard.ts` can go, and the `KeyboardAwareScrollView` screens are
+  right in a window too ([soft-keyboard.md](./soft-keyboard.md), _a window that
+  ends above the screen_). Its fix is Swift, so it needs a native build. The pin moves with
+  Expo, not ahead of it, so this may take more than one SDK: on 2026-12-27 SDK 58
+  pinned 1.22.7 and the SDK 59 preview (59.0.7) 1.25.0, neither with the fix.
 - **The e2e slice the bump moved**, on both platforms. Maestro's own behaviour
   can move with the SDK: on 58 its `hideKeyboard` started refocusing the field
   under it ([e2e.md](./e2e.md)).

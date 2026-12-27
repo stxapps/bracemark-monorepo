@@ -7,8 +7,11 @@ import {
 } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
+import { coverProgress, keyboardCover, useKeyboardTop } from '../../lib/window-keyboard';
+
 // keyboard-controller's `KeyboardAvoidingView`, `behavior="padding"` only, with
-// ONE change: the overlap it pads by is capped at the keyboard's own height.
+// TWO changes: the overlap it pads by is capped at the keyboard's own height,
+// and in an iPad window that height is only the part that covers the window.
 // ui/sheet.tsx and ui/dialog.tsx are the callers, and the reasons they want
 // this library's avoider rather than react-native's are theirs; this file is
 // only about why it is a copy.
@@ -31,6 +34,12 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 //
 // No box can be overlapped by more than the keyboard is tall, so the cap only
 // bites while the two inputs disagree, and then it pads by the right number.
+//
+// The second change is lib/window-keyboard.ts's: `keyboardHeight` above is the
+// keyboard's whole height, and an iPad window can end above the screen's bottom
+// edge, so the keyboard covers less of it than that. Null on every full-screen
+// window, where both expressions below are the library's.
+//
 // Everything else is the library's: the lift scales with the keyboard's
 // per-frame `progress`, and `heightWhenOpened` is the height at the last open,
 // so a closing keyboard keeps its scale.
@@ -55,6 +64,7 @@ export function KeyboardAvoidingView({
   const frame = useSharedValue<LayoutRectangle | null>(null);
   const progress = useSharedValue(0);
   const heightWhenOpened = useSharedValue(0);
+  const keyboardTop = useKeyboardTop();
 
   // Mounted under a keyboard that is already up (a dialog opened from a focused
   // field): start from where it is, as the library does.
@@ -91,9 +101,14 @@ export function KeyboardAvoidingView({
     if (!enabled) return {};
     const box = frame.get();
     if (box === null) return { paddingBottom: 0 };
-    const lift = heightWhenOpened.get() + keyboardVerticalOffset;
+    const height = heightWhenOpened.get();
+    const cover = keyboardCover(height, screenHeight, keyboardTop.get());
+    const lift = cover + keyboardVerticalOffset;
     const overlap = box.y + box.height - (screenHeight - lift);
-    return { paddingBottom: progress.get() * Math.min(Math.max(overlap, 0), lift) };
+    return {
+      paddingBottom:
+        coverProgress(progress.get(), height, cover) * Math.min(Math.max(overlap, 0), lift),
+    };
   });
 
   return (

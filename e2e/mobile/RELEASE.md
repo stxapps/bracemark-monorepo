@@ -590,7 +590,12 @@ drawers; on its side, widen it past 768 for the docked rails.
    Hide the rail: the topbar's Show button does too, and opens the rail.
 3. **Stage Manager**, a small window: step 1 again. Then maximise it: no
    controls, and every bar back where it is full screen.
-4. **Full Screen Apps, and back.** Every one of those bars is where it was
+4. **The keyboard**, on its side, in a narrow window that ends above the screen's
+   bottom edge. A link's ⋯ → Move to, and press its search: the dialog rests just
+   above the keys, with several lists showing. ⋯ → Edit, and press Title, then
+   Note: Cancel and Save rest on the keys (docs/soft-keyboard.md, _a window that
+   ends above the screen_).
+5. **Full Screen Apps, and back.** Every one of those bars is where it was
    before this check, with no space at the left, both ways round. Then
    **restart the device** and check again. iOS 26.5 went on reporting the
    controls after the switch back until a restart; the app ignores that for a
@@ -599,6 +604,6 @@ drawers; on its side, widen it past 768 for the docked rails.
 
 **Pass:** nothing under the controls, and every press lands. **Fail:** a glyph,
 the lockup or a title under the controls, or a press on a glyph that expands the
-controls instead.
+controls instead, or a gap between a dialog or sheet and the keys.
 
 Leave the device in Full Screen Apps, upright, or the next wide run is refused.

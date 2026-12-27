@@ -166,6 +166,13 @@ So the SDK 58 corner is right where it was checked, and the rest of the case is
 still by hand before a release: on an iPad, or on this simulator with the
 pointer.
 
+### the keyboard in a window
+
+⚠ The keyboard covers less of a window than its own height when the window ends
+above the screen's bottom edge, and keyboard-controller reports the height. The
+dialogs and sheets correct for it: [soft-keyboard.md](./soft-keyboard.md), _a
+window that ends above the screen_.
+
 ### open questions
 
 1. **A real iPad.** Everything above is the simulator. Run `WINDOW-CONTROLS-IOS-001`
@@ -235,7 +242,14 @@ Notes for whoever repeats these measurements:
   do not `tapOn` an `id`. Judge a press by a pixel instead: the drawer's grey
   scrim (127) in the list's empty area, or the expanded controls' green button.
 - `tapOn: point:` takes the screen's coordinates in its current orientation.
-  Screenshots from `simctl io` stay upright whichever way the device is turned.
+  On iOS 26.5, screenshots from `simctl io` stayed upright whichever way the
+  device was turned.
+- **On its side it can be driven (Maestro 2.14.0, iOS 27.2, 2026-12-27)**, with
+  no Accessibility grant: `setOrientation: LANDSCAPE_LEFT`, then `tapOn: point:`
+  in the turned screen's points. Every tap landed, unlike the 2026-12-16 run
+  above. Switched to Windowed Apps upright and then turned, the app got a
+  375 × 665 window at (105, 32). `simctl io` screenshots came out turned as well,
+  2360 × 1640; Maestro's own `takeScreenshot` stayed upright.
 - **Leave the simulator in Full Screen Apps and upright afterwards**, or the
   next wide run is refused, and **restart it** to clear the stale corner (_the
   fix_, above).
