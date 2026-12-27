@@ -248,7 +248,7 @@ export default function Page() {
             before it ships. The second bullet says that half too, so nobody
             reads "will not change this page" as wider than it is.
 
-            23 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 22
+            27 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 26
             January 2027. It is a change to WHAT WE COLLECT: `users` holds a
             second public key and the date it was stored (docs/account.md, _the
             hybrid proof_). "Can now have", and "one or two" under _Your
@@ -269,7 +269,7 @@ export default function Page() {
             why). If it goes live on a later day, move the heading, the date
             above and PRIVACY_UPDATED to that day.
             */}
-        <h2>What changed on 23 December 2026</h2>
+        <h2>What changed on 27 December 2026</h2>
         <ul>
           <li>
             Your account can now have a second public key. The apps used to sign you in with one key
