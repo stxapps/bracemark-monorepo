@@ -149,109 +149,36 @@ export default function Page() {
           applies to you. The last few sections say what each of those adds.
         </p>
 
-        {/* THE NOTICE _Changes to this policy_ PROMISES: what changed, dated,
-            for at least 30 days. This one went up with the 29 October 2026
-            version and may come out on or after 28 November 2026; the next
-            change that affects what we collect, how we use it, or who receives
-            it puts its own here. Each entry says what is different for the
-            reader, and one is a correction rather than a change — Paddle's
-            dashboard always showed us a web buyer's name and email address,
-            and the policy said so only now.
+        {/* THE NOTICE _Changes to this policy_ PROMISES: what changed, dated, for
+            at least 30 days, newest first. A change that affects what we collect,
+            how we use it, or who receives it puts its entry here, and each entry
+            says what is different for the reader. Thirty days is the floor:
+            take out the entries past it when a new one is published, after
+            checking that the body says everything they said. Git has the old
+            ones.
 
-            4 NOVEMBER 2026 WENT UP BESIDE IT, newest first, and may come out on
-            or after 4 December 2026. It is a change, not a correction: the
-            signup cap's counter is the first copy of anything from the request
-            data that we keep ourselves (_Technical and security data_ says what
-            it is and why the wording stays at its kind; _How long we keep it_
-            gives its retention). Per _Changes to this policy_, production counts
-            and observes from day one, and refusing is a later switch (bracemark-api
-            services/signup-cap.ts). So the bullet says we count, and that we
-            may cap.
+            ONE ENTRY PER PUBLISHED VERSION, DATED THE DAY IT WAS PUBLISHED, not
+            one per day it was written: a reader can only compare this version
+            with the last one that was live. The date at the top
+            (PRIVACY_UPDATED, lib/site.ts) is the publish date for the same
+            reason: a notice is not in force before it can be read. And deploy
+            bracemark-site BEFORE whatever does the new thing.
 
-            20 NOVEMBER 2026 WENT UP ABOVE THEM, newest first, and may come out
-            on or after 20 December 2026. ONE ENTRY, DATED THE DAY IT WAS
-            PUBLISHED, NOT ONE PER DAY IT WAS WRITTEN. The changes in it were
-            drafted between 8 and 13 November and went live together; a reader
-            could only ever compare this version with the 4 November one, so the
-            entry describes that difference. Five entries dated by drafting day
-            would have backdated the page and described steps nobody saw — one
-            of them a read mode that "used to come with" server previews, which
-            never shipped that way. The date at the top (PRIVACY_UPDATED,
-            lib/site.ts) is the publish date for the same reason: a notice is
-            not in force before it can be read. What each bullet rests on:
+            A NEW PLATFORM OR STORE IS NOT A CHANGE; A NEW APP THAT BEHAVES
+            DIFFERENTLY IS. This page and /terms name platforms and stores by
+            kind, so one more of either needs no edit ("publish" in the scope
+            line includes a download from our own site, not only a store). But
+            the paragraphs that say what an app does (how the mobile apps fetch
+            pages, what the browser extension may read) are facts about those
+            apps. A desktop app's own updater, crash reporter or fetch path is a
+            new request or recipient that this page has to name before it ships.
 
-            - READ MODE THROUGH THE SERVICE changes HOW WE USE an address we were
-              already handed, not what we collect (docs/link-extraction-server.md,
-              _robots.txt and read mode_). It has its own opt-in, `serverReadMode`
-              (packages/shared sync/entities.ts says why), so _How link previews
-              and read-mode copies are fetched_ names two settings, each off until
-              turned on, and says the read-mode one sends a link only on an ask
-              for it. What is new to the reader is what comes back and that it is
-              only on request; what is not new is that the service keeps nothing
-              (the invariants that paragraph lists did not move).
-            - IMAGES IN READ MODE (docs/link-extraction-keep.md, _images in read
-              mode_), off by default with a switch of its own. Three sentences of
-              _How link previews and read-mode copies are fetched_ moved with it,
-              one per path, because each named what is fetched: the browser
-              extension's tab fetches the article's images as it already fetched
-              the preview image; the mobile apps fetch them themselves; and the
-              link-extraction service is sent the images' addresses and passes the
-              bytes through, as it does a preview image's.
-            - THE RENAME, "link-preview service" to "link-extraction service",
-              because the service no longer only previews (docs/brand-assets.md,
-              _terminology_). Said here so a reader of the old version can tell
-              it is the same service.
-            - THE SYNC COUNTS change WHAT WE COLLECT: counts, per account and per
-              month, of how much the account moves through sync (bracemark-api
-              services/transfer-budget.ts and do/repositories/transfer-budget.ts).
-              The bullet is written for the whole category on purpose — today the
-              uploads and the commits that record them are counted, and downloads
-              and listings are planned — so a new count of the same kind needs no
-              new notice; _Your library_ says why. Two of this page's sentences
-              moved with it: the carve-out under _Technical and security data_
-              said our counters were "short-lived", which a month is not, and
-              _Your library_ listed what we hold per file and nothing per
-              account. The retention line under _How long we keep it_ held
-              unchanged — it is a rule, not a number. The bullet points at
-              /terms, which gained the allowance the count is for, because /terms
-              promises to highlight a material change on this website and has no
-              notice of its own (TERMS_UPDATED moved to the same date).
-            - PLAINER WORDING (docs/brand-assets.md, _plain words for what a copy
-              holds and costs_ — "images", never "pictures") is neither a change
-              nor a correction, and the bullet says that nothing about what we
-              collect, how we use it or who receives it moved because of it.
+            /terms HAS NO NOTICE OF ITS OWN. It promises to highlight a material
+            change on this website, so an entry here can point to it.
 
-            Per _Changes to this policy_, deploy bracemark-site BEFORE the api,
-            the extractor and the web app that do any of this.
-
-            25 NOVEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 25
-            December 2026. It is a change, though a small one: the browser
-            extension got a fifth store, Microsoft Edge Add-ons, and with it a
-            fifth dashboard of counts we can see. Every sentence that named the
-            platforms or the stores had to move for it, so they now name kinds
-            instead of members, here and in /terms, and a new platform or store
-            stops being an edit at all: a desktop app, the Mac app carrying the
-            Safari build of the browser extension, a store we have not listed
-            yet. The scope line is "the Bracemark applications and browser
-            extension on every platform where we publish them" ("publish"
-            includes a download from our own site, not only a store). _What the
-            stores tell us_ names "the stores that distribute them, such as" its
-            examples. _If you subscribe_ and the Apple and Google row under _Who
-            else processes it_ said "the apps" and "the mobile apps", which a
-            desktop app sold through Paddle would have falsified, so both now
-            mean an app from Apple's or Google's store.
-            WHAT THIS DOES NOT BUY: a new app that BEHAVES differently is still
-            a change. The paragraphs that say what an app does (how the mobile
-            apps fetch pages, what the browser extension may read) are facts
-            about those apps, and a desktop app's own updater, crash reporter or
-            fetch path is a new request or recipient that this page has to name
-            before it ships. The second bullet says that half too, so nobody
-            reads "will not change this page" as wider than it is.
-
-            27 DECEMBER 2026 WENT UP ABOVE THEM, and may come out on or after 26
-            January 2027. It is a change to WHAT WE COLLECT: `users` holds a
-            second public key and the date it was stored (docs/account.md, _the
-            hybrid proof_). "Can now have", and "one or two" under _Your
+            27 DECEMBER 2026 may come out on or after 26 January 2027. It is a
+            change to WHAT WE COLLECT: `users` holds a second public key and the
+            date it was stored (docs/account.md, _the hybrid proof_). "Can now have", and "one or two" under _Your
             account_, because an older account has one until its owner types the
             password or recovery code into an updated app, and an older app
             still creates accounts with one.
@@ -265,9 +192,9 @@ export default function Page() {
             already said we delete support email sooner if asked, and _How long
             we keep it_ did not. The two lines move together. The entry was
             drafted on 22 December and this bullet on the 23rd, before either
-            was published, so they are one entry (the 20 November note says
-            why). If it goes live on a later day, move the heading, the date
-            above and PRIVACY_UPDATED to that day.
+            was published, so they are one entry. If it goes live on a later
+            day, move the heading, the date above and PRIVACY_UPDATED to that
+            day.
             */}
         <h2>What changed on 27 December 2026</h2>
         <ul>
@@ -287,83 +214,6 @@ export default function Page() {
             That was already so, and our page on{' '}
             <Link href="/delete-account">deleting your account</Link> said it.{' '}
             <em>How long we keep it</em> now says it too.
-          </li>
-        </ul>
-
-        <h2>What changed on 25 November 2026</h2>
-        <ul>
-          <li>
-            We are publishing the browser extension on Microsoft Edge Add-ons. This policy covers it
-            there, and that store shows us the same kind of counts as the others do.
-          </li>
-          <li>
-            This policy now describes what it covers by kind instead of by name: the Bracemark
-            applications and browser extension on every platform where we publish them, and the
-            stores that distribute them. A new platform or store will not change this page on its
-            own; a change to what we collect, how we use it, or who receives it still will. Our{' '}
-            <Link href="/terms">Terms of Service</Link> now describe their scope the same way.
-          </li>
-        </ul>
-
-        <h2>What changed on 20 November 2026</h2>
-        <ul>
-          <li>
-            The web app can now keep a read-mode copy of a link — the article’s text, to read later
-            — through our link-extraction service. It has a setting of its own, Server read mode,
-            off unless you turn it on. With it on, a link is sent to the service only when you ask
-            for its read-mode copy. The text goes to your device, where it is encrypted like the
-            rest of your library, and the service keeps none of it.
-          </li>
-          <li>
-            A read-mode copy can also keep the images in the article, if you turn that on in
-            Settings. The browser extension and the mobile apps fetch those images themselves. For a
-            copy you ask the web app for, the link-extraction service is sent the addresses of the
-            images and passes them through to your device, as it already does for a preview image,
-            and keeps none of them.
-          </li>
-          <li>
-            Since that service now does more than previews, this page calls it the link-extraction
-            service, where it used to say link-preview service. It is the same service.{' '}
-            <em>How link previews and read-mode copies are fetched</em> now says all of this.
-          </li>
-          <li>
-            We now count how much each account moves through sync each month, such as how many files
-            it uploads, so we can spot an account moving far more than a library needs. The counts
-            are kept until shortly after the month ends. <em>Your library</em>,{' '}
-            <em>Technical and security data</em>, and <em>How long we keep it</em> now say so, and
-            our <Link href="/terms">Terms of Service</Link> describe the monthly allowance it is
-            for.
-          </li>
-          <li>
-            We also made some of the wording in this policy, and in the app’s settings, simpler and
-            easier to read. That part changes nothing about what we collect, how we use it, or who
-            receives it.
-          </li>
-        </ul>
-
-        <h2>What changed on 4 November 2026</h2>
-        <ul>
-          <li>
-            We now count how many accounts each network creates in a day, which lets us spot
-            accounts being created in bulk and cap them if we need to. The count is short-lived.{' '}
-            <em>Technical and security data</em> and <em>How long we keep it</em> now say so.
-          </li>
-        </ul>
-
-        <h2>What changed on 29 October 2026</h2>
-        <ul>
-          <li>
-            We now also count how people find Bracemark: our hosts’ totals of visits to our pages
-            and the sites those visits came from, and how often our store pages are seen. Like
-            everything else we count, these are totals that name nobody.
-          </li>
-          <li>
-            The totals are described by where they come from, not as a fixed list. A new total from
-            the same sources does not change this page; a new source does.
-          </li>
-          <li>
-            For a web purchase, Paddle shows us your name and email address in its dashboard. That
-            was always so, and this policy now says it.
           </li>
         </ul>
 
@@ -789,9 +639,8 @@ export default function Page() {
             dashboards for the browser extension, and every store's count of
             how often our listing is seen — figures we use to decide where to
             put our effort. It then named all four stores, and a fifth (Edge
-            Add-ons) made the list wrong; the 25 November 2026 entry above says
-            why it now names a kind instead: the stores that distribute what
-            we publish. "Such as" keeps the two examples a reader will
+            Add-ons) made the list wrong. So it now names a kind instead: the
+            stores that distribute what we publish. "Such as" keeps the two examples a reader will
             recognise without closing the list, so a desktop app's store, or
             Safari's (Apple's App Store, already one of the examples), needs no
             edit. Sales are deliberately NOT in this list: a store's
@@ -1035,10 +884,8 @@ export default function Page() {
               machines it runs on. (It is "the link-extraction service" everywhere on
               this page — one name, docs/brand-assets.md _terminology_. Two places
               once said "our extraction service" beside "link-preview service",
-              and a reader had no way to know they were the same thing; the
-              rename to the name that covers read mode too is said in the 20
-              November 2026 entry above.) Two sentences, not one with a
-              comma before "and": two predicates are a pair (docs/brand-assets.md,
+              and a reader had no way to know they were the same thing.) Two
+              sentences, not one with a comma before "and": two predicates are a pair (docs/brand-assets.md,
               _the mechanics_). */}
           <li>
             <strong>Cloudflare</strong> — hosts the API and the link-extraction service. It stores

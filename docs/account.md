@@ -888,11 +888,11 @@ before it reaches the cap. Lower the cap from that figure's history, never on a
 guess.
 
 **Switching to enforce needs no /privacy change, and neither does retuning.**
-/privacy was worded to hold in both modes: its notice says we count "and cap them
-if we need to", its _Technical and security data_ carve-out names counters that
-"apply our rate limits and watch for abuse", and its retention line ties them to
-the period they count, not to a number. A cap's number, the families being set
-apart, how a network is keyed, or a longer counting window move none of that.
+/privacy was worded to hold in both modes: its _Technical and security data_
+carve-out names counters that "apply our limits and watch for abuse", and its
+retention line ties them to the period they count, not to a number. A cap's
+number, the families being set apart, how a network is keyed, or a longer
+counting window move none of that.
 What does need /privacy first is new data going somewhere new: a human check
 (Turnstile sends browser signals to Cloudflare; App Attest and Play Integrity
 bring in Apple and Google), or counts kept well past the period they cover.
