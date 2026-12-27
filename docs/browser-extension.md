@@ -12,8 +12,9 @@ password-unlocked account model the auth flows build on.
   per-browser branches. Reach for `chrome.*` directly only for a Chrome-specific
   API with no standard equivalent (rare).
 - **Entrypoints map to extension contexts.** wxt's `entrypoints/` directory is the
-  contract: `background.ts` → the MV3 service worker; `popup/` → the quick-save +
-  recent-list React app; `options/` → the Settings page: account, what a save keeps
+  contract: `background.ts` → the MV3 service worker; `popup/` → the quick-save
+  React app, which saves the active tab and has no list or search of saved links
+  (finding one means opening bracemark-web); `options/` → the Settings page: account, what a save keeps
   (`CopiesSection`, the kept-copies switches — [link-extraction-keep.md](./link-extraction-keep.md),
   _when a copy is taken_) and theme; `content.ts` → the programmatic content script (active-tab DOM read for the
   active-page extraction tier — see [link-extraction.md](./link-extraction.md)).

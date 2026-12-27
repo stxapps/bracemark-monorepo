@@ -647,8 +647,8 @@ Reachability is worthless if the browser throws the data away.
   a database with a web app tab. Popup, options and background contexts still
   share local state: session-generation coordination and the `versionchange`
   guard come with `@stxapps/web-react`.
-- **Boundary: no export.** The popup is quick-save plus a recent list, and the
-  options page is account and theme ([browser-extension.md](./browser-extension.md)).
+- **Boundary: no export.** The popup is quick-save only, and the options
+  page is account and theme ([browser-extension.md](./browser-extension.md)).
   If the server disappeared, the extension's local copy couldn't be exported
   from the extension. That's accepted: the extension has no library view, so
   export requires a retained web or mobile copy. A link saved only in the
