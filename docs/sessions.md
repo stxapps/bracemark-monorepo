@@ -218,8 +218,8 @@ with the new password. But the password door is served pre-auth, so anyone who
 knew the old password could fetch it, unwrap the DEK and keep it, without
 signing in at all. They can sign a fresh proof and mint a session with no
 password. Neither this nor _sign out
-other devices_ locks such a person out. Only a new DEK does, and today that
-means a new account ([account.md](./account.md), the rotation status callout). What it
+other devices_ locks such a person out. Only a new DEK does
+([cryptography.md](./cryptography.md), _rotating the DEK_). What it
 doesn't do is wipe. A password change is routine hygiene or a response to a
 leak, and neither is a reason to destroy edits the user's own phone hasn't
 synced yet. In the leak case, the one device that should forget, the
@@ -227,6 +227,14 @@ attacker's, would never cooperate with a wipe anyway. The other devices enter
 the expired state and resume with the new password; the DEK is unchanged, so
 resume is the ordinary path. _Sign out other devices_ stays a revocation: it
 is the control whose purpose is to make a lost device forget.
+
+**A DEK rotation expires them too.** A session row carries the
+data epoch it was made in (`sessions.data_epoch`), and the rotation expires every
+session of an older one, the caller's included; the device that rotated signs in again
+with the new keys at once. Expired, for the same reason as above. The other devices
+resume with the new password, which is a full sign-in and gives them the new data key.
+The expiry is repeated by the first call of the move, so one that was cut off between
+the two databases is made up for.
 
 ⚠ **The expiry is written before the door, never after.** The two writes sit in
 different databases, so a request cut off between them (a client timeout
@@ -294,22 +302,19 @@ Three user actions end access, and each answers a different worry. The copy
 that offers them has to keep them apart, because the obvious one, a new
 password, is the one people reach for in all three cases and covers only one.
 
-| the worry                                                             | the tool                          | what it does                                                                                                               |
-| --------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| someone may know my password, or it's routine                         | **change password**               | expires every other session (they keep their copy and resume), and someone who only _knows_ the old password opens nothing |
-| a device is lost or stolen                                            | **sign out other devices**        | revokes every other session, so each device erases its local copy the next time it reaches the api                         |
-| someone knew the password or recovery code, and may have kept the key | **a new account**, from an export | a new DEK and keypair; deleting the old account tombstones its username, so the old keypair's proofs are refused           |
+| the worry                                                     | the tool                   | what it does                                                                                                               |
+| ------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| it's routine, or a password I shared on purpose               | **change password**        | expires every other session (they keep their copy and resume), and someone who only _knows_ the old password opens nothing |
+| a device is lost or stolen                                    | **sign out other devices** | revokes every other session, so each device erases its local copy the next time it reaches the api                         |
+| someone could know or guess the password or the recovery code | **change encryption key**  | a new DEK, keypair, password and recovery code; the old ones open nothing on our servers                                   |
 
 The third row exists because sign-in checks the DEK's keypair, not the password
 (the ⚠ under _changing the password expires the other sessions_). Neither of the
-first two touches the DEK, so neither locks out someone who has it. Order matters
-in that row: export, create the new account, subscribe there if the library is
-over the free cap (a backup over it is refused at import,
-[data-lifecycle.md](./data-lifecycle.md)), import, cancel the old subscription,
-then delete the old account (refused while a subscription renews,
-[iap.md](./iap.md)). The FAQ's `change-password` and `someone-got-in` answers and
-both done screens give the steps; no product surface may offer the first two
-rows as the remedy for the third.
+first two touches the DEK, so neither locks out someone who has it. The FAQ's
+`change-password` and `someone-got-in` answers and both done screens point at the
+third; no product surface may offer the first two rows as the remedy for it. A new
+account from an export stays the way out in one case only: an account that can't
+rotate ([cryptography.md](./cryptography.md), _rotating the DEK_, what it can't do).
 
 What each tool costs, and what it can't do:
 
@@ -328,19 +333,20 @@ What each tool costs, and what it can't do:
   it was judged low-harm, and the unsynced edits are why it isn't harmless.
 - **Whoever holds the DEK can delete the account.** Deletion needs a session and
   a fresh proof, and the DEK yields both. That erases the server copy, and every
-  device that connects afterwards erases too. Nothing on the server side
-  protects against it today; an export the owner keeps is the only copy that
-  survives. A DEK rotation would end it, and isn't built
-  ([account.md](./account.md), the rotation status callout).
+  device that connects afterwards erases too. A DEK rotation ends it, from the
+  moment the keys are switched, if the owner is first
+  ([account.md](./account.md), _it is a race_). An export the owner keeps is the
+  only copy that survives losing.
 
 ### the sessions database — never restored backward
 
 **⚠ Never restore `SESSIONS_DB` to an earlier point. If it is damaged, empty the
 `sessions` table.** (The database also holds `signup_counts`, the daily signup cap's
-counter, [account.md](./account.md), _creating an account_, and two tables of daily
-totals that name nobody: `signup_days`, the cap's figures, and `transfer_days`,
+counter, [account.md](./account.md), _creating an account_, and three tables of daily
+totals that name nobody: `signup_days`, the cap's figures, `transfer_days`,
 accounts passing each step of the monthly transfer count
-([local-first-sync.md](./local-first-sync.md)). All three are disposable too.
+([local-first-sync.md](./local-first-sync.md)), and `rotation_days`, the key
+rotations' figures. All four are disposable too.
 Emptying the counter resets today's counts, and emptying a totals table loses past
 figures, and nothing else.) D1 Time Travel is always on and can't be turned off, so
 `wrangler d1 time-travel restore` is always one command away, and here it is

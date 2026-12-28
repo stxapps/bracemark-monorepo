@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import * as shared from '@stxapps/shared';
 
+import { at } from '../test/user-data';
 import { userFileKey } from './r2/keys';
 import { LOCAL_BLOB_PATH_PREFIX } from './r2/local';
 import { app } from './app';
@@ -67,7 +68,7 @@ describe('bracemark-api', () => {
   // The blob proxy answers with a stream rather than JSON, and it is the response
   // whose URL is the account's object key.
   it('tells caches to store nothing: a blob', async () => {
-    const key = userFileKey('cache-control-1', 'links/a.enc');
+    const key = userFileKey(at('cache-control-1'), 'links/a.enc');
     await env.USER_FILES.put(key, 'ciphertext');
 
     const res = await app.request(`${LOCAL_BLOB_PATH_PREFIX}${key}`, {}, env);

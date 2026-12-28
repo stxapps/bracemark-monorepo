@@ -182,6 +182,19 @@ function ContractVectorsRunner() {
             if (opened) throw new Error('opened under another path');
           },
         },
+        {
+          // The old data key as a rotation leaves it: sealed by one platform, and maybe
+          // finished on another (docs/cryptography.md, _rotating the DEK_).
+          name: 'previous-data-key',
+          run: async () => {
+            const account = await unlockAccountWithRecovery(V.recovery.code, recoveryDoor);
+            const opened = await account.openPreviousDataKey({
+              wrappedKey: hexToBytes(V.previousDataKey.wrappedKeyHex),
+              iv: hexToBytes(V.previousDataKey.ivHex),
+            });
+            expectHex(bytesToHex(opened), V.previousDataKey.dataKeyHex);
+          },
+        },
       ];
 
       if (!cancelled) {

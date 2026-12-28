@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
+import { at } from '../../test/user-data';
 import { app } from '../app';
 import { userFileKey } from '../r2/keys';
 import { LOCAL_BLOB_PATH_PREFIX, localBlobUrl } from '../r2/local';
@@ -17,7 +18,7 @@ describe('the dev blob proxy', () => {
   const deployedEnv = { ...env, R2_ACCOUNT_ID: 'a1b2c3d4e5f6000000000000000000ab' };
 
   it('404s a GET of an existing object once R2 is not the local emulation', async () => {
-    const key = userFileKey('proxy-gate-1', 'links/a.enc');
+    const key = userFileKey(at('proxy-gate-1'), 'links/a.enc');
     await env.USER_FILES.put(key, 'ciphertext');
     // Live in the local env, so the 404 below is the gate and not a missing object.
     expect((await app.request(`${LOCAL_BLOB_PATH_PREFIX}${key}`, {}, env)).status).toBe(200);
@@ -28,7 +29,7 @@ describe('the dev blob proxy', () => {
   });
 
   it('404s a PUT and writes nothing once R2 is not the local emulation', async () => {
-    const key = userFileKey('proxy-gate-2', 'links/b.enc');
+    const key = userFileKey(at('proxy-gate-2'), 'links/b.enc');
 
     const res = await app.request(
       `${LOCAL_BLOB_PATH_PREFIX}${key}`,

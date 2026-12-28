@@ -2,6 +2,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { withUniwind } from 'uniwind';
 
+import { DataMoveNotice } from '../../../components/data-move-notice';
 import { RenderMeasureControls, SETTINGS_WINDOWS } from '../../../components/measure-probe';
 import { SettingsScrollHost } from '../../../features/settings/scroll-host';
 import { SectionContent } from '../../../features/settings/section-content';
@@ -29,6 +30,9 @@ export default function SettingsSectionScreen() {
   return (
     <StyledSafeAreaView className="flex-1 bg-background">
       <Topbar section={section} />
+      {/* A key change that isn't finished, over every section: it is what holds sync up, and
+          the change starts here. */}
+      <DataMoveNotice />
       {/* The scrolling frame lives in the feature (scroll-host.tsx): the Lists
           and Tags tables drag rows INSIDE it, so the scroll view is part of that
           machinery (scroll offset, auto-scroll, locking) rather than page

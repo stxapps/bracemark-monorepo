@@ -32,8 +32,9 @@
 // counted at all, and the quota is a cost backstop, not a meter (lib/quota.ts).
 //
 // Format: `v1.<payload>.<mac>`, both base64url; the payload is JSON of five
-// integers. The MAC covers the version and the payload as sent AND the user id
-// and path, which are NOT in the payload: the commit already knows both (the
+// integers. The MAC covers the version and the payload as sent AND the data id
+// (lib/data-id.ts: the user, and the epoch, so a receipt from before a key rotation
+// never vouches for an object in the epoch after it) and the path, which are NOT in the payload: the commit already knows both (the
 // session and the op), and leaving them out keeps the receipt's length bounded
 // whatever the path's (@stxapps/shared MAX_RECEIPT_LENGTH says why that matters).
 // The key is derived from R2_SECRET_ACCESS_KEY under its own label (hmac-key.ts),
@@ -42,6 +43,7 @@
 import { base64UrlToBytes, bytesToBase64Url, utf8 } from '@stxapps/shared';
 
 import type { OpLogFence } from '../do/user-data';
+import { type DataId, dataIdKey } from '../lib/data-id';
 import { derivedHmacKey } from './hmac-key';
 import type { ObjectStat } from './user-files';
 
@@ -70,20 +72,20 @@ type Payload = {
 
 export type UploadReceipt = ObjectStat & { fence: OpLogFence };
 
-function signedPart(payload: string, userId: string, path: string): Uint8Array<ArrayBuffer> {
+function signedPart(payload: string, dataId: DataId, path: string): Uint8Array<ArrayBuffer> {
   // JSON, so no user id or path can be read as another split of the same bytes.
-  return utf8(JSON.stringify([VERSION, payload, userId, path]));
+  return utf8(JSON.stringify([VERSION, payload, dataIdKey(dataId), path]));
 }
 
 // `now` is injectable so tests are deterministic; defaults to the real clock.
 export async function mintUploadReceipt(
   secret: string,
   {
-    userId,
+    dataId,
     path,
     stat,
     fence,
-  }: { userId: string; path: string; stat: ObjectStat; fence: OpLogFence },
+  }: { dataId: DataId; path: string; stat: ObjectStat; fence: OpLogFence },
   now: number = Date.now(),
 ): Promise<string> {
   const body: Payload = {
@@ -95,16 +97,16 @@ export async function mintUploadReceipt(
   };
   const payload = bytesToBase64Url(utf8(JSON.stringify(body)));
   const key = await derivedHmacKey(secret, HKDF_INFO);
-  const mac = await crypto.subtle.sign('HMAC', key, signedPart(payload, userId, path));
+  const mac = await crypto.subtle.sign('HMAC', key, signedPart(payload, dataId, path));
   return `${VERSION}.${payload}.${bytesToBase64Url(new Uint8Array(mac))}`;
 }
 
-// What a receipt attests for `userId` and `path`, or null when it attests
+// What a receipt attests for `dataId` and `path`, or null when it attests
 // nothing the commit may rely on — and the put is then checked against R2.
 export async function readUploadReceipt(
   secret: string,
   receipt: string,
-  { userId, path }: { userId: string; path: string },
+  { dataId, path }: { dataId: DataId; path: string },
   now: number = Date.now(),
 ): Promise<UploadReceipt | null> {
   const [version, payload, mac, ...rest] = receipt.split('.');
@@ -118,7 +120,7 @@ export async function readUploadReceipt(
   }
   // subtle.verify compares in constant time; a string compare of two MACs would not.
   const key = await derivedHmacKey(secret, HKDF_INFO);
-  if (!(await crypto.subtle.verify('HMAC', key, macBytes, signedPart(payload, userId, path)))) {
+  if (!(await crypto.subtle.verify('HMAC', key, macBytes, signedPart(payload, dataId, path)))) {
     return null;
   }
 

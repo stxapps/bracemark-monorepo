@@ -13,8 +13,10 @@ import {
   HKDF_INFO_AUTH_SEED,
   HKDF_INFO_ENCRYPTION_KEY,
   HKDF_INFO_MLDSA87_SEED,
+  HKDF_INFO_PREVIOUS_DATA_KEY,
   HKDF_INFO_RECOVERY_KEK,
   normalizeRecoveryCode,
+  previousDataKeyAad,
   utf8,
 } from '@stxapps/shared';
 
@@ -50,6 +52,10 @@ export interface Account {
   // over a v1 payload is a valid v1 proof. Build payloads in shared's auth/proof.ts only.
   mlDsa87PublicKey: () => Promise<string>;
   signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
+  // Open the data key the account had before its last key rotation, sealed under this DEK
+  // (`rotateAccount`). A method, because the DEK is only here while the account is open:
+  // a device that has to finish the rotation opens it at sign-in, or never.
+  openPreviousDataKey: (sealed: WrappedKey) => Promise<Uint8Array>;
   // Raw AES-256-GCM key bytes. Unlike web (a non-extractable CryptoKey), native
   // has no unreadable key handle — at-rest protection is expo-secure-store's
   // job (Keychain / Android Keystore); in memory the bytes live here and feed
@@ -77,6 +83,13 @@ export interface NewAccount extends Account {
 // the shape every unwrap path takes. See web-crypto's WrappedDek.
 export interface WrappedDek {
   wrappedDek: Uint8Array;
+  iv: Uint8Array;
+}
+
+// A sealed data key (the api's `previousDataKey`): not a door, and nothing sealed as one opens
+// as the other.
+export interface WrappedKey {
+  wrappedKey: Uint8Array;
   iv: Uint8Array;
 }
 
@@ -123,7 +136,8 @@ function hkdf(master: Uint8Array, info: string, bytes: number): Uint8Array {
 //
 //   DEK --HKDF(auth-seed)------> Ed25519 keypair (the proof's first signature)
 //       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
-//       `--HKDF(encryption-key)-> AES-256-GCM key
+//       |--HKDF(encryption-key)-> AES-256-GCM key
+//       `--HKDF(previous-data-key)---> what a rotation seals the OLD data key under
 //
 // The DEK never leaves this module; only the public key / signatures cross the
 // boundary.
@@ -146,6 +160,12 @@ function deriveFromDek(dek: Uint8Array): Account {
       ed25519: await signEd25519(payload),
       mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
     }),
+    openPreviousDataKey: ({ wrappedKey, iv }) =>
+      decrypt(
+        hkdf(dek, HKDF_INFO_PREVIOUS_DATA_KEY, 32),
+        { iv, ciphertext: wrappedKey },
+        previousDataKeyAad(),
+      ),
     encryptionKey,
   };
 }
@@ -297,4 +317,47 @@ export async function regenerateRecoveryDoor(
   const recoveryDoor = await wrapDek(kek, DOOR_RECOVERY, dek);
   const account = deriveFromDek(dek);
   return { recoveryDoor, account };
+}
+
+export interface Rotation {
+  // The account as it is, to sign with, and as it will be, to sign with and sign in to.
+  current: Account;
+  next: Account;
+  passwordDoor: Door;
+  recoveryDoor: Door;
+  previousDataKey: WrappedKey;
+}
+
+// Rotate the DEK (docs/cryptography.md, _rotating the DEK_): prove an existing door, then
+// make a NEW random root. Unlike the two door changes above, everything derived from it
+// changes, so the library has to be copied under the new data key afterwards.
+//
+// Both doors are always made, under a new password and a new recovery code: a door left
+// out would be a way back in that wraps the old DEK. The caller must not offer the current
+// password as the new one, which nothing here can see.
+//
+// The old DATA KEY goes along, sealed under the new DEK, so that any device that signs in
+// can finish the copy. Not the old DEK: that would also carry the old signing keys.
+export async function rotateAccount(
+  username: string,
+  newPassword: string,
+  newRecoveryCode: string,
+  opener: DoorOpener,
+): Promise<Rotation> {
+  const oldDek = await openDek(opener);
+  const dek = new Uint8Array(randomBytes(32));
+
+  const sealed = await encrypt(
+    hkdf(dek, HKDF_INFO_PREVIOUS_DATA_KEY, 32),
+    hkdf(oldDek, HKDF_INFO_ENCRYPTION_KEY, 32),
+    previousDataKeyAad(),
+  );
+
+  return {
+    current: deriveFromDek(oldDek),
+    next: deriveFromDek(dek),
+    passwordDoor: await wrapDek(await derivePasswordKek(username, newPassword), DOOR_PASSWORD, dek),
+    recoveryDoor: await wrapDek(deriveRecoveryKek(newRecoveryCode), DOOR_RECOVERY, dek),
+    previousDataKey: { wrappedKey: sealed.ciphertext, iv: sealed.iv },
+  };
 }

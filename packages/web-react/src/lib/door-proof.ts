@@ -6,7 +6,7 @@ import {
   readPasswordDoorEndpoint,
   readRecoveryDoorEndpoint,
 } from '@stxapps/shared';
-import { type DoorOpener } from '@stxapps/web-crypto';
+import { type DoorOpener, unlockAccount } from '@stxapps/web-crypto';
 
 import { InvalidCredentialsError } from '../hooks/use-sign-in';
 import { InvalidRecoveryCodeError } from '../hooks/use-sign-in-with-recovery';
@@ -67,8 +67,7 @@ export async function openerForProof(
 // connection dropped mid-flight. The server may have stored the new door anyway:
 // when the platform is slow, a call can outlast the client deadline
 // (DEFAULT_CALL_TIMEOUT_MS) while its write still lands. "Please try again" is the wrong
-// thing to say then. A password change settles it by asking the door (`opensNow` in
-// hooks/use-change-password.ts), and
+// thing to say then. A password change settles it by asking the door (`opensNow`, below), and
 // throws this only when the server cannot be reached for that either. A new recovery
 // code cannot be settled — the code that may have landed was never shown — so it
 // always throws this, and the form says to generate another.
@@ -98,4 +97,33 @@ export function mapOpenError(err: unknown): never {
     throw new InvalidRecoveryCodeError();
   }
   throw err;
+}
+
+// Whether `password` opens this account's password door as the server holds it NOW —
+// `null` when the server can't be asked. This is how a change that got no answer is
+// settled without asking the user to guess: the door either already takes the new
+// password (it landed) or does not (nothing changed). It tells nobody anything new:
+// the door is served pre-auth by design (docs/account.md, _why the wrapped DEK is
+// served pre-auth_), so any password can be tested against it offline already.
+export async function opensNow(
+  api: ApiClient,
+  username: string,
+  password: string,
+): Promise<boolean | null> {
+  let door;
+  try {
+    door = await api.call(readPasswordDoorEndpoint, { username });
+  } catch {
+    return null;
+  }
+  try {
+    await unlockAccount(username, password, {
+      wrappedDek: hexToBytes(door.wrappedDek),
+      iv: hexToBytes(door.iv),
+    });
+    return true;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'WrongPasswordError') return false;
+    throw err;
+  }
 }

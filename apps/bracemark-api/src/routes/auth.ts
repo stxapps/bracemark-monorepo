@@ -24,6 +24,8 @@ import {
   readPasswordDoorEndpoint,
   readRecoveryDoorEndpoint,
   type RecoveryDoorResponse,
+  rotateKeysEndpoint,
+  type RotateKeysResponse,
   sessionProbeEndpoint,
   type SessionProbeResponse,
   signInEndpoint,
@@ -36,7 +38,7 @@ import {
   type SignOutResponse,
 } from '@stxapps/shared';
 
-import { readAuthProof, readCreateAccountProof } from '../lib/auth-proof';
+import { readAuthProof, readCreateAccountProof, readRotateKeysProof } from '../lib/auth-proof';
 import type { AppEnv } from '../lib/env';
 import { callerNetworkKey } from '../lib/network';
 import { requireAuth } from '../middleware/auth';
@@ -51,6 +53,7 @@ import {
   putRecoveryDoor,
   signIn,
 } from '../services/account';
+import { rotateKeys } from '../services/data-move';
 import { revokeOtherSessions, revokeSession } from '../services/session';
 import { claimSignupSlot } from '../services/signup-cap';
 
@@ -187,6 +190,7 @@ export const authRoutes = new Hono<AppEnv>()
 
       const body: SignInResponse = {
         token: result.session.token,
+        previousDataKey: result.previousDataKey,
       };
       return c.json(body);
     },
@@ -322,6 +326,37 @@ export const authRoutes = new Hono<AppEnv>()
       });
 
       const body: PutRecoveryDoorResponse = { ok: true };
+      return c.json(body);
+    },
+  )
+  .post(
+    rotateKeysEndpoint.path,
+    // The door changes' guards, plus the new keys' own signatures (lib/auth-proof.ts).
+    // Everything irreversible about a rotation happens in this one call; the files are
+    // copied afterwards (routes/data-move.ts).
+    rateLimit('tight'),
+    requireAuth,
+    zValidator('json', rotateKeysEndpoint.request),
+    async (c) => {
+      const { proof, credential } = await readRotateKeysProof(c.req.valid('json'));
+      const door = ({ wrappedDek, iv }: { wrappedDek: string; iv: string }) => ({
+        wrappedDek: hexToBytes(wrappedDek),
+        iv: hexToBytes(iv),
+      });
+
+      const body: RotateKeysResponse = await rotateKeys(c.env, c.get('session'), {
+        username: proof.username,
+        credential,
+        moveId: proof.moveId,
+        fromEpoch: proof.fromEpoch,
+        newKeys: { ed25519: proof.newKeys.ed25519, mlDsa87: hexToBytes(proof.newKeys.mlDsa87) },
+        passwordDoor: door(proof.passwordDoor),
+        recoveryDoor: door(proof.recoveryDoor),
+        previousDataKey: {
+          wrappedKey: hexToBytes(proof.previousDataKey.wrappedKey),
+          iv: hexToBytes(proof.previousDataKey.iv),
+        },
+      });
       return c.json(body);
     },
   );

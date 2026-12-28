@@ -2,11 +2,12 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { SESSION_COPY } from '@stxapps/react';
+import { SESSION_COPY, useDataMove } from '@stxapps/react';
 import { type InitialSyncProgress, initialSyncProgressLabel } from '@stxapps/shared';
 import { useAuth, useSync } from '@stxapps/web-react';
 import { ProgressMeter } from '@stxapps/web-ui/components/progress-meter';
 
+import { DataMoveGate } from './data-move-notice';
 import { SyncPausedActions } from './sync-paused-notice';
 
 // Renders the app subtree only once the local store is usable; otherwise shows an
@@ -46,6 +47,7 @@ export function InitialSyncGate({ children }: { children: ReactNode }) {
   const { storeStatus, initialSyncProgress, initialSyncRetrying, retryInitialSync, lastError } =
     useSync();
   const { sessionState } = useAuth();
+  const dataMove = useDataMove();
 
   // No-flash: 'checking' is a single IndexedDB read of the first-sync flag and
   // happens on every mount. We never want the decrypting screen for it, so we
@@ -94,6 +96,10 @@ export function InitialSyncGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
+
+  // The encryption key was changed and the library is still being copied to the new one,
+  // so there is nothing this device can pull yet. It can do the copying, though.
+  if (storeStatus === 'error' && dataMove.moving) return <DataMoveGate />;
 
   if (storeStatus === 'error') {
     return (

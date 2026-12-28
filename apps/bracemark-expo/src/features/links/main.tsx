@@ -645,6 +645,15 @@ function UnlockedMain() {
                     // so there is nothing for the spinner to wait on — arming it
                     // would leave it spinning until a sign-in.
                     if (bgSyncStatus === 'paused') return;
+                    // A key change is unfinished, so the server will probably refuse. Still
+                    // worth asking: it may have just ended. But the status stays 'moving'
+                    // while we ask, and the effect that stops the spinner runs only when
+                    // the status changes, so arming it here could leave it spinning until
+                    // the key change ends.
+                    if (bgSyncStatus === 'moving') {
+                      requestSync();
+                      return;
+                    }
                     setRefreshing(true);
                     requestSync();
                   }}

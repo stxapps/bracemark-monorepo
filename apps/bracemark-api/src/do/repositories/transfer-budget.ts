@@ -4,6 +4,12 @@
 //
 //   puts     paths signed for upload        (files/sign, op: put)
 //   commits  put ops committed to the log   (ops/commit)
+//   moves    files signed for a key rotation's copy   (data-move/sign)
+//
+// `moves` is apart from `puts` on purpose: it is work the account can't avoid and
+// can't undo half way, so it must never be what a limit on `puts` would refuse. The
+// row follows the account into its next epoch (../user-data.ts beginStaging), so a
+// rotation doesn't reset the month's counts either.
 //
 // The thresholds and the log line live in the Worker (services/transfer-budget.ts);
 // this file only counts. Nothing is refused on any count yet.
@@ -26,14 +32,14 @@
 // shortly after the period they count ends" — so an account that stops syncing
 // mid-month must not keep its count for ever.
 
-export type TransferCounter = 'puts' | 'commits';
+export type TransferCounter = 'puts' | 'commits' | 'moves';
 
 // What one counted call saw: the counter before and after it, for the month it
 // was counted in. `before < threshold <= after` is a crossing, which needs no
 // stored "already logged" flag — a counter only rises within a month.
 export type TransferCount = { period: number; before: number; after: number };
 
-type BudgetRow = { period: number; puts: number; commits: number };
+export type BudgetRow = { period: number; puts: number; commits: number; moves: number };
 
 // The UTC month a timestamp falls in, as one integer (year × 12 + month), so
 // "the same month" is equality and "a later month" is `>`.
@@ -47,18 +53,39 @@ export function transferPeriodEndMs(period: number): number {
   return Date.UTC(Math.floor(period / 12), (period % 12) + 1, 1);
 }
 
-// Only these two names ever reach the SQL below, from this type — never a
+// Only these names ever reach the SQL below, from this type — never a
 // caller's string — so the interpolation is not an injection path.
-const COLUMN: Record<TransferCounter, 'puts' | 'commits'> = { puts: 'puts', commits: 'commits' };
+const COLUMN: Record<TransferCounter, TransferCounter> = {
+  puts: 'puts',
+  commits: 'commits',
+  moves: 'moves',
+};
 
 export function transferBudgetRepo(sql: SqlStorage) {
   const read = (): BudgetRow | undefined =>
     sql
-      .exec<BudgetRow>(`SELECT period, puts, commits FROM transfer_budget WHERE id = 1`)
+      .exec<BudgetRow>(`SELECT period, puts, commits, moves FROM transfer_budget WHERE id = 1`)
       .toArray()[0];
+
+  // One row written, whether it opens a month or adds to one.
+  const write = (row: BudgetRow): void => {
+    sql.exec(
+      `INSERT INTO transfer_budget (id, period, puts, commits, moves) VALUES (1, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         period = excluded.period,
+         puts = excluded.puts,
+         commits = excluded.commits,
+         moves = excluded.moves`,
+      row.period,
+      Number(row.puts),
+      Number(row.commits),
+      Number(row.moves),
+    );
+  };
 
   return {
     read,
+    write,
 
     // Add `n` to a counter for `period`. A row from an earlier month is reset in
     // the same statement, so the call that crosses into a new month is counted
@@ -69,17 +96,14 @@ export function transferBudgetRepo(sql: SqlStorage) {
       const current = row?.period === period;
       const before = current ? Number(row[COLUMN[counter]]) : 0;
       const after = before + n;
-      // One row written, whether it opens the month or adds to it.
-      sql.exec(
-        `INSERT INTO transfer_budget (id, period, puts, commits) VALUES (1, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           period = excluded.period,
-           puts = excluded.puts,
-           commits = excluded.commits`,
+      const kept = current ? row : { puts: 0, commits: 0, moves: 0 };
+      write({
         period,
-        counter === 'puts' ? after : current ? Number(row.puts) : 0,
-        counter === 'commits' ? after : current ? Number(row.commits) : 0,
-      );
+        puts: kept.puts,
+        commits: kept.commits,
+        moves: kept.moves,
+        [counter]: after,
+      });
       return { period, before, after, opened: !current };
     },
 

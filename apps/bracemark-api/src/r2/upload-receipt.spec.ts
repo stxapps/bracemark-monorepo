@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { commitOpSchema, MAX_RECEIPT_LENGTH } from '@stxapps/shared';
 
+import { at } from '../../test/user-data';
 import { mintBlobToken } from './blob-token';
 import { mintUploadReceipt, readUploadReceipt, RECEIPT_TTL_SECONDS } from './upload-receipt';
 
@@ -12,7 +13,7 @@ import { mintUploadReceipt, readUploadReceipt, RECEIPT_TTL_SECONDS } from './upl
 // size the quota map was never told — and nothing downstream would notice.
 const SECRET = 'r2-secret-for-the-spec';
 const NOW = Date.UTC(2026, 9, 19, 12, 0, 0);
-const owner = { userId: 'u1', path: 'links/a.enc' };
+const owner = { dataId: at('u1'), path: 'links/a.enc' };
 const stat = { updatedAt: NOW - 50, size: 343 };
 const fence = { generation: 2, position: 41 };
 
@@ -31,9 +32,9 @@ describe('upload receipts', () => {
   it('attest nothing for another user or another path', async () => {
     const receipt = await mint();
 
-    await expect(readUploadReceipt(SECRET, receipt, { ...owner, userId: 'u2' }, NOW)).resolves.toBe(
-      null,
-    );
+    await expect(
+      readUploadReceipt(SECRET, receipt, { ...owner, dataId: at('u2') }, NOW),
+    ).resolves.toBe(null);
     await expect(
       readUploadReceipt(SECRET, receipt, { ...owner, path: 'links/b.enc' }, NOW),
     ).resolves.toBe(null);
@@ -94,7 +95,7 @@ describe('upload receipts', () => {
     const receipt = await mintUploadReceipt(
       SECRET,
       {
-        userId: 'u'.repeat(200),
+        dataId: at('u'.repeat(200)),
         path: `links/${'x'.repeat(5000)}.enc`,
         stat: { updatedAt: big, size: big },
         fence: { generation: big, position: big },

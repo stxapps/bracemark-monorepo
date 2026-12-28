@@ -13,6 +13,7 @@ import {
 } from '@stxapps/shared';
 
 import { useAuth } from '../contexts/auth-provider';
+import { previousDataKeyFrom } from '../lib/previous-data-key';
 
 // The expo sibling of web-react's hooks/use-sign-in.ts: the SAME submit sequence
 // (door fetch → KDF unwrap → sign → session), only the platform seams differ —
@@ -88,17 +89,19 @@ export function useSignIn() {
       // persist in secure-store alongside the token, keyed by the CANONICAL
       // username. (Unlike create-account, no seedNewAccount here: an existing
       // account has server data, so the app blocks on a full first sync.)
-      return { session, encryptionKey: account.encryptionKey, username };
+      const move = await previousDataKeyFrom(account, session);
+      return { session, encryptionKey: account.encryptionKey, username, move };
     },
     // Persist via the auth context in onSuccess (not the component's mutateAsync
     // continuation) because it's hook-level and survives the form unmounting, so
     // a success that lands after navigation isn't lost. setSession both writes
     // the session store and flips app auth state to authenticated.
-    onSuccess: async ({ session, encryptionKey, username }) => {
+    onSuccess: async ({ session, encryptionKey, username, move }) => {
       await setSession({
         username,
         token: session.token,
         encryptionKey,
+        move,
       });
     },
   });

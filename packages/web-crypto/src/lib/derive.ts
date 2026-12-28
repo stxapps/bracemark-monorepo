@@ -11,8 +11,10 @@ import {
   HKDF_INFO_AUTH_SEED,
   HKDF_INFO_ENCRYPTION_KEY,
   HKDF_INFO_MLDSA87_SEED,
+  HKDF_INFO_PREVIOUS_DATA_KEY,
   HKDF_INFO_RECOVERY_KEK,
   normalizeRecoveryCode,
+  previousDataKeyAad,
   utf8,
 } from '@stxapps/shared';
 
@@ -33,6 +35,10 @@ export interface Account {
   // over a v1 payload is a valid v1 proof. Build payloads in shared's auth/proof.ts only.
   mlDsa87PublicKey: () => Promise<string>;
   signProof: (payload: string) => Promise<{ ed25519: string; mlDsa87: string }>;
+  // Open the data key the account had before its last key rotation, sealed under this DEK
+  // (`rotateAccount`). A method, because the DEK is only here while the account is open:
+  // a device that has to finish the rotation opens it at sign-in, or never.
+  openPreviousDataKey: (sealed: WrappedKey) => Promise<CryptoKey>;
   // AES-256-GCM key, non-extractable: usable for encrypt/decrypt but its raw
   // bytes can't be read back out of JS, so XSS can use it but not exfiltrate it.
   encryptionKey: CryptoKey;
@@ -89,6 +95,13 @@ export class WrongRecoveryCodeError extends Error {
   override name = 'WrongRecoveryCodeError';
 }
 
+// A sealed data key (the api's `previousDataKey`): not a door, and nothing sealed as one opens
+// as the other.
+export interface WrappedKey {
+  wrappedKey: Uint8Array<ArrayBuffer>;
+  iv: Uint8Array<ArrayBuffer>;
+}
+
 // How a caller proves it may re-wrap the DEK (change password, regenerate
 // recovery): it presents an EXISTING door it can open. Either the current
 // password (+ username for the salt) or the recovery code, together with that
@@ -116,6 +129,10 @@ async function hkdf(
   return new Uint8Array(bits);
 }
 
+// Non-extractable, like every AES key here: usable, but its bytes can't be read back.
+const importAesKey = (bytes: Uint8Array<ArrayBuffer>): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+
 // The DEK is the real root of the account — 32 random bytes, never derived from
 // anything. Both create-account (fresh DEK) and sign-in (DEK unwrapped from a
 // door) funnel through here, so the derived keys are identical regardless of
@@ -123,7 +140,8 @@ async function hkdf(
 //
 //   DEK --HKDF(auth-seed)------> Ed25519 keypair (the proof's first signature)
 //       |--HKDF(mldsa87-seed)---> ML-DSA-87 keypair (the proof's second signature)
-//       `--HKDF(encryption-key)-> AES-256-GCM key
+//       |--HKDF(encryption-key)-> AES-256-GCM key
+//       `--HKDF(previous-data-key)---> what a rotation seals the OLD data key under
 //
 // The DEK never leaves this module; only the public key / signatures cross the
 // boundary.
@@ -136,13 +154,7 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
 
   const ed25519PublicKeyBytes = await ed25519.getPublicKeyAsync(authSeed);
 
-  const encryptionKey = await crypto.subtle.importKey(
-    'raw',
-    encryptionKeyBytes,
-    { name: 'AES-GCM' },
-    false, // non-extractable
-    ['encrypt', 'decrypt'],
-  );
+  const encryptionKey = await importAesKey(encryptionKeyBytes);
 
   const signEd25519 = async (payload: string) =>
     bytesToHex(await ed25519.signAsync(utf8(payload), authSeed));
@@ -160,6 +172,11 @@ async function deriveFromDek(dek: Uint8Array<ArrayBuffer>): Promise<Account> {
       ed25519: await signEd25519(payload),
       mlDsa87: bytesToHex(await (await mlDsaKey()).sign(payload)),
     }),
+    openPreviousDataKey: async ({ wrappedKey, iv }) => {
+      const kek = await importAesKey(await hkdf(master, HKDF_INFO_PREVIOUS_DATA_KEY, 32));
+      const bytes = await decrypt(kek, { iv, ciphertext: wrappedKey }, previousDataKeyAad());
+      return importAesKey(new Uint8Array(bytes));
+    },
     encryptionKey,
   };
 }
@@ -346,4 +363,49 @@ export async function regenerateRecoveryDoor(
   const recoveryDoor = await wrapDek(kek, DOOR_RECOVERY, dek);
   const account = await deriveFromDek(dek);
   return { recoveryDoor, account };
+}
+
+export interface Rotation {
+  // The account as it is, to sign with, and as it will be, to sign with and sign in to.
+  current: Account;
+  next: Account;
+  passwordDoor: Door;
+  recoveryDoor: Door;
+  previousDataKey: WrappedKey;
+}
+
+// Rotate the DEK (docs/cryptography.md, _rotating the DEK_): prove an existing door, then
+// make a NEW random root. Unlike the two door changes above, everything derived from it
+// changes, so the library has to be copied under the new data key afterwards.
+//
+// Both doors are always made, under a new password and a new recovery code: a door left
+// out would be a way back in that wraps the old DEK. The caller must not offer the current
+// password as the new one, which nothing here can see.
+//
+// The old DATA KEY goes along, sealed under the new DEK, so that any device that signs in
+// can finish the copy. Not the old DEK: that would also carry the old signing keys.
+export async function rotateAccount(
+  username: string,
+  newPassword: string,
+  newRecoveryCode: string,
+  opener: DoorOpener,
+): Promise<Rotation> {
+  const oldDek = await openDek(opener);
+  const dek = crypto.getRandomValues(new Uint8Array(32));
+
+  const oldMaster = await crypto.subtle.importKey('raw', oldDek, 'HKDF', false, ['deriveBits']);
+  const newMaster = await crypto.subtle.importKey('raw', dek, 'HKDF', false, ['deriveBits']);
+  const sealed = await encrypt(
+    await importAesKey(await hkdf(newMaster, HKDF_INFO_PREVIOUS_DATA_KEY, 32)),
+    await hkdf(oldMaster, HKDF_INFO_ENCRYPTION_KEY, 32),
+    previousDataKeyAad(),
+  );
+
+  return {
+    current: await deriveFromDek(oldDek),
+    next: await deriveFromDek(dek),
+    passwordDoor: await wrapDek(await derivePasswordKek(username, newPassword), DOOR_PASSWORD, dek),
+    recoveryDoor: await wrapDek(await deriveRecoveryKek(newRecoveryCode), DOOR_RECOVERY, dek),
+    previousDataKey: { wrappedKey: sealed.ciphertext, iv: sealed.iv },
+  };
 }

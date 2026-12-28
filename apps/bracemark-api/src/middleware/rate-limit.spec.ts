@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { at } from '../../test/user-data';
 import type { AppEnv, Bindings, RateLimit } from '../lib/env';
 import { errorHandler } from '../lib/errors';
 import { blobRateLimitKey, ipRateLimitKey, rateLimit, userRateLimitKey } from './rate-limit';
@@ -132,7 +133,7 @@ describe('rateLimit', () => {
     const app = new Hono<AppEnv>()
       .onError(errorHandler)
       .use('/authed', async (c, next) => {
-        c.set('session', { id: 's1', userId: 'u_42', accountDbId: '1' });
+        c.set('session', { id: 's1', userId: 'u_42', accountDbId: '1', dataId: at('u_42', 1) });
         await next();
       })
       .get('/authed', rateLimit('tight', userRateLimitKey), ok)
@@ -165,7 +166,7 @@ describe('a refused blob transfer', () => {
     return new Hono<AppEnv>()
       .onError(errorHandler)
       .use('/blob', async (c, next) => {
-        c.set('blobGrant', { userId, path: 'links/a.enc' });
+        c.set('blobGrant', { dataId: at(userId, 1), path: 'links/a.enc' });
         await next();
       })
       .put('/blob', rateLimit('blob', blobRateLimitKey), ok);

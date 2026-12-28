@@ -10,6 +10,7 @@
 
 import { eq } from 'drizzle-orm';
 
+import { DATA_MOVE_COPY } from '@stxapps/react';
 import {
   type ApiClient,
   ApiError,
@@ -21,6 +22,7 @@ import {
   DEFAULT_RETRY_MAX_DELAY_MS,
   DeleteAllAccountChangedError,
   DeleteAllUncertainError,
+  isDataMoving,
 } from '@stxapps/shared';
 
 import { clearCachedHosts } from '../lib/cached-host';
@@ -120,6 +122,8 @@ async function wipe(username: string, api: ApiClient): Promise<DeleteAllOutcome>
     if (apiErrorCode(e) === DATA_DELETE_ALL_ERROR.accountMismatch) {
       throw new DeleteAllAccountChangedError(false);
     }
+    // The library is being copied to a new encryption key, and nothing was touched.
+    if (isDataMoving(e)) throw new Error(DATA_MOVE_COPY.deleteBlocked, { cause: e });
     // A 4xx refused before anything was touched, and the queue stays. Anything
     // else leaves no telling whether the wipe ran, so the queue goes rather than
     // push into a namespace that may be empty (the web sibling spells it out).

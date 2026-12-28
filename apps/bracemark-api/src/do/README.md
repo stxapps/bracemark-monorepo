@@ -1,7 +1,9 @@
 # user-data (Durable Object)
 
 `USER_DATA` is a per-user **Durable Object** SQLite store — one DO instance per
-user, addressed by `idFromName(userId)` (see `userDataStub` in `user-data.ts`).
+user, addressed by `idFromName(dataId)` (see `userDataStub` in `user-data.ts`). The
+data id is the user id, and `{uid}~{n}` after the nth key rotation (`lib/data-id.ts`),
+so an account that rotated has one instance per epoch.
 The user is the DO's whole scope, so rows need **no `user_id` column**, and there
 is no shard-assignment table to maintain (the win over hand-sharded D1). The DO is
 created lazily on first access — no provisioning step at account creation.

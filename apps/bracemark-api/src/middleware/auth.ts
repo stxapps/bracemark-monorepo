@@ -4,6 +4,7 @@ import { createMiddleware } from 'hono/factory';
 import { SESSION_ERROR } from '@stxapps/shared';
 
 import { sessionsRepo } from '../db/repositories/sessions';
+import { dataIdOf } from '../lib/data-id';
 import type { AppEnv } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { hashToken } from '../lib/ids';
@@ -17,7 +18,7 @@ import { checkRateLimit, userRateLimitKey } from './rate-limit';
 // Flow: read `Authorization: Bearer <token>` -> hash it -> look up the session
 // in SESSIONS_DB by token hash -> answer a rejected token with the code that
 // says WHY -> slide a live session's idle deadline off the critical path ->
-// attach the session (id, userId, accountDbId) for handlers via
+// attach the session (id, userId, accountDbId, dataId) for handlers via
 // c.get('session').
 //
 // It is also where the per-account rate limit lives (the `account` tier,
@@ -63,6 +64,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     id: session.id,
     userId: session.userId,
     accountDbId: session.accountDbId,
+    dataId: dataIdOf(session.userId, session.dataEpoch),
   });
   await checkRateLimit(c, 'account', userRateLimitKey);
 

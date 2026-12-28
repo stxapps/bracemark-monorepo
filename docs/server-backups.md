@@ -9,13 +9,13 @@ what R2 and the Durable Object hold is [local-first-sync.md](./local-first-sync.
 
 ### what each store needs
 
-| store                                   | holds                                                       | stakes                                                          | protection                                   |
-| --------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------- |
-| `DIRECTORY_DB` (D1)                     | `usernames`, `purchases`, `paddle_checkouts`                | **Tier-0** — the only path from a handle to an account          | Time Travel + encrypted off-Cloudflare dumps |
-| each account shard (`ACCOUNTS_DB_1`, …) | `users`, `account_keys` (wrapped DEKs)                      | **Tier-0** — lose it and the account is dead                    | Time Travel + encrypted off-Cloudflare dumps |
-| `SESSIONS_DB` (D1)                      | `sessions`, `signup_counts`, `signup_days`, `transfer_days` | disposable — loss costs a sign-in and past daily totals (below) | none, and ⚠ never restored backward          |
-| `USER_FILES` (R2)                       | every user's encrypted files                                | **source of truth** for bookmark data                           | off-Cloudflare mirror with dated history     |
-| `USER_DATA` (Durable Object, per user)  | op log, `file_sizes` quota map                              | op log disposable; quota map derivable from R2                  | built-in 30-day PITR only                    |
+| store                                   | holds                                                                        | stakes                                                          | protection                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------- |
+| `DIRECTORY_DB` (D1)                     | `usernames`, `purchases`, `paddle_checkouts`                                 | **Tier-0** — the only path from a handle to an account          | Time Travel + encrypted off-Cloudflare dumps |
+| each account shard (`ACCOUNTS_DB_1`, …) | `users`, `account_keys` (wrapped DEKs), `data_moves`                         | **Tier-0** — lose it and the account is dead                    | Time Travel + encrypted off-Cloudflare dumps |
+| `SESSIONS_DB` (D1)                      | `sessions`, `signup_counts`, `signup_days`, `transfer_days`, `rotation_days` | disposable — loss costs a sign-in and past daily totals (below) | none, and ⚠ never restored backward          |
+| `USER_FILES` (R2)                       | every user's encrypted files                                                 | **source of truth** for bookmark data                           | off-Cloudflare mirror with dated history     |
+| `USER_DATA` (Durable Object, per user)  | op log, `file_sizes` quota map                                               | op log disposable; quota map derivable from R2                  | built-in 30-day PITR only                    |
 
 ### backups & replication
 
@@ -38,11 +38,11 @@ what R2 and the Durable Object hold is [local-first-sync.md](./local-first-sync.
   authenticates again. If the table is damaged or lost, empty it. Under
   [sessions.md](./sessions.md) every device then gets `session_unknown`, keeps
   its library, and signs in again; what's lost is the pending remote wipes the
-  table carried. The other three tables are disposable too, and nothing copies
+  table carried. The other four tables are disposable too, and nothing copies
   them either: `signup_counts` is today's signup-cap counter
-  ([account.md](./account.md), _creating an account_), and `signup_days` and
-  `transfer_days` are daily totals that name nobody, kept 40 days
-  (`SIGNUP_DAYS_KEPT`, `TRANSFER_DAYS_KEPT`) and then purged by the daily cron
+  ([account.md](./account.md), _creating an account_), and `signup_days`,
+  `transfer_days` and `rotation_days` are daily totals that name nobody, kept 40 days
+  (`SIGNUP_DAYS_KEPT`, `TRANSFER_DAYS_KEPT`, `ROTATION_DAYS_KEPT`) and then purged by the daily cron
   ([sessions.md](./sessions.md), _the sessions database_). Those 40 days are the
   only history the totals have, so a figure that has to outlive them is read
   and kept elsewhere before it ages out. Losing the database resets today's
@@ -193,8 +193,8 @@ matters. A real restore adds a third step:
    scratch SQLite, and compare row counts.
 2. **A wrapped DEK still unwraps.** Restore into a scratch database and sign in
    to an account whose password you know.
-3. **Finish what the run caught** (a real restore only). Two shapes can come
-   back, both of them states the live system already makes:
+3. **Finish what the run caught** (a real restore only). Three shapes can come
+   back. The first two are states the live system already makes:
    - _A claim with no account_ — a `usernames` row, not tombstoned, whose
      `user_id` has no `users` row in its shard: an account created during the
      run. It is the orphan claim that create-account's compensation (and its
@@ -203,6 +203,15 @@ matters. A real restore adds a third step:
      still has the `users` row and doors: an account deleted during the run.
      **Delete those shard rows.** The user asked for deletion, and a restore must
      not bring it back.
+
+   - _An account from before a key change_ — a `users` row whose `data_epoch` is lower
+     than an epoch that exists in R2 (`{uid}~{n}`). Its old keys come back, and the
+     objects they open may already be deleted: the old copy goes about a day after a
+     change finishes ([cryptography.md](./cryptography.md), _rotating the DEK_). Copy
+     that epoch's objects back from the mirror's history **before** anyone signs in, and
+     set its DO's state back to `open`, because it is sealed. ⚠ It also brings back the
+     keys the owner replaced, perhaps because someone else had them. Restore the shard to
+     after the change whenever there is a choice.
 
 A D1 dump restores with `wrangler d1 execute <db> --remote --file <dump.sql>`
 into a new, empty database. R2 restores by copying in the other direction, with

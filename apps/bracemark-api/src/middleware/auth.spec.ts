@@ -50,6 +50,7 @@ async function seedSession(opts: { expiresAt: number; userId?: string; accountDb
     tokenHash,
     userId: opts.userId ?? 'u_guarded',
     accountDbId: opts.accountDbId ?? '1',
+    dataEpoch: 0,
     expiresAt: opts.expiresAt,
   });
   return { token, id, tokenHash };
@@ -77,7 +78,13 @@ describe('requireAuth', () => {
     expect(res.status).toBe(200);
     // accountDbId rides the session precisely so a protected handler routes to
     // the user's accounts shard without a directory read.
-    await expect(res.json()).resolves.toEqual({ id, userId: 'u_guarded', accountDbId: '1' });
+    // The data id rides it for the same reason: it names the user's storage.
+    await expect(res.json()).resolves.toEqual({
+      id,
+      userId: 'u_guarded',
+      accountDbId: '1',
+      dataId: { userId: 'u_guarded', epoch: 0 },
+    });
   });
 
   describe('the four failures, each with its own code', () => {

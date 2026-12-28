@@ -1,4 +1,5 @@
-import { type ApiClient, ApiError, type CallOptions } from './client';
+import { SYNC_ERROR } from '../sync/endpoints';
+import { type ApiClient, ApiError, apiErrorCode, type CallOptions } from './client';
 
 // Transport-level retry for the contract client — the client half of the servers'
 // per-IP/per-user rate limits (middleware/rate-limit.ts in bracemark-api and
@@ -22,7 +23,11 @@ import { type ApiClient, ApiError, type CallOptions } from './client';
 // export or import stuck on its sync step before it could fall back to the local
 // copy. The failed call fails its cycle instead, and the next cycle (the next
 // edit, refresh or export) is the retry.
+//
+// Nor is 503 `data_moving`, though it is a 5xx: the account's files are being copied to
+// new keys, which takes minutes at best, so a retry in place only holds the caller up.
 export function isRetryableTransportError(err: unknown): boolean {
+  if (apiErrorCode(err) === SYNC_ERROR.dataMoving) return false;
   if (err instanceof ApiError) return err.status === 429 || err.status >= 500;
   return err instanceof TypeError;
 }

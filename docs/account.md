@@ -189,7 +189,9 @@ session, a retained marker on the `sessions` row, never a delete:
 [sessions.md](./sessions.md)) — no re-encryption, as long as the DEK itself wasn't
 exposed.
 
-> **STATUS — door rotation ✅ built; DEK rotation not.** Change-password and
+> **STATUS — both built.** DEK rotation is Change encryption key
+> ([cryptography.md](./cryptography.md), _rotating the DEK_); the rest of this note is
+> door rotation. Change-password and
 > generate/regenerate-recovery are wired as tier-1 rotations: prove an existing
 > door (current password **or** recovery code) to recover the DEK, re-wrap it, and
 > `upsert` that one `account_keys` row — the publicKey and data are untouched.
@@ -204,10 +206,9 @@ exposed.
 > password door is served pre-auth: anyone who knew the old password could fetch
 > it, unwrap the DEK and keep it without signing in at all. After the change they
 > can still sign a fresh proof, mint a session with no password, and decrypt
-> anything saved afterwards. The remedy that ships is a new account from an
-> export, then deleting the old one (the tombstone refuses the old keypair's
-> proofs); the FAQ's `change-password` answer says so, and the leaked-password
-> note just below is why. EXPIRED, not revoked — those devices answer `session_expired`,
+> anything saved afterwards. The remedy is DEK rotation; the FAQ's
+> `change-password` answer says so, and the leaked-password note just below is
+> why. EXPIRED, not revoked — those devices answer `session_expired`,
 > keep their copy and unsynced edits, and resume with the new password
 > ([sessions.md](./sessions.md), _changing the password expires the other
 > sessions_). Regenerating a recovery code does **not** touch sessions (it isn't a
@@ -224,8 +225,7 @@ exposed.
 > double-guarded like delete-account (bearer token **and** a fresh signed proof, so
 > a stolen session alone can't rotate a door); client crypto
 > `changePasswordDoor` / `regenerateRecoveryDoor` (`web-crypto/derive.ts`), hooks
-> `useChangePassword` / `useRecoveryCode`. **DEK rotation is deferred** (own
-> project) — see the leaked-password note next.
+> `useChangePassword` / `useRecoveryCode`.
 
 > **A leaked password needs DEK rotation, not a password change.** Changing the
 > password is only a door rotation: the DEK is **unchanged**, and the wrapped blob
@@ -235,16 +235,15 @@ exposed.
 > unwrapped the DEK keeps it forever (it derives the credential + encryption key).
 > So the real remedy for a suspected compromise is **DEK rotation** (tier-2): mint
 > a new DEK, re-derive the keypair (**publicKey changes**), **re-encrypt all
-> data**, re-wrap every door, and revoke all sessions. That touches the sync
-> engine, so it is its own project — surfaced later as a settings "Reset account
-> security" action. Honest limit: rotation locks the attacker out going forward
+> data**, re-wrap every door under a new password and recovery code, and **expire**
+> the other sessions. Expired and not revoked: a revoked device erases edits it
+> hasn't synced, and the old keys open nothing anyway. Honest limit: rotation locks the attacker out going forward
 > but **cannot** re-protect ciphertext they already exfiltrated — which is exactly
 > why steering users to a high-entropy passphrase up front matters most.
-> Until it is built, the remedy we can offer is a new account: export, create
-> one, import, delete the old (the order and its costs are in
-> [sessions.md](./sessions.md), _which tool for which case_). It also leaves one
-> exposure open: whoever holds the DEK can sign the fresh proof that
-> delete-account needs, so they can erase the account outright.
+> **It is a race.** Whoever holds the DEK can sign any fresh proof the owner can: they
+> can delete the account, replace the doors, or rotate first and lock the owner out.
+> The server can't tell two holders of one key apart. So the advice is to act soon and
+> to keep an export, which is all that is left if they were first.
 
 ### the derivation pipeline
 
@@ -1514,10 +1513,6 @@ load-bearing sign-in check, and the CSP ([hosting.md](./hosting.md)). What isn't
   secret and wrap the same DEK; nothing re-encrypts. Then let an account with a
   passkey and a recovery code remove its password door
   ([cryptography.md](./cryptography.md), _the doors against a harvest_).
-- **DEK rotation**, the compromise remedy, which must come with a new password and
-  recovery code ([cryptography.md](./cryptography.md), _rotation_); until then the
-  remedy is a new account ([sessions.md](./sessions.md), _which tool for which
-  case_).
 - **Requiring the hybrid proof** (_the hybrid proof_, above): built, but v1 is still
   accepted, so it protects nobody yet.
 - **The orphan-claim sweeper** — reclaim a `usernames` claim with no backing

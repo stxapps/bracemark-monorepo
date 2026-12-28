@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { withUniwind } from 'uniwind';
 
+import { DataMoveNotice } from '../../../components/data-move-notice';
 import { RenderMeasureControls } from '../../../components/measure-probe';
 import { SyncPausedNotice } from '../../../components/sync-paused-notice';
 import { AddLinkFab } from '../../../features/links/add-link-fab';
@@ -62,6 +63,7 @@ export default function LinksScreen() {
               null unless the server asked for a sign-in. Above the previews
               offer, as on web. */}
           <SyncPausedNotice />
+          <DataMoveNotice />
           <PreviewsPrompt />
           <Main />
           {/* Screen-level, not in Main: the add affordance survives Main's

@@ -11,9 +11,9 @@ import {
   opsListEndpoint,
 } from '@stxapps/shared';
 
+import { at, openUserData } from '../../test/user-data';
 import { app } from '../app';
 import { purchasesRepo } from '../db/repositories/purchases';
-import { userDataStub } from '../do/user-data';
 import { newId } from '../lib/ids';
 import { userFileKey } from '../r2/keys';
 import { issueSession } from '../services/session';
@@ -92,7 +92,7 @@ describe('sync control plane', () => {
     it('commits a put and pulls it back over the op list', async () => {
       const { userId, auth } = await authFor('sync-commit-1');
       // The client PUTs the blob to R2 first (here directly), then commits.
-      await env.USER_FILES.put(userFileKey(userId, 'links/m1.enc'), 'ciphertext');
+      await env.USER_FILES.put(userFileKey(at(userId), 'links/m1.enc'), 'ciphertext');
 
       const commit = await app.request(
         opsCommitEndpoint.path,
@@ -109,7 +109,7 @@ describe('sync control plane', () => {
       expect(results[0].path).toBe('links/m1.enc');
       expect(typeof results[0].updatedAt).toBe('number');
       // Commit recorded R2's own LastModified.
-      const head = await env.USER_FILES.head(userFileKey(userId, 'links/m1.enc'));
+      const head = await env.USER_FILES.head(userFileKey(at(userId), 'links/m1.enc'));
       expect(results[0].updatedAt).toBe(head?.uploaded.getTime());
 
       const list = await app.request(`${opsListEndpoint.path}`, { headers: auth }, env);
@@ -130,8 +130,8 @@ describe('sync control plane', () => {
     it('commits a batch and reports puts whose R2 object is missing in failed', async () => {
       const { userId, auth } = await authFor('sync-commit-batch-1');
       // Two of the three puts have objects in R2; the third never landed.
-      await env.USER_FILES.put(userFileKey(userId, 'links/a.enc'), 'aa');
-      await env.USER_FILES.put(userFileKey(userId, 'files/b.enc'), 'bb');
+      await env.USER_FILES.put(userFileKey(at(userId), 'links/a.enc'), 'aa');
+      await env.USER_FILES.put(userFileKey(at(userId), 'files/b.enc'), 'bb');
 
       const commit = await app.request(
         opsCommitEndpoint.path,
@@ -171,7 +171,7 @@ describe('sync control plane', () => {
       await Promise.all(
         paths
           .filter((p) => p !== missing)
-          .map((p) => env.USER_FILES.put(userFileKey(userId, p), 'ciphertext')),
+          .map((p) => env.USER_FILES.put(userFileKey(at(userId), p), 'ciphertext')),
       );
 
       const commit = await app.request(
@@ -189,7 +189,7 @@ describe('sync control plane', () => {
       // Every stamp is R2's LastModified, or the clamp's lift above the log —
       // never below what R2 recorded.
       for (const r of results) {
-        const head = await env.USER_FILES.head(userFileKey(userId, r.path));
+        const head = await env.USER_FILES.head(userFileKey(at(userId), r.path));
         expect(r.updatedAt).toBeGreaterThanOrEqual(head?.uploaded.getTime() ?? Infinity);
       }
     });
@@ -197,7 +197,7 @@ describe('sync control plane', () => {
     it('commits a delete: removes the R2 object, logs the op, frees the listing', async () => {
       const { userId, auth } = await authFor('sync-delete-1');
       // Put-then-commit so the object, its op, and its quota entry all exist.
-      await env.USER_FILES.put(userFileKey(userId, 'links/d1.enc'), 'ciphertext');
+      await env.USER_FILES.put(userFileKey(at(userId), 'links/d1.enc'), 'ciphertext');
       await app.request(
         opsCommitEndpoint.path,
         json(auth, { ops: [{ op: 'put', path: 'links/d1.enc' }] }),
@@ -220,7 +220,9 @@ describe('sync control plane', () => {
       // The object is GONE from R2 — the server deletes it at commit (the client
       // can't: files/sign mints only PUT/GET URLs). R2 is truth, so without this
       // the download-authoritative fallback would resurrect every deleted file.
-      await expect(env.USER_FILES.head(userFileKey(userId, 'links/d1.enc'))).resolves.toBeNull();
+      await expect(
+        env.USER_FILES.head(userFileKey(at(userId), 'links/d1.enc')),
+      ).resolves.toBeNull();
       const listing = await app.request(filesListEndpoint.path, { headers: auth }, env);
       expect(((await listing.json()) as { files: unknown[] }).files).toEqual([]);
 
@@ -285,10 +287,10 @@ describe('sync control plane', () => {
   describe(`GET ${filesListEndpoint.path}`, () => {
     it('lists only the calling user’s objects, with R2 timestamps', async () => {
       const { userId, auth } = await authFor('sync-list-1');
-      await env.USER_FILES.put(userFileKey(userId, 'links/x.enc'), 'x');
-      await env.USER_FILES.put(userFileKey(userId, 'tags/t.enc'), 'tt');
+      await env.USER_FILES.put(userFileKey(at(userId), 'links/x.enc'), 'x');
+      await env.USER_FILES.put(userFileKey(at(userId), 'tags/t.enc'), 'tt');
       // Another user's object must NOT appear.
-      await env.USER_FILES.put(userFileKey('sync-list-other', 'links/y.enc'), 'y');
+      await env.USER_FILES.put(userFileKey(at('sync-list-other'), 'links/y.enc'), 'y');
 
       const res = await app.request(filesListEndpoint.path, { headers: auth }, env);
       expect(res.status).toBe(200);
@@ -305,7 +307,7 @@ describe('sync control plane', () => {
     it('pages the listing when more objects remain than the limit', async () => {
       const { userId, auth } = await authFor('sync-list-page-1');
       for (const id of ['a', 'b', 'c']) {
-        await env.USER_FILES.put(userFileKey(userId, `links/${id}.enc`), id);
+        await env.USER_FILES.put(userFileKey(at(userId), `links/${id}.enc`), id);
       }
 
       // limit=2 over 3 objects ⇒ first page is full and carries a nextPageToken.
@@ -369,7 +371,7 @@ describe('sync control plane', () => {
         'files/f.enc',
         'settings/general.enc',
       ];
-      for (const path of objects) await env.USER_FILES.put(userFileKey(userId, path), 'x');
+      for (const path of objects) await env.USER_FILES.put(userFileKey(at(userId), path), 'x');
 
       const pages = await listAll(auth, 2);
 
@@ -384,7 +386,7 @@ describe('sync control plane', () => {
       // read from the bucket, never from the list this server was built with.
       const { userId, auth } = await authFor('sync-list-split-2');
       const objects = ['links/a.enc', 'notes/n1.enc', 'notes/n2.enc', 'notes/n3.enc', 'stray.enc'];
-      for (const path of objects) await env.USER_FILES.put(userFileKey(userId, path), 'x');
+      for (const path of objects) await env.USER_FILES.put(userFileKey(at(userId), path), 'x');
 
       const pages = await listAll(auth, 2);
 
@@ -394,7 +396,7 @@ describe('sync control plane', () => {
     it('lists the old way a prefix holding a namespace no token may name', async () => {
       const { userId, auth } = await authFor('sync-list-split-5');
       const objects = ['links/a.enc', 'links/b.enc', 'odd.ns/x.enc'];
-      for (const path of objects) await env.USER_FILES.put(userFileKey(userId, path), 'x');
+      for (const path of objects) await env.USER_FILES.put(userFileKey(at(userId), path), 'x');
 
       const pages = await listAll(auth, 1);
 
@@ -407,7 +409,7 @@ describe('sync control plane', () => {
       // prefix; it is resumed the old way rather than refused.
       const { userId, auth } = await authFor('sync-list-split-3');
       const objects = ['links/a.enc', 'links/b.enc', 'tags/t.enc'];
-      for (const path of objects) await env.USER_FILES.put(userFileKey(userId, path), 'x');
+      for (const path of objects) await env.USER_FILES.put(userFileKey(at(userId), path), 'x');
       const first = await env.USER_FILES.list({ prefix: `users/${userId}/`, limit: 1 });
       expect(first.truncated).toBe(true);
       const cursor = first.truncated ? first.cursor : '';
@@ -467,7 +469,7 @@ describe('sync control plane', () => {
         canceledAt: Date.now() - 24 * 60 * 60 * 1000,
         eventOccurredAt: Date.now(),
       });
-      await userDataStub(env, userId).commitOps([
+      await openUserData(userId).commitOps([
         { op: 'put', path: 'links/a.enc', updatedAt: 1000, size: 1_200 },
         { op: 'put', path: 'files/b.enc', updatedAt: 1001, size: 230_000 },
       ]);
@@ -488,7 +490,7 @@ describe('sync control plane', () => {
   describe('the transfer count', () => {
     const counts = (userId: string) =>
       runInDurableObject(
-        userDataStub(env, userId),
+        openUserData(userId),
         (_instance, state) =>
           state.storage.sql
             .exec<{ puts: number; commits: number }>('SELECT puts, commits FROM transfer_budget')
@@ -514,7 +516,7 @@ describe('sync control plane', () => {
 
     it('hands back a batch the quota check refused', async () => {
       const { userId, auth } = await authFor('sync-transfer-refused');
-      await userDataStub(env, userId).commitOps([
+      await openUserData(userId).commitOps([
         {
           op: 'put',
           path: 'files/huge.enc',
@@ -553,7 +555,7 @@ describe('sync control plane', () => {
       const paths = Array.from({ length: 100 }, (_, i) => `links/t${i}.enc`);
 
       const refused = await authFor('sync-transfer-step-refused');
-      await userDataStub(env, refused.userId).commitOps([
+      await openUserData(refused.userId).commitOps([
         {
           op: 'put',
           path: 'files/huge.enc',
@@ -596,7 +598,7 @@ describe('sync control plane', () => {
       for (const { path, url } of urls) {
         // Dev env: the blob-proxy URL, keyed under users/{uid}/ (see routes/local-r2.ts).
         expect(url).toContain('/v1/files/blob/');
-        expect(url).toContain(userFileKey(userId, path));
+        expect(url).toContain(userFileKey(at(userId), path));
       }
     });
 
@@ -639,7 +641,7 @@ describe('sync control plane', () => {
       const cap = entitlementsOf('free').maxLinks ?? 0;
       // Seed straight into the DO's size map — well past the cap the free tier
       // advertises, the way an honor-system bypass or a downgrade leaves it.
-      await userDataStub(env, userId).commitOps(
+      await openUserData(userId).commitOps(
         Array.from({ length: cap * 2 }, (_, i) => ({
           op: 'put' as const,
           path: `links/seed-${i}.enc`,
@@ -663,7 +665,7 @@ describe('sync control plane', () => {
       const { userId, auth } = await authFor('sync-sign-bytes-full');
       // One recorded object as large as the whole free allowance — the cheapest
       // way to put the account's byte total at its ceiling.
-      await userDataStub(env, userId).commitOps([
+      await openUserData(userId).commitOps([
         {
           op: 'put',
           path: 'files/huge.enc',
@@ -709,7 +711,7 @@ describe('sync control plane', () => {
         canceledAt: Date.now() - 24 * 60 * 60 * 1000,
         eventOccurredAt: Date.now(),
       });
-      await userDataStub(env, userId).commitOps([
+      await openUserData(userId).commitOps([
         {
           op: 'put',
           path: 'files/huge.enc',
@@ -736,7 +738,7 @@ describe('sync control plane', () => {
       expect(res.status).toBe(200);
       const { urls } = (await res.json()) as { urls: { path: string; url: string }[] };
       expect(urls).toHaveLength(1);
-      expect(urls[0].url).toContain(`/v1/files/blob/${userFileKey(userId, 'links/a.enc')}`);
+      expect(urls[0].url).toContain(`/v1/files/blob/${userFileKey(at(userId), 'links/a.enc')}`);
     });
 
     it('round-trips a blob through the dev proxy (PUT then GET)', async () => {
@@ -756,7 +758,7 @@ describe('sync control plane', () => {
       );
       expect(put.status).toBe(200);
       // The proxy wrote through the binding to the user-namespaced key.
-      expect(await env.USER_FILES.head(userFileKey(userId, 'links/rt.enc'))).not.toBeNull();
+      expect(await env.USER_FILES.head(userFileKey(at(userId), 'links/rt.enc'))).not.toBeNull();
 
       const signGet = await app.request(
         filesSignEndpoint.path,
@@ -787,14 +789,14 @@ describe('sync control plane', () => {
       const { urls } = (await res.json()) as { urls: { url: string }[] };
       expect(new URL(urls[0].url).origin).toBe('http://192.0.2.10:8787');
       expect(new URL(urls[0].url).pathname).toBe(
-        `/v1/files/blob/${userFileKey(userId, 'links/a.enc')}`,
+        `/v1/files/blob/${userFileKey(at(userId), 'links/a.enc')}`,
       );
     });
 
     it('returns 404 for a missing blob through the dev proxy', async () => {
       const { userId } = await authFor('sync-sign-404');
       const get = await app.request(
-        `/v1/files/blob/${userFileKey(userId, 'links/nope.enc')}`,
+        `/v1/files/blob/${userFileKey(at(userId), 'links/nope.enc')}`,
         {},
         env,
       );

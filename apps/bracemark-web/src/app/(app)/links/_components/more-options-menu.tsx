@@ -108,6 +108,10 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
   // resume itself is the notice under the topbar. Dot like blocked — full-ink
   // neutral: changes are waiting, nothing is lost.
   const paused = phase === 'paused';
+  // Files are being copied to a new encryption key (docs/cryptography.md, _rotating the
+  // DEK_). Paused as far as this menu goes, with its own notice under the topbar; a press
+  // still asks whether it is over, so the item stays live.
+  const moving = phase === 'moving';
 
   return (
     <DropdownMenu>
@@ -121,7 +125,7 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
               ? 'More options (sync failed)'
               : blocked
                 ? 'More options (storage full)'
-                : paused
+                : paused || moving
                   ? 'More options (sync paused)'
                   : 'More options'
           }
@@ -133,7 +137,7 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
               bulk-edit toolbar's own overflow trigger is bumped to match, since
               that bar swaps into the slot below this one. */}
           <MoreHorizontal className="size-5" />
-          {(syncError || blocked || paused) && (
+          {(syncError || blocked || paused || moving) && (
             /* The topbar's dot ladder, ranked by what the mark asks of the user
                rather than by how bad the state sounds: `bg-destructive` (the
                cycle failed — act), `bg-foreground` (blocked — changes are stuck,
@@ -190,7 +194,7 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
               <Loader2 className="size-4 animate-spin" />
               Syncing…
             </>
-          ) : paused ? (
+          ) : paused || moving ? (
             <>
               <CloudOff className="size-4" />
               Sync paused

@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 
-import { SESSION_COPY } from '@stxapps/react';
+import { DATA_MOVE_ELSEWHERE_COPY, SESSION_COPY } from '@stxapps/react';
 import {
   formatSyncedAt,
   getSyncPhase,
@@ -19,6 +19,8 @@ import { Button } from '@stxapps/web-ui/components/ui/button';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
 import { PopupBody, PopupShell } from './Shell';
+
+import { openWebApp } from '@/utils/open-web-app';
 
 // The two sync surfaces of the popup: a glanceable pill docked under the save flow
 // (SyncPill), and the detail view it opens (SyncDetail). Sync lives here — the popup's
@@ -58,6 +60,9 @@ const DOT_STYLES: Record<SyncPhase, string> = {
   // The session expired: nothing failed and nothing is lost, but it wants a
   // click — a sign-in — so it takes the attention colour, not the error one.
   paused: 'bg-amber-500',
+  // The library is being copied to a new encryption key. It may need someone to finish it
+  // in the web app.
+  moving: 'bg-amber-500',
 };
 
 function StatusDot({ phase }: { phase: SyncPhase }) {
@@ -86,6 +91,8 @@ function pillLabel(phase: SyncPhase, lastSyncAt: number | null): string {
       return 'Storage full';
     case 'paused':
       return 'Sync paused — sign in to resume';
+    case 'moving':
+      return 'Sync paused — key change unfinished';
     case 'idle':
       return lastSyncAt ? `Synced ${formatSyncedAt(lastSyncAt)}` : 'Not synced yet';
   }
@@ -315,6 +322,20 @@ export function SyncDetail({ onBack, onResume }: { onBack: () => void; onResume:
             </p>
             <Button size="sm" onClick={onResume}>
               {SESSION_COPY.paused.resume}
+            </Button>
+          </>
+        )}
+
+        {/* The library is being copied to a new encryption key (docs/cryptography.md,
+            _rotating the DEK_). This browser extension can't do that: a popup closes and
+            its worker is stopped when idle. The web app can, so that is where it points. */}
+        {phase === 'moving' && (
+          <>
+            <p role="status" className={cn('text-xs leading-5 text-muted-foreground')}>
+              {DATA_MOVE_ELSEWHERE_COPY.detail}
+            </p>
+            <Button size="sm" onClick={() => void openWebApp('/links')}>
+              {DATA_MOVE_ELSEWHERE_COPY.open}
             </Button>
           </>
         )}

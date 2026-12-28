@@ -1,7 +1,10 @@
 import { AUTH_PROOF_ERROR, bytesToHex, hexToBytes } from '@stxapps/shared';
 
+import { accountsDb } from '../db/db-routes';
+import { usernamesRepo } from '../db/repositories/usernames';
 import { type UserEntity, usersRepo } from '../db/repositories/users';
 import { type ProofCredential, verifyEd25519, verifyMlDsa87 } from '../lib/auth-proof';
+import type { Bindings } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { timingSafeEqualHex } from '../lib/timing-safe';
 
@@ -70,4 +73,31 @@ export async function checkCredential(
     console.error('checkCredential: ML-DSA mismatch under a valid Ed25519 proof', user.id);
     throw invalid();
   }
+}
+
+// Shared guard for the tier-1 door rotations (change password, put recovery
+// door). Binds the fresh signed proof to the authed session's account and runs
+// the load-bearing stored-credential check — the SAME defense as delete-account:
+// a bearer token alone must never mutate an account's doors. A door rotation on a
+// tombstoned/absent account is simply invalid (no tombstone exception like
+// deleteAccount's resumed-teardown case — there is nothing to resume). Returns the
+// account shard and the row that was checked, for the write that follows. Key rotation
+// (services/data-move.ts) passes through here too: it replaces every door at once.
+export async function authorizeDoorRotation(
+  env: Bindings,
+  session: { userId: string; accountDbId: string },
+  proof: { username: string; credential: ProofCredential },
+): Promise<{ shard: D1Database; user: UserEntity }> {
+  const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
+
+  const entry = await usernamesRepo(env.DIRECTORY_DB).findByUsername(proof.username);
+  if (!entry || entry.deletedAt !== null || entry.userId !== session.userId) throw invalid();
+
+  const shard = accountsDb(env, session.accountDbId);
+  const user = await usersRepo(shard).findById(session.userId);
+  if (!user) throw invalid();
+  // The proof must hold against the keys stored now, whatever the write then replaces.
+  await checkCredential(shard, user, proof.credential);
+
+  return { shard, user };
 }

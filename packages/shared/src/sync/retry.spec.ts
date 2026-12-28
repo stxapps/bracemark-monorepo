@@ -1,9 +1,11 @@
 import { ApiError, ApiTimeoutError } from '../api/client';
 import { BlobUnreadableError } from '../crypto/blob-unreadable-error';
 import { BlobNetworkError, BlobRequestError, BlobTimeoutError } from './blob-transfer';
+import { SYNC_ERROR } from './endpoints';
 import {
   createSyncRetryScheduler,
   INITIAL_SYNC_RETRY_DELAYS_MS,
+  isDataMoving,
   isSecondPassFailure,
   isTransientSyncFailure,
   jitteredSyncDelayMs,
@@ -356,6 +358,18 @@ describe('createSyncRetryScheduler', () => {
   });
 });
 
+describe('isDataMoving', () => {
+  it.each([503, 409])('knows the refusal by its code, whatever its status (%s)', (status) => {
+    const body = JSON.stringify({ error: SYNC_ERROR.dataMoving });
+    expect(isDataMoving(new ApiError(status, body))).toBe(true);
+  });
+
+  it('is not any other failure', () => {
+    expect(isDataMoving(new ApiError(503, ''))).toBe(false);
+    expect(isDataMoving(new Error('data_moving'))).toBe(false);
+  });
+});
+
 describe('runInitialSyncWithRetries', () => {
   function attempts(...outcomes: (Error | undefined)[]) {
     let calls = 0;
@@ -402,6 +416,16 @@ describe('runInitialSyncWithRetries', () => {
     await expect(runInitialSyncWithRetries(attempt, opts)).rejects.toBe(refused);
     expect(calls()).toBe(1);
     expect(opts.onRetry).not.toHaveBeenCalled();
+  });
+
+  // A 503, and not one of these: it lasts as long as the copy does, and the gate has
+  // something to say about it at once.
+  it('does not wait out a key change that is being finished', async () => {
+    const moving = new ApiError(503, JSON.stringify({ error: SYNC_ERROR.dataMoving }));
+    const { attempt, calls } = attempts(moving);
+
+    await expect(runInitialSyncWithRetries(attempt, options([]))).rejects.toBe(moving);
+    expect(calls()).toBe(1);
   });
 
   it('stops without another attempt once the caller has moved on', async () => {

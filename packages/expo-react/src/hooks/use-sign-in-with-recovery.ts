@@ -12,6 +12,7 @@ import {
 } from '@stxapps/shared';
 
 import { useAuth } from '../contexts/auth-provider';
+import { previousDataKeyFrom } from '../lib/previous-data-key';
 
 // The expo sibling of web-react's hooks/use-sign-in-with-recovery.ts: sign in
 // with a RECOVERY CODE, the escape hatch when the password is lost. Same
@@ -74,13 +75,15 @@ export function useSignInWithRecovery() {
         throw err;
       }
 
-      return { session, encryptionKey: account.encryptionKey, username };
+      const move = await previousDataKeyFrom(account, session);
+      return { session, encryptionKey: account.encryptionKey, username, move };
     },
-    onSuccess: async ({ session, encryptionKey, username }) => {
+    onSuccess: async ({ session, encryptionKey, username, move }) => {
       await setSession({
         username,
         token: session.token,
         encryptionKey,
+        move,
       });
     },
   });

@@ -20,6 +20,8 @@ export type SessionEntity = {
   accountDbId: string;
   expiresAt: number; // epoch ms — the idle deadline
   revokedAt: number | null; // epoch ms of the explicit revocation, or null
+  // The account's data epoch at sign-in (lib/data-id.ts).
+  dataEpoch: number;
 };
 
 // Raw row as it sits in D1 (snake_case columns). Internal to this repo.
@@ -30,6 +32,7 @@ type SessionRow = {
   account_db_id: string;
   expires_at: number;
   revoked_at: number | null;
+  data_epoch: number;
 };
 
 function toEntity(r: Omit<SessionRow, 'token_hash'>): SessionEntity {
@@ -39,6 +42,7 @@ function toEntity(r: Omit<SessionRow, 'token_hash'>): SessionEntity {
     accountDbId: r.account_db_id,
     expiresAt: r.expires_at,
     revokedAt: r.revoked_at,
+    dataEpoch: r.data_epoch,
   };
 }
 
@@ -51,7 +55,7 @@ export function sessionsRepo(db: D1Database) {
     async findByTokenHash(tokenHash: string): Promise<SessionEntity | null> {
       const row = await db
         .prepare(
-          `SELECT id, user_id, account_db_id, expires_at, revoked_at
+          `SELECT id, user_id, account_db_id, expires_at, revoked_at, data_epoch
              FROM sessions WHERE token_hash = ?`,
         )
         .bind(tokenHash)
@@ -64,16 +68,17 @@ export function sessionsRepo(db: D1Database) {
       tokenHash: string;
       userId: string;
       accountDbId: string;
+      dataEpoch: number;
       expiresAt: number;
       now?: number;
     }): Promise<void> {
       const now = s.now ?? Date.now();
       await db
         .prepare(
-          `INSERT INTO sessions (id, token_hash, user_id, account_db_id, created_at, expires_at, last_seen_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO sessions (id, token_hash, user_id, account_db_id, created_at, expires_at, last_seen_at, data_epoch)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(s.id, s.tokenHash, s.userId, s.accountDbId, now, s.expiresAt, now)
+        .bind(s.id, s.tokenHash, s.userId, s.accountDbId, now, s.expiresAt, now, s.dataEpoch)
         .run();
     },
 
@@ -157,6 +162,30 @@ export function sessionsRepo(db: D1Database) {
             WHERE user_id = ? AND id <> ? AND revoked_at IS NULL`,
         )
         .bind(now - 1, userId, exceptId)
+        .run();
+    },
+
+    // EXPIRE every unrevoked session minted for an epoch before `dataEpoch` — a key
+    // rotation (services/data-move.ts). Expired and not revoked for the password
+    // change's reason: those devices keep their copy and their unsynced edits, and
+    // resume with the new password. A session of the new epoch is left alone, so
+    // this is safe to repeat at any point of a move.
+    async expireOlderEpochs(userId: string, dataEpoch: number, now: number): Promise<void> {
+      await db
+        .prepare(
+          `UPDATE sessions SET expires_at = MIN(expires_at, ?)
+            WHERE user_id = ? AND data_epoch < ? AND revoked_at IS NULL`,
+        )
+        .bind(now - 1, userId, dataEpoch)
+        .run();
+    },
+
+    // Expire ONE session: a sign-in that lost a race with a rotation
+    // (services/account.ts signIn), whose token is never handed out.
+    async expireById(id: string, now: number): Promise<void> {
+      await db
+        .prepare(`UPDATE sessions SET expires_at = MIN(expires_at, ?) WHERE id = ?`)
+        .bind(now - 1, id)
         .run();
     },
 

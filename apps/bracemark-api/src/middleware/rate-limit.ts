@@ -106,7 +106,7 @@ export function userRateLimitKey(c: Context<AppEnv>): string {
 // session. Falls back to IP if the grant is somehow absent; the route's token
 // check runs first, so it never is.
 export function blobRateLimitKey(c: Context<AppEnv>): string {
-  const userId = c.get('blobGrant')?.userId;
+  const userId = c.get('blobGrant')?.dataId.userId;
   if (userId) return `blob:${userId}`;
   return ipRateLimitKey(c);
 }
@@ -132,7 +132,7 @@ export function blobRateLimitKey(c: Context<AppEnv>): string {
 const blobRefusalLoggedAtByUser = new Map<string, number>();
 
 function noteBlobRefusal(c: Context<AppEnv>): void {
-  const userId = c.get('blobGrant')?.userId;
+  const userId = c.get('blobGrant')?.dataId.userId;
   if (!userId) return;
   const now = Date.now();
   const windowMs = RATE_LIMIT_PERIODS.blob * 1000;

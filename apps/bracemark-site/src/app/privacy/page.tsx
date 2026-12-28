@@ -196,6 +196,25 @@ export default function Page() {
             day, move the heading, the date above and PRIVACY_UPDATED to that
             day.
             */}
+        {/* 28 DECEMBER 2026 may come out on or after 27 January 2027. A change to WHAT
+            WE COLLECT: a row for each change of an account's encryption key
+            (`data_moves`), the progress of an unfinished one, and a daily total read
+            from those rows (docs/cryptography.md, _rotating the DEK_).
+            ⚠ Deploy bracemark-site BEFORE the first app that can change a key. If that is
+            a later day, move the heading, the date above and PRIVACY_UPDATED to it. */}
+        <h2>What changed on 28 December 2026</h2>
+        <ul>
+          <li>
+            You can now change your account’s encryption key. If you do, we keep a record of when,
+            and how many files were encrypted again, for about 40 days. <em>Your account</em> and{' '}
+            <em>How long we keep it</em> now say so.
+          </li>
+          <li>
+            We count, as a total, how often encryption keys are changed.{' '}
+            <em>How we use what we collect</em> now says so.
+          </li>
+        </ul>
+
         <h2>What changed on 27 December 2026</h2>
         <ul>
           <li>
@@ -273,6 +292,18 @@ export default function Page() {
           code in an updated one; we keep the date the second was added. The blobs are locked with a
           key derived from your password or recovery code on your device — they are useless to us
           and to anyone who obtains them.
+        </p>
+        {/* `data_moves` in the accounts database, plus the list of paths and the working
+            sessions in the account's own store while a change is unfinished (bracemark-api
+            services/data-move.ts). The old key is a blob like the doors: sealed under a key
+            that only the new one derives. */}
+        <p>
+          If you change your <strong>encryption key</strong>, we replace the public keys and the
+          blobs, and we keep a record of the change: when it started and finished, how many files
+          your device had to encrypt again, and how many it could not. Until it is finished we also
+          hold a list of the files still to do and which of your sessions are working on them. The
+          old key is held too, encrypted so that only your new key opens it, until the old copy of
+          your library is deleted, which is normally within a day or two of finishing.
         </p>
         {/* The second sentence used to end "we hold nothing that identifies you as
             a person", which the Technical and security data heading two sections
@@ -815,12 +846,13 @@ export default function Page() {
         <p>
           Those totals describe Bracemark as a whole — for example, how many accounts there are and
           how that changes over time, how many signed in or synced lately and on how many devices,
-          how many subscribe, how large the libraries are, counted in ranges, and how often our
-          website and store pages are visited. They come from what this page already describes: our
-          own records, the request data our hosts process, and the figures the stores and Paddle
-          compile for us. Nothing is collected for them. We keep totals that name nobody — no figure
-          about one account and no list of who was counted. Counting adds no analytics or tracking
-          code to Bracemark, and none of it comes from inside your library, which we cannot open.
+          how many subscribe, how large the libraries are, counted in ranges, how often encryption
+          keys are changed, and how often our website and store pages are visited. They come from
+          what this page already describes: our own records, the request data our hosts process, and
+          the figures the stores and Paddle compile for us. Nothing is collected for them. We keep
+          totals that name nobody — no figure about one account and no list of who was counted.
+          Counting adds no analytics or tracking code to Bracemark, and none of it comes from inside
+          your library, which we cannot open.
         </p>
         <p>
           We do not use your information for advertising, we do not sell or rent it, and we do not
@@ -941,6 +973,12 @@ export default function Page() {
             wipes the stored files; deleting your account also destroys the encrypted key blobs, and
             their backup copies follow within {BACKUP_RETENTION_DAYS} days. After that, nothing
             could open the data even if a copy survived.
+          </li>
+          {/* DATA_MOVE_KEPT_DAYS (bracemark-api, services/data-move.ts). Counted from the
+              start, and an unfinished change is kept until it is finished. */}
+          <li>
+            <strong>The record of an encryption key change</strong> — about 40 days from when you
+            started it, or until it is finished if that takes longer.
           </li>
           <li>
             <strong>Backups</strong> — up to {BACKUP_RETENTION_DAYS} days. Cloudflare keeps a

@@ -14,6 +14,7 @@ import {
 import { unlockAccountWithRecovery, WrongRecoveryCodeError } from '@stxapps/web-crypto';
 
 import { useAuth } from '../contexts/auth-provider';
+import { previousDataKeyFrom } from '../lib/previous-data-key';
 
 // Sign in with a RECOVERY CODE — the escape hatch when the password is lost. Same
 // door-fetch → unwrap → sign shape as use-sign-in, but the recovery door (a cheap
@@ -76,13 +77,15 @@ export function useSignInWithRecovery() {
         throw err;
       }
 
-      return { session, encryptionKey: account.encryptionKey, username };
+      const move = await previousDataKeyFrom(account, session);
+      return { session, encryptionKey: account.encryptionKey, username, move };
     },
-    onSuccess: async ({ session, encryptionKey, username }) => {
+    onSuccess: async ({ session, encryptionKey, username, move }) => {
       await setSession({
         username,
         token: session.token,
         encryptionKey,
+        move,
       });
     },
   });

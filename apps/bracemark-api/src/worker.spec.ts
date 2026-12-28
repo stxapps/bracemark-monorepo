@@ -24,6 +24,7 @@ describe('scheduled', () => {
       tokenHash,
       userId: 'u_cron',
       accountDbId: '1',
+      dataEpoch: 0,
       expiresAt: Date.now() - SESSION_PURGE_MS - DAY_MS,
     });
 

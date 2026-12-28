@@ -472,6 +472,13 @@ call rejects with `ApiTimeoutError` and the fetch is aborted.
   and a reply from the server, a 500 included, is an answer, so both keep their
   ordinary error (`use-change-password.ts` on both platforms; its spec holds that
   boundary).
+- **A key rotation is settled by its door as well.** `rotate-keys` can't be undone, and
+  its answer can be lost like any other. The client re-reads the password door: equal to
+  the one it sent, the change landed; still the old one, nothing changed. If it can't
+  read the door either, it says so and asks the person to keep both passwords
+  (`RotationUnconfirmedError`, `@stxapps/react` `lib/rotate-keys.ts`). Every
+  `/v1/data-move/*` call after it can simply be repeated
+  ([cryptography.md](./cryptography.md), _rotating the DEK_).
 - **Create-account settles a 500 too, by its door.** The server claims the name
   and writes the account BEFORE it issues the session, so a 500 is no proof that
   nothing was kept. The specimen was a session insert D1 dropped after the

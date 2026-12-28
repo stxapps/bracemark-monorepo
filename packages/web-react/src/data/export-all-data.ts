@@ -91,6 +91,7 @@ import {
   TRASH_ID,
 } from '@stxapps/shared';
 
+import { downloadBlob } from '../lib/download-blob';
 import { yieldToMain } from '../lib/yield-to-main';
 import { loadEntityContents, runIncrementalSync, type SyncDeps } from '../sync/engine';
 import { db } from './db';
@@ -358,19 +359,6 @@ async function assembleBracemarkZip(
 async function saveDownload(username: string, blob: Blob, filename: string): Promise<void> {
   await assertAccountStillOwnsStore(username);
   downloadBlob(blob, filename);
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Deferred revoke: an immediate one can cancel a still-starting download in
-  // some browsers; by then the browser holds its own reference.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 // --- the flow -------------------------------------------------------------------

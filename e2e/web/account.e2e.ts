@@ -1083,6 +1083,87 @@ test.describe('account', () => {
     },
   );
 
+  // docs/cryptography.md, _rotating the DEK_. The device that changes the key stops before
+  // it has copied a file, and never comes back. Everything has to be finished from
+  // another one: with the new password, a press, and nothing else. What only the real
+  // stack shows is that a library sealed under one key is read back under another, by a
+  // device that has neither the old key nor a copy of its own.
+  test(
+    'a key change its own device never finishes is finished on another, which keeps its unsynced link, and a new device then reads the whole library',
+    { tag: ['@WEB-ACCOUNT-013', '@full', '@online', '@destructive'] },
+    async ({ isolatedApp: app }, testInfo) => {
+      test.setTimeout(5 * 60 * 1000);
+      const { page, context, credentials } = app;
+      const synced = [1, 2, 3].map((n) => unresolvableUrl(unique(`key-change-${n}`)));
+      for (const url of synced) await addLink(page, url);
+      await syncAndWait(page);
+      const other = await launchApp(profileDir(`key-change-other-w${testInfo.workerIndex}`), {
+        existing: credentials,
+      });
+      try {
+        await expect(linkRow(other.page, synced[0])).toBeVisible({ timeout: 60_000 });
+
+        // The change itself goes through, and no file is copied.
+        await page.route('**/v1/data-move/sign', (route) => route.abort('failed'));
+        await page.goto('/settings/account');
+        await page.getByRole('button', { name: /^Change encryption key/ }).click();
+        await page.locator('#ck-current').fill(credentials.password);
+        const words = await page.locator('#ck-new-password').inputValue();
+        expect(words).not.toBe('');
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
+        await page.locator('#ck-check').fill(words, { timeout: 60_000 });
+        await page.getByRole('button', { name: 'Change encryption key', exact: true }).click();
+        await expect(page.getByText(/^Your key has been changed\./)).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(page.getByText('Finish changing your key')).toBeVisible({ timeout: 60_000 });
+        await context.newPage(); // the profile closes with its last page
+        await page.close();
+
+        // The other device keeps its library, and an edit made meanwhile waits.
+        await other.page.goto('/links');
+        await expect(pausedNotice(other.page)).toBeVisible({ timeout: 60_000 });
+        const queued = unresolvableUrl(unique('key-change-queued'));
+        await addLink(other.page, queued);
+        await other.page.getByRole('button', { name: 'Sign in to resume' }).click();
+        const resume = other.page.getByRole('dialog', { name: 'Sign in to resume' });
+        await resume.locator('#password').fill(words);
+        await resume.getByRole('button', { name: /^Sign in$/ }).click();
+        await expect(resume).toHaveCount(0, { timeout: 60_000 });
+
+        // It asks before it starts. Every file is still to copy, and none is lost.
+        const start = other.page.getByRole('button', { name: 'Continue on this device' });
+        await expect(start).toBeVisible({ timeout: 60_000 });
+        await expect(linkRow(other.page, synced[0])).toBeVisible();
+        await start.click();
+        await expect(other.page.getByText('Finish changing your key')).toHaveCount(0, {
+          timeout: 60_000,
+        });
+        await syncAndWait(other.page);
+        expect(await countPendingOps(other.page)).toBe(0);
+
+        const fresh = await launchApp(profileDir(`key-change-fresh-w${testInfo.workerIndex}`), {
+          existing: { ...credentials, password: words },
+        });
+        try {
+          for (const url of [...synced, queued]) {
+            await expect(linkRow(fresh.page, url)).toBeVisible({ timeout: 60_000 });
+          }
+        } finally {
+          await fresh.close();
+        }
+        // The old password opens nothing.
+        await expect(
+          launchApp(profileDir(`key-change-old-w${testInfo.workerIndex}`), {
+            existing: credentials,
+          }),
+        ).rejects.toThrow(/refused/);
+      } finally {
+        await other.close();
+      }
+    },
+  );
+
   // Settings' recovery code needs to know whether the account already had one: it
   // warns before replacing, and its receipt says the old one died. The lookup can
   // still be in flight when the view opens, and "not answered yet" once read as

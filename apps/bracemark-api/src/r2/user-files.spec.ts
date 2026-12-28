@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
+import { at } from '../../test/user-data';
 import type { Bindings } from '../lib/env';
 import { userFileKey } from './keys';
 import { userFilesRepo } from './user-files';
@@ -30,7 +31,7 @@ const REQUEST_URL = 'https://api.example.com/v1/files/sign';
 describe('userFilesRepo.presignUrls', () => {
   it('signs each path under the caller’s own prefix', async () => {
     const [signed] = await userFilesRepo(signingEnv).presignUrls(
-      'u1',
+      at('u1'),
       ['links/a.enc'],
       'PUT',
       300,
@@ -48,8 +49,8 @@ describe('userFilesRepo.presignUrls', () => {
   // two accounts can only ever resolve to two different objects.
   it('cannot be made to sign another account’s object', async () => {
     const repo = userFilesRepo(signingEnv);
-    const [mine] = await repo.presignUrls('u1', ['links/a.enc'], 'GET', 300, REQUEST_URL);
-    const [theirs] = await repo.presignUrls('u2', ['links/a.enc'], 'GET', 300, REQUEST_URL);
+    const [mine] = await repo.presignUrls(at('u1'), ['links/a.enc'], 'GET', 300, REQUEST_URL);
+    const [theirs] = await repo.presignUrls(at('u2'), ['links/a.enc'], 'GET', 300, REQUEST_URL);
 
     expect(new URL(mine.url).pathname).not.toBe(new URL(theirs.url).pathname);
     expect(new URL(theirs.url).pathname).toContain('/users/u2/');
@@ -67,7 +68,7 @@ describe('userFilesRepo.presignUrls', () => {
       const broken = { ...signingEnv, [missing]: '' } as Bindings;
 
       await expect(
-        userFilesRepo(broken).presignUrls('u1', ['links/a.enc'], 'PUT', 300, REQUEST_URL),
+        userFilesRepo(broken).presignUrls(at('u1'), ['links/a.enc'], 'PUT', 300, REQUEST_URL),
       ).rejects.toMatchObject({ status: 500, code: 'r2_unconfigured' });
     }
   });
@@ -76,28 +77,30 @@ describe('userFilesRepo.presignUrls', () => {
 describe('userFilesRepo namespacing over the bucket binding', () => {
   it('heads and deletes only the caller’s objects', async () => {
     const repo = userFilesRepo(env);
-    await env.USER_FILES.put(userFileKey('files-u1', 'links/shared-name.enc'), 'mine');
-    await env.USER_FILES.put(userFileKey('files-u2', 'links/shared-name.enc'), 'theirs');
+    await env.USER_FILES.put(userFileKey(at('files-u1'), 'links/shared-name.enc'), 'mine');
+    await env.USER_FILES.put(userFileKey(at('files-u2'), 'links/shared-name.enc'), 'theirs');
 
     // The same relative path resolves per user…
-    await expect(repo.head('files-u1', 'links/shared-name.enc')).resolves.toMatchObject({
+    await expect(repo.head(at('files-u1'), 'links/shared-name.enc')).resolves.toMatchObject({
       size: 4,
     });
-    await expect(repo.head('files-u1', 'links/never-written.enc')).resolves.toBeNull();
+    await expect(repo.head(at('files-u1'), 'links/never-written.enc')).resolves.toBeNull();
 
     // …and a delete of it takes only the caller's object with it.
-    await repo.deleteMany('files-u1', ['links/shared-name.enc']);
+    await repo.deleteMany(at('files-u1'), ['links/shared-name.enc']);
 
-    expect(await env.USER_FILES.head(userFileKey('files-u1', 'links/shared-name.enc'))).toBeNull();
     expect(
-      await env.USER_FILES.head(userFileKey('files-u2', 'links/shared-name.enc')),
+      await env.USER_FILES.head(userFileKey(at('files-u1'), 'links/shared-name.enc')),
+    ).toBeNull();
+    expect(
+      await env.USER_FILES.head(userFileKey(at('files-u2'), 'links/shared-name.enc')),
     ).not.toBeNull();
   });
 
   it('makes no bucket call for an empty delete batch', async () => {
     // A commit carrying no deletes must not issue a bulk delete at all (an empty
     // key list is an R2 error, not a no-op).
-    await expect(userFilesRepo(env).deleteMany('files-u1', [])).resolves.toBeUndefined();
+    await expect(userFilesRepo(env).deleteMany(at('files-u1'), [])).resolves.toBeUndefined();
   });
 });
 
@@ -119,14 +122,16 @@ describe('userFilesRepo.statMany', () => {
   }
 
   async function seed(userId: string, paths: string[]): Promise<void> {
-    await Promise.all(paths.map((p) => env.USER_FILES.put(userFileKey(userId, p), `bytes:${p}`)));
+    await Promise.all(
+      paths.map((p) => env.USER_FILES.put(userFileKey(at(userId), p), `bytes:${p}`)),
+    );
   }
 
   async function headsOf(userId: string, paths: string[]) {
     const repo = userFilesRepo(env);
     const out = new Map<string, { updatedAt: number; size: number }>();
     for (const path of paths) {
-      const stat = await repo.head(userId, path);
+      const stat = await repo.head(at(userId), path);
       if (stat) out.set(path, stat);
     }
     return out;
@@ -142,7 +147,7 @@ describe('userFilesRepo.statMany', () => {
     const batch = [...links, ...extractions];
     const { calls, time } = countingTimer();
 
-    const found = await userFilesRepo(env).statMany(userId, batch, { time, pageSize: 13 });
+    const found = await userFilesRepo(env).statMany(at(userId), batch, { time, pageSize: 13 });
 
     expect(found).toEqual(await headsOf(userId, batch));
     expect(found.size).toBe(24 + 12);
@@ -164,7 +169,7 @@ describe('userFilesRepo.statMany', () => {
     const batch = all.filter((_, n) => n % 4 === 0); // 15 keys, 3 objects apart
     const { calls, time } = countingTimer();
 
-    const found = await userFilesRepo(env).statMany(userId, batch, { time, pageSize: 8 });
+    const found = await userFilesRepo(env).statMany(at(userId), batch, { time, pageSize: 8 });
 
     expect(found).toEqual(await headsOf(userId, batch));
     expect(calls['r2-list']).toBe(1);
@@ -177,7 +182,7 @@ describe('userFilesRepo.statMany', () => {
     const batch = ['links/a.enc', 'files/b.enc', 'links/missing.enc'];
     const { calls, time } = countingTimer();
 
-    const found = await userFilesRepo(env).statMany(userId, batch, { time });
+    const found = await userFilesRepo(env).statMany(at(userId), batch, { time });
 
     expect([...found.keys()].sort()).toEqual(['files/b.enc', 'links/a.enc']);
     expect(calls).toEqual({ 'r2-head': 3 });
@@ -187,7 +192,7 @@ describe('userFilesRepo.statMany', () => {
     const batch = Array.from({ length: 20 }, (_, n) => `links/${id(n)}.enc`);
     await seed('stat-other', batch);
 
-    const found = await userFilesRepo(env).statMany('stat-mine', batch);
+    const found = await userFilesRepo(env).statMany(at('stat-mine'), batch);
 
     expect(found.size).toBe(0);
   });
@@ -225,16 +230,16 @@ describe('userFilesRepo on an R2 internal error', () => {
     const { repo, calls } = flaky('put', 1);
 
     await expect(
-      repo.putBytes('flaky-u1', 'links/a.enc', new TextEncoder().encode('sealed').buffer),
+      repo.putBytes(at('flaky-u1'), 'links/a.enc', new TextEncoder().encode('sealed').buffer),
     ).resolves.toMatchObject({ size: 6 });
     expect(calls()).toBe(2);
   });
 
   it('reads on the second try', async () => {
-    await env.USER_FILES.put(userFileKey('flaky-u1', 'links/b.enc'), 'sealed');
+    await env.USER_FILES.put(userFileKey(at('flaky-u1'), 'links/b.enc'), 'sealed');
     const { repo, calls } = flaky('get', 1);
 
-    const object = await repo.get('flaky-u1', 'links/b.enc');
+    const object = await repo.get(at('flaky-u1'), 'links/b.enc');
     expect(await object?.text()).toBe('sealed');
     expect(calls()).toBe(2);
   });
@@ -242,7 +247,7 @@ describe('userFilesRepo on an R2 internal error', () => {
   it('asks only once more, and answers the second refusal', async () => {
     const { repo, calls } = flaky('get', 2);
 
-    await expect(repo.get('flaky-u1', 'links/b.enc')).rejects.toThrow('(10001)');
+    await expect(repo.get(at('flaky-u1'), 'links/b.enc')).rejects.toThrow('(10001)');
     expect(calls()).toBe(2);
   });
 
@@ -252,7 +257,7 @@ describe('userFilesRepo on an R2 internal error', () => {
     const { repo, calls } = flaky('put', 1);
     const body = new Blob(['sealed']).stream();
 
-    await expect(repo.put('flaky-u1', 'links/c.enc', body)).rejects.toThrow('(10001)');
+    await expect(repo.put(at('flaky-u1'), 'links/c.enc', body)).rejects.toThrow('(10001)');
     expect(calls()).toBe(1);
   });
 });

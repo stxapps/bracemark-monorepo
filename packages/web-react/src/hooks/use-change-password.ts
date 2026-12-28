@@ -3,16 +3,8 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { useApiClient } from '@stxapps/react';
-import {
-  type ApiClient,
-  ApiError,
-  bytesToHex,
-  callWithProof,
-  changePasswordEndpoint,
-  hexToBytes,
-  readPasswordDoorEndpoint,
-} from '@stxapps/shared';
-import { changePasswordDoor, unlockAccount } from '@stxapps/web-crypto';
+import { ApiError, bytesToHex, callWithProof, changePasswordEndpoint } from '@stxapps/shared';
+import { changePasswordDoor } from '@stxapps/web-crypto';
 
 import { useAuth } from '../contexts/auth-provider';
 import {
@@ -20,6 +12,7 @@ import {
   isNoAnswer,
   mapOpenError,
   openerForProof,
+  opensNow,
   UnconfirmedSaveError,
 } from '../lib/door-proof';
 import { InvalidCredentialsError } from './use-sign-in';
@@ -32,35 +25,6 @@ import { InvalidCredentialsError } from './use-sign-in';
 // after a recovery sign-in). A live session is deliberately NOT sufficient — the
 // server refuses this without a fresh proof signed by the DEK-derived key, so a
 // stolen bearer token alone can't rotate a door. Web-only, same as use-sign-in.
-
-// Whether `password` opens this account's password door as the server holds it NOW —
-// `null` when the server can't be asked. This is how a change that got no answer is
-// settled without asking the user to guess: the door either already takes the new
-// password (it landed) or does not (nothing changed). It tells nobody anything new:
-// the door is served pre-auth by design (docs/account.md, _why the wrapped DEK is
-// served pre-auth_), so any password can be tested against it offline already.
-async function opensNow(
-  api: ApiClient,
-  username: string,
-  password: string,
-): Promise<boolean | null> {
-  let door;
-  try {
-    door = await api.call(readPasswordDoorEndpoint, { username });
-  } catch {
-    return null;
-  }
-  try {
-    await unlockAccount(username, password, {
-      wrappedDek: hexToBytes(door.wrappedDek),
-      iv: hexToBytes(door.iv),
-    });
-    return true;
-  } catch (err) {
-    if (err instanceof Error && err.name === 'WrongPasswordError') return false;
-    throw err;
-  }
-}
 
 export function useChangePassword() {
   const api = useApiClient();

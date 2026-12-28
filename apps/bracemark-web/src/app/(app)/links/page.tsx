@@ -5,6 +5,7 @@ import { Main } from './_panes/main';
 import { Sidebar } from './_panes/sidebar';
 import { Topbar } from './_panes/topbar';
 
+import { DataMoveNotice } from '@/components/data-move-notice';
 import { SyncPausedNotice } from '@/components/sync-paused-notice';
 
 // The links page. A server component that just composes the client pieces: the
@@ -65,6 +66,9 @@ export default function LinksPage() {
                 previews offer, because it is the one of the two that concerns
                 whether today's edits reach other devices. */}
             <SyncPausedNotice />
+            {/* The other reason sync waits: the encryption key was changed and the
+                library is still being copied to the new one. Never both at once. */}
+            <DataMoveNotice />
             {/* The first-run link-previews offer — renders null unless previews are
                 still off AND links are actually waiting, and never over a locked
                 list (see the component). Above Main so it reads as chrome rather

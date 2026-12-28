@@ -107,8 +107,8 @@ function grantOf(c: Context<AppEnv>): BlobGrant {
 }
 
 async function read(c: Context<AppEnv>): Promise<Response> {
-  const { userId, path } = grantOf(c);
-  const object = await timerFor(c)('r2-get', () => userFilesRepo(c.env).get(userId, path));
+  const { dataId, path } = grantOf(c);
+  const object = await timerFor(c)('r2-get', () => userFilesRepo(c.env).get(dataId, path));
   // Deleted since it was signed — another device's delete, not yet pulled. The
   // engines skip a 404 rather than fail the cycle, as they do R2's.
   if (!object) throw new HttpError(404, 'not_found', 'No such blob');
@@ -131,11 +131,13 @@ export const blobRoutes = new Hono<AppEnv>()
     // send Content-Length for a fixed body). Without one it is read whole first;
     // the request is bounded by Cloudflare's body limit either way.
     const body = c.req.raw.body;
+    const declared = c.req.header('content-length');
     // What this answers is the upload receipt (services/sync.ts putBlob).
     const response: BlobPutResponse = await putBlob(
       c.env,
       grantOf(c),
-      body && c.req.header('content-length') ? body : () => c.req.arrayBuffer(),
+      body && declared ? body : () => c.req.arrayBuffer(),
+      body && declared ? Number(declared) : undefined,
       timerFor(c),
     );
     return c.json(response, 200);

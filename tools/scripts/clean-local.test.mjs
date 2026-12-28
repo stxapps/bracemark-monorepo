@@ -89,11 +89,13 @@ function shard(root) {
     root,
     `${D1}/accounts.sqlite`,
     `create table users (id text primary key);
-     create table account_keys (user_id text, door_type text);`,
+     create table account_keys (user_id text, door_type text);
+     create table data_moves (move_id text primary key, user_id text);`,
   );
   for (const { id } of USERS) {
     db.prepare('insert into users values (?)').run(id);
     db.prepare("insert into account_keys values (?, 'password')").run(id);
+    db.prepare('insert into data_moves values (?, ?)').run(`move-${id}`, id);
   }
   db.close();
 }
@@ -182,6 +184,7 @@ describe('accounts', () => {
     );
     assert.deepEqual(userIdsIn(root, `${D1}/accounts.sqlite`, 'users', 'id'), KEPT);
     assert.deepEqual(userIdsIn(root, `${D1}/accounts.sqlite`, 'account_keys', 'user_id'), KEPT);
+    assert.deepEqual(userIdsIn(root, `${D1}/accounts.sqlite`, 'data_moves', 'user_id'), KEPT);
     assert.deepEqual(userIdsIn(root, `${D1}/sessions.sqlite`, 'sessions', 'user_id'), KEPT);
     assert.deepEqual(
       rows(root, `${R2}/bucket.sqlite`, 'select key from _mf_objects order by key').map(
@@ -205,6 +208,32 @@ describe('accounts', () => {
       assert.ok(existsSync(join(root, `${DO}/do-${id}.sqlite`)));
     }
     assert.ok(existsSync(join(root, `${DO}/metadata.sqlite`)));
+  });
+
+  // After a key rotation an account's data is under `{uid}~{n}`, beside the old copy until
+  // the cron deletes that.
+  it('takes every data epoch of a throwaway account, and none of a kept one', () => {
+    const root = stateFixture();
+    const db = new DatabaseSync(join(root, `${R2}/bucket.sqlite`));
+    for (const { id } of [THROWAWAY, SEED]) {
+      durableObject(root, { id: `${id}~2` });
+      const insert = db.prepare('insert into _mf_objects values (?, ?, 200)');
+      insert.run(`users/${id}~2/links/1.enc`, `${id}-2`);
+      write(root, `${BLOBS}/${id}-2`);
+    }
+    db.close();
+
+    one(root, 'accounts').apply();
+
+    assert.deepEqual(
+      rows(root, `${R2}/bucket.sqlite`, "select key from _mf_objects where key like '%~%'"),
+      [{ key: `users/${SEED.id}~2/links/1.enc` }].map((row) =>
+        Object.assign(Object.create(null), row),
+      ),
+    );
+    assert.ok(!existsSync(join(root, `${BLOBS}/${THROWAWAY.id}-2`)));
+    assert.ok(!existsSync(join(root, `${DO}/do-${THROWAWAY.id}~2.sqlite`)));
+    assert.ok(existsSync(join(root, `${DO}/do-${SEED.id}~2.sqlite`)));
   });
 
   it('takes a Durable Object file with its WAL sidecars', () => {

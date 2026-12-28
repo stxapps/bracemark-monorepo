@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
 import {
+  DataMoveProvider,
   FaviconProvider,
   FileContentProvider,
   LinkPreviewsProvider,
@@ -9,6 +10,7 @@ import {
 
 import { AppLockGate } from '../../components/app-lock-gate';
 import { AuthGuard } from '../../components/auth-guard';
+import { DataMoveKeepAwake } from '../../components/data-move-notice';
 import { InitialSyncGate } from '../../components/initial-sync-gate';
 import { ShareBridge } from '../../components/share-bridge';
 import { SyncProviderWithSweep } from '../../components/sync-provider-with-sweep';
@@ -43,6 +45,10 @@ import { SignOutProvider } from '../../contexts/sign-out-provider';
 //                  storeStatus/requestSync to the app. Never redirects.
 //                  Mounted as SyncProviderWithSweep (the two sweeps after a
 //                  successful cycle).
+//   DataMoveProvider — finishing a key change: copies the library to the new
+//                  encryption key, and says so to the notice and the first-sync
+//                  gate (docs/cryptography.md, _rotating the DEK_). Needs
+//                  SyncProvider, which is what learns that sync is refused.
 //   SignOutProvider — the hoisted sign-out flow: a sync first when a change
 //                  hasn't synced, the question for what that could not save,
 //                  and the cover over the app while the sign-out runs. Needs
@@ -102,34 +108,37 @@ export default function AppLayout() {
   return (
     <AuthGuard>
       <SyncProviderWithSweep>
-        <SignOutProvider>
-          <FileContentProvider>
-            <FaviconProvider>
-              <LinkPreviewsProvider>
-                <ShareBridge />
-                <LockProvider>
-                  <AppLockGate>
-                    <InitialSyncGate>
-                      <WelcomeGate>
-                        <PaywallProvider>
-                          <Stack screenOptions={{ headerShown: false }}>
-                            {/* "Sign in to resume" for an expired session
+        <DataMoveProvider>
+          <DataMoveKeepAwake />
+          <SignOutProvider>
+            <FileContentProvider>
+              <FaviconProvider>
+                <LinkPreviewsProvider>
+                  <ShareBridge />
+                  <LockProvider>
+                    <AppLockGate>
+                      <InitialSyncGate>
+                        <WelcomeGate>
+                          <PaywallProvider>
+                            <Stack screenOptions={{ headerShown: false }}>
+                              {/* "Sign in to resume" for an expired session
                               (docs/sessions.md) — modal: a form with a keyboard,
                               over a library that stays open. */}
-                            <Stack.Screen
-                              name="resume"
-                              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-                            />
-                          </Stack>
-                        </PaywallProvider>
-                      </WelcomeGate>
-                    </InitialSyncGate>
-                  </AppLockGate>
-                </LockProvider>
-              </LinkPreviewsProvider>
-            </FaviconProvider>
-          </FileContentProvider>
-        </SignOutProvider>
+                              <Stack.Screen
+                                name="resume"
+                                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                              />
+                            </Stack>
+                          </PaywallProvider>
+                        </WelcomeGate>
+                      </InitialSyncGate>
+                    </AppLockGate>
+                  </LockProvider>
+                </LinkPreviewsProvider>
+              </FaviconProvider>
+            </FileContentProvider>
+          </SignOutProvider>
+        </DataMoveProvider>
       </SyncProviderWithSweep>
     </AuthGuard>
   );

@@ -28,3 +28,7 @@ export const DOOR_PASSKEY = 'passkey' satisfies DoorType;
 // re-wrap the username-independent doors too. doorType is the one piece of context
 // not already in the KEK, so it is the whole AAD.
 export const dekWrapAad = (doorType: DoorType): Uint8Array<ArrayBuffer> => utf8(doorType);
+
+// AAD for the old data key sealed during a DEK rotation (HKDF_INFO_PREVIOUS_DATA_KEY,
+// params.ts). Not a door type, so nothing sealed as one opens as the other.
+export const previousDataKeyAad = (): Uint8Array<ArrayBuffer> => utf8('previous-data-key');

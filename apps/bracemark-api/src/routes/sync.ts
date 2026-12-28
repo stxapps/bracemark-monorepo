@@ -46,12 +46,12 @@ export const syncRoutes = new Hono<AppEnv>()
   // --- files/list — fallback R2 listing (paginated) ------------------------
   .get(filesListEndpoint.path, zValidator('query', filesListEndpoint.request), async (c) => {
     const { pageToken, limit } = c.req.valid('query');
-    const { userId } = c.get('session');
+    const { dataId } = c.get('session');
     // One page per call — a page of each namespace still unfinished, listed
     // together (r2/user-files.ts listPage); the client pages via nextPageToken
     // (opaque) until it's null. See docs/local-first-sync.md "fallback full sync".
     const body: FilesListResponse = await timerFor(c)('r2-list', () =>
-      listUserFiles(c.env, userId, pageToken, limit),
+      listUserFiles(c.env, dataId, pageToken, limit),
     );
     return c.json(body);
   })
@@ -59,8 +59,8 @@ export const syncRoutes = new Hono<AppEnv>()
   // Read-only and cheap (one DO RPC, one D1 read), so the `standard` and
   // per-account tiers are enough; nothing here is worth a tighter one.
   .get(filesUsageEndpoint.path, async (c) => {
-    const { userId } = c.get('session');
-    const body: FilesUsageResponse = await getStorageUsage(c.env, userId, timerFor(c));
+    const { dataId } = c.get('session');
+    const body: FilesUsageResponse = await getStorageUsage(c.env, dataId, timerFor(c));
     return c.json(body);
   })
   // --- files/sign — mint signed URL(s): presigned R2, or the blob route ------
@@ -70,7 +70,7 @@ export const syncRoutes = new Hono<AppEnv>()
     zValidator('json', filesSignEndpoint.request),
     async (c) => {
       const { op, paths, via } = c.req.valid('json');
-      const { userId } = c.get('session');
+      const { dataId } = c.get('session');
       // put: quota-checked at issuance, then short-lived PUT URLs. get: no quota,
       // longer-lived GET URLs minted in batch. signUserFileUrls namespaces every
       // path under the caller's prefix, so cross-user signing is structurally impossible.
@@ -79,7 +79,7 @@ export const syncRoutes = new Hono<AppEnv>()
       // blob route's and the local-dev blob proxy's — which have to name the origin
       // the caller just used: localhost from the Mac, the Mac's LAN IP from a
       // physical iPhone (r2/local.ts).
-      const urls = await signUserFileUrls(c.env, userId, op, paths, c.req.url, timerFor(c), via);
+      const urls = await signUserFileUrls(c.env, dataId, op, paths, c.req.url, timerFor(c), via);
       const body: FilesSignResponse = { urls };
       return c.json(body);
     },
@@ -87,11 +87,11 @@ export const syncRoutes = new Hono<AppEnv>()
   // --- ops/list — incremental pull -----------------------------------------
   .get(opsListEndpoint.path, zValidator('query', opsListEndpoint.request), async (c) => {
     const { since, sincePath, limit } = c.req.valid('query');
-    const { userId } = c.get('session');
+    const { dataId } = c.get('session');
     // The DO owns the keyset query + retained-range bounds; the client routes
     // incremental-vs-fallback on the bounds it returns.
     const body: OpsListResponse = await timerFor(c)('do-list', () =>
-      callUserData(c.env, userId, (stub) => stub.listOps(since ?? null, sincePath ?? null, limit)),
+      callUserData(c.env, dataId, (stub) => stub.listOps(since ?? null, sincePath ?? null, limit)),
     );
     return c.json(body);
   })
@@ -102,7 +102,7 @@ export const syncRoutes = new Hono<AppEnv>()
     zValidator('json', opsCommitEndpoint.request),
     async (c) => {
       const { ops } = c.req.valid('json');
-      const { userId } = c.get('session');
+      const { dataId } = c.get('session');
       // Each put is resolved to R2's LastModified + its size for the quota map —
       // from its upload receipt where it carries one the api can trust
       // (r2/upload-receipt.ts), else from R2 itself, which is also the existence
@@ -114,7 +114,7 @@ export const syncRoutes = new Hono<AppEnv>()
       // client re-PUTs. The contract caps `ops` at MAX_COMMIT_OPS, sized so those
       // R2 calls fit the invocation's subrequest budget even with no receipts;
       // over the cap zValidator 400s before any work runs.
-      const body: OpsCommitResponse = await commitOps(c.env, userId, ops, timerFor(c));
+      const body: OpsCommitResponse = await commitOps(c.env, dataId, ops, timerFor(c));
       return c.json(body);
     },
   );

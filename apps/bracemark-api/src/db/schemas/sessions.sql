@@ -4,8 +4,8 @@
 -- db/migrations/sessions/ — keep this snapshot and the migration set in lockstep
 -- (0001_init.sql + 0002_revoked_at.sql + 0003_signup_counts.sql +
 -- 0004_purge_index.sql + 0005_signup_counts_cap.sql + 0006_signup_days.sql +
--- 0007_transfer_days.sql together produce this file). See
--- db/migrations/README.md.
+-- 0007_transfer_days.sql + 0008_data_epoch.sql + 0009_rotation_days.sql together
+-- produce this file). See db/migrations/README.md.
 --
 -- Sessions live in their OWN database, separate from the directory + account
 -- shards (DIRECTORY_DB, ACCOUNTS_DB_N), for two reasons: (1) they are high-churn
@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,        -- idle deadline; slid forward by the guard (middleware/auth.ts)
   last_seen_at  INTEGER NOT NULL,        -- set at sign-in, then moves with each renewal (at most daily); read as totals
-  revoked_at    INTEGER                  -- NULL, or when it was explicitly revoked (0002)
+  revoked_at    INTEGER,                 -- NULL, or when it was explicitly revoked (0002)
+  data_epoch    INTEGER NOT NULL DEFAULT 0 -- the account's data epoch at sign-in (0008, lib/data-id.ts)
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
@@ -70,10 +71,22 @@ CREATE TABLE IF NOT EXISTS signup_days (
 -- No user id: each crossing adds one to its day's row. services/transfer-budget.ts.
 CREATE TABLE IF NOT EXISTS transfer_days (
   day      INTEGER NOT NULL,             -- days since the epoch, UTC, of the call that crossed
-  counter  TEXT    NOT NULL,             -- 'puts' | 'commits'
+  counter  TEXT    NOT NULL,             -- 'puts' | 'commits' | 'moves'
   plan     TEXT    NOT NULL,             -- the account's high-water plan
   step     INTEGER NOT NULL,             -- the count that was passed
   budget   INTEGER NOT NULL,             -- 1 = the plan's threshold, 0 = a ladder step
   accounts INTEGER NOT NULL,             -- how many accounts passed it that day
   PRIMARY KEY (day, counter, plan, step)
+);
+
+-- Daily totals of key rotations (0009), one row per cron run, zeros included. No
+-- user id. services/rotation-report.ts.
+CREATE TABLE IF NOT EXISTS rotation_days (
+  day        INTEGER PRIMARY KEY,        -- days since the epoch, UTC: the finished day it reports
+  started    INTEGER NOT NULL,           -- rotations started that day
+  opened     INTEGER NOT NULL,           -- rotations finished that day
+  busiest    INTEGER NOT NULL,           -- the most rotations any one account made in the limit's window
+  stuck      INTEGER NOT NULL,           -- started long ago and still not open
+  uncleaned  INTEGER NOT NULL,           -- open, and the old copy is still there days later
+  unreadable INTEGER NOT NULL            -- files given up on, in rotations finished that day
 );

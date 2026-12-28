@@ -38,6 +38,13 @@ let mockSessionState: 'active' | 'expired' = 'active';
 let mockLastError: string | null = null;
 const retryInitialSync = jest.fn();
 
+let mockMoving = false;
+jest.mock('@stxapps/react', () => ({
+  ...jest.requireActual('@stxapps/react'),
+  useDataMove: () => ({ moving: mockMoving }),
+}));
+// Its own spec covers it. What is pinned here is when the gate shows it.
+jest.mock('./data-move-notice', () => ({ DataMoveGate: () => 'finish changing your key' }));
 jest.mock('@stxapps/web-react', () => ({
   useSync: () => ({
     storeStatus: mockStoreStatus,
@@ -77,6 +84,7 @@ describe('InitialSyncGate', () => {
     mockProgress = null;
     mockSessionState = 'active';
     mockLastError = null;
+    mockMoving = false;
     retryInitialSync.mockClear();
   });
 
@@ -85,6 +93,24 @@ describe('InitialSyncGate', () => {
   });
 
   it('renders the app once the store is ready', () => {
+    mount();
+    expect(appIsShowing()).toBe(true);
+  });
+
+  // The account's library is being copied to a new key, so the api refuses this device's
+  // first sync. "Couldn't sync, try again" would offer the one thing that can't help.
+  it('offers to finish a key change, not a retry, when that holds up the first sync', () => {
+    mockStoreStatus = 'error';
+    mockMoving = true;
+    mount();
+    expect(appIsShowing()).toBe(false);
+    expect(document.body.textContent).toContain('finish changing your key');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
+
+  it('leaves the app open during a key change once the store is ready', () => {
+    mockMoving = true;
     mount();
     expect(appIsShowing()).toBe(true);
   });

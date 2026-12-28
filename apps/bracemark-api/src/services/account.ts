@@ -7,22 +7,26 @@ import {
 
 import { accountsDb, assignAccountDbId } from '../db/db-routes';
 import { accountKeysRepo } from '../db/repositories/account-keys';
+import { dataMovesRepo } from '../db/repositories/data-moves';
 import { usernamesRepo } from '../db/repositories/usernames';
-import { usersRepo } from '../db/repositories/users';
+import { type UserEntity, usersRepo } from '../db/repositories/users';
 import { callUserData } from '../do/user-data';
 import type { ProofCredential } from '../lib/auth-proof';
-import type { Bindings } from '../lib/env';
+import { dataIdOf } from '../lib/data-id';
+import type { Bindings, SessionContext } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { newId } from '../lib/ids';
-import { checkCredential } from './credential';
+import { userFilesRepo } from '../r2/user-files';
+import { authorizeDoorRotation, checkCredential } from './credential';
+import { previousDataKeyOf } from './data-move';
 import { getSubscriptionStatus } from './iap';
 import {
+  expireLostSignIn,
   expireOtherSessions,
   type IssuedSession,
   issueSession,
   revokeAllSessions,
 } from './session';
-import { deleteAllUserData } from './sync';
 
 // Account creation under the DEK door model, across separate databases. The root
 // of an account is a random DEK (generated client-side, never sent); the client
@@ -219,33 +223,6 @@ export async function assertSessionAccount(
   }
 }
 
-// Shared guard for the tier-1 door rotations (change password, put recovery
-// door). Binds the fresh signed proof to the authed session's account and runs
-// the load-bearing stored-credential check — the SAME defense as delete-account:
-// a bearer token alone must never mutate an account's doors. A door rotation on a
-// tombstoned/absent account is simply invalid (no tombstone exception like
-// deleteAccount's resumed-teardown case — there is nothing to resume). Returns the
-// account shard for the follow-up upsert.
-async function authorizeDoorRotation(
-  env: Bindings,
-  session: { userId: string; accountDbId: string },
-  proof: { username: string; credential: ProofCredential },
-): Promise<D1Database> {
-  const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
-
-  const entry = await usernamesRepo(env.DIRECTORY_DB).findByUsername(proof.username);
-  if (!entry || entry.deletedAt !== null || entry.userId !== session.userId) throw invalid();
-
-  const shard = accountsDb(env, session.accountDbId);
-  const user = await usersRepo(shard).findById(session.userId);
-  if (!user) throw invalid();
-  // The keys are unchanged by any door rotation (only the DEK wrapping changes), so the
-  // proof must still hold against the stored ones.
-  await checkCredential(shard, user, proof.credential);
-
-  return shard;
-}
-
 // Change the password door (authed + fresh proof). Tier-1 rotation: the client
 // recovered the DEK by opening an existing door (current password OR recovery
 // code — never seen here), re-wrapped it under the new password's KEK, and signed.
@@ -284,16 +261,9 @@ export async function changePasswordDoor(
     door: { wrappedDek: Uint8Array; iv: Uint8Array };
   },
 ): Promise<void> {
-  const shard = await authorizeDoorRotation(env, session, proof);
+  const { shard, user } = await authorizeDoorRotation(env, session, proof);
   await expireOtherSessions(env, session);
-  await accountKeysRepo(shard)
-    .upsertStmt({
-      userId: session.userId,
-      doorType: DOOR_PASSWORD,
-      wrappedDek: proof.door.wrappedDek,
-      iv: proof.door.iv,
-    })
-    .run();
+  await replaceDoor(shard, user, DOOR_PASSWORD, proof.door);
 }
 
 // Generate/regenerate the recovery door (authed + fresh proof). Upsert: writes the
@@ -308,15 +278,25 @@ export async function putRecoveryDoor(
     door: { wrappedDek: Uint8Array; iv: Uint8Array };
   },
 ): Promise<void> {
-  const shard = await authorizeDoorRotation(env, session, proof);
-  await accountKeysRepo(shard)
-    .upsertStmt({
-      userId: session.userId,
-      doorType: DOOR_RECOVERY,
-      wrappedDek: proof.door.wrappedDek,
-      iv: proof.door.iv,
-    })
+  const { shard, user } = await authorizeDoorRotation(env, session, proof);
+  await replaceDoor(shard, user, DOOR_RECOVERY, proof.door);
+}
+
+// Write one re-wrapped door, unless the account rotated its keys since the proof was
+// checked (account-keys.ts upsertStmt says what that would store). The proof is then no
+// longer good either, so the answer is the one a late proof gets.
+async function replaceDoor(
+  shard: D1Database,
+  user: UserEntity,
+  doorType: DoorType,
+  door: { wrappedDek: Uint8Array; iv: Uint8Array },
+): Promise<void> {
+  const { meta } = await accountKeysRepo(shard)
+    .upsertStmt({ userId: user.id, dataEpoch: user.dataEpoch, doorType, ...door })
     .run();
+  if (meta.changes === 0) {
+    throw new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
+  }
 }
 
 // Sign-in, step 3: mint a session for a proven sign-in. The route has read the proof
@@ -328,7 +308,11 @@ export async function putRecoveryDoor(
 export async function signIn(
   env: Bindings,
   input: { username: string; credential: ProofCredential },
-): Promise<{ userId: string; session: IssuedSession }> {
+): Promise<{
+  userId: string;
+  session: IssuedSession;
+  previousDataKey?: { wrappedKey: string; iv: string };
+}> {
   const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
 
   const entry = await usernamesRepo(env.DIRECTORY_DB).findByUsername(input.username);
@@ -349,8 +333,25 @@ export async function signIn(
 
   await checkCredential(shard, user, input.credential);
 
-  const session = await issueSession(env, { id: user.id, accountDbId: entry.accountDbId });
-  return { userId: user.id, session };
+  const { dataEpoch } = user;
+  const { accountDbId } = entry;
+  const session = await issueSession(env, { id: user.id, accountDbId, dataEpoch });
+
+  // A key rotation can land between the check above and the session. It expires the
+  // sessions it finds, and this one was not there yet, so look again: a session of the old
+  // epoch, minted with the old keys, must not outlive them.
+  if ((await usersRepo(shard).dataEpochOf(user.id)) !== dataEpoch) {
+    await expireLostSignIn(env, session.sessionId);
+    throw invalid();
+  }
+
+  // While the files are still being copied to the new keys, the old data key goes along:
+  // the client holds the DEK that opens it now, and won't later.
+  const previousDataKey = await previousDataKeyOf(env, {
+    dataId: dataIdOf(user.id, dataEpoch),
+    accountDbId,
+  });
+  return { userId: user.id, session, previousDataKey };
 }
 
 // The full account teardown (POST /v1/auth/delete-account). The route read
@@ -362,8 +363,8 @@ export async function signIn(
 // Steps are ordered so EVERY crash window is finishable by retrying with the
 // still-live session (sessions go last for exactly that reason), and each step
 // is idempotent:
-//   gate → wipe data (DO + R2) → clear the transfer count → tombstone the
-//   username → delete doors + user
+//   gate → erase every epoch's data (DO + R2) → tombstone the username →
+//   delete doors + rotations + user
 //   (one atomic shard batch — the credential and its keys leave together, the
 //   same pairing create-account writes them with) → revoke every session.
 // "Revoke", not delete: every session row KEEPS a revocation marker, so each
@@ -386,7 +387,7 @@ export async function signIn(
 // and be mistaken for the previous owner).
 export async function deleteAccount(
   env: Bindings,
-  session: { userId: string; accountDbId: string },
+  session: SessionContext,
   proof: { username: string; credential: ProofCredential },
 ): Promise<void> {
   const invalid = () => new HttpError(401, 'invalid_credentials', 'Incorrect username or password');
@@ -453,16 +454,30 @@ export async function deleteAccount(
     }
   }
 
-  await deleteAllUserData(env, session.userId);
-  // The one thing the DO keeps through delete-all-data, and must not keep through
-  // this: the month's transfer count (do/repositories/transfer-budget.ts). Its
-  // own call because wipeAll is delete-all-data's too, which leaves the count
-  // alone on purpose. Idempotent, so a resumed teardown just clears nothing again.
-  await callUserData(env, session.userId, (stub) => stub.clearTransferBudget());
+  await eraseAllEpochs(env, session);
   await directory.tombstone(proof.username, session.userId);
   await shard.batch([
     accountKeysRepo(shard).deleteAllByUserIdStmt(session.userId),
+    dataMovesRepo(shard).deleteAllByUserIdStmt(session.userId),
     usersRepo(shard).deleteStmt(session.userId),
   ]);
   await revokeAllSessions(env, session.userId);
+}
+
+// Account deletion's data half: every epoch the account ever had, in both stores. Allowed
+// at any point of a key rotation, unlike delete-all-data.
+//
+// The DOs first, for deleteAllUserData's reason, and one by one because they can't be
+// listed by user: from 0 to one PAST the session's epoch, since a rotation that failed
+// half way leaves the next one `staging` with the month's counts in it. The session's
+// epoch and not the `users` row's, which a resumed teardown may no longer have. Each is
+// left empty and SEALED, transfer counts included (do/user-data.ts retire); wipeAll keeps
+// those counts and refuses during a copy. The R2 prefixes can be listed.
+//
+// Every part is idempotent, so a resumed teardown clears nothing twice.
+async function eraseAllEpochs(env: Bindings, { userId, dataId }: SessionContext): Promise<void> {
+  for (let epoch = 0; epoch <= dataId.epoch + 1; epoch++) {
+    await callUserData(env, dataIdOf(userId, epoch), (stub) => stub.retire());
+  }
+  await userFilesRepo(env).deleteAllForUser(userId);
 }

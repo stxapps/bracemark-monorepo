@@ -280,8 +280,8 @@ encryptions per key (SP 800-38D), and an account writes a blob per change.
 | event                                                  | what changes                                                                                                        | built?                                                          |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | a door's secret may be known (password, recovery code) | that door's KEK and wrapped blob — **if the old secret was strong**                                                 | ✅ tier 1 ([account.md](./account.md), _rotation & revocation_) |
-| the DEK or the data key may be known                   | a new DEK; every blob re-encrypted; every door re-wrapped, under a **new** password and recovery code; new keypairs | ❌ — today's remedy is a new account from an export             |
-| an algorithm is retired                                | the same re-encryption, under the new algorithm's format version                                                    | ❌ — the same machinery as DEK rotation, with a format change   |
+| the DEK or the data key may be known                   | a new DEK; every blob re-encrypted; every door re-wrapped, under a **new** password and recovery code; new keypairs | ✅ _rotating the DEK_, below                                    |
+| an algorithm is retired                                | the same re-encryption, under the new algorithm's format version                                                    | ❌ — the same move, into an epoch with the new format           |
 
 **The first row collapses into the second more often than it looks.** Every
 door can have been copied at any time, by anyone with the username, and nobody
@@ -302,6 +302,122 @@ retention period ([server-backups.md](./server-backups.md), 30 days). That
 closes the server copy to whoever held the old key. It does not reach a copy
 they already took; nothing can.
 
+### rotating the DEK ⚠
+
+What Settings → Account → Change encryption key does. The account gets a new DEK,
+a new password, a new recovery code and new sign-in keys, and its devices encrypt the
+whole library again under the new data key.
+
+**Each DEK has its own place, a _data epoch_.** An account starts at epoch 0 and each
+rotation adds one (`users.data_epoch`). The epoch is part of the **data id**, which
+names the R2 prefix and the Durable Object: `{uid}` at epoch 0, `{uid}~{n}` after
+(`bracemark-api` `lib/data-id.ts`). So one epoch only ever holds blobs under one key,
+no reader has to guess between two, and the server can tell when the work is finished.
+
+**Five steps** (`services/data-move.ts`). Each commit point sits in one store:
+
+1. **Prepare the new epoch's DO as `staging`.**
+2. **Switch the keys, in one D1 batch**: the public keys, every door, `data_epoch`, and
+   a `data_moves` row. There is no way back from here. The old epoch is then `sealed`
+   and the other sessions expire.
+3. **Copy every file.** A device reads it from the old epoch, opens it with the old data
+   key, seals it with the new one, opens that to check it, and writes it to the new
+   epoch.
+4. **Open the new epoch**, in its DO. Syncing starts again.
+5. **Delete the old epoch**: the daily cron, an hour or more after opening.
+
+**⚠ The keys are switched before the copy, never after.** Whoever holds the old DEK can
+delete the account, and that ends at step 2 however long the copy takes. The source also
+can't change under the copy, so there is no catching up and no freeze.
+
+**⚠ A new epoch must never look empty.** A device that met one as an open library with
+nothing in it would erase its own copy of everything. So the DO is `staging` before D1
+points at it, and an epoch above 0 with no state row refuses
+([local-first-sync.md](./local-first-sync.md), _a new epoch must never look empty_).
+
+**There is no cancel, and one way to finish.** After step 2 the old keys open nothing, so
+the only way out is through the copy. The screen says so before the button.
+
+**The server holds the only record of progress**, one state per file in the new epoch's
+DO (`move_manifest`). So:
+
+- any device that signs in with the new password can go on where the last one stopped,
+  one with an empty local store included, because the copy is made from the server's files
+  and never from the device's own;
+- two devices can work at once. The writes are create-only, `done` is final, and neither
+  gets an error. The cost is some data used twice;
+- the move can stop at any line and every call can be repeated.
+
+**The old data key travels with the account**, sealed under a key that only the new DEK
+derives (`HKDF_INFO_PREVIOUS_DATA_KEY`, `data_moves.previous_data_key`). A sign-in hands it over
+while a move is unfinished, and the device keeps the opened key with its session until
+the move is over. The server can't open it, and clears it with the old epoch.
+
+**⚠ We can't tell a device that is offline from one that is gone.** Both are silent. So
+another device never starts by itself. It shows when the last file was finished and a
+button, and leaves the choice to the person. The device they chose goes on by itself
+after a reload.
+
+**It is a gate on syncing, not on the app.** Reading, editing, import, export, Settings
+and a password change all work, and edits wait in the queue. Three things don't: the first
+sync on a new device, _Delete all data_ ([data-lifecycle.md](./data-lifecycle.md)), and a
+second rotation. An export made meanwhile leaves out files the device doesn't have, and
+says so.
+
+**A file that won't open** under the old key, twice, is `unreadable`. The move stops there
+with everything else done, and a person chooses between trying again and finishing without
+it. Finishing removes it from every device, so a run never decides that alone. A file from
+a newer version of the app is not unreadable: that device asks for an update.
+
+**The limit** is `ROTATION_LIMIT` (three in 30 days), checked before the keys change and
+never after. A move already started can always finish, over quota included: the manifest
+bounds it to a second copy of what we had already accepted.
+
+**What it asks.** "Could someone know or guess your password", never "has it leaked":
+nobody can tell whether a door was copied. The password and the recovery code always both
+change, and the current password is refused as the new one, because cracking the old door
+is learning that password. Both new secrets are saved and one is typed back **before**
+step 2.
+
+**What it can't do:**
+
+- a copy someone already took stays readable with the old key;
+- **whoever holds the DEK can rotate first**, and lock the owner out. They could already
+  delete the account, so it adds no power, and the server can't tell two holders of one
+  key apart. That is why the advice is to act soon, and to keep an export;
+- an account whose ML-DSA key was registered by someone else can't rotate, because the
+  owner's proof fails against it. Ignoring the stored keys would let anyone take over any
+  account. The way out is an export into a new account.
+
+**What watches it.** `rotation_days` keeps one row of totals per cron run, for 40 days,
+with no account in it ([server-storage.md](./server-storage.md)). A missing row means the
+cron didn't run, so nothing was cleaned.
+
+**Not verified yet:** that R2 itself, and not only Miniflare, refuses the second
+create-only PUT; and the whole flow on a real phone.
+
+| piece                                        | where                                                                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| contracts                                    | `shared` `auth/endpoints.ts` (`rotate-keys`), `data/data-move.ts`                                    |
+| the crypto                                   | `rotateKeys`, `openPreviousDataKey` in both crypto packages; the `previous-data-key` contract vector |
+| the server                                   | `services/data-move.ts`, `do/repositories/{epoch-state,move-manifest}.ts`                            |
+| the mover                                    | `shared` `data/data-move-run.ts`; one file's copy in `sync/data-move.ts`, per platform               |
+| the flow, the runner and every word they say | `react` `lib/{rotate-keys,key-change-copy}.ts`, `hooks/use-data-move-runner.ts`                      |
+
+### the key file
+
+Settings → Account → Download key file saves a small JSON file: a format number, the
+username, the data epoch, the date, and both doors as our server holds them
+(`react` `lib/key-file.ts`). It is what the api already serves to anyone who names the
+account, so it opens nothing without the password or the recovery code, and it can be
+attacked by guessing in the same way.
+
+**⚠ Nothing reads it back.** It matters only if our servers lose the doors. So its words
+must not promise a restore, and must not let anyone take it for the recovery code. A file
+from an earlier epoch holds a DEK that opens nothing of today's library, and the screen
+says to download it again after a rotation. The file name carries the date and no
+username, because more people see a downloads folder than see the app.
+
 ### agility — what makes the next change routine
 
 NIST's crypto-agility paper (CSWP 39) asks for algorithms that can be replaced
@@ -318,6 +434,7 @@ already have, and what we don't:
   never an edit — and **golden vectors** hold web, expo, Swift and Kotlin to
   the same bytes.
 - **Hybrid TLS** on every origin we serve.
+- **The re-encryption engine**, which DEK rotation runs on (_rotating the DEK_, above).
 
 **Missing, in the order they matter:**
 
@@ -330,16 +447,11 @@ already have, and what we don't:
    user; the blog, its feed and our social accounts reach the rest.
 3. **A minimum client version** the server can raise, so a retired algorithm's
    last writers can be told to update rather than silently failing.
-4. **A key identifier in the blob frame.** v1 records the format, not which
-   DEK generation sealed a blob, so mid-rotation a reader would have to try
-   keys. The next frame version carries both, in its header and its AAD.
-5. **The re-encryption engine** — DEK rotation — which algorithm retirement
-   reuses. It touches the sync engine, which is why it is its own project.
-   **Re-seal on write, then sweep:** every blob a device writes goes out under
-   the current key and format, and a background pass re-seals the rest and
-   records when none is left. Re-sealing only what is touched is enough for
-   retiring an algorithm early, never for a suspected key: a blob nobody edits
-   would stay under the exposed key for ever.
+
+**The blob frame carries no key identifier, and needs none.** The plan was to add one, and
+to re-seal blobs as they were written with a sweep for the rest. The data epoch replaces
+both: it is the key's identifier, no epoch mixes keys, and v1 stays as it is. Retiring an
+algorithm can use the same move, into an epoch that holds the new format.
 
 **The rules for adding an algorithm:**
 

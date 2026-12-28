@@ -1,6 +1,6 @@
 import { requireNativeModule } from 'expo-modules-core';
 
-import { BlobUnreadableError, bytesToHex } from '@stxapps/shared';
+import { BlobUnreadableError, BlobVersionError, bytesToHex } from '@stxapps/shared';
 
 // File-level AES-256-GCM: whole files encrypted/decrypted path-to-path in the
 // native layer (Swift CryptoKit / Kotlin javax.crypto — see ../../ios and
@@ -66,7 +66,7 @@ export async function encryptFile(
 // with one `instanceof`. Native raises it as a coded exception whose code
 // expo-modules-core infers from the class name (BracemarkFileCryptoModule.{swift,kt}):
 // a failed tag and a frame too short to hold one are both "does not open". An
-// unknown version is not, and stays as native threw it, as decryptEntity's does.
+// unknown version is not, and rejects as BlobVersionError, as decryptEntity's does.
 const UNREADABLE_CODES = new Set(['ERR_DECRYPTION_FAILED', 'ERR_TRUNCATED_BLOB']);
 
 export async function decryptFile(
@@ -82,6 +82,7 @@ export async function decryptFile(
     if (typeof code === 'string' && UNREADABLE_CODES.has(code)) {
       throw new BlobUnreadableError(blobPath, { cause });
     }
+    if (code === 'ERR_UNKNOWN_BLOB_FORMAT') throw new BlobVersionError(undefined, { cause });
     throw cause;
   }
 }

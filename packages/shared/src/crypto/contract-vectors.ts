@@ -109,6 +109,21 @@ export const CRYPTO_CONTRACT_VECTOR = {
       '70b6d2ae4aa82f43a00ce4ac0fe9238d',
   },
 
+  // A key rotation's old data key, sealed under the new DEK (HKDF_INFO_PREVIOUS_DATA_KEY,
+  // params.ts), here with `dekHex` above as the new one: kekHex =
+  // HKDF(DEK, info=HKDF_INFO_PREVIOUS_DATA_KEY), empty salt; wrappedKey =
+  // AES-256-GCM(kek, dataKey, aad = previousDataKeyAad()) with this fixed IV. One platform
+  // seals it and any other may have to open it, to finish the rotation. Produced by
+  // Node's crypto, outside both implementations.
+  previousDataKey: {
+    dataKeyHex: '404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f',
+    kekHex: '7de154c4daa5853211c4e62346f184a9ff1543a0a0eecd99d75811455b448a19',
+    ivHex: 'd0d1d2d3d4d5d6d7d8d9dadb',
+    wrappedKeyHex:
+      'e3b76fe1cd98d197140888c9eaab3726d2871ea0e99d243bb7f4b1581d9e4789' +
+      '969c5b0a0aeb0b33e3d906bbecf508a9',
+  },
+
   // Pins the generated-passphrase wordlist (generatePassphrase). It is NOT a
   // derivation input, but if the list ever changed, the same click would map to
   // different words — a silent entropy-space drift across platforms/releases.

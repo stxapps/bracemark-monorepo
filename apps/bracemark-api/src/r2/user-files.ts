@@ -6,10 +6,11 @@ import {
   type SignedUrl,
 } from '@stxapps/shared';
 
+import type { DataId } from '../lib/data-id';
 import type { Bindings } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { type Timer, untimed } from '../lib/server-timing';
-import { stripUserPrefix, userFileKey, userPrefix } from './keys';
+import { allEpochPrefixes, stripUserPrefix, userFileKey, userPrefix } from './keys';
 import { isLocalR2, localBlobUrl } from './local';
 import { presignR2Url, type R2Credentials } from './presign';
 
@@ -128,10 +129,10 @@ function decodeSplitToken(token: string): SplitCursor[] {
 // A listing's objects as wire entries. Defensive: list({ prefix }) only returns
 // keys under the user's prefix, so a non-match shouldn't occur — it is skipped
 // rather than served as a malformed path.
-function entriesOf(userId: string, objects: readonly R2Object[]): FileEntry[] {
+function entriesOf(dataId: DataId, objects: readonly R2Object[]): FileEntry[] {
   const out: FileEntry[] = [];
   for (const object of objects) {
-    const path = stripUserPrefix(userId, object.key);
+    const path = stripUserPrefix(dataId, object.key);
     if (path !== null) out.push({ path, updatedAt: object.uploaded.getTime() });
   }
   return out;
@@ -165,20 +166,31 @@ async function onceMoreOnInternalError<T>(call: () => Promise<T>): Promise<T> {
 export function userFilesRepo(env: Bindings) {
   const bucket = env.USER_FILES;
 
-  const head = async (userId: string, path: string): Promise<ObjectStat | null> =>
-    statOf(await bucket.head(userFileKey(userId, path)));
+  const head = async (dataId: DataId, path: string): Promise<ObjectStat | null> =>
+    statOf(await bucket.head(userFileKey(dataId, path)));
+
+  const deletePrefix = async (prefix: string): Promise<number> => {
+    let deletedCount = 0;
+    for (;;) {
+      const page = await bucket.list({ prefix, limit: 1000 });
+      if (page.objects.length === 0) return deletedCount;
+      await bucket.delete(page.objects.map((object) => object.key));
+      deletedCount += page.objects.length;
+      if (!page.truncated) return deletedCount;
+    }
+  };
 
   // The listing as it was before the split: one page of the whole prefix in key
   // order, with R2's own cursor as the token. For a token minted that way, and
   // for a prefix holding more than a page of namespaces (listPage).
   const wholePrefixPage = async (
-    userId: string,
+    dataId: DataId,
     cursor: string | undefined,
     limit: number,
   ): Promise<FilesListResponse> => {
-    const page = await bucket.list({ prefix: userPrefix(userId), cursor, limit });
+    const page = await bucket.list({ prefix: userPrefix(dataId), cursor, limit });
     return {
-      files: entriesOf(userId, page.objects),
+      files: entriesOf(dataId, page.objects),
       nextPageToken: page.truncated ? page.cursor : null,
     };
   };
@@ -214,15 +226,15 @@ export function userFilesRepo(env: Bindings) {
     // and a client paging across the deploy still holds one: it is finished the
     // old way (`wholePrefixPage`), and the next listing starts split.
     async listPage(
-      userId: string,
+      dataId: DataId,
       pageToken: string | undefined,
       limit: number,
     ): Promise<FilesListResponse> {
       if (pageToken !== undefined && !isSplitToken(pageToken)) {
-        return wholePrefixPage(userId, pageToken, limit);
+        return wholePrefixPage(dataId, pageToken, limit);
       }
 
-      const root = userPrefix(userId);
+      const root = userPrefix(dataId);
       const files: FileEntry[] = [];
       const pending: SplitCursor[] = [];
       const listInto = async (namespaces: readonly SplitCursor[]) => {
@@ -232,7 +244,7 @@ export function userFilesRepo(env: Bindings) {
           ),
         );
         pages.forEach((page, i) => {
-          files.push(...entriesOf(userId, page.objects));
+          files.push(...entriesOf(dataId, page.objects));
           if (page.truncated) pending.push([namespaces[i][0], page.cursor]);
         });
       };
@@ -243,11 +255,11 @@ export function userFilesRepo(env: Bindings) {
           bucket.list({ prefix: root, delimiter: '/' }),
           listInto(known),
         ]);
-        if (top.truncated) return wholePrefixPage(userId, undefined, limit);
-        files.push(...entriesOf(userId, top.objects));
+        if (top.truncated) return wholePrefixPage(dataId, undefined, limit);
+        files.push(...entriesOf(dataId, top.objects));
         const found = top.delimitedPrefixes.map((prefix) => prefix.slice(root.length));
         if (!found.every((ns) => NAMESPACE_RE.test(ns))) {
-          return wholePrefixPage(userId, undefined, limit);
+          return wholePrefixPage(dataId, undefined, limit);
         }
         for (const ns of found) {
           if (!LISTED_NAMESPACES.includes(ns)) pending.push([ns, null]);
@@ -257,6 +269,33 @@ export function userFilesRepo(env: Bindings) {
       }
 
       return { files, nextPageToken: pending.length > 0 ? encodeSplitToken(pending) : null };
+    },
+
+    // ONE page of an epoch's files with their sizes, in key order from after `after`:
+    // what a key rotation has to copy (services/data-move.ts). By key and not by R2's
+    // cursor, because it is taken up again across requests and by other devices, and a
+    // cursor is only good for the listing it came from. `after` comes back as the last
+    // path read, whatever was made of it.
+    async listSizes(
+      dataId: DataId,
+      after: string | null | undefined,
+    ): Promise<{
+      files: { path: string; size: number }[];
+      after: string | null;
+      complete: boolean;
+    }> {
+      const page = await onceMoreOnInternalError(() =>
+        bucket.list({
+          prefix: userPrefix(dataId),
+          startAfter: after ? userFileKey(dataId, after) : undefined,
+          limit: LIST_PAGE,
+        }),
+      );
+      const files = page.objects.map((object) => ({
+        path: object.key.slice(userPrefix(dataId).length),
+        size: object.size,
+      }));
+      return { files, after: files.at(-1)?.path ?? null, complete: !page.truncated };
     },
 
     // HEAD a user's object: R2's LastModified (as `updatedAt`) + `size`, or null if
@@ -294,7 +333,7 @@ export function userFilesRepo(env: Bindings) {
     // `pageSize` exists for the specs, which cannot afford a thousand objects per
     // page boundary; every caller leaves it at R2's maximum.
     async statMany(
-      userId: string,
+      dataId: DataId,
       paths: string[],
       { time = untimed, pageSize = LIST_PAGE }: { time?: Timer; pageSize?: number } = {},
     ): Promise<Map<string, ObjectStat>> {
@@ -302,7 +341,7 @@ export function userFilesRepo(env: Bindings) {
       const headAll = (list: string[]) =>
         Promise.all(
           list.map(async (path) => {
-            const stat = await time('r2-head', () => head(userId, path));
+            const stat = await time('r2-head', () => head(dataId, path));
             if (stat) found.set(path, stat);
           }),
         );
@@ -326,8 +365,8 @@ export function userFilesRepo(env: Bindings) {
 
       await Promise.all(
         [...byNamespace].map(async ([ns, list]) => {
-          const prefix = userPrefix(userId) + ns;
-          const keys = list.map((path) => userFileKey(userId, path)).sort();
+          const prefix = userPrefix(dataId) + ns;
+          const keys = list.map((path) => userFileKey(dataId, path)).sort();
           let i = 0;
           while (i < keys.length) {
             // `startAfter` is exclusive, so start after the key with its last
@@ -338,7 +377,7 @@ export function userFilesRepo(env: Bindings) {
             );
             // A page lists the batch's neighbours too; only the batch is answered.
             for (const object of page.objects) {
-              const path = stripUserPrefix(userId, object.key);
+              const path = stripUserPrefix(dataId, object.key);
               if (path !== null && wanted.has(path)) {
                 found.set(path, { updatedAt: object.uploaded.getTime(), size: object.size });
               }
@@ -356,7 +395,7 @@ export function userFilesRepo(env: Bindings) {
               i++;
             }
             if (i < keys.length && i - start < LIST_MIN_HITS) {
-              await headAll(keys.slice(i).map((key) => key.slice(userPrefix(userId).length)));
+              await headAll(keys.slice(i).map((key) => key.slice(userPrefix(dataId).length)));
               return;
             }
           }
@@ -370,13 +409,13 @@ export function userFilesRepo(env: Bindings) {
     // binding call; deleting an absent key is a no-op, so a retried commit stays
     // idempotent. Callers stay within the contract's MAX_COMMIT_OPS batch cap,
     // which sits under the binding's 1000-key bulk-delete ceiling.
-    async deleteMany(userId: string, paths: string[]): Promise<void> {
+    async deleteMany(dataId: DataId, paths: string[]): Promise<void> {
       if (paths.length === 0) return;
-      await bucket.delete(paths.map((path) => userFileKey(userId, path)));
+      await bucket.delete(paths.map((path) => userFileKey(dataId, path)));
     },
 
-    // Delete EVERYTHING under the user's prefix — the R2 half of delete-all-data
-    // (and of account deletion). Loops list()+delete() in 1000-key pages (each is
+    // Delete EVERYTHING under one epoch's prefix — the R2 half of delete-all-data,
+    // and of clearing the epoch a key rotation left. Loops list()+delete() in 1000-key pages (each is
     // one subrequest, so even a 100k-object library stays ~200 subrequests, well
     // inside one Worker invocation). Lists WITHOUT a cursor each pass — deleting a
     // page invalidates any cursor into the listing, and re-listing from the top
@@ -384,16 +423,16 @@ export function userFilesRepo(env: Bindings) {
     // stripUserPrefix round-trip: everything under the prefix goes, including a
     // malformed key a path-validating caller could never name. Returns the count
     // deleted (the client's receipt). Idempotent — an empty prefix deletes 0.
+    async deleteAllForEpoch(dataId: DataId): Promise<number> {
+      return deletePrefix(userPrefix(dataId));
+    },
+
+    // The same for account deletion: every epoch's prefix, so an account that
+    // rotated its keys, or was in the middle of it, leaves nothing behind.
     async deleteAllForUser(userId: string): Promise<number> {
-      const prefix = userPrefix(userId);
       let deletedCount = 0;
-      for (;;) {
-        const page = await bucket.list({ prefix, limit: 1000 });
-        if (page.objects.length === 0) return deletedCount;
-        await bucket.delete(page.objects.map((object) => object.key));
-        deletedCount += page.objects.length;
-        if (!page.truncated) return deletedCount;
-      }
+      for (const prefix of allEpochPrefixes(userId)) deletedCount += await deletePrefix(prefix);
+      return deletedCount;
     },
 
     // The blob route's two transfers (routes/blob.ts; a PUT by way of
@@ -401,8 +440,8 @@ export function userFilesRepo(env: Bindings) {
     // bytes are ciphertext either way: the route moves them, never reads them.
     // `get` answers null for an absent object, and is asked twice when R2
     // refuses it with a 10001.
-    get(userId: string, path: string): Promise<R2ObjectBody | null> {
-      return onceMoreOnInternalError(() => bucket.get(userFileKey(userId, path)));
+    get(dataId: DataId, path: string): Promise<R2ObjectBody | null> {
+      return onceMoreOnInternalError(() => bucket.get(userFileKey(dataId, path)));
     },
 
     // `body` must have a known length — R2 refuses a stream that doesn't — which
@@ -417,19 +456,34 @@ export function userFilesRepo(env: Bindings) {
     // Only `putBytes` is asked twice on a 10001: its body is in memory. A stream
     // is consumed by the attempt that failed, so `put` leaves the retry to the
     // client, which still holds the sealed bytes.
-    async put(userId: string, path: string, body: ReadableStream): Promise<ObjectStat | null> {
-      return statOf(await bucket.put(userFileKey(userId, path), body));
+    async put(dataId: DataId, path: string, body: ReadableStream): Promise<ObjectStat | null> {
+      return statOf(await bucket.put(userFileKey(dataId, path), body));
     },
 
-    async putBytes(userId: string, path: string, body: ArrayBuffer): Promise<ObjectStat | null> {
+    async putBytes(dataId: DataId, path: string, body: ArrayBuffer): Promise<ObjectStat | null> {
       return statOf(
-        await onceMoreOnInternalError(() => bucket.put(userFileKey(userId, path), body)),
+        await onceMoreOnInternalError(() => bucket.put(userFileKey(dataId, path), body)),
+      );
+    },
+
+    // The same write, only if nothing is there yet: a key rotation's copy. Null means
+    // something already was, and R2 kept it. A second device's late copy, or a retry of
+    // one that had landed, can then never replace a newer file.
+    async create(
+      dataId: DataId,
+      path: string,
+      body: ReadableStream | ArrayBuffer,
+    ): Promise<ObjectStat | null> {
+      const write = () =>
+        bucket.put(userFileKey(dataId, path), body, { onlyIf: { etagDoesNotMatch: '*' } });
+      return statOf(
+        await (body instanceof ReadableStream ? write() : onceMoreOnInternalError(write)),
       );
     },
 
     // Mint presigned URLs for the given wire-relative paths, each namespaced under
     // the caller's prefix here — so cross-user signing is structurally impossible
-    // (the key can only resolve under `users/{userId}/`). Credentials are assembled
+    // (the key can only resolve under `users/{data id}/`). Credentials are assembled
     // once for the whole batch; `method`/`expiresIn` are the caller's sync policy.
     //
     // `requestUrl` is the incoming request's own URL, and it is used ONLY by the
@@ -437,7 +491,7 @@ export function userFilesRepo(env: Bindings) {
     // It is required rather than defaulted precisely because the wrong default is
     // invisible — see r2/local.ts.
     async presignUrls(
-      userId: string,
+      dataId: DataId,
       paths: string[],
       method: 'PUT' | 'GET',
       expiresIn: number,
@@ -450,7 +504,7 @@ export function userFilesRepo(env: Bindings) {
       if (isLocalR2(env)) {
         return paths.map((path) => ({
           path,
-          url: localBlobUrl(userFileKey(userId, path), requestUrl),
+          url: localBlobUrl(userFileKey(dataId, path), requestUrl),
         }));
       }
 
@@ -458,7 +512,7 @@ export function userFilesRepo(env: Bindings) {
       return Promise.all(
         paths.map(async (path) => ({
           path,
-          url: await presignR2Url(creds, { key: userFileKey(userId, path), method, expiresIn }),
+          url: await presignR2Url(creds, { key: userFileKey(dataId, path), method, expiresIn }),
         })),
       );
     },

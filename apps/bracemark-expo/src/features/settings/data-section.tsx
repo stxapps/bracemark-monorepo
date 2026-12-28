@@ -44,7 +44,7 @@ import {
   useSync,
   warnIfNotSwept,
 } from '@stxapps/expo-react';
-import { SESSION_COPY } from '@stxapps/react';
+import { DATA_MOVE_COPY, SESSION_COPY, useDataMove } from '@stxapps/react';
 import {
   type ExportFormat,
   formatSyncedAt,
@@ -99,6 +99,9 @@ function SyncStatus() {
   // spinner and no Sync button — the card carries the resume itself, since the
   // settings screens have no notice of their own. Not an error: nothing failed.
   const isPaused = phase === 'paused';
+  // A key change is being finished: the same standing, and the notice above the section
+  // carries the words and the button.
+  const isMoving = phase === 'moving';
   // Only a cycle in flight has progress worth drawing.
   const progress = phase === 'syncing' ? syncProgress : null;
 
@@ -112,7 +115,7 @@ function SyncStatus() {
     <Icon as={CircleAlert} className="size-5 text-destructive" />
   ) : isBlocked ? (
     <Icon as={CircleAlert} className="size-5 text-muted-foreground" />
-  ) : isPaused ? (
+  ) : isPaused || isMoving ? (
     <Icon as={CloudOff} className="size-5 text-muted-foreground" />
   ) : phase === 'idle' ? (
     <Icon as={CircleCheck} className="size-5 text-muted-foreground" />
@@ -194,7 +197,7 @@ function SyncStatus() {
               paused, where it stops being a fact: an expired session behaves as
               offline (docs/sessions.md), so an image not already on this device
               doesn't download until the user signs in again. */}
-          {!isError && !isBlocked && !isPaused && (
+          {!isError && !isBlocked && !isPaused && !isMoving && (
             <Text className="mt-1 text-xs text-muted-foreground">
               Images download as links come into view.
             </Text>
@@ -603,6 +606,7 @@ function ExportView({ onBack }: { onBack: () => void }) {
   const [format, setFormat] = useState<ExportFormat>('bracemark');
   const { lockedListIds } = useLocks();
   const { state, run } = useExportAllData();
+  const { moving } = useDataMove();
   const running = state.phase === 'running';
   const lockedCount = lockedListIds.size;
 
@@ -661,6 +665,10 @@ function ExportView({ onBack }: { onBack: () => void }) {
           </Pressable>
         ))}
       </RadioGroup>
+
+      {moving ? (
+        <Text className="mt-4 text-sm text-muted-foreground">{DATA_MOVE_COPY.exportNote}</Text>
+      ) : null}
 
       {lockedCount > 0 && (
         <View className="mt-4 flex-row items-start gap-2 rounded-lg border border-border p-3">

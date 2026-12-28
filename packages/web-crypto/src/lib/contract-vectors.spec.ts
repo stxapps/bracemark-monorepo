@@ -32,15 +32,17 @@ import {
   HKDF_INFO_MLDSA87_SEED,
   MLDSA87_PUBLIC_KEY_BYTES,
   MLDSA87_SIGNATURE_BYTES,
+  previousDataKeyAad,
   utf8,
 } from '@stxapps/shared';
 
-import { decrypt } from './aes';
+import { decrypt, encrypt } from './aes';
 import { deriveArgon2Hash, setArgon2Runner } from './argon2';
-import { decryptEntity, packBlob } from './blob';
+import { decryptEntity, encryptEntity, packBlob } from './blob';
 import {
   createAccount,
   regenerateRecoveryDoor,
+  rotateAccount,
   unlockAccount,
   unlockAccountWithRecovery,
   WrongPasswordError,
@@ -309,5 +311,66 @@ describe('frozen-contract vectors: ML-DSA-87', () => {
     expect(ml_dsa87.verify(native, message, ours.publicKey, { context })).toBe(true);
     const web = await ours.sign(V.proofV2.payload);
     await expect(subtle.verify(algorithm, theirPublic, web, message)).resolves.toBe(true);
+  });
+});
+
+// A key rotation: one platform seals the old data key, and any may have to open it.
+describe('frozen-contract vectors: key rotation', () => {
+  const sealed = {
+    wrappedKey: hexToBytes(V.previousDataKey.wrappedKeyHex),
+    iv: hexToBytes(V.previousDataKey.ivHex),
+  };
+  const newCode = 'ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ';
+
+  // Seal under the vector's KEK what the pipeline must open from the DEK, and the same
+  // the other way round.
+  it('opens the contract’s sealed data key, and nothing sealed as a door', async () => {
+    const account = await unlockAccount(V.username, V.password, door);
+    const opened = await account.openPreviousDataKey(sealed);
+
+    const probe = await encryptEntity(
+      await aesKey(V.previousDataKey.dataKeyHex),
+      utf8('probe'),
+      V.blob.path,
+    );
+    expect(new TextDecoder().decode(await decryptEntity(opened, probe, V.blob.path))).toBe('probe');
+
+    const kek = await aesKey(V.previousDataKey.kekHex);
+    const asDoor = await encrypt(kek, hexToBytes(V.dekHex), dekWrapAad(DOOR_PASSWORD));
+    await expect(
+      account.openPreviousDataKey({ wrappedKey: asDoor.ciphertext, iv: asDoor.iv }),
+    ).rejects.toThrow();
+    const dataKey = await decrypt(
+      kek,
+      { iv: sealed.iv, ciphertext: sealed.wrappedKey },
+      previousDataKeyAad(),
+    );
+    expect(bytesToHex(dataKey)).toBe(V.previousDataKey.dataKeyHex);
+  });
+
+  it.each([
+    ['password', { kind: 'password', username: V.username, password: V.password, door }],
+    ['recovery code', { kind: 'recovery', recoveryCode: V.recovery.code, door: recoveryDoor }],
+  ] as const)('makes new keys from the %s, and passes the old data key on', async (_n, opener) => {
+    const rotated = await rotateAccount(V.username, 'a new password', newCode, opener);
+
+    expect(rotated.current.ed25519PublicKey).toBe(V.publicKeyHex);
+    expect(rotated.next.ed25519PublicKey).not.toBe(V.publicKeyHex);
+
+    // Either new secret opens the new root, and the old ones open nothing.
+    const viaPassword = await unlockAccount(V.username, 'a new password', rotated.passwordDoor);
+    const viaCode = await unlockAccountWithRecovery(newCode, rotated.recoveryDoor);
+    expect(viaPassword.ed25519PublicKey).toBe(rotated.next.ed25519PublicKey);
+    expect(viaCode.ed25519PublicKey).toBe(rotated.next.ed25519PublicKey);
+    await expect(
+      unlockAccount(V.username, V.password, rotated.passwordDoor),
+    ).rejects.toBeInstanceOf(WrongPasswordError);
+
+    // The new data key can't read the old library; the one it carries can.
+    const blob = hexToBytes(V.blob.packedHex);
+    await expect(decryptEntity(viaCode.encryptionKey, blob, V.blob.path)).rejects.toThrow();
+    const previous = await viaCode.openPreviousDataKey(rotated.previousDataKey);
+    const plaintext = await decryptEntity(previous, blob, V.blob.path);
+    expect(new TextDecoder().decode(plaintext)).toBe(V.blob.plaintext);
   });
 });

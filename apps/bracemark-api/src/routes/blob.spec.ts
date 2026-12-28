@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { BLOB_PATH, filesSignEndpoint, opsCommitEndpoint, type SignedUrl } from '@stxapps/shared';
 
+import { at, openUserData } from '../../test/user-data';
 import { app } from '../app';
-import { userDataStub } from '../do/user-data';
 import type { Bindings } from '../lib/env';
 import { BLOB_AUTH_SCHEME, mintBlobToken } from '../r2/blob-token';
 import { userFileKey } from '../r2/keys';
@@ -99,7 +99,7 @@ describe('the blob route', () => {
 
     const uploaded = await transfer(put, { method: 'PUT', body: 'ciphertext' });
     expect(uploaded.status).toBe(200);
-    expect(await env.USER_FILES.head(userFileKey(userId, 'links/rt.enc'))).not.toBeNull();
+    expect(await env.USER_FILES.head(userFileKey(at(userId), 'links/rt.enc'))).not.toBeNull();
 
     const commit = await app.request(
       opsCommitEndpoint.path,
@@ -127,7 +127,7 @@ describe('the blob route', () => {
   it('reads with the token as a POST body, as a browser does', async () => {
     const userId = 'blob-post-1';
     const auth = await authFor(userId);
-    await env.USER_FILES.put(userFileKey(userId, 'links/p.enc'), 'ciphertext');
+    await env.USER_FILES.put(userFileKey(at(userId), 'links/p.enc'), 'ciphertext');
     const [get] = await sign(auth, 'get', ['links/p.enc']);
     const [put] = await sign(auth, 'put', ['links/p.enc']);
 
@@ -158,14 +158,14 @@ describe('the blob route', () => {
   it('refuses a transfer with no token, a session, or the wrong method (403)', async () => {
     const auth = await authFor('blob-403');
     const [get] = await sign(auth, 'get', ['links/a.enc']);
-    await env.USER_FILES.put(userFileKey('blob-403', 'links/a.enc'), 'ciphertext');
+    await env.USER_FILES.put(userFileKey(at('blob-403'), 'links/a.enc'), 'ciphertext');
 
     expect((await app.request(BLOB_PATH, {}, env)).status).toBe(403);
     expect((await app.request(BLOB_PATH, { headers: auth }, env)).status).toBe(403);
     const write = await transfer(get, { method: 'PUT', body: 'overwritten' });
     expect(write.status).toBe(403);
     await expect(
-      (await env.USER_FILES.get(userFileKey('blob-403', 'links/a.enc')))?.text(),
+      (await env.USER_FILES.get(userFileKey(at('blob-403'), 'links/a.enc')))?.text(),
     ).resolves.toBe('ciphertext');
   });
 
@@ -229,10 +229,10 @@ describe('the blob route', () => {
       const [a, b] = await sign(auth, 'put', ['links/a.enc', 'links/b.enc']);
       const receipt = await upload(a, 'ciphertext');
       await upload(b);
-      const object = await env.USER_FILES.head(userFileKey(userId, 'links/a.enc'));
+      const object = await env.USER_FILES.head(userFileKey(at(userId), 'links/a.enc'));
       await env.USER_FILES.delete([
-        userFileKey(userId, 'links/a.enc'),
-        userFileKey(userId, 'links/b.enc'),
+        userFileKey(at(userId), 'links/a.enc'),
+        userFileKey(at(userId), 'links/b.enc'),
       ]);
 
       expect(receipt).toMatch(/^v1\./);
@@ -245,7 +245,7 @@ describe('the blob route', () => {
         { path: 'links/a.enc', updatedAt: object?.uploaded.getTime() },
       ]);
       expect(committed.failed).toEqual([{ path: 'links/b.enc', reason: 'no_object' }]);
-      expect(await userDataStub(env, userId).usage()).toEqual({
+      expect(await openUserData(userId).usage()).toEqual({
         fileCount: 1,
         totalBytes: 'ciphertext'.length,
       });
@@ -276,7 +276,7 @@ describe('the blob route', () => {
       const committed = await commit(auth, [{ op: 'put', path: 'pins/l_a.enc', receipt }]);
 
       expect(committed.failed).toEqual([{ path: 'pins/l_a.enc', reason: 'no_object' }]);
-      const { ops } = await userDataStub(env, userId).listOps(null, null);
+      const { ops } = await openUserData(userId).listOps(null, null);
       expect(ops.map((o) => o.op)).toEqual(['delete']);
     });
 
@@ -306,12 +306,12 @@ describe('the blob route', () => {
       const auth = await authFor(userId);
       const [signed] = await sign(auth, 'put', ['links/a.enc']);
       const receipt = await upload(signed);
-      await deleteAllUserData(env, userId);
+      await deleteAllUserData(env, at(userId));
 
       const committed = await commit(auth, [{ op: 'put', path: 'links/a.enc', receipt }]);
 
       expect(committed.failed).toEqual([{ path: 'links/a.enc', reason: 'no_object' }]);
-      expect((await userDataStub(env, userId).listOps(null, null)).ops).toEqual([]);
+      expect((await openUserData(userId).listOps(null, null)).ops).toEqual([]);
     });
 
     // A token minted before receipts carries no fence, so the receipt it would
@@ -320,7 +320,7 @@ describe('the blob route', () => {
     it('answers a PUT under a token with no fence with no receipt', async () => {
       const userId = 'receipt-old-token';
       const token = await mintBlobToken(env.R2_SECRET_ACCESS_KEY ?? '', {
-        userId,
+        dataId: at(userId),
         path: 'links/a.enc',
         method: 'PUT',
         expiresIn: 300,

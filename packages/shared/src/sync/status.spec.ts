@@ -57,6 +57,21 @@ describe('getSyncPhase', () => {
   it('still lets the store gate outrank a pause', () => {
     expect(getSyncPhase('error', 'paused')).toBe('initial-error');
   });
+
+  // The api refuses to sync while the library is copied to a new key (docs/cryptography.md,
+  // _rotating the DEK_). It outranks a first sync that failed, because that is what failed
+  // it: a surface that said "couldn't sync, try again" would offer the one thing that can't
+  // help.
+  it.each(['ready', 'error', 'syncing-initial'] as const)(
+    'reports a key change being finished as itself, with the store %s',
+    (store) => {
+      expect(getSyncPhase(store, 'moving')).toBe('moving');
+    },
+  );
+
+  it('says nothing about a key change before the store has been looked at', () => {
+    expect(getSyncPhase('checking', 'moving')).toBe('checking');
+  });
 });
 
 // The accumulator both engines write through. Its rules live in shared precisely

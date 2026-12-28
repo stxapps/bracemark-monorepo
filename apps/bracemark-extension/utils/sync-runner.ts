@@ -3,6 +3,7 @@ import {
   createProgressCoalescer,
   EXTRACTIONS_PREFIX,
   FILES_PREFIX,
+  isDataMoving,
   LINKS_PREFIX,
   LISTS_PREFIX,
   SETTINGS_PREFIX,
@@ -245,10 +246,16 @@ export function runSync(): Promise<void> {
         // Retry under the error. 'error' reads as `initial-error` (shared
         // getSyncPhase), whose Retry re-runs the pull, which resumes.
         ...(state?.storeStatus === 'syncing-initial' ? { storeStatus: 'error' as const } : {}),
-        bgSyncStatus: 'error',
+        // The files are being copied to new keys, which only the apps can do. Nothing
+        // failed here, so there is no error to show (docs/browser-extension.md).
+        ...(isDataMoving(err)
+          ? { bgSyncStatus: 'moving' as const, lastError: null }
+          : {
+              bgSyncStatus: 'error' as const,
+              lastError: err instanceof Error ? err.message : String(err),
+            }),
         blockedCount: 0,
         lastSyncAt: Date.now(),
-        lastError: err instanceof Error ? err.message : String(err),
       });
     } finally {
       progress.cancel();

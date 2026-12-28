@@ -12,6 +12,16 @@ let mockSessionState: 'active' | 'expired' = 'active';
 let mockLastError: string | null = null;
 const mockRetryInitialSync = jest.fn();
 
+let mockMoving = false;
+jest.mock('@stxapps/react', () => ({
+  ...jest.requireActual('@stxapps/react'),
+  useDataMove: () => ({ moving: mockMoving }),
+}));
+// Its own spec covers it. What is pinned here is when the gate shows it.
+jest.mock('./data-move-notice', () => {
+  const { Text: MockText } = jest.requireActual('react-native');
+  return { DataMoveGate: () => <MockText>finish changing your key</MockText> };
+});
 jest.mock('@stxapps/expo-react', () => ({
   useSync: () => ({
     storeStatus: mockStoreStatus,
@@ -51,6 +61,7 @@ beforeEach(() => {
   mockProgress = null;
   mockSessionState = 'active';
   mockLastError = null;
+  mockMoving = false;
   mockRetryInitialSync.mockClear();
 });
 
@@ -61,6 +72,22 @@ afterEach(() => {
 test('renders the app once the local store is ready', async () => {
   await mount();
 
+  expect(appIsShowing()).toBe(true);
+});
+
+// The account's library is being copied to a new key: web's sibling carries the case.
+test('offers to finish a key change, not a retry, when that holds up the first sync', async () => {
+  mockStoreStatus = 'error';
+  mockMoving = true;
+  await mount();
+  expect(appIsShowing()).toBe(false);
+  expect(screen.getByText('finish changing your key')).toBeTruthy();
+  expect(screen.queryByText('Try again')).toBeNull();
+});
+
+test('leaves the app open during a key change once the store is ready', async () => {
+  mockMoving = true;
+  await mount();
   expect(appIsShowing()).toBe(true);
 });
 

@@ -24,6 +24,19 @@ import { newSessionGeneration, type SessionState, type SessionVerdict } from '@s
 
 import { isVersionError, markUpdateRequired } from './update-required';
 
+// A key rotation whose files are still being copied (docs/cryptography.md, _rotating the
+// DEK_): what this device needs to go on with the copy.
+export interface SessionMove {
+  // The data key the files are still sealed under on the server. ⚠ KEPT HERE UNTIL THE
+  // COPY IS DONE, because nothing else on the device can get it back: it is sealed under
+  // the new DEK, which is held only while a password is being typed. Without it a reload
+  // in the middle would have to ask for one.
+  previousDataKey: CryptoKey;
+  // Someone chose this device for the copy, by changing the keys here or pressing
+  // Continue. It then goes on by itself after a reload; any other device asks first.
+  started: boolean;
+}
+
 export interface SessionRecord {
   // Public handle, kept for display/UX — not a secret.
   username: string;
@@ -42,11 +55,16 @@ export interface SessionRecord {
   // can never expire or erase the session that replaced it. Local only: never
   // sent to the server, never in a notification alongside the token.
   generation: string;
+  // Only while the account's files are being copied to new keys.
+  move?: SessionMove;
 }
 
 // What sign-in / create-account hand the provider: the credential material. The
 // provider mints the generation and the state when it adopts it.
-export type SessionCredentials = Pick<SessionRecord, 'username' | 'token' | 'encryptionKey'>;
+export type SessionCredentials = Pick<
+  SessionRecord,
+  'username' | 'token' | 'encryptionKey' | 'move'
+>;
 
 // Sibling of Dexie's 'bracemark-data' (db.ts) — deliberately a SEPARATE database:
 // this one is hand-rolled raw IDB for auth/key material; Dexie owns its own
@@ -245,6 +263,7 @@ function fromStored(stored: StoredRecord | undefined): SessionRecord | null {
     encryptionKey: stored.encryptionKey,
     state: stored.state === 'expired' ? 'expired' : 'active',
     generation: typeof stored.generation === 'string' ? stored.generation : '',
+    ...(stored.move ? { move: stored.move } : {}),
   };
 }
 
@@ -259,6 +278,7 @@ export async function saveSession(record: SessionRecord): Promise<void> {
     encryptionKey: record.encryptionKey,
     state: record.state,
     generation: record.generation,
+    ...(record.move ? { move: record.move } : {}),
   };
   if (hasIndexedDb()) await tx('readwrite', (s) => s.put(clean, CURRENT));
   current = clean;
@@ -287,7 +307,34 @@ export async function clearSession(): Promise<void> {
   current = null;
 }
 
-// Mint the persisted form of freshly adopted credentials.
-export function activeRecord(credentials: SessionCredentials): SessionRecord {
-  return { ...credentials, state: 'active', generation: newSessionGeneration() };
+// Mint the persisted form of freshly adopted credentials. `replaced` is this account's
+// record before a resume: a device chosen for the copy stays chosen when its session is
+// renewed in the middle.
+export function activeRecord(
+  credentials: SessionCredentials,
+  replaced?: SessionRecord | null,
+): SessionRecord {
+  const { move } = credentials;
+  const started = move?.started || replaced?.move?.started || false;
+  return {
+    ...credentials,
+    ...(move ? { move: { ...move, started } } : {}),
+    state: 'active',
+    generation: newSessionGeneration(),
+  };
+}
+
+// Change or drop (`null`) the record's move, if it is still the record `generation` named:
+// an answer to a question asked under an older session says nothing about this one.
+export async function updateSessionMove(
+  generation: string,
+  move: SessionMove | null,
+): Promise<boolean> {
+  return withSessionLock(async () => {
+    const record = await peekSession();
+    if (!record || record.generation !== generation) return false;
+    await saveSession({ ...record, move: move ?? undefined });
+    publishSessionChange({ generation });
+    return true;
+  });
 }

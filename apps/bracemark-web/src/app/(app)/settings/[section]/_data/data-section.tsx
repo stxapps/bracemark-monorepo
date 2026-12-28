@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { DATA_MOVE_COPY, useDataMove } from '@stxapps/react';
 import {
   type ExportFormat,
   formatSyncedAt,
@@ -105,7 +106,8 @@ function SyncStatus() {
   // The session expired (docs/sessions.md): no cycle runs until a sign-in, so no
   // spinner and no button here — the "Sign in to resume" notice above the section
   // carries the one action. Not an error either: nothing failed, nothing is lost.
-  const isPaused = phase === 'paused';
+  // Or files are being copied to a new encryption key, which has a notice of its own.
+  const isPaused = phase === 'paused' || phase === 'moving';
   // Only a cycle in flight has progress worth drawing; anything the provider
   // still holds once the phase has moved on is not this card's to show.
   const progress = phase === 'syncing' ? syncProgress : null;
@@ -582,6 +584,7 @@ function ExportView({ onBack }: { onBack: () => void }) {
   const [format, setFormat] = useState<ExportFormat>('bracemark');
   const { lockedListIds } = useLocks();
   const { state, run } = useExportAllData();
+  const { moving } = useDataMove();
   const running = state.phase === 'running';
   const lockedCount = lockedListIds.size;
 
@@ -623,6 +626,12 @@ function ExportView({ onBack }: { onBack: () => void }) {
             {lockedCount === 1 ? 'it' : 'them'} — won’t be included. Unlock{' '}
             {lockedCount === 1 ? 'it' : 'them'} first if you want everything.
           </span>
+        </SettingsNotice>
+      )}
+
+      {moving && (
+        <SettingsNotice icon={<CloudOff className="size-4" />}>
+          <span>{DATA_MOVE_COPY.exportNote}</span>
         </SettingsNotice>
       )}
 

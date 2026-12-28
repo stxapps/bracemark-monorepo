@@ -101,8 +101,14 @@ export function accountKeysRepo(db: D1Database) {
     // stable since first created); `version` starts at 1 and increments on every
     // re-wrap so the row stays auditable. Same PK (user_id, door_type) drives the
     // conflict target.
+    //
+    // ⚠ ONLY AT THE DATA EPOCH IT WAS WRAPPED FOR, and the caller must look at how many
+    // rows changed. A key rotation may land between the proof being checked and this
+    // write; the door then wraps the DEK the account no longer has, and storing it would
+    // leave a password that opens the wrong keys.
     upsertStmt(k: {
       userId: string;
+      dataEpoch: number;
       doorType: DoorType;
       wrappedDek: Uint8Array;
       iv: Uint8Array;
@@ -111,14 +117,15 @@ export function accountKeysRepo(db: D1Database) {
       return db
         .prepare(
           `INSERT INTO account_keys (user_id, door_type, wrapped_dek, iv, version, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 1, ?, ?)
+           SELECT ?, ?, ?, ?, 1, ?, ?
+            WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND data_epoch = ?)
            ON CONFLICT(user_id, door_type) DO UPDATE SET
              wrapped_dek = excluded.wrapped_dek,
              iv = excluded.iv,
              version = account_keys.version + 1,
              updated_at = excluded.updated_at`,
         )
-        .bind(k.userId, k.doorType, k.wrappedDek, k.iv, now, now);
+        .bind(k.userId, k.doorType, k.wrappedDek, k.iv, now, now, k.userId, k.dataEpoch);
     },
   };
 }

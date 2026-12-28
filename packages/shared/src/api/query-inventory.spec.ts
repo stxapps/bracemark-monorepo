@@ -33,6 +33,7 @@ const INVENTORY: Record<string, readonly string[]> = {
   'GET /v1/ops/list': ['since', 'sincePath', 'limit'],
   'GET /v1/files/list': ['pageToken', 'limit'],
   'GET /v1/files/usage': [],
+  'GET /v1/data-move/status': [],
 };
 
 function isEndpoint(value: unknown): value is ApiEndpoint {

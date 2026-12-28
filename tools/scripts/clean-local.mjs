@@ -51,11 +51,12 @@ const RELEASES_DIR = `${ARTIFACTS_DIR}/releases`;
 // name that isn't a seed": a hand-made account must survive this.
 const THROWAWAY_USERNAME = /^e2e_[0-9a-f]{12}$/;
 
-// In delete order: `usernames` last, `account_keys` before the `users` it references.
+// In delete order: `usernames` last, and what references `users` before it.
 // A test holds this against the migrations, so a new table of user rows cannot be
 // forgotten here.
 export const D1_TABLES = [
   { table: 'account_keys', column: 'user_id' },
+  { table: 'data_moves', column: 'user_id' },
   { table: 'users', column: 'id' },
   { table: 'sessions', column: 'user_id' },
   { table: 'paddle_checkouts', column: 'user_id' },
@@ -256,7 +257,13 @@ function readUsers(root) {
   return readOnly(file, (db) => db.prepare('select username, user_id from usernames').all());
 }
 
-// `users/{uid}/…` is the only key shape the api writes (bracemark-api, `r2/keys.ts`).
+// Whose storage a data id names. After a key rotation it is `{uid}~{n}`, in the object keys
+// and in the Durable Object's name alike (bracemark-api, `lib/data-id.ts`).
+function ownerOf(dataId) {
+  return dataId.replace(/~\d+$/, '');
+}
+
+// `users/{data id}/…` is the only key shape the api writes (bracemark-api, `r2/keys.ts`).
 //
 // A row's blob has to be where BLOBS_DIR says, or deleting the row orphans the file with
 // nothing left to name it. No blob anywhere means the directory moved: the bucket's name
@@ -280,7 +287,8 @@ function readObjects(root, doomedUsers) {
       .iterate()) {
       rowCount += 1;
       blobFound ||= Boolean(blob) && existsSync(path.join(root, BLOBS_DIR, blob));
-      if (!doomedUsers.has(key.slice('users/'.length, key.indexOf('/', 'users/'.length)))) continue;
+      const dataId = key.slice('users/'.length, key.indexOf('/', 'users/'.length));
+      if (!doomedUsers.has(ownerOf(dataId))) continue;
       if (!blob) throw new Refusal(`R2 object ${key} has no blob`);
       objects.keys.push(key);
       objects.blobs.push(blob);
@@ -300,8 +308,9 @@ function readDurableObjects(root, knownUsers, doomedUsers) {
   const doomed = [];
   for (const file of sqliteFiles(path.join(root, DO_DIR))) {
     const name = readDurableObjectName(file);
-    if (!knownUsers.has(name)) throw new Refusal(`${path.basename(file)} belongs to nobody`);
-    if (doomedUsers.has(name)) doomed.push(file);
+    const owner = typeof name === 'string' ? ownerOf(name) : name;
+    if (!knownUsers.has(owner)) throw new Refusal(`${path.basename(file)} belongs to nobody`);
+    if (doomedUsers.has(owner)) doomed.push(file);
   }
   return doomed;
 }

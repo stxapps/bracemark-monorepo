@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { at } from '../../test/user-data';
 import { BlobTokenError, mintBlobToken, verifyBlobToken } from './blob-token';
 
 // The blob route's credential (blob-token.ts). The route spec drives it end to
@@ -8,7 +9,7 @@ import { BlobTokenError, mintBlobToken, verifyBlobToken } from './blob-token';
 // of somebody's object, and nothing downstream would notice.
 const SECRET = 'r2-secret-for-the-spec';
 const NOW = Date.UTC(2026, 9, 19, 12, 0, 0);
-const grant = { userId: 'u1', path: 'links/a.enc', method: 'PUT' as const, expiresIn: 300 };
+const grant = { dataId: at('u1'), path: 'links/a.enc', method: 'PUT' as const, expiresIn: 300 };
 
 async function refusal(run: Promise<unknown>): Promise<string> {
   try {
@@ -25,7 +26,7 @@ describe('blob tokens', () => {
     const token = await mintBlobToken(SECRET, grant, NOW);
 
     await expect(verifyBlobToken(SECRET, token, 'PUT', NOW + 1000)).resolves.toEqual({
-      userId: 'u1',
+      dataId: at('u1'),
       path: 'links/a.enc',
     });
   });
@@ -40,7 +41,7 @@ describe('blob tokens', () => {
     const fenced = await mintBlobToken(SECRET, { ...grant, fence }, NOW);
 
     await expect(verifyBlobToken(SECRET, fenced, 'PUT', NOW)).resolves.toEqual({
-      userId: 'u1',
+      dataId: at('u1'),
       path: 'links/a.enc',
       fence,
     });

@@ -79,6 +79,7 @@ that reading comes _before_ the edit; nothing downstream will tell you.
 | links-page search (the URL⇄`LinkQuery` grammar, the UI); expo route params     | `search.md` ⚠                   |
 | accounts — key derivation, username/password rules                             | `account.md` ⚠                  |
 | **any crypto primitive, algorithm or key rotation**; news about one            | `cryptography.md` ⚠             |
+| **changing an account's encryption key** — data epochs, the copy, the key file | `cryptography.md` ⚠             |
 | **the create-account form** — its steps                                        | `account.md` ⚠                  |
 | **a password or username field** — what a manager suggests, saves, fills       | `password-manager.md` ⚠         |
 | **sessions — lifetime, expiry, revocation; anything that wipes a device**      | `sessions.md` ⚠                 |

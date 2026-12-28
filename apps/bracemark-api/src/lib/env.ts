@@ -1,5 +1,6 @@
 import type { UserDataDO } from '../do/user-data';
 import type { BlobGrant } from '../r2/blob-token';
+import type { DataId } from './data-id';
 import type { ServerTimings } from './server-timing';
 
 // Typed Workers runtime context for the whole app. Hono is parameterized with
@@ -156,6 +157,10 @@ export type Bindings = {
   // list, logs nothing for it; the counts and the ladder's totals are kept either way.
   TRANSFER_BUDGET_PUTS_PER_MONTH?: string;
   TRANSFER_BUDGET_COMMITS_PER_MONTH?: string;
+  // The same for files signed for a key rotation's copy. ⚠ Never to be enforced, even if
+  // the two above are: a copy that has started can't be undone, so refusing it would
+  // leave the account unable to sync.
+  TRANSFER_BUDGET_MOVES_PER_MONTH?: string;
 
   // "1" adds a Server-Timing header to every response (lib/server-timing.ts).
   // Set in development and staging only; unset is off.
@@ -170,6 +175,10 @@ export type SessionContext = {
   // The user's accounts shard (e.g. '1'), carried from the session so protected
   // handlers route account/data reads without a directory hop. See db/db-routes.ts.
   accountDbId: string;
+  // Where the account's blobs and op log live (lib/data-id.ts): the user, at the
+  // data epoch the session was minted for. The storage layers take this; anything
+  // about the ACCOUNT (its plan, its limits, a log line) takes `userId`.
+  dataId: DataId;
 };
 
 export type Variables = {

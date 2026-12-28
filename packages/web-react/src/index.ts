@@ -5,6 +5,7 @@
 // bracemark-extension; the app provides the configured api client via @stxapps/react's
 // ApiClientProvider (the seam these modules read through useApiClient / SyncDeps.api).
 export * from './contexts/auth-provider';
+export * from './contexts/data-move-provider';
 export * from './contexts/favicon-provider';
 export * from './contexts/file-content-provider';
 export * from './contexts/link-previews-provider';
@@ -52,6 +53,7 @@ export * from './hooks/use-pin-mutations';
 export * from './hooks/use-reader-doc';
 export * from './hooks/use-reader-images';
 export * from './hooks/use-recovery-code';
+export * from './hooks/use-rotate-keys';
 export * from './hooks/use-server-read-mode';
 export * from './hooks/use-setting-mutations';
 export * from './hooks/use-settings';
@@ -64,6 +66,7 @@ export * from './hooks/use-unsaved-draft';
 export * from './hooks/use-update-required';
 export * from './lib/auth-api-client';
 export { type DoorProofInput, UnconfirmedSaveError } from './lib/door-proof';
+export * from './lib/download-blob';
 export * from './lib/reader-doc-bytes';
 export * from './lib/reader-image';
 export * from './lib/reader-images';

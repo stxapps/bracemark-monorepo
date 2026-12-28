@@ -1,6 +1,7 @@
 import { Sidebar } from './_panes/sidebar';
 import { Topbar } from './_panes/topbar';
 
+import { DataMoveNotice } from '@/components/data-move-notice';
 import { SyncPausedNotice } from '@/components/sync-paused-notice';
 
 // Shared chrome for every settings section route (`/settings/[section]`): the
@@ -119,6 +120,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           {/* The expired session's notice, on every section — Settings → Data is
               where someone goes to export, and the notice says they still can. */}
           <SyncPausedNotice />
+          <DataMoveNotice />
           {children}
         </main>
       </div>

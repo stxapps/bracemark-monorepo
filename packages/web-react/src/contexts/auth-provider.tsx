@@ -303,7 +303,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (options?.newAccount) await seedNewAccount(credentials.username);
         else await beginInitialSync(credentials.username);
-        const next = activeRecord(credentials);
+        const replaced = persisted?.username === credentials.username ? persisted : null;
+        const next = activeRecord(credentials, replaced);
         await saveSession(next);
         publishSessionChange({ generation: next.generation });
         return next;

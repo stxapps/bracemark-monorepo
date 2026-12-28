@@ -35,6 +35,11 @@ jest.mock('@stxapps/web-react', () => ({
   },
 }));
 
+const mockOpenWebApp = jest.fn();
+jest.mock('@/utils/open-web-app', () => ({
+  openWebApp: (path: string) => mockOpenWebApp(path),
+}));
+
 const requestSync = jest.fn();
 
 function syncState(
@@ -76,6 +81,9 @@ describe('SyncPill', () => {
     ['a failed cycle', 'ready' as StoreStatus, 'error' as BgSyncStatus, 'Sync failed'],
     ['a quota refusal', 'ready' as StoreStatus, 'blocked-capacity' as BgSyncStatus, 'Storage full'],
     ['an expired session', 'ready' as StoreStatus, 'paused' as BgSyncStatus, 'Sync paused'],
+    ['a key change', 'ready' as StoreStatus, 'moving' as BgSyncStatus, 'key change unfinished'],
+    // The first pull is refused for the same reason, and that is not a failure to report.
+    ['one before the first pull', 'error' as StoreStatus, 'moving' as BgSyncStatus, 'Sync paused'],
   ])('reads "%s" as %s', (_name, store, bg, label) => {
     setSync(store, bg);
 
@@ -210,6 +218,20 @@ describe('SyncDetail — a run in flight', () => {
     render(<SyncDetail onBack={jest.fn()} onResume={jest.fn()} />);
 
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+});
+
+// The library is being copied to a new encryption key, which a popup and a background worker
+// can't do. A Retry here would fail for as long as that takes, so the way on is the web app.
+describe('SyncDetail — a key change being finished', () => {
+  it.each(['ready', 'error'] as const)('sends the user to the web app (store %s)', (store) => {
+    setSync(store, 'moving');
+    render(<SyncDetail onBack={jest.fn()} onResume={jest.fn()} />);
+
+    expect(screen.getByRole('status').textContent).toContain('encryption key is being changed');
+    expect(screen.queryByRole('button', { name: /Retry|Sync now/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Bracemark' }));
+    expect(mockOpenWebApp).toHaveBeenCalledWith('/links');
   });
 });
 

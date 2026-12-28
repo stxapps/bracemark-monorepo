@@ -82,6 +82,7 @@
     "expo-image": "*",
     "expo-image-manipulator": "*",
     "expo-image-picker": "*",
+    "expo-keep-awake": "*",
     "expo-linking": "*",
     "expo-local-authentication": "*",
     "expo-router": "*",

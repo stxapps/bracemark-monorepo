@@ -2,6 +2,7 @@ import { SESSION_RETENTION } from '@stxapps/shared';
 
 import { sessionsRepo } from '../db/repositories/sessions';
 import { retryTransientD1 } from '../lib/d1-retry';
+import type { DataId } from '../lib/data-id';
 import type { Bindings } from '../lib/env';
 import { hashToken, newId, newSessionToken } from '../lib/ids';
 
@@ -32,10 +33,12 @@ export type IssuedSession = {
 // Mint a session for a user. We persist the token HASH (never the raw token) and
 // hand the raw token back to the caller to return to the client. `accountDbId`
 // is denormalized onto the session so the auth guard can route to the user's
-// accounts shard without a directory hop.
+// accounts shard without a directory hop, and `dataEpoch` so it can name the
+// account's storage (lib/data-id.ts); left out, it is an account that has never
+// rotated its keys, which is what create-account makes.
 export async function issueSession(
   env: Bindings,
-  user: { id: string; accountDbId: string },
+  user: { id: string; accountDbId: string; dataEpoch?: number },
 ): Promise<IssuedSession> {
   // A dropped D1 connection is retried (lib/d1-retry.ts), and each attempt mints
   // its own id and token. An attempt that landed unseen leaves a row whose token
@@ -52,6 +55,7 @@ export async function issueSession(
       tokenHash: await hashToken(token),
       userId: user.id,
       accountDbId: user.accountDbId,
+      dataEpoch: user.dataEpoch ?? 0,
       expiresAt: now + SESSION_IDLE_MS,
       now,
     });
@@ -113,6 +117,18 @@ export async function expireOtherSessions(
   session: { id: string; userId: string },
 ): Promise<void> {
   await sessionsRepo(env.SESSIONS_DB).expireByUserIdExcept(session.userId, session.id, Date.now());
+}
+
+// Expire the session a sign-in just made, when the account's keys changed under it
+// (services/account.ts signIn). Its token is never handed out.
+export async function expireLostSignIn(env: Bindings, sessionId: string): Promise<void> {
+  await sessionsRepo(env.SESSIONS_DB).expireById(sessionId, Date.now());
+}
+
+// Expire every session from before a key rotation, the caller's included. Safe to
+// repeat: a session of the new epoch is never touched.
+export async function expireOlderEpochs(env: Bindings, { userId, epoch }: DataId): Promise<void> {
+  await sessionsRepo(env.SESSIONS_DB).expireOlderEpochs(userId, epoch, Date.now());
 }
 
 // Cleanup (the daily cron, worker.ts): drop rows past SESSION_PURGE_MS on their

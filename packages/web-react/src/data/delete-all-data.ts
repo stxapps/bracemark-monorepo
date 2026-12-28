@@ -19,6 +19,7 @@
 // back afterward (local-wins, the same policy as every fallback) — the UI copy
 // says so.
 
+import { DATA_MOVE_COPY } from '@stxapps/react';
 import {
   type ApiClient,
   ApiError,
@@ -30,6 +31,7 @@ import {
   DEFAULT_RETRY_MAX_DELAY_MS,
   DeleteAllAccountChangedError,
   DeleteAllUncertainError,
+  isDataMoving,
 } from '@stxapps/shared';
 
 import { holdSyncCycles } from '../sync/engine';
@@ -128,6 +130,8 @@ async function wipe(username: string, api: ApiClient): Promise<DeleteAllOutcome>
     if (apiErrorCode(e) === DATA_DELETE_ALL_ERROR.accountMismatch) {
       throw new DeleteAllAccountChangedError(false);
     }
+    // The library is being copied to a new encryption key, and nothing was touched.
+    if (isDataMoving(e)) throw new Error(DATA_MOVE_COPY.deleteBlocked, { cause: e });
     // A 4xx is a refusal the route gave before touching anything (the name
     // check, validation, auth, a rate limit): nothing was wiped, and the queue
     // stays — "nothing was removed" is true of it too. Anything else (a timeout,

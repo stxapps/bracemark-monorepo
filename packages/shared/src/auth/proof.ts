@@ -10,6 +10,10 @@ import {
   type CreateAccountPayloadV2,
   type DeleteAccountPayloadV2,
   type PutRecoveryDoorPayloadV2,
+  rotateKeysEndpoint,
+  type RotateKeysPayload,
+  type RotateKeysRequest,
+  type RotateKeysResponse,
   type SignInPayloadV2,
 } from './endpoints';
 
@@ -81,4 +85,30 @@ export async function callWithProof<TPath extends string, TResponse extends z.Zo
   // Still v2: the same proof, now also registering the ML-DSA key.
   const keys = { mlDsa87: await signer.mlDsa87PublicKey() };
   return api.call(endpoint, await signProof(signer, { ...fields, keys }));
+}
+
+/**
+ * Sign and send a key rotation: one payload, signed by the keys the account has now and by
+ * the ones it is getting. Answers `mldsa_key_required` like callWithProof.
+ */
+export async function callRotateKeys(
+  api: ApiClient,
+  current: ProofSigner,
+  next: ProofSigner,
+  fields: Omit<RotateKeysPayload, Filled | 'newKeys'>,
+): Promise<RotateKeysResponse> {
+  const newKeys = { ed25519: next.ed25519PublicKey, mlDsa87: await next.mlDsa87PublicKey() };
+  const request = async (extra: object = {}): Promise<RotateKeysRequest> => {
+    const signed = await signProof(current, { ...fields, newKeys, ...extra });
+    return { ...signed, newSignatures: await next.signProof(signed.payload) };
+  };
+  try {
+    return await api.call(rotateKeysEndpoint, await request());
+  } catch (err) {
+    if (apiErrorCode(err) !== AUTH_PROOF_ERROR.mlDsaKeyRequired) throw err;
+  }
+  return api.call(
+    rotateKeysEndpoint,
+    await request({ keys: { mlDsa87: await current.mlDsa87PublicKey() } }),
+  );
 }

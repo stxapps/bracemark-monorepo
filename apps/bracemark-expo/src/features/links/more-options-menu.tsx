@@ -86,6 +86,9 @@ export function MoreOptionsMenu() {
   // menu. Dot like blocked: full-ink neutral, since changes are waiting and
   // nothing is lost.
   const paused = phase === 'paused';
+  // A key change is being finished (docs/cryptography.md, _rotating the DEK_). The notice
+  // over the list explains it; the item stays live, and asks whether it is over.
+  const moving = phase === 'moving';
 
   return (
     <DropdownMenu>
@@ -99,7 +102,7 @@ export function MoreOptionsMenu() {
               ? 'More options (sync failed)'
               : blocked
                 ? 'More options (storage full)'
-                : paused
+                : paused || moving
                   ? 'More options (sync paused)'
                   : 'More options'
           }
@@ -115,7 +118,7 @@ export function MoreOptionsMenu() {
           className="relative -mr-1"
         >
           <Icon as={MoreHorizontal} className="size-5 text-foreground" />
-          {(syncError || blocked || paused) && (
+          {(syncError || blocked || paused || moving) && (
             <View
               aria-hidden
               // 5px in (`1.25`), not 4: a size-5 glyph centred in a size-9 box
@@ -160,7 +163,7 @@ export function MoreOptionsMenu() {
           testID="links-sync"
           onPress={paused ? () => router.push('/resume') : syncNow}
         >
-          {paused ? (
+          {paused || moving ? (
             <>
               <Icon as={CloudOff} className="size-4" />
               <Text>Sync paused</Text>

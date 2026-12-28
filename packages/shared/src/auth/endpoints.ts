@@ -114,6 +114,15 @@ export const wireDoorSchema = z.object({
 });
 export type WireDoor = z.infer<typeof wireDoorSchema>;
 
+// A sealed 32-byte key that isn't a door: a rotation's old data key, under a key only the
+// new DEK derives (HKDF_INFO_PREVIOUS_DATA_KEY, crypto/params.ts). The same shape as a door on
+// the wire, and a different purpose, so a different name.
+export const wrappedKeySchema = z.object({
+  wrappedKey: hexBytes(48),
+  iv: hexBytes(12),
+});
+export type WireWrappedKey = z.infer<typeof wrappedKeySchema>;
+
 // Back-compat name: the password door has this exact shape. Kept so existing
 // references (createAccount payload, password-door fetch) read intently.
 export const wirePasswordDoorSchema = wireDoorSchema;
@@ -275,13 +284,19 @@ export type SignInPayloadV2 = z.infer<typeof signInPayloadV2Schema>;
 export const signInRequestSchema = authProofRequestSchema;
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 
-// `{ token }` only — no expiry, for the reason createAccountResponseSchema gives.
+// `token` — no expiry, for the reason createAccountResponseSchema gives.
+//
+// `previousDataKey` is there only while the account's files are still being copied from its last
+// keys (data/data-move.ts): it opens under the DEK the client holds at this moment and won't
+// hold later. ⚠ It stays behind the proof, and never joins the pre-auth door fetch: a copy
+// taken there would outlast its deletion, and open old ciphertext once the door is cracked.
 export const signInResponseSchema = z.object({
   token: z.string(),
+  previousDataKey: wrappedKeySchema.optional(),
 });
 export type SignInResponse = z.infer<typeof signInResponseSchema>;
 
-// POST /v1/auth/sign-in → { token }
+// POST /v1/auth/sign-in → { token, previousDataKey? }
 // Verifies proof-of-possession against the keys stored for the username (v1: the
 // presented publicKey must match the stored one), and returns a fresh session.
 export const signInEndpoint = defineEndpoint({
@@ -527,4 +542,70 @@ export const putRecoveryDoorEndpoint = defineEndpoint({
   path: `${API_V1}/auth/put-recovery-door`,
   request: putRecoveryDoorRequestSchema,
   response: putRecoveryDoorResponseSchema,
+});
+
+// --- key rotation (authed) ----------------------------------------------------
+//
+// Replace the DEK: new keys, both doors re-made under a new password and a new recovery
+// code, and the account's data epoch moved on by one. This request is the whole of what
+// can't be undone. The files are still sealed under the old data key when it returns,
+// and are copied afterwards (data/data-move.ts). docs/cryptography.md, _rotating the DEK_.
+//
+// Guarded like the door changes, by the session AND a proof from the keys stored now, and
+// by a second pair of signatures from the NEW keys over the same payload, so nobody can
+// put keys on an account that they don't hold themselves.
+//
+// v2 only: no released app that signs v1 can rotate.
+export const rotateKeysPayloadSchema = z.object({
+  action: z.literal('rotate-keys'),
+  ...authProofV2Base,
+  // The CURRENT ML-DSA key, only when the api has asked for it (as for every proof).
+  keys: registrationKeysSchema.optional(),
+  moveId: z.uuid(),
+  // The epoch the client believes it is leaving. A mismatch means another device has
+  // rotated since.
+  fromEpoch: z.number().int().nonnegative(),
+  newKeys: z.object({
+    ed25519: hexBytes(32),
+    mlDsa87: longHexBytes(MLDSA87_PUBLIC_KEY_BYTES),
+  }),
+  passwordDoor: wireDoorSchema,
+  recoveryDoor: wireDoorSchema,
+  previousDataKey: wrappedKeySchema,
+});
+export type RotateKeysPayload = z.infer<typeof rotateKeysPayloadSchema>;
+
+export const rotateKeysRequestSchema = authProofV2RequestSchema.extend({
+  newSignatures: authProofV2RequestSchema.shape.signatures,
+});
+export type RotateKeysRequest = z.infer<typeof rotateKeysRequestSchema>;
+
+export const rotateKeysResponseSchema = z.object({ dataEpoch: z.number().int().positive() });
+export type RotateKeysResponse = z.infer<typeof rotateKeysResponseSchema>;
+
+// How often an account may rotate. Each rotation copies the whole library, so this is a
+// bound on cost, not on caution. Checked before anything changes, never after: a copy that
+// has started is always allowed to finish.
+export const ROTATION_LIMIT = { count: 3, days: 30 } as const;
+
+export const ROTATE_KEYS_ERROR = {
+  // 409: the last rotation's old copy hasn't been deleted yet, about a day after it
+  // finished, or it hasn't finished.
+  unfinished: 'rotation_unfinished',
+  // 409: the account isn't at `fromEpoch` any more.
+  stale: 'rotation_stale',
+  // 429: ROTATION_LIMIT. Retry-After is when the next one is possible, days away, so it
+  // must not be retried automatically.
+  limit: 'rotation_limit',
+} as const;
+
+// POST /v1/auth/rotate-keys → { dataEpoch }
+// ⚠ A lost answer says nothing about whether it landed, and the caller's own session has
+// expired if it did. The client reads the password door and compares it with the one it
+// sent: the same bytes mean it landed.
+export const rotateKeysEndpoint = defineEndpoint({
+  method: 'POST',
+  path: `${API_V1}/auth/rotate-keys`,
+  request: rotateKeysRequestSchema,
+  response: rotateKeysResponseSchema,
 });

@@ -1485,6 +1485,11 @@ now, and the client-driven loop is wrong on its own terms:
   pending queue through the engine's single-flight machinery, for minutes
   instead of seconds.
 
+**While a key change is unfinished it answers 409 `data_moving`**
+([cryptography.md](./cryptography.md), _rotating the DEK_), and the view says to finish
+first. 409 and not the sync routes' 503: a wipe is asked for by a person and must not be
+retried by a client for them. It would also empty an epoch the mover is still writing to.
+
 The server needs no content knowledge to do this (everything under the prefix
 goes), so it doesn't strain the blind-broker stance — the envelope, not the
 ciphertext, names what to delete.
@@ -1726,15 +1731,18 @@ the gate.
 still-live session** (which is why sessions go last), and every step is
 idempotent:
 
-1. **Wipe the data plane** — the same `deleteAllUserData` as delete-all — and
-   then clear the month's transfer count (`clearTransferBudget`), the one row the
+1. **Wipe the data plane, in every epoch the account has had** — not only the one its
+   sessions are in, because a key change leaves the old copy for up to a day and an
+   unfinished one leaves two. Each epoch's DO is sealed as it is wiped, so an upload
+   still in flight can't land after. An unfinished key change doesn't refuse this, as
+   it does delete-all. Then clear the month's transfer count (`clearTransferBudget`), the one row the
    DO keeps through that wipe ([local-first-sync.md](./local-first-sync.md),
    _authorization & quota_).
 2. **Tombstone the username** — `deleted_at` set on the directory row, row
    kept. From here sign-in is already refused (opaquely — a tombstone answers
    exactly like a name that never existed on the pre-auth door fetch and
    sign-in).
-3. **Delete doors + user row** — one atomic shard `batch`, the same
+3. **Delete doors, key-change records + user row** — one atomic shard `batch`, the same
    all-or-nothing pairing create-account writes them with. Doors gone = the
    **cryptographic kill**: no wrapped DEK survives, so any stray ciphertext is
    permanently unreadable even if a copy escaped deletion.

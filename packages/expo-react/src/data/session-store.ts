@@ -45,6 +45,19 @@ import {
 
 import { APP_GROUP_ID } from './app-group';
 
+// A key rotation whose files are still being copied (docs/cryptography.md, _rotating the
+// DEK_): what this device needs to go on with the copy.
+export interface SessionMove {
+  // The data key the files are still sealed under on the server. ⚠ KEPT HERE UNTIL THE
+  // COPY IS DONE, because nothing else on the device can get it back: it is sealed under
+  // the new DEK, which is held only while a password is being typed. Without it a reload
+  // in the middle would have to ask for one.
+  previousDataKey: Uint8Array;
+  // Someone chose this device for the copy, by changing the keys here or pressing
+  // Continue. It then goes on by itself after a relaunch; any other device asks first.
+  started: boolean;
+}
+
 export interface SessionRecord {
   // Public handle, kept for display/UX — not a secret.
   username: string;
@@ -62,11 +75,17 @@ export interface SessionRecord {
   // A verdict only applies if it still matches the persisted record, so a slow
   // response for a replaced token never expires or erases its replacement.
   generation: string;
+  // Only while the account's files are being copied to new keys. NOT mirrored to the iOS
+  // share extension, which copies nothing and has no use for a second key.
+  move?: SessionMove;
 }
 
 // What sign-in / create-account hand the provider: the credential material. The
 // provider mints the generation and the state when it adopts it.
-export type SessionCredentials = Pick<SessionRecord, 'username' | 'token' | 'encryptionKey'>;
+export type SessionCredentials = Pick<
+  SessionRecord,
+  'username' | 'token' | 'encryptionKey' | 'move'
+>;
 
 // The serialized shape that lands in secure-store (string values only). The key
 // crosses as hex — the workspace convention for key material over a
@@ -80,6 +99,7 @@ interface PersistedSession {
   encryptionKeyHex: string;
   state?: SessionState;
   generation?: string;
+  move?: { previousDataKeyHex: string; started: boolean };
 }
 
 // One active session at a time, under a fixed key. Identifies the record in
@@ -206,13 +226,21 @@ export function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function serialize(record: SessionRecord): string {
+function serialize(record: SessionRecord, { mirror = false } = {}): string {
   const persisted: PersistedSession = {
     username: record.username,
     token: record.token,
     encryptionKeyHex: bytesToHex(record.encryptionKey),
     state: record.state,
     generation: record.generation,
+    ...(record.move && !mirror
+      ? {
+          move: {
+            previousDataKeyHex: bytesToHex(record.move.previousDataKey),
+            started: record.move.started,
+          },
+        }
+      : {}),
   };
   return JSON.stringify(persisted);
 }
@@ -242,12 +270,46 @@ function parse(raw: string): SessionRecord | null {
     encryptionKey: hexToBytes(persisted.encryptionKeyHex),
     state: persisted.state === 'expired' ? 'expired' : 'active',
     generation: typeof persisted.generation === 'string' ? persisted.generation : '',
+    ...(typeof persisted.move?.previousDataKeyHex === 'string'
+      ? {
+          move: {
+            previousDataKey: hexToBytes(persisted.move.previousDataKeyHex),
+            started: persisted.move.started === true,
+          },
+        }
+      : {}),
   };
 }
 
-// Mint the persisted form of freshly adopted credentials.
-export function activeRecord(credentials: SessionCredentials): SessionRecord {
-  return { ...credentials, state: 'active', generation: newSessionGeneration() };
+// Mint the persisted form of freshly adopted credentials. `replaced` is this account's
+// record before a resume: a device chosen for the copy stays chosen when its session is
+// renewed in the middle.
+export function activeRecord(
+  credentials: SessionCredentials,
+  replaced?: SessionRecord | null,
+): SessionRecord {
+  const { move } = credentials;
+  const started = move?.started || replaced?.move?.started || false;
+  return {
+    ...credentials,
+    ...(move ? { move: { ...move, started } } : {}),
+    state: 'active',
+    generation: newSessionGeneration(),
+  };
+}
+
+// Change or drop (`null`) the record's move, if it is still the record `generation` named:
+// an answer to a question asked under an older session says nothing about this one.
+export async function updateSessionMove(
+  generation: string,
+  move: SessionMove | null,
+): Promise<boolean> {
+  return withSessionLock(async () => {
+    const record = await loadSession();
+    if (!record || record.generation !== generation) return false;
+    await saveSession({ ...record, move: move ?? undefined });
+    return true;
+  });
 }
 
 // Persist (or replace) the current session. Updates the in-memory mirror first
@@ -256,10 +318,9 @@ export function activeRecord(credentials: SessionCredentials): SessionRecord {
 // launch's fresh-install wipe must not eat this session.
 export async function saveSession(record: SessionRecord): Promise<void> {
   markInstalled();
-  const serialized = serialize(record);
-  await SecureStore.setItemAsync(SESSION_KEY, serialized, SECURE_OPTIONS);
+  await SecureStore.setItemAsync(SESSION_KEY, serialize(record), SECURE_OPTIONS);
   current = record;
-  await mirrorSharedSession(serialized);
+  await mirrorSharedSession(serialize(record, { mirror: true }));
 }
 
 // Read the persisted session into the in-memory mirror and return it. Called

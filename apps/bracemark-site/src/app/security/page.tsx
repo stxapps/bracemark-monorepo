@@ -260,9 +260,17 @@ export default function Page() {
             </p>
             <p>
               This is also why changing your password is fast and why it is not a remedy for a
-              break-in: it re-wraps a 32-byte key and leaves your files untouched, so anything
-              already decrypted by someone else stays decrypted. And it is why we cannot reset a
+              break-in: it re-wraps a 32-byte key and leaves your files untouched, so someone who
+              already unwrapped that key can go on using it. And it is why we cannot reset a
               password — there is no copy of the key on our side to re-wrap it with.
+            </p>
+            <p>
+              The remedy for a break-in is a new key. Change encryption key, in Settings, makes a
+              new random one on your device and wraps it under a new password and a new recovery
+              code. We replace the public keys, so the old key cannot sign in any more. Then your
+              device downloads every file, encrypts it again under the new key, and uploads it,
+              because we cannot do that part for you. A copy someone already took stays readable
+              with the old key.
             </p>
           </div>
         </section>
@@ -544,13 +552,15 @@ export default function Page() {
               the key that opens your files, and the token that keeps the device signed in. With
               both, someone could read your library from their own computer, including what you save
               later, until that session ends. To end it, use a different device: change your
-              password there, or use Sign out other devices in Settings. The key that opens your
-              files stays the same, so it still opens any they already copied.
+              password there, or use Sign out other devices in Settings. Neither one replaces the
+              key that opens your files. Change encryption key does, for everything stored from then
+              on, and the old key still opens any files they already copied.
             </p>
             <p>
               The apps do not store your password or your recovery code, but malware can record
               either one as you type or paste it. Whoever has one can take the key that signs you
-              in, and neither a new password nor Sign out other devices changes that key.
+              in, and neither a new password nor Sign out other devices changes that key. Change
+              encryption key does.
             </p>
             <p>
               If you think this has happened, stop using that device until it has been cleaned or

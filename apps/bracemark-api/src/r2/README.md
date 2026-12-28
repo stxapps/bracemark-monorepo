@@ -7,7 +7,8 @@ all access to it goes through this folder rather than touching the binding inlin
 in services, routes, or the DO.
 
 - **`keys.ts`** — R2 object-key namespacing. Every user's blobs live under
-  `users/{uid}/`; the wire only ever carries the path RELATIVE to that prefix
+  `users/{data id}/`: the user id, or `{uid}~{n}` after the nth key rotation
+  (`lib/data-id.ts`). The wire only ever carries the path RELATIVE to that prefix
   (see `syncPathSchema` in `@stxapps/shared`). The server prepends the prefix
   derived from the authenticated session, so a client can't name another user's
   object — that prefixing IS the authorization check.

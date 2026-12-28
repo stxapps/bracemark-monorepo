@@ -717,10 +717,10 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // THE BUILD DOES NOT PROVIDE. A password change is a tier-1 DOOR rotation:
         // prove an existing door, re-wrap the same DEK, upsert one `account_keys`
         // row (docs/account.md, _the DEK / KEK door model_ and the rotation status
-        // callout). The DEK is UNCHANGED, so anything an attacker already decrypted
-        // — or a wrapped blob they already pulled, since that blob is served
-        // pre-auth — stays theirs forever. docs/account.md says it in one line: "A
-        // leaked password needs DEK rotation, not a password change."
+        // callout). The DEK is UNCHANGED, so a wrapped blob an attacker already
+        // pulled, since that blob is served pre-auth, keeps opening the account.
+        // docs/account.md says it in one line: "A leaked password needs DEK
+        // rotation, not a password change."
         //
         // THE SESSION HALF IS NOT THE WHOLE STORY, and this answer read as if it were.
         // It said "every other device has to sign in again with the new one, which
@@ -741,9 +741,9 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // home, where all three cases sit side by side (docs/sessions.md, _which
         // tool for which case_).
         //
-        // DEK rotation ("Reset account security") is deferred and MUST NOT be
-        // hinted at here — no "yet", no "coming soon". /pricing's rule holds for
-        // the whole site: only what ships.
+        // THE REMEDY IS DEK ROTATION, "Change encryption key" in the apps
+        // (docs/cryptography.md, _rotating the DEK_). Its label here is the app's own.
+        // ⚠ No second factor may be promised beside it: only what ships.
         id: 'change-password',
         q: 'Can I change my password?',
         a: (
@@ -755,9 +755,10 @@ export const FAQ_GROUPS: FaqGroup[] = [
             and the old one opens nothing from then on. What it can’t do is lock out someone who
             used the old password to take your key. Anyone who knew it could have, because the
             locked key is handed to anyone who names your username, and it’s the key, not the
-            password, that signs you in. The key doesn’t change, so they can still sign in, and read
-            what you save after the change. <HashLink id="someone-got-in">What to do then</HashLink>{' '}
-            is the next answer.
+            password, that signs you in. A new password leaves the key as it is, so they could still
+            sign in, and read what you save after the change. Changing your encryption key is what
+            locks them out. <HashLink id="someone-got-in">When and how to do that</HashLink> is the
+            next answer.
           </>
         ),
       },
@@ -767,27 +768,31 @@ export const FAQ_GROUPS: FaqGroup[] = [
         // every case, and it covers only one: someone who knows a password or code
         // but hasn't kept the key. Sign out other devices is a
         // revocation, so it erases — and takes each device's unsynced edits with it,
-        // which is said here because the reader can't undo it. The third case needs
-        // a new DEK, and the only way to one that ships is a new account; its order
-        // is forced (a backup over the free cap is refused at import, deletion is
-        // refused while a subscription renews). The last sentence keeps the answer
-        // from promising more than the remedy does: nothing re-protects what was
-        // already downloaded. Same rule as `change-password`'s note: no hint of a
-        // key reset, no "yet".
+        // which is said here because the reader can't undo it. A password or code
+        // someone else knew needs a new DEK (docs/cryptography.md, _rotating the
+        // DEK_), so the answer goes straight there and not through a new password.
+        // Three costs are said, because each can surprise: the data it uses, the
+        // paused sync, and that it can't be undone. "Whoever does it first" is said
+        // because the server can't tell two holders of one key apart. The last
+        // sentence keeps the answer from promising more than the remedy does:
+        // nothing re-protects what was already downloaded.
         id: 'someone-got-in',
         q: 'What should I do if someone may have got into my account?',
         a: (
           <>
             It depends on what they had. If one of your devices is lost, use Sign out other devices
             in Settings. Each other device erases its copy the next time it connects, along with any
-            changes it hasn’t synced. If someone knew your password, change it: that ends their
-            sessions, and the old password stops working. If they knew your recovery code, replace
-            it too. But anyone who knew either could also have used it to take your key, and a new
-            password or code doesn’t change the key. If that may have happened, move to a new
-            account. Export your links, create the account, and import them. Then delete the old
-            one, so its key stops working. On Plus, subscribe on the new account before you import,
-            and cancel on the old one before you delete it. What they already downloaded stays
-            theirs, and nothing can take that back.
+            changes it hasn’t synced. If someone could know or guess your password, an older one, or
+            your recovery code, choose Change encryption key in Settings → Account. A new password
+            alone isn’t enough, because they could already have used the old one to take your key,
+            and a new password doesn’t change the key. Changing the key gives you a new password and
+            a new recovery code, and your device encrypts your whole library again under the new
+            key. The old ones stop working, and your other devices have to sign in again. It
+            downloads and uploads the whole library, syncing is paused until it’s finished, and it
+            can’t be undone. Do it soon, because someone who has your key could change it too, and
+            whoever does that first keeps the account. If they were first, only an export you made
+            earlier still has your links. What they already downloaded stays readable to them, and
+            nothing can take that back.
           </>
         ),
       },

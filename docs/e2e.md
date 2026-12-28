@@ -2031,6 +2031,14 @@ them differently:
   in-app browsers do, and requires the main-thread fallback's console line for both
   the account's creation and the sign-in after it. Admitted to staging, where the
   fallback also has to run under the deployed CSP.
+- **A key change finished on another device** ([cryptography.md](./cryptography.md),
+  _rotating the DEK_). `WEB-ACCOUNT-013` changes the key in one profile, aborts its
+  first `data-move/sign` so no file is copied, and closes it. A second profile, signed in
+  beforehand, must pause, keep its library and a link added meanwhile, resume with the new
+  password, and offer the button rather than start alone. After it finishes, a third
+  profile with an empty store must read every link, the queued one included, and the old
+  password must be refused. Miniflare's R2 answers here, so it says nothing about how R2
+  itself treats the create-only PUT.
 - **A door rotation whose answer is lost** ([api-contracts.md](./api-contracts.md),
   _a timeout does not mean nothing happened_). Each drops an answer at the browser
   with `page.route`, and records whether the save reached the server, which is

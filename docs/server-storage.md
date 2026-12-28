@@ -71,7 +71,8 @@ CREATE TABLE users (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   mldsa_registered_at INTEGER,           -- when the key below was stored
-  mldsa_public_key    BLOB               -- ML-DSA-87, 2592 bytes; NULL until registered
+  mldsa_public_key    BLOB,              -- ML-DSA-87, 2592 bytes; NULL until registered
+  data_epoch INTEGER NOT NULL DEFAULT 0  -- DEK rotations so far; names the R2 prefix and DO
 );
 
 -- one row per door; the wrapped DEK lives inline. Stays in the SAME shard as
@@ -87,6 +88,25 @@ CREATE TABLE account_keys (
   PRIMARY KEY (user_id, door_type)
 );
 
+-- one row per DEK rotation (docs/cryptography.md, _rotating the DEK_). The partial
+-- unique index allows one unfinished rotation per account. Once its old epoch is
+-- deleted a row is kept until 40 days after it was made; the limit counts them.
+CREATE TABLE data_moves (
+  move_id              TEXT PRIMARY KEY,
+  user_id              TEXT NOT NULL REFERENCES users(id),
+  from_epoch           INTEGER NOT NULL,
+  to_epoch             INTEGER NOT NULL,
+  previous_data_key    BLOB,             -- the old data key, sealed under the new DEK
+  previous_data_key_iv BLOB,             -- both NULL once the old epoch is deleted
+  paths                INTEGER,
+  unreadable           INTEGER,
+  created_at           INTEGER NOT NULL,
+  opened_at            INTEGER,
+  cleaned_at           INTEGER
+);
+CREATE UNIQUE INDEX idx_data_moves_unfinished ON data_moves(user_id) WHERE cleaned_at IS NULL;
+CREATE INDEX idx_data_moves_user_created ON data_moves(user_id, created_at);
+
 -- SESSIONS_DB ---------------------------------------------------------------
 
 -- bearer-token sessions. account_db_id denormalized so the auth guard routes
@@ -99,7 +119,8 @@ CREATE TABLE sessions (
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,
   last_seen_at  INTEGER NOT NULL,
-  revoked_at    INTEGER                  -- NULL, or when it was explicitly revoked
+  revoked_at    INTEGER,                 -- NULL, or when it was explicitly revoked
+  data_epoch    INTEGER NOT NULL DEFAULT 0 -- the epoch its data key belongs to
 );
 CREATE INDEX idx_sessions_user_id ON sessions(user_id);
 -- cleanup's two clocks, each a range over one index (sessionsRepo.purge)
@@ -149,7 +170,11 @@ unreachable account carrying wrapped DEKs.
    place, atomically. Time Travel is the safety net if a bad write slips through
    — no manual versioned-blob dance needed (that complexity only existed to
    paper over R2's lack of versioning).
-3. **Revoke = delete the door's row**, deliberately (its session is revoked by a
+3. **A DEK rotation is one shard batch**: the `data_moves` row, both doors, the public
+   keys and `data_epoch` change together or not at all. The guard is the INSERT itself:
+   it reads the epoch from `users` under the caller's conditions, and a NULL there fails
+   the whole batch.
+4. **Revoke = delete the door's row**, deliberately (its session is revoked by a
    marker, not deleted: [sessions.md](./sessions.md)). The DEK is unchanged, so
    the other doors keep working — no re-encryption.
 
@@ -282,9 +307,9 @@ Two things to **avoid**, as they would make sharding hard:
   transient server hiccup never locks a live session. A _fresh_ device still depends entirely on server durability — which
   is why the D1 backup discipline ([server-backups.md](./server-backups.md)) is
   non-negotiable.
-- Optionally (not built) let the user **download their wrapped-DEK blob** as an
-  explicit user-held backup file — a last-ditch copy that survives even total server loss
-  (still useless without a door's secret).
+- The user can **download their wrapped-DEK blobs** as a file they keep: a last-ditch
+  copy that survives even total server loss, and still useless without a door's secret.
+  Nothing reads it back yet ([cryptography.md](./cryptography.md), _the key file_).
 
 > Cloudflare references: [D1 limits (10 GB/db, 50k dbs)](https://developers.cloudflare.com/d1/platform/limits/);
 > the backup-side references are in [server-backups.md](./server-backups.md).

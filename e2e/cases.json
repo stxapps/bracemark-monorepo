@@ -221,6 +221,17 @@
     "environments": ["local", "staging"]
   },
   {
+    "id": "WEB-ACCOUNT-013",
+    "title": "A key change its own device never finishes is finished on another, which keeps its unsynced link, and a new device then reads the whole library",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive"],
+    "fixture": "empty",
+    "path": "web/account.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"],
+    "browsers": ["chrome", "firefox"]
+  },
+  {
     "id": "VERSION-SKEW-WEB-001",
     "title": "A newer build upgrading the data database closes the old tab's connection at once, keeps an unsaved editor on screen, and offers the reload",
     "surface": "web",

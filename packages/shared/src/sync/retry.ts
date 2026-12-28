@@ -1,10 +1,11 @@
-import { ApiError, ApiTimeoutError } from '../api/client';
+import { ApiError, apiErrorCode, ApiTimeoutError } from '../api/client';
 import {
   BlobNetworkError,
   BlobRequestError,
   BlobTimeoutError,
   isTransientBlobStatus,
 } from './blob-transfer';
+import { SYNC_ERROR } from './endpoints';
 
 // Retrying a sync that failed, above the request: which failures a retry can
 // fix, and when to try. docs/local-first-sync.md, _retrying a failure_, has the
@@ -55,6 +56,13 @@ export function isTransientSyncFailure(err: unknown): boolean {
   if (err instanceof BlobTimeoutError || err instanceof BlobNetworkError) return true;
   if (err instanceof SyncIncompleteError) return true;
   return err instanceof TypeError;
+}
+
+// The api refused because the account's files are being copied to new keys
+// (data/data-move.ts). Transient by the test above, so the timer keeps asking and a
+// device that only waits starts by itself; but it is `moving` on screen, not an error.
+export function isDataMoving(err: unknown): boolean {
+  return apiErrorCode(err) === SYNC_ERROR.dataMoving;
 }
 
 // A transfer failure the cycle's own second pass can fix (L2): run once more,
@@ -286,6 +294,8 @@ export async function runInitialSyncWithRetries(
       await attempt();
       return;
     } catch (err) {
+      // A move takes minutes at best, so the gate shows it at once (`isDataMoving`).
+      if (isDataMoving(err)) throw err;
       if (retry >= INITIAL_SYNC_RETRY_DELAYS_MS.length || !isTransientSyncFailure(err)) throw err;
       onRetry(retry + 1);
       await sleep(jitteredSyncDelayMs(INITIAL_SYNC_RETRY_DELAYS_MS[retry], random));

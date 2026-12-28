@@ -9,12 +9,15 @@ conflate them:
   - **directory** (`DIRECTORY_DB`) — the global `usernames` directory: the
     uniqueness namespace + username→shard routing. Never sharded.
   - **accounts** (`ACCOUNTS_DB_1`, … one binding per shard) — `users` +
-    `account_keys`. The `accounts` migration set is applied to **each** shard.
+    `account_keys`, and `data_moves` (one row per key rotation,
+    `services/data-move.ts`). The `accounts` migration set is applied to **each**
+    shard.
   - **sessions** (`SESSIONS_DB`) — bearer-token `sessions`, plus `signup_counts`
     (the daily per-network signup cap's counter, `services/signup-cap.ts`) and
-    two tables of daily totals that name nobody: `signup_days` (the cap's
-    figures, `services/signup-report.ts`) and `transfer_days` (accounts passing
-    each step of the monthly transfer count, `services/transfer-budget.ts`).
+    three tables of daily totals that name nobody: `signup_days` (the cap's
+    figures, `services/signup-report.ts`), `transfer_days` (accounts passing
+    each step of the monthly transfer count, `services/transfer-budget.ts`) and
+    `rotation_days` (key rotations, `services/rotation-report.ts`).
     Separate db: high-churn and not Tier-0 (a lost session regenerates by
     re-auth; a lost counter resets today's counts and nothing else).
   - All hold only small, bounded-per-user rows, so none nears D1's 10 GB cap;
@@ -22,8 +25,8 @@ conflate them:
     (see `db/db-routes.ts`). create-account is cross-DB (claim-then-write) — see
     `services/account.ts`.
 - **user-data** (`USER_DATA`) — a per-user **Durable Object** SQLite store
-  (`src/do/user-data.ts`), one DO instance per user (addressed by
-  `idFromName(userId)`). **NOT a D1 database** — `wrangler d1 migrations` does
+  (`src/do/user-data.ts`), one DO instance per user and data epoch
+  (addressed by its data id, `lib/data-id.ts`). **NOT a D1 database** — `wrangler d1 migrations` does
   **not** touch it; it is migrated **in code**. Documented separately in
   [../../do/README.md](../../do/README.md).
 

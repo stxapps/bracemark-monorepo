@@ -15,6 +15,7 @@ import {
 import { unlockAccount, WrongPasswordError } from '@stxapps/web-crypto';
 
 import { useAuth } from '../contexts/auth-provider';
+import { previousDataKeyFrom } from '../lib/previous-data-key';
 
 // App-local + web-only for the same reason as use-create-account: the submit
 // sequence reaches for web-only crypto (@stxapps/web-crypto) and the web auth
@@ -102,18 +103,20 @@ export function useSignIn() {
       // stash in client-only state alongside the token. The CANONICAL username
       // rides along too (not the raw mutate() input), so the session record and
       // syncMeta key stay on the one form every sign-in resolves to.
-      return { session, encryptionKey: account.encryptionKey, username };
+      const move = await previousDataKeyFrom(account, session);
+      return { session, encryptionKey: account.encryptionKey, username, move };
     },
     // Persist via the auth context in onSuccess (not the component's mutateAsync
     // continuation) because it's hook-level and survives the form unmounting (e.g.
     // browser back), so a success that lands after navigation isn't lost. setSession
     // both writes the session store and flips app auth state to authenticated, so
     // the UI reacts to the new login.
-    onSuccess: async ({ session, encryptionKey, username }) => {
+    onSuccess: async ({ session, encryptionKey, username, move }) => {
       await setSession({
         username,
         token: session.token,
         encryptionKey,
+        move,
       });
     },
   });

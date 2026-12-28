@@ -59,6 +59,13 @@ export const HKDF_INFO_RECOVERY_KEK = 'bracemark-recovery-kek';
 // key can no longer sign in.
 export const HKDF_INFO_MLDSA87_SEED = 'bracemark-mldsa87-seed';
 
+// The key that seals the OLD data key when an account rotates its DEK, derived from the
+// NEW DEK (docs/cryptography.md, _rotating the DEK_). Whoever opens the account with the
+// new password can then read the files not yet copied, and nobody else can. Its own label
+// because the new data key seals the user's blobs, and one key has one purpose. Frozen
+// like the labels above, though it is only ever needed until the copy is finished.
+export const HKDF_INFO_PREVIOUS_DATA_KEY = 'bracemark-previous-data-key';
+
 // --- the hybrid proof (v2) ----------------------------------------------------
 //
 // Both signatures cover the same bytes: the exact JSON string of the payload,

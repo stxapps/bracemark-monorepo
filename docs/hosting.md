@@ -1307,6 +1307,22 @@ and no key), and the tiers are already separated by account — so it would buy 
 reuse while adding a `store_id` to this public config and a dependency on a
 product still in open beta.
 
+### ⚠ releasing the key change — the order
+
+Change encryption key ([cryptography.md](./cryptography.md), _rotating the DEK_) touches
+every app, and only one order leaves nobody stuck:
+
+1. **The api**, with its migrations. Nothing changes for anyone: every account is at
+   epoch 0.
+2. **The marketing site.** /privacy has to name the new records before the first one can
+   exist. Set its date to the day it goes out.
+3. **The phone apps**, approved and out.
+4. **The web app, then the browser extension.** Once the web app can start a change, a
+   phone must be able to finish it.
+
+An app older than the change can't start or finish one. It keeps its library and asks its
+owner to sign in again.
+
 ### which commit is live — deploy tags
 
 The four deployed apps carry no version number

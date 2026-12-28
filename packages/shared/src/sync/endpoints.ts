@@ -79,6 +79,17 @@ export const MAX_COMMIT_OPS = 500;
 export const MAX_SIGN_PATHS = 1000;
 export const MAX_LIST_LIMIT = 1000;
 
+// 503 from every sync route while the account's files are being copied to its new keys
+// (data/data-move.ts). It ends by itself when a device finishes the copy, so a client
+// keeps its edits queued and asks again on its timer.
+//
+// ⚠ A 5xx for the apps released before it existed: they retry one later, and show a 4xx
+// as an error until somebody acts. A client that knows the code must not retry it IN
+// PLACE (isRetryableTransportError, api/retry.ts): the copy takes minutes, or days.
+export const SYNC_ERROR = {
+  dataMoving: 'data_moving',
+} as const;
+
 // --- GET /v1/ops/list — incremental pull ------------------------------------
 
 // The cursor is the compound key (updatedAt, path) — R2's `LastModified`, not a

@@ -23,6 +23,7 @@
 // survives, the module-scope mirror does not.
 
 import {
+  activeRecord,
   clearSession,
   getSession,
   notifySessionVerdict,
@@ -30,6 +31,7 @@ import {
   peekSession,
   saveSession,
   type SessionRecord,
+  updateSessionMove,
   withSessionLock,
 } from './session-store';
 import { isUpdateRequired, resetUpdateRequiredForTests } from './update-required';
@@ -294,6 +296,62 @@ describe('withSessionLock', () => {
     await expect(slow).rejects.toThrow('a failed');
     await expect(next).resolves.toBe('b done');
     expect(order).toEqual(['a:start', 'a:end', 'b']);
+  });
+});
+
+// A key change whose files are still being copied (docs/cryptography.md, _rotating the
+// DEK_). The old key lives in this record because nothing else on the device can get it
+// back without a password.
+describe('the old key, while a key change is being finished', () => {
+  it('survives a reload, and still can’t be exported', async () => {
+    const previousDataKey = await newKey();
+    await saveSession(await record({ move: { previousDataKey, started: true } }));
+
+    const loaded = await afterReload().loadSession();
+
+    expect(loaded?.move?.started).toBe(true);
+    const key = loaded?.move?.previousDataKey as CryptoKey;
+    await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow();
+  });
+
+  it('is dropped when the copy is done, and nothing else with it', async () => {
+    await saveSession(await record({ move: { previousDataKey: await newKey(), started: true } }));
+
+    await expect(updateSessionMove('gen-1', null)).resolves.toBe(true);
+
+    expect(getSession()?.move).toBeUndefined();
+    expect(getSession()).toMatchObject({ token: 'tok_live', generation: 'gen-1' });
+    expect((await afterReload().loadSession())?.move).toBeUndefined();
+  });
+
+  // The answer "it is finished" was about the session that asked. A sign-in since then may
+  // have brought the key a NEW change needs.
+  it('is left alone by an answer meant for an earlier session', async () => {
+    await saveSession(
+      await record({
+        generation: 'gen-2',
+        move: { previousDataKey: await newKey(), started: false },
+      }),
+    );
+
+    await expect(updateSessionMove('gen-1', null)).resolves.toBe(false);
+
+    expect(getSession()?.move).toBeDefined();
+  });
+
+  it('keeps a device chosen for the copy when its session is renewed in the middle', async () => {
+    const before = await record({ move: { previousDataKey: await newKey(), started: true } });
+    const credentials = {
+      username: 'alice',
+      token: 'tok_new',
+      encryptionKey: await newKey(),
+      move: { previousDataKey: await newKey(), started: false },
+    };
+
+    expect(activeRecord(credentials, before).move?.started).toBe(true);
+    expect(activeRecord(credentials, null).move?.started).toBe(false);
+    // Over by the time they signed in again: there is nothing to go on with.
+    expect(activeRecord({ ...credentials, move: undefined }, before).move).toBeUndefined();
   });
 });
 

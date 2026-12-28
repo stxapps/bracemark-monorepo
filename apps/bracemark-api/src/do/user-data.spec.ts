@@ -1,7 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 
+import { at, openUserData } from '../../test/user-data';
 import type { Bindings } from '../lib/env';
 import { opLogsRepo } from './repositories/op-logs';
 import { callUserData, userDataStub } from './user-data';
@@ -20,7 +20,7 @@ import { callUserData, userDataStub } from './user-data';
 // the R2-first handshake is covered end-to-end in routes/sync.spec.ts.
 describe('UserDataDO op log', () => {
   it('commits ops and reads them back over the (updatedAt, path) cursor', async () => {
-    const stub = userDataStub(env, 'user-a');
+    const stub = openUserData('user-a');
 
     const { results } = await stub.commitOps([
       { op: 'put', path: 'links/a.enc', updatedAt: 1000, size: 3 },
@@ -48,7 +48,7 @@ describe('UserDataDO op log', () => {
   });
 
   it('pages with the keyset cursor and reports hasMore', async () => {
-    const stub = userDataStub(env, 'user-page');
+    const stub = openUserData('user-page');
     let ts = 1000;
     for (const id of ['a', 'b', 'c']) {
       await stub.commitOps([{ op: 'put', path: `links/${id}.enc`, updatedAt: ts, size: 1 }]);
@@ -74,7 +74,7 @@ describe('UserDataDO op log', () => {
   // an entry above everything recorded, and return the lifted stamp (it is what the
   // committing client stores on the record, so client and log never disagree).
   it('clamps a commit that arrives with a stamp behind the log', async () => {
-    const stub = userDataStub(env, 'user-clamp');
+    const stub = openUserData('user-clamp');
     await stub.commitOps([{ op: 'put', path: 'links/fast.enc', updatedAt: 5000, size: 1 }]);
 
     // The slow committer: its blob was PUT at t=1000, but its commit lands after
@@ -103,7 +103,7 @@ describe('UserDataDO op log', () => {
   // same-millisecond commit ties with a cursor already handed out; whether a pull
   // then returns it depends on a path comparison nobody chose.
   it('stamps everything committed after a pull strictly above that pull’s newest bound', async () => {
-    const stub = userDataStub(env, 'user-watermark');
+    const stub = openUserData('user-watermark');
     await stub.commitOps([{ op: 'put', path: 'links/before.enc', updatedAt: 5000, size: 1 }]);
     const { newestUpdatedAt: watermark } = await stub.listOps(0, null, 1);
     expect(watermark).toBe(5000);
@@ -131,7 +131,7 @@ describe('UserDataDO op log', () => {
   });
 
   it('reports null bounds for a never-written log', async () => {
-    const empty = await userDataStub(env, 'user-empty').listOps(null, null, 500);
+    const empty = await openUserData('user-empty').listOps(null, null, 500);
     expect(empty).toEqual({
       ops: [],
       oldestUpdatedAt: null,
@@ -144,7 +144,7 @@ describe('UserDataDO op log', () => {
   // durable size map rather than the op log: a delete frees its recorded bytes
   // even though the op that deleted it is still in the log.
   it('reports usage off the size map, freeing deleted paths', async () => {
-    const stub = userDataStub(env, 'user-usage');
+    const stub = openUserData('user-usage');
     await stub.commitOps([
       { op: 'put', path: 'links/kept.enc', updatedAt: 1000, size: 300 },
       { op: 'put', path: 'links/gone.enc', updatedAt: 2000, size: 700 },
@@ -159,14 +159,14 @@ describe('UserDataDO op log', () => {
     // The map is keyed by path (UPSERT), so an in-place update replaces the
     // recorded size instead of adding a second entry. This is what keeps the
     // byte total honest without the gate needing to know it was an update.
-    const stub = userDataStub(env, 'user-reput');
+    const stub = openUserData('user-reput');
     await stub.commitOps([{ op: 'put', path: 'links/a.enc', updatedAt: 1000, size: 100 }]);
     await stub.commitOps([{ op: 'put', path: 'links/a.enc', updatedAt: 2000, size: 250 }]);
     expect(await stub.usage()).toEqual({ fileCount: 1, totalBytes: 250 });
   });
 
   it('reports zero usage for a never-written user', async () => {
-    expect(await userDataStub(env, 'user-no-usage').usage()).toEqual({
+    expect(await openUserData('user-no-usage').usage()).toEqual({
       fileCount: 0,
       totalBytes: 0,
     });
@@ -175,11 +175,11 @@ describe('UserDataDO op log', () => {
   it('isolates each user log in its own DO instance', async () => {
     // Distinct userIds map to distinct DO instances (idFromName), so logs don't
     // bleed across users — the per-user isolation the DO model buys us.
-    await userDataStub(env, 'user-b').commitOps([
+    await openUserData('user-b').commitOps([
       { op: 'put', path: 'links/only.enc', updatedAt: 1000, size: 1 },
     ]);
 
-    const otherUser = await userDataStub(env, 'user-c').listOps(null, null, 500);
+    const otherUser = await openUserData('user-c').listOps(null, null, 500);
     expect(otherUser.ops).toHaveLength(0);
   });
 });
@@ -199,7 +199,7 @@ describe('UserDataDO receipt fence', () => {
   });
 
   it('hands out the log as it stands, moving on with each append and each wipe', async () => {
-    const stub = userDataStub(env, 'fence-gate');
+    const stub = openUserData('fence-gate');
     const first = await stub.putGate();
     expect(first).toEqual({
       usage: { fileCount: 0, totalBytes: 0 },
@@ -217,7 +217,7 @@ describe('UserDataDO receipt fence', () => {
   });
 
   it('records a receipted put when nothing since its fence touched its path', async () => {
-    const stub = userDataStub(env, 'fence-clear');
+    const stub = openUserData('fence-clear');
     await stub.commitOps([put('links/other.enc')]);
     const { fence } = await stub.putGate();
     // A delete of ANOTHER path after the fence, and one of this path before it.
@@ -230,7 +230,7 @@ describe('UserDataDO receipt fence', () => {
   });
 
   it('records a re-put of a path whose delete came before the fence', async () => {
-    const stub = userDataStub(env, 'fence-before');
+    const stub = openUserData('fence-before');
     await stub.commitOps([put('pins/l_a.enc')]);
     await stub.commitOps([{ op: 'delete', path: 'pins/l_a.enc', updatedAt: 2000, size: 0 }]);
     const { fence } = await stub.putGate();
@@ -241,7 +241,7 @@ describe('UserDataDO receipt fence', () => {
   });
 
   it('writes none of a batch when a delete of one of its paths came after the fence', async () => {
-    const stub = userDataStub(env, 'fence-deleted');
+    const stub = openUserData('fence-deleted');
     await stub.commitOps([put('links/a.enc')]);
     const { fence } = await stub.putGate();
     await stub.commitOps([{ op: 'delete', path: 'links/a.enc', updatedAt: 2000, size: 0 }]);
@@ -261,7 +261,7 @@ describe('UserDataDO receipt fence', () => {
   });
 
   it('turns down every receipt from before a wipe', async () => {
-    const stub = userDataStub(env, 'fence-wiped');
+    const stub = openUserData('fence-wiped');
     const { fence } = await stub.putGate();
     await stub.wipeAll();
 
@@ -277,7 +277,7 @@ describe('UserDataDO receipt fence', () => {
   // be thrown away there, in the DO's single thread — is the cost the query's
   // path filter exists to avoid; nothing else would notice it was gone.
   it('hands back one row per fenced path, never the range it reads', async () => {
-    const stub = userDataStub(env, 'fence-bulk');
+    const stub = openUserData('fence-bulk');
     await stub.commitOps([put('links/a.enc'), put('links/b.enc')]);
     const { fence } = await stub.putGate();
     for (let batch = 0; batch < 3; batch++) {
@@ -335,7 +335,7 @@ describe('callUserData', () => {
   const marked = (flags: { retryable?: boolean; overloaded?: boolean }) =>
     Object.assign(new Error('Durable Object reset'), flags);
   const list = (fakeEnv: Bindings) =>
-    callUserData(fakeEnv, 'user-retry', (stub) => stub.listOps(null, null, 1));
+    callUserData(fakeEnv, at('user-retry'), (stub) => stub.listOps(null, null, 1));
 
   it('asks a fresh stub once more after a retryable failure', async () => {
     const { fakeEnv, stubs } = namespace([marked({ retryable: true })]);
@@ -395,7 +395,7 @@ describe('UserDataDO transfer count', () => {
   }
 
   it('adds a sign batch’s paths to the month’s puts', async () => {
-    const stub = userDataStub(env, 'transfer-puts');
+    const stub = openUserData('transfer-puts');
 
     const first = await stub.putGate(1000, THIS_MONTH);
     const second = await stub.putGate(250, THIS_MONTH);
@@ -407,7 +407,7 @@ describe('UserDataDO transfer count', () => {
   });
 
   it('counts committed puts, not deletes, and nothing for a stale batch', async () => {
-    const stub = userDataStub(env, 'transfer-commits');
+    const stub = openUserData('transfer-commits');
 
     const { commits } = await stub.commitOps(
       [
@@ -439,7 +439,7 @@ describe('UserDataDO transfer count', () => {
   });
 
   it('starts a new month at zero, counting the call that crosses into it', async () => {
-    const stub = userDataStub(env, 'transfer-rollover');
+    const stub = openUserData('transfer-rollover');
     await stub.putGate(5000, THIS_MONTH);
 
     const nextMonth = await stub.putGate(10, NEXT_MONTH);
@@ -451,7 +451,7 @@ describe('UserDataDO transfer count', () => {
   });
 
   it('takes back a refused batch, within its month only', async () => {
-    const stub = userDataStub(env, 'transfer-refund');
+    const stub = openUserData('transfer-refund');
     const { puts } = await stub.putGate(400, THIS_MONTH);
     const thisMonth = puts?.period ?? -1;
 
@@ -469,7 +469,7 @@ describe('UserDataDO transfer count', () => {
   // meet, and the commit and the gate still answer.
   it('never fails the commit or the sign it rides in', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const stub = userDataStub(env, 'transfer-broken');
+    const stub = openUserData('transfer-broken');
     await runInDurableObject(stub, (_instance, state) => {
       state.storage.sql.exec('DROP TABLE transfer_budget');
     });
@@ -489,7 +489,7 @@ describe('UserDataDO transfer count', () => {
 
   // The first seam. If this fails, "import, wipe, repeat" resets its own count.
   it('survives delete-all-data', async () => {
-    const stub = userDataStub(env, 'transfer-wipe');
+    const stub = openUserData('transfer-wipe');
     await stub.putGate(700, THIS_MONTH);
 
     await stub.wipeAll();
@@ -499,7 +499,7 @@ describe('UserDataDO transfer count', () => {
 
   // The second seam: deleting the account is the one thing that clears it.
   it('is cleared by account deletion', async () => {
-    const stub = userDataStub(env, 'transfer-delete');
+    const stub = openUserData('transfer-delete');
     await stub.putGate(700, THIS_MONTH);
 
     await stub.clearTransferBudget();
@@ -508,7 +508,7 @@ describe('UserDataDO transfer count', () => {
   });
 
   it('is dropped by the alarm once its month is over, and not before', async () => {
-    const ended = userDataStub(env, 'transfer-alarm-ended');
+    const ended = openUserData('transfer-alarm-ended');
     await ended.putGate(10, Date.UTC(2020, 0, 5));
     // That month's alarm is in the past, so the runtime fires it on its own, and
     // runDurableObjectAlarm finds nothing left to run. That includes the gap where
@@ -518,7 +518,7 @@ describe('UserDataDO transfer count', () => {
     await runDurableObjectAlarm(ended);
     await vi.waitFor(async () => expect(await row(ended)).toEqual([]));
 
-    const running = userDataStub(env, 'transfer-alarm-running');
+    const running = openUserData('transfer-alarm-running');
     await running.putGate(10);
     await runDurableObjectAlarm(running);
     expect(await row(running)).toHaveLength(1);

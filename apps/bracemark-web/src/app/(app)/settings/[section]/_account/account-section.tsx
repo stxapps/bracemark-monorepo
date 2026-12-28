@@ -20,9 +20,11 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CircleAlert,
+  FileKey,
   KeyRound,
   Loader2,
   MonitorSmartphone,
+  RotateCcwKey,
   ShieldCheck,
   Trash2,
   UserX,
@@ -32,6 +34,8 @@ import Link from 'next/link';
 import {
   hasRecoveryDoorQueryKey,
   hasRecoveryDoorQueryOptions,
+  KEY_CHANGE_COPY,
+  KEY_FILE_COPY,
   NEW_PASSWORD_COPY,
   RECOVERY_CODE_COPY,
   SESSION_COPY,
@@ -69,8 +73,17 @@ import {
   SettingsPane,
   SettingsRow,
 } from '../../_components/settings-kit';
+import { type ChangeKeyStep, ChangeKeyView } from './change-key-view';
+import { KeyFileView } from './key-file-view';
 
-type AccountView = 'overview' | 'change-password' | 'recovery' | 'sign-out-others' | 'delete';
+type AccountView =
+  | 'overview'
+  | 'change-password'
+  | 'recovery'
+  | 'change-key'
+  | 'key-file'
+  | 'sign-out-others'
+  | 'delete';
 
 function DeleteAccountView({ onBack }: { onBack: () => void }) {
   const { subscription } = useEntitlements();
@@ -366,20 +379,14 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
             only a revocation makes erase its copy, and someone who kept the DEK (the
             password door is served pre-auth, so anyone who knew the old password
             could), whose keypair is what sign-in checks, so the change leaves them
-            able to sign in again. The second used to say only that copied
-            data stays copied, and its remedy deleted this account before making the
-            new one, the wrong order for anyone on Plus or over the free cap. The
-            expo twin says the same, with its own words for Settings → Data. */}
+            able to sign in again. Only a new DEK locks them out. The expo twin says
+            the same. */}
         <div className="flex max-w-sm flex-col gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
           <p>{SESSION_COPY.lostDevice}</p>
           <p>
             A password change doesn’t lock out someone who used your old password to take your key:
-            the key is what signs you in, and it doesn’t change. If that may have happened, move to
-            a new account. Export your links (
-            <Link href="/settings/data" className="underline hover:text-foreground">
-              Settings → Data
-            </Link>
-            ), create a new account and import them, then delete this one.
+            the key is what signs you in, and it doesn’t change. If that may have happened, choose
+            Change encryption key in Settings → Account.
           </p>
         </div>
       </>
@@ -474,17 +481,12 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
             DEK rotation (docs/account.md). It re-wraps the same DEK, so anyone
             who already had the old password could have unwrapped that DEK — and
             it stays valid, keeping any ciphertext they exfiltrated readable.
-            DEK rotation isn't shipped yet, so the real-compromise remedy is the
-            manual export → delete → recreate path. */}
+            The remedy for that is Change encryption key (docs/cryptography.md,
+            _rotating the DEK_), one row away in this section. */}
         <p className="mt-2 border-t border-border pt-4 text-xs text-muted-foreground">
           Changing your password replaces how you sign in — it doesn’t re-encrypt data you’ve
-          already synced. If you think someone actually had your old password, changing it alone
-          won’t protect data they may have already copied. In that case the safe path is to export
-          your data (
-          <Link href="/settings/data" className="underline hover:text-foreground">
-            Settings → Data
-          </Link>
-          ), delete this account, and create a new one.
+          already synced. If someone could know or guess your old password, choose Change encryption
+          key in Settings → Account instead. It gives you a new password too.
         </p>
       </form>
     </>
@@ -720,10 +722,11 @@ function SignOutOtherDevicesView({ onBack }: { onBack: () => void }) {
 export function AccountSection() {
   const { username } = useAuth();
   const [view, setView] = useState<AccountView>('overview');
+  const [keyStep, setKeyStep] = useState<ChangeKeyStep>('proof');
   const hasRecovery = useHasRecoveryDoor();
 
   return (
-    <SettingsPane viewKey={view}>
+    <SettingsPane viewKey={view === 'change-key' ? `${view}:${keyStep}` : view}>
       {view === 'overview' ? (
         <>
           <SettingsHeader
@@ -768,6 +771,18 @@ export function AccountSection() {
               onClick={() => setView('recovery')}
             />
             <SettingsRow
+              icon={<RotateCcwKey className="size-5" />}
+              title={KEY_CHANGE_COPY.title}
+              description={KEY_CHANGE_COPY.row}
+              onClick={() => setView('change-key')}
+            />
+            <SettingsRow
+              icon={<FileKey className="size-5" />}
+              title={KEY_FILE_COPY.title}
+              description={KEY_FILE_COPY.row}
+              onClick={() => setView('key-file')}
+            />
+            <SettingsRow
               icon={<MonitorSmartphone className="size-5" />}
               title="Sign out other devices"
               description="End every other signed-in session but this one."
@@ -786,6 +801,16 @@ export function AccountSection() {
         <ChangePasswordView onBack={() => setView('overview')} />
       ) : view === 'recovery' ? (
         <RecoveryCodeView onBack={() => setView('overview')} hasRecovery={hasRecovery.data} />
+      ) : view === 'change-key' ? (
+        <ChangeKeyView
+          onStep={setKeyStep}
+          onBack={() => {
+            setKeyStep('proof');
+            setView('overview');
+          }}
+        />
+      ) : view === 'key-file' ? (
+        <KeyFileView onBack={() => setView('overview')} />
       ) : view === 'sign-out-others' ? (
         <SignOutOtherDevicesView onBack={() => setView('overview')} />
       ) : (

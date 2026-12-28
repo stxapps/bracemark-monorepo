@@ -22,6 +22,7 @@
 
 import { sql } from 'drizzle-orm';
 
+import { DATA_MOVE_COPY } from '@stxapps/react';
 import {
   type ApiClient,
   ApiError,
@@ -33,6 +34,7 @@ import {
   LINKS_PREFIX,
   pathFromId,
   SETTINGS_LAYOUT_PATH,
+  SYNC_ERROR,
   untilAborted,
   utf8,
 } from '@stxapps/shared';
@@ -423,6 +425,21 @@ describe('deleteAllData', () => {
 
     // The CODE decides, not the status: any other 409 is an ordinary failed call, which the
     // user may retry.
+    // The library is being copied to a new encryption key, so there is nothing to delete
+    // yet. An answer, and so nothing is dropped here either.
+    it('says why a key change stands in the way, and keeps the queue', async () => {
+      await seedSignedInAccountWithData();
+      const before = await listPendingOps(USER);
+      const api = apiThat(() =>
+        Promise.reject(new ApiError(409, JSON.stringify({ error: SYNC_ERROR.dataMoving }))),
+      );
+
+      await expect(deleteAllData({ username: USER, api })).rejects.toThrow(
+        DATA_MOVE_COPY.deleteBlocked,
+      );
+      expect(await listPendingOps(USER)).toEqual(before);
+    });
+
     it('leaves any other refusal an ordinary failure', async () => {
       await seedSignedInAccountWithData();
       const api = apiThat(() =>

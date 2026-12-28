@@ -39,6 +39,7 @@ import {
 } from '@stxapps/shared';
 
 import type { OpLogFence } from '../do/user-data';
+import { type DataId, dataIdKey, parseDataId } from '../lib/data-id';
 import { derivedHmacKey } from './hmac-key';
 
 export type BlobMethod = 'PUT' | 'GET';
@@ -51,7 +52,9 @@ const VERSION = 'v1';
 const HKDF_INFO = 'bracemark-api blob token v1';
 
 type Payload = {
-  // user id — the R2 prefix the path resolves under (r2/keys.ts)
+  // the data id's string form (lib/data-id.ts) — the R2 prefix the path resolves
+  // under (r2/keys.ts). The bare user id at epoch 0, so a token from before epochs
+  // still verifies, and one minted for an old epoch can never name a new one.
   u: string;
   // wire-relative path, already contract-validated when it was signed
   p: string;
@@ -65,9 +68,13 @@ type Payload = {
   // Absent on a GET token, and on a PUT token minted before receipts, whose PUT
   // then answers with no receipt.
   f?: [number, number];
+  // A key rotation's PUT: the exact size the object must have, and that it may only be
+  // CREATED (services/sync.ts putBlob). The size is what stands in for the quota check
+  // there. Absent on every other token.
+  s?: number;
 };
 
-export type BlobGrant = { userId: string; path: string; fence?: OpLogFence };
+export type BlobGrant = { dataId: DataId; path: string; fence?: OpLogFence; createSize?: number };
 
 export class BlobTokenError extends Error {
   constructor(readonly code: 'blob_token_invalid' | 'blob_token_expired') {
@@ -91,11 +98,12 @@ export async function mintBlobToken(
   now: number = Date.now(),
 ): Promise<string> {
   const body: Payload = {
-    u: grant.userId,
+    u: dataIdKey(grant.dataId),
     p: grant.path,
     m: grant.method,
     e: Math.floor(now / 1000) + grant.expiresIn,
     ...(grant.fence ? { f: [grant.fence.generation, grant.fence.position] } : {}),
+    ...(grant.createSize !== undefined ? { s: grant.createSize } : {}),
   };
   const payload = bytesToBase64Url(utf8(JSON.stringify(body)));
   const mac = await crypto.subtle.sign('HMAC', await tokenKey(secret), signedPart(payload));
@@ -121,15 +129,16 @@ export async function mintBlobToken(
 //
 // `fence` is the op log as the put gate read it (do/user-data.ts OpLogFence),
 // carried by every PUT token into the receipt its PUT answers with
-// (upload-receipt.ts); a GET token has none.
+// (upload-receipt.ts); a GET token has none. `sizeOf` makes the PUTs create-only, each at
+// exactly its size: a key rotation's copy (services/data-move.ts).
 export async function signBlobUrls(
   secret: string,
-  userId: string,
+  dataId: DataId,
   paths: string[],
   method: BlobMethod,
   expiresIn: number,
   requestUrl: string,
-  fence?: OpLogFence,
+  { fence, sizeOf }: { fence?: OpLogFence; sizeOf?: Map<string, number> } = {},
 ): Promise<SignedUrl[]> {
   const url = `${new URL(requestUrl).origin}${BLOB_PATH}`;
   return Promise.all(
@@ -137,11 +146,12 @@ export async function signBlobUrls(
       path,
       url,
       authorization: `${BLOB_AUTH_SCHEME} ${await mintBlobToken(secret, {
-        userId,
+        dataId,
         path,
         method,
         expiresIn,
         fence,
+        createSize: sizeOf?.get(path),
       })}`,
     })),
   );
@@ -184,9 +194,8 @@ export async function verifyBlobToken(
   } catch {
     throw new BlobTokenError('blob_token_invalid');
   }
-  if (body.m !== method || typeof body.u !== 'string' || body.u.length === 0) {
-    throw new BlobTokenError('blob_token_invalid');
-  }
+  const dataId = typeof body.u === 'string' ? parseDataId(body.u) : null;
+  if (body.m !== method || !dataId) throw new BlobTokenError('blob_token_invalid');
   // The path was validated when it was signed; checked again so the key this
   // grant resolves to (r2/keys.ts) is never built from a shape the contract
   // refuses, whatever minted the token.
@@ -194,9 +203,16 @@ export async function verifyBlobToken(
   if (typeof body.e !== 'number' || Math.floor(now / 1000) >= body.e) {
     throw new BlobTokenError('blob_token_expired');
   }
-  if (body.f === undefined) return { userId: body.u, path: body.p };
-  if (!isFence(body.f)) throw new BlobTokenError('blob_token_invalid');
-  return { userId: body.u, path: body.p, fence: { generation: body.f[0], position: body.f[1] } };
+  if (body.f !== undefined && !isFence(body.f)) throw new BlobTokenError('blob_token_invalid');
+  if (body.s !== undefined && !(Number.isSafeInteger(body.s) && body.s >= 0)) {
+    throw new BlobTokenError('blob_token_invalid');
+  }
+  return {
+    dataId,
+    path: body.p,
+    ...(body.f ? { fence: { generation: body.f[0], position: body.f[1] } } : {}),
+    ...(body.s !== undefined ? { createSize: body.s } : {}),
+  };
 }
 
 function isFence(f: unknown): f is [number, number] {

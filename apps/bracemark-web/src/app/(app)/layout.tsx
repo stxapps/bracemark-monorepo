@@ -1,4 +1,5 @@
 import {
+  DataMoveProvider,
   FaviconProvider,
   FileContentProvider,
   LinkPreviewsProvider,
@@ -35,6 +36,11 @@ import { PaywallProvider } from '@/contexts/paywall-provider';
 //                     successful cycle, inside the cycle lock — bracemark-web
 //                     only, on purpose: see that file's header for why a
 //                     selective-sync client must never inherit it.
+//   DataMoveProvider — finishing a change of the encryption key on this device:
+//                     whether the library is still being copied to the new key, how
+//                     far it is, and the copy itself. Reads the sync status, so it
+//                     sits inside SyncProvider, and above the gate and the notice
+//                     that both draw it. Never redirects.
 //   SignOutProvider — the hoisted sign-out flow (@stxapps/web-ui): a sync first
 //                     when a change hasn't synced, the question for what that
 //                     could not save, and the cover over the page while the
@@ -76,16 +82,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
       <SyncProviderWithSweep>
-        <SignOutProvider>
-          <FileContentProvider>
-            <FaviconProvider>
-              <LinkPreviewsProvider>
-                <LockProvider>
-                  <AppLockGate>
-                    <InitialSyncGate>
-                      <WelcomeGate>
-                        <PaywallProvider>
-                          {/* NO WRAPPER ELEMENT HERE, on purpose. Every screen under
+        <DataMoveProvider>
+          <SignOutProvider>
+            <FileContentProvider>
+              <FaviconProvider>
+                <LinkPreviewsProvider>
+                  <LockProvider>
+                    <AppLockGate>
+                      <InitialSyncGate>
+                        <WelcomeGate>
+                          <PaywallProvider>
+                            {/* NO WRAPPER ELEMENT HERE, on purpose. Every screen under
                             this layout is already its own `h-dvh` frame carrying
                             its own `safe-area` (links/page.tsx,
                             settings/layout.tsx), so a box here is either dead
@@ -96,16 +103,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             fold. That is the blanket bug from inner-layout.tsx one
                             level lower. A bare `min-h-dvh` div used to sit here; it
                             constrained nothing. docs/safe-area.md. */}
-                          {children}
-                        </PaywallProvider>
-                      </WelcomeGate>
-                    </InitialSyncGate>
-                  </AppLockGate>
-                </LockProvider>
-              </LinkPreviewsProvider>
-            </FaviconProvider>
-          </FileContentProvider>
-        </SignOutProvider>
+                            {children}
+                          </PaywallProvider>
+                        </WelcomeGate>
+                      </InitialSyncGate>
+                    </AppLockGate>
+                  </LockProvider>
+                </LinkPreviewsProvider>
+              </FaviconProvider>
+            </FileContentProvider>
+          </SignOutProvider>
+        </DataMoveProvider>
       </SyncProviderWithSweep>
     </AuthGuard>
   );

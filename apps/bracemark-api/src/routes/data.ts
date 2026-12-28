@@ -24,7 +24,6 @@ export const dataRoutes = new Hono<AppEnv>()
     zValidator('json', dataDeleteAllEndpoint.request),
     async (c) => {
       const session = c.get('session');
-      const { userId } = session;
       // The bind, BEFORE anything is touched: wipe only if this token's account
       // is the one the client says it means (409 `account_mismatch` otherwise).
       // The namespace below is still the token's, never one read from the body.
@@ -33,7 +32,7 @@ export const dataRoutes = new Hono<AppEnv>()
       // other devices converge via the fallback) is documented on the service.
       // The session, account rows, and subscription are untouched: this deletes
       // the bytes, not the identity (account deletion is /v1/auth/delete-account).
-      const body: DataDeleteAllResponse = await deleteAllUserData(c.env, userId);
+      const body: DataDeleteAllResponse = await deleteAllUserData(c.env, session.dataId);
       return c.json(body);
     },
   );

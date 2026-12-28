@@ -156,13 +156,16 @@ describe('decryptFile', () => {
     });
   });
 
-  it('leaves an unknown version as native threw it', async () => {
+  it('names an unknown version, with what native threw as its cause', async () => {
     const { decryptFile } = await freshFileCrypto();
     const native = Object.assign(new Error('unknown blob format version: 2'), {
       code: 'ERR_UNKNOWN_BLOB_FORMAT',
     });
     mockNative.decryptFile.mockRejectedValueOnce(native);
 
-    await expect(decryptFile('/tmp/in.enc', '/tmp/out.jpg', KEY, BLOB)).rejects.toBe(native);
+    await expect(decryptFile('/tmp/in.enc', '/tmp/out.jpg', KEY, BLOB)).rejects.toMatchObject({
+      name: 'BlobVersionError',
+      cause: native,
+    });
   });
 });

@@ -26,6 +26,12 @@
     "ivHex": "c0c1c2c3c4c5c6c7c8c9caca",
     "wrappedDekHex": "c48b882d891fa2eb7c2727ddc7bb94ebaf9640cf45fde1589fe18f2b2e57178c70b6d2ae4aa82f43a00ce4ac0fe9238d"
   },
+  "previousDataKey": {
+    "dataKeyHex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "kekHex": "7de154c4daa5853211c4e62346f184a9ff1543a0a0eecd99d75811455b448a19",
+    "ivHex": "d0d1d2d3d4d5d6d7d8d9dadb",
+    "wrappedKeyHex": "e3b76fe1cd98d197140888c9eaab3726d2871ea0e99d243bb7f4b1581d9e4789969c5b0a0aeb0b33e3d906bbecf508a9"
+  },
   "wordlist": {
     "length": 2048,
     "sha256Hex": "187db04a869dd9bc7be80d21a86497d692c0db6abd3aa8cb6be5d618ff757fae"

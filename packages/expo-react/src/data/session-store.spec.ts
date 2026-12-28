@@ -322,3 +322,42 @@ test('activeRecord mints an active record with a fresh generation', () => {
   expect(a.generation).not.toBe('');
   expect(a.generation).not.toBe(b.generation);
 });
+
+// A key change whose files are still being copied (docs/cryptography.md, _rotating the
+// DEK_); web's sibling carries why the old key lives in this record.
+describe('the old key, while a key change is being finished', () => {
+  const move = { previousDataKey: new Uint8Array([9, 8, 7]), started: true };
+
+  test('survives a relaunch', async () => {
+    await store.saveSession(record({ move }));
+
+    expect((await store.loadSession())?.move).toEqual(move);
+  });
+
+  // It copies nothing, so it has no use for a second key.
+  test('is not given to the iOS share extension', async () => {
+    await store.saveSession(record({ move }));
+
+    expect(mockSecureEntries.get(SESSION_KEY)).toContain('090807');
+    expect(mockSharedKeychain.get(SHARED_MIRROR_KEY)).toBe(serialized(record()));
+  });
+
+  test('is dropped when the copy is done, unless the session is another one', async () => {
+    const saved = record({ move });
+    await store.saveSession(saved);
+
+    await expect(store.updateSessionMove('another', null)).resolves.toBe(false);
+    expect(store.getSession()?.move).toEqual(move);
+
+    await expect(store.updateSessionMove(saved.generation, null)).resolves.toBe(true);
+    expect(store.getSession()?.move).toBeUndefined();
+    expect(mockSecureEntries.get(SESSION_KEY)).not.toContain('090807');
+  });
+
+  test('keeps a device chosen for the copy when its session is renewed in the middle', () => {
+    const credentials = { ...record(), move: { ...move, started: false } };
+
+    expect(store.activeRecord(credentials, record({ move })).move?.started).toBe(true);
+    expect(store.activeRecord(credentials, null).move?.started).toBe(false);
+  });
+});

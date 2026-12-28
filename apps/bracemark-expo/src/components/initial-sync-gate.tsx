@@ -4,11 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { withUniwind } from 'uniwind';
 
 import { useAuth, useSync } from '@stxapps/expo-react';
-import { SESSION_COPY } from '@stxapps/react';
+import { SESSION_COPY, useDataMove } from '@stxapps/react';
 import { type InitialSyncProgress, initialSyncProgressLabel } from '@stxapps/shared';
 
 import { Button } from './ui/button';
 import { Text } from './ui/text';
+import { DataMoveGate } from './data-move-notice';
 import { ErrorText } from './error-text';
 import { ProgressMeter } from './progress-meter';
 import { SyncPausedActions } from './sync-paused-notice';
@@ -47,6 +48,7 @@ export function InitialSyncGate({ children }: { children: ReactNode }) {
   const { storeStatus, initialSyncProgress, initialSyncRetrying, retryInitialSync, lastError } =
     useSync();
   const { sessionState } = useAuth();
+  const { moving } = useDataMove();
 
   // No-flash: 'checking' is a single SQLite read of the first-sync flag and
   // happens on every mount. We never want the decrypting screen for it, so we
@@ -95,6 +97,19 @@ export function InitialSyncGate({ children }: { children: ReactNode }) {
             <Text className="text-center text-xs text-muted-foreground">{lastError}</Text>
           </View>
           <SyncPausedActions align="center" />
+        </View>
+      </StyledSafeAreaView>
+    );
+  }
+
+  // The account's library is being copied to a new encryption key, so this device's first
+  // sync can't start (docs/cryptography.md, _rotating the DEK_). A wait that this device can
+  // help with, not a failure.
+  if (storeStatus === 'error' && moving) {
+    return (
+      <StyledSafeAreaView className="flex-1 bg-background">
+        <View className="flex-1 items-center justify-center px-6">
+          <DataMoveGate />
         </View>
       </StyledSafeAreaView>
     );

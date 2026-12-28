@@ -14,6 +14,7 @@ import {
   ApiError,
   ApiTimeoutError,
   INITIAL_SYNC_RETRY_DELAYS_MS,
+  SYNC_ERROR,
   SYNC_RETRY_DELAYS_MS,
   SYNC_RETRY_JITTER,
   SYNC_STALE_AFTER_MS,
@@ -419,5 +420,63 @@ describe('a first sync that failed', () => {
     await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
     expect(result.current.initialSyncRetrying).toBe(false);
     expect(mockRunInitialSync).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The account's library is being copied to a new encryption key, on this device or another
+// (docs/cryptography.md, _rotating the DEK_). The api refuses every sync until it is done.
+// That is a wait and not a failure, and it is told apart from one here and nowhere else.
+describe('while a key change is being finished', () => {
+  const refusal = () => new ApiError(503, JSON.stringify({ error: SYNC_ERROR.dataMoving }));
+  // Queued once-answers a test didn't use up must not reach the next one.
+  afterEach(() => {
+    mockRunIncrementalSync.mockReset().mockResolvedValue({ blocked: false, blockedCount: 0 });
+    mockRunInitialSync.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('says so, with no error beside it, and the library stays open', async () => {
+    const { result } = await readySync();
+    mockRunIncrementalSync.mockRejectedValueOnce(refusal());
+
+    await act(() => result.current.syncAndWait());
+
+    expect(result.current.bgSyncStatus).toBe('moving');
+    expect(result.current.lastError).toBeNull();
+    expect(result.current.storeStatus).toBe('ready');
+  });
+
+  // The notice, and the copy it reports on, hang off this status. Falling to 'syncing' for
+  // each question would take them down and put them back every time.
+  it('stands while the next cycle asks again, and clears when one gets through', async () => {
+    const { result } = await readySync();
+    mockRunIncrementalSync.mockRejectedValueOnce(refusal());
+    await act(() => result.current.syncAndWait());
+    let finish!: () => void;
+    mockRunIncrementalSync.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ blocked: false, blockedCount: 0 });
+        }),
+    );
+
+    await act(() => result.current.syncNow());
+    expect(result.current.bgSyncStatus).toBe('moving');
+
+    await act(async () => finish());
+    expect(result.current.bgSyncStatus).toBe('idle');
+  });
+
+  it('holds a first sync at the gate at once, and lets it run when the copy is done', async () => {
+    mockFirstSyncDone = false;
+    mockRunInitialSync.mockRejectedValueOnce(refusal());
+    const { result } = await renderHook(() => useSync(), { wrapper });
+
+    await waitFor(() => expect(result.current.storeStatus).toBe('error'));
+    expect(result.current.bgSyncStatus).toBe('moving');
+    expect(mockRunInitialSync).toHaveBeenCalledTimes(1);
+
+    await act(() => result.current.retryInitialSync());
+    await waitFor(() => expect(result.current.storeStatus).toBe('ready'));
+    await waitFor(() => expect(result.current.bgSyncStatus).toBe('idle'));
   });
 });

@@ -456,6 +456,14 @@ Three properties worth keeping if this is ever touched:
 anyway — it boots `index.share.js`, which registers the share root and nothing
 else ([share-sheet.md](./share-sheet.md)).
 
+#### expo-keep-awake
+
+Keeps the screen on while this device copies the library under a new key
+(`components/data-move-notice.tsx`, [cryptography.md](./cryptography.md), _rotating the
+DEK_), because the copy runs only in the foreground and a locked phone stops it. It is on
+only while the copy runs. `expo` already depends on the package, so declaring it added no
+native code; it is declared because the app imports it.
+
 #### uniwind + react-native-reusables
 
 The RN equivalent of the web tailwind + shadcn stack (see architecture.md —

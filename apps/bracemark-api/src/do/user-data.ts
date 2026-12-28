@@ -5,14 +5,26 @@ import {
   MAX_LIST_LIMIT,
   type OpEntry,
   type OpsListResponse,
+  SYNC_ERROR,
 } from '@stxapps/shared';
 
+import { type DataId, dataIdKey, parseDataId } from '../lib/data-id';
 import type { Bindings } from '../lib/env';
+import { HttpError } from '../lib/errors';
+import { type EpochState, epochStateRepo, type EpochStateRow } from './repositories/epoch-state';
 import { fileSizesRepo, type FileUsage } from './repositories/file-sizes';
+import {
+  type ManifestEntry,
+  moveManifestRepo,
+  type MovePathState,
+  type MoveTotals,
+} from './repositories/move-manifest';
 import { type OpKind, type OpLogFence, opLogsRepo } from './repositories/op-logs';
 import {
+  type BudgetRow,
   transferBudgetRepo,
   type TransferCount,
+  type TransferCounter,
   transferPeriodEndMs,
   transferPeriodOf,
 } from './repositories/transfer-budget';
@@ -31,7 +43,7 @@ export type { OpLogFence };
 
 // `TransferCount` likewise (repositories/transfer-budget.ts): what a counted call
 // saw, which the Worker compares against its thresholds (services/transfer-budget.ts).
-export type { TransferCount };
+export type { TransferCount, TransferCounter };
 
 // How long after its month ends a transfer count may still exist: the alarm that
 // drops it is set this far past the month's last millisecond. "Shortly after the
@@ -52,8 +64,45 @@ export type CommitEntry = {
   fence?: OpLogFence;
 };
 
-// Per-user data store. One Durable Object instance per user (addressed by
-// idFromName(userId) — see userDataStub below), giving each user an isolated,
+// A call this epoch won't serve: the account's keys were rotated and the files are
+// still being copied, or this is the epoch it left. RETURNED, not thrown, because it
+// is an ordinary answer that every waiting device gets on every try, and a throw would
+// put each one in the DO's error log. callUserData turns it into the api's 503.
+export type DataRefusal = { refused: 'moving' };
+const MOVING: DataRefusal = { refused: 'moving' };
+
+// The same for the calls that DO the copying, once there is nothing left to do: the
+// epoch is open, and the device goes on to an ordinary sync.
+export type MoveOver = { over: true };
+const OVER: MoveOver = { over: true };
+
+// What the resume screen reads. `progress` is the newest progress by any device, and
+// whether it was the asking session.
+export type MoveStatus =
+  | { state: 'open' }
+  | {
+      state: 'moving';
+      listed: boolean;
+      totals: MoveTotals;
+      progress: { at: number; mine: boolean } | null;
+    };
+
+export type MoveOpenResult =
+  | { result: 'open'; openedAt: number; moved: number; unreadable: number }
+  // Not everything is listed, or files are left to copy.
+  | { result: 'unfinished' }
+  // Files could not be read, and the count accepted isn't this one.
+  | { result: 'unreadable'; count: number }
+  // Another device's upload may still land.
+  | { result: 'wait'; retryAfterMs: number };
+
+// How long after a device signed a batch its uploads can still land, which is the
+// PUT token's lifetime (services/sync.ts PUT_URL_TTL_SECONDS takes it from here).
+export const PUT_GRANT_MS = 5 * 60 * 1000;
+
+// Per-user data store. One Durable Object instance per user and data epoch (addressed
+// by its data id, lib/data-id.ts — see userDataStub below; a user who has never rotated
+// their keys has one), giving each user an isolated,
 // strictly-serialized SQLite database with no shared size ceiling. Because the DO
 // is single-threaded it is the natural place to mint the op log's monotonic seq,
 // and a per-user alarm() can drive op-log compaction later.
@@ -117,6 +166,35 @@ const MIGRATIONS: string[][] = [
        commits INTEGER NOT NULL
      )`,
   ],
+  // 3 -> 4: key rotation. Whether this epoch may be used (repositories/
+  // epoch-state.ts — no row is `open` at epoch 0, so no existing DO needs a
+  // backfill), and what is left to copy into it (repositories/move-manifest.ts).
+  // The partial index holds only the files still to copy, so paging through them
+  // stays a seek as the finished ones pile up. `moves` is a column here because it
+  // lives and dies with the month's row, unlike the two tables above.
+  [
+    `CREATE TABLE IF NOT EXISTS epoch_state (
+       id         INTEGER PRIMARY KEY CHECK (id = 1),
+       state      TEXT NOT NULL,
+       list_after TEXT,
+       listed     INTEGER NOT NULL DEFAULT 0,
+       opened_at  INTEGER,
+       moved      INTEGER,
+       unreadable INTEGER
+     )`,
+    `CREATE TABLE IF NOT EXISTS move_manifest (
+       path  TEXT PRIMARY KEY,
+       size  INTEGER NOT NULL,
+       state TEXT NOT NULL
+     )`,
+    `CREATE INDEX IF NOT EXISTS idx_move_manifest_todo ON move_manifest(path) WHERE state = 'todo'`,
+    `CREATE TABLE IF NOT EXISTS move_devices (
+       session_id       TEXT PRIMARY KEY,
+       last_signed_at   INTEGER,
+       last_progress_at INTEGER
+     )`,
+    `ALTER TABLE transfer_budget ADD COLUMN moves INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 function migrate(sql: SqlStorage): void {
@@ -152,11 +230,33 @@ export class UserDataDO extends DurableObject<Bindings> {
     });
   }
 
+  // This epoch's state, with the rule for a missing row (repositories/epoch-state.ts):
+  // `open` at epoch 0, nothing at all after it. The epoch is read from the object's own
+  // name, so no caller can ask about the wrong one; an object with no name was reached
+  // by a path this app doesn't have, and is refused like an unknown epoch.
+  private state(): EpochState | null {
+    const row = epochStateRepo(this.sql).read();
+    if (row) return row.state;
+    const dataId = parseDataId(this.ctx.id.name ?? '');
+    return dataId?.epoch === 0 ? 'open' : null;
+  }
+
+  // RPC: may this epoch be read? For the two reads that never touch this DO
+  // (files/list, and files/sign for a GET), asked for epochs above 0 only.
+  readGate(): { ok: true } | DataRefusal {
+    return this.state() === 'open' ? { ok: true } : MOVING;
+  }
+
   // RPC: incremental pull (GET /v1/ops/list). Keyset scan over the compound cursor
   // (updatedAt, path) plus the retained-range bounds the client routes on. Asks for
   // limit+1 to detect `hasMore` without a second COUNT, then trims to `limit`. The
   // wire shape drops the internal `seq` (op-logs.ts keeps it for ordering only).
-  listOps(since: number | null, sincePath: string | null, limit = MAX_LIST_LIMIT): OpsListResponse {
+  listOps(
+    since: number | null,
+    sincePath: string | null,
+    limit = MAX_LIST_LIMIT,
+  ): OpsListResponse | DataRefusal {
+    if (this.state() !== 'open') return MOVING;
     const repo = opLogsRepo(this.sql);
     const rows = repo.listSince(since, sincePath, limit + 1);
     const hasMore = rows.length > limit;
@@ -269,7 +369,8 @@ export class UserDataDO extends DurableObject<Bindings> {
   async commitOps(
     entries: CommitEntry[],
     now: number = Date.now(),
-  ): Promise<{ results: CommitResult[]; stale: string[]; commits?: TransferCount }> {
+  ): Promise<{ results: CommitResult[]; stale: string[]; commits?: TransferCount } | DataRefusal> {
+    if (this.state() !== 'open') return MOVING;
     const sizes = fileSizesRepo(this.sql);
     const ops = opLogsRepo(this.sql);
     const stale = staleReceiptPaths(ops, entries);
@@ -291,8 +392,15 @@ export class UserDataDO extends DurableObject<Bindings> {
   }
 
   // RPC: current storage usage for this user. Sourced from the durable size map,
-  // never the compactable op log.
-  usage(): FileUsage {
+  // never the compactable op log. While files are being copied in, that map is only
+  // part of the library, so the answer is the whole manifest's.
+  usage(): FileUsage | DataRefusal {
+    const state = this.state();
+    if (state === 'staging') {
+      const { total, gone, totalBytes } = moveManifestRepo(this.sql).totals();
+      return { fileCount: total - gone, totalBytes };
+    }
+    if (state !== 'open') return MOVING;
     return fileSizesRepo(this.sql).usage();
   }
 
@@ -310,7 +418,8 @@ export class UserDataDO extends DurableObject<Bindings> {
   async putGate(
     paths = 0,
     now: number = Date.now(),
-  ): Promise<{ usage: FileUsage; fence: OpLogFence; puts?: TransferCount }> {
+  ): Promise<{ usage: FileUsage; fence: OpLogFence; puts?: TransferCount } | DataRefusal> {
+    if (this.state() !== 'open') return MOVING;
     return {
       usage: fileSizesRepo(this.sql).usage(),
       fence: opLogsRepo(this.sql).fence(),
@@ -356,7 +465,7 @@ export class UserDataDO extends DurableObject<Bindings> {
   // remove it once the account stopped syncing, and /privacy promises it goes
   // shortly after its month. The next counted call opens the month afresh.
   private async countTransfer(
-    counter: 'puts' | 'commits',
+    counter: TransferCounter,
     n: number,
     now: number,
   ): Promise<TransferCount | undefined> {
@@ -364,19 +473,259 @@ export class UserDataDO extends DurableObject<Bindings> {
       const budget = transferBudgetRepo(this.sql);
       const period = transferPeriodOf(now);
       const { opened, ...count } = budget.add(counter, n, period);
-      if (opened) {
-        try {
-          await this.ctx.storage.setAlarm(transferPeriodEndMs(period) + TRANSFER_ALARM_GRACE_MS);
-        } catch (err) {
-          budget.clear();
-          throw err;
-        }
-      }
+      if (opened) await this.scheduleBudgetDrop(period);
       return count;
     } catch (err) {
       console.error(`transferBudget: could not count ${counter}`, err);
       return undefined;
     }
+  }
+
+  private async scheduleBudgetDrop(period: number): Promise<void> {
+    try {
+      await this.ctx.storage.setAlarm(transferPeriodEndMs(period) + TRANSFER_ALARM_GRACE_MS);
+    } catch (err) {
+      transferBudgetRepo(this.sql).clear();
+      throw err;
+    }
+  }
+
+  // --- key rotation -----------------------------------------------------------
+  //
+  // The account's keys were switched, and its files are copied from the last epoch
+  // into this one by the account's own devices (docs/cryptography.md, _rotating the
+  // DEK_; services/data-move.ts has the order the calls are made in).
+
+  // RPC: make this the epoch being copied into, BEFORE anything points at it. False
+  // when it can't be: it is already open or sealed, so the rotation asking for it is
+  // out of date. Repeating it changes nothing, and must not: the request may be a late
+  // twin of the one whose move is under way.
+  //
+  // `counts` is the old epoch's transfer row, so a rotation doesn't reset the month.
+  async beginStaging(counts: BudgetRow | null): Promise<boolean> {
+    const state = this.state();
+    if (state !== null && state !== 'staging') return false;
+    if (state === null) {
+      epochStateRepo(this.sql).set('staging');
+      const budget = transferBudgetRepo(this.sql);
+      if (counts && !budget.read()) {
+        budget.write(counts);
+        await this.scheduleBudgetDrop(Number(counts.period));
+      }
+    }
+    return true;
+  }
+
+  // RPC: the month's transfer counts, for beginStaging on the next epoch.
+  transferCounts(): BudgetRow | null {
+    return transferBudgetRepo(this.sql).read() ?? null;
+  }
+
+  // RPC: refuse every read and write from now on: the account has moved to the next
+  // epoch. The data stays, for the copy.
+  seal(): void {
+    epochStateRepo(this.sql).set('sealed');
+  }
+
+  // RPC: empty this epoch for good, once its files are gone or about to be: the old
+  // one after a rotation, and every one when the account is deleted.
+  //
+  // ⚠ IT STAYS SEALED, and never calls `deleteAll()`. At epoch 0 a missing state row
+  // reads as `open`, so a session that somehow still points here would find an empty,
+  // open library, and its device would erase its own copy.
+  async retire(): Promise<void> {
+    epochStateRepo(this.sql).set('sealed');
+    opLogsRepo(this.sql).wipe();
+    fileSizesRepo(this.sql).clear();
+    moveManifestRepo(this.sql).clear();
+    await this.clearTransferBudget();
+  }
+
+  // RPC: the state row as it is, for the cron and for the listing's cursor.
+  epochState(): EpochStateRow | null {
+    return epochStateRepo(this.sql).read();
+  }
+
+  // What a copying call answers when there is no copying to do here, or null when
+  // there is.
+  private notMoving(): MoveOver | DataRefusal | null {
+    const state = this.state();
+    if (state === 'staging') return null;
+    return state === 'open' ? OVER : MOVING;
+  }
+
+  // RPC: add a page of the old epoch's files. `after` is the last key the page read.
+  recordListing(
+    entries: ManifestEntry[],
+    after: string,
+    complete: boolean,
+  ): { ok: true } | MoveOver | DataRefusal {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    const manifest = moveManifestRepo(this.sql);
+    for (const entry of entries) manifest.add(entry);
+    epochStateRepo(this.sql).advanceListing(after, complete);
+    return { ok: true };
+  }
+
+  // RPC: how far the move is. Changes nothing.
+  moveStatus(sessionId: string): MoveStatus | DataRefusal {
+    const state = this.state();
+    if (state === 'open') return { state: 'open' };
+    if (state !== 'staging') return MOVING;
+    const manifest = moveManifestRepo(this.sql);
+    let progress: { at: number; mine: boolean } | null = null;
+    for (const { sessionId: id, lastProgressAt } of manifest.devices()) {
+      if (lastProgressAt !== null && (!progress || lastProgressAt > progress.at)) {
+        progress = { at: lastProgressAt, mine: id === sessionId };
+      }
+    }
+    return {
+      state: 'moving',
+      listed: epochStateRepo(this.sql).read()?.listed ?? false,
+      totals: manifest.totals(),
+      progress,
+    };
+  }
+
+  // RPC: a page of files still to copy, after `after`, or from somewhere random when
+  // there is none (move-manifest.ts `todoAt`).
+  nextMovePaths(
+    after: string | null,
+    limit: number,
+    fraction: number,
+  ): { files: ManifestEntry[] } | MoveOver | DataRefusal {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    const manifest = moveManifestRepo(this.sql);
+    return { files: manifest.next(after ?? manifest.todoAt(fraction), limit) };
+  }
+
+  // RPC: a page of the files a device could not read, for "Try again".
+  unreadableMovePaths(
+    after: string,
+    limit: number,
+  ): { files: ManifestEntry[] } | MoveOver | DataRefusal {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    return { files: moveManifestRepo(this.sql).unreadableAfter(after, limit) };
+  }
+
+  // RPC: which of `paths` may be copied, with the exact size each has to have. A path
+  // already settled comes back as that instead; `retry` asks for the unreadable ones
+  // again. A path that isn't in the manifest is in neither list: only what the old
+  // epoch held can be written here, which is what bounds a move with no quota check.
+  //
+  // COUNTED toward the month's `moves`, like putGate's `puts`.
+  async signMove(
+    sessionId: string,
+    paths: string[],
+    retry: boolean,
+    now: number = Date.now(),
+  ): Promise<
+    | {
+        sign: ManifestEntry[];
+        settled: { path: string; state: MovePathState }[];
+        moves?: TransferCount;
+      }
+    | MoveOver
+    | DataRefusal
+  > {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    const manifest = moveManifestRepo(this.sql);
+    const sign: ManifestEntry[] = [];
+    const settled: { path: string; state: MovePathState }[] = [];
+    for (const [path, { size, state }] of manifest.statesOf(paths)) {
+      if (state === 'todo' || (retry && state === 'unreadable')) sign.push({ path, size });
+      else settled.push({ path, state });
+    }
+    if (sign.length === 0) return { sign, settled };
+    manifest.signedBy(sessionId, now);
+    return { sign, settled, moves: await this.countTransfer('moves', sign.length, now) };
+  }
+
+  // RPC: files that won't be copied, or whose size changed. `gone` and a new size come
+  // from the service's own look at R2, never from the client.
+  settleMovePaths(
+    entries: { path: string; state: Exclude<MovePathState, 'done'>; size?: number }[],
+  ): { states: { path: string; state: MovePathState }[] } | MoveOver | DataRefusal {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    const manifest = moveManifestRepo(this.sql);
+    for (const { path, state, size } of entries) manifest.settle(path, state, size);
+    const states = manifest.statesOf(entries.map((e) => e.path));
+    return { states: [...states].map(([path, { state }]) => ({ path, state })) };
+  }
+
+  // RPC: files that have landed. The path is done and its size is charged in one
+  // transaction. NOTHING is appended to the op log: it stays empty until the epoch
+  // opens, which is what sends every device to a full listing (moveOpen).
+  commitMove(
+    sessionId: string,
+    entries: ManifestEntry[],
+    now: number = Date.now(),
+  ): { done: string[] } | MoveOver | DataRefusal {
+    const refusal = this.notMoving();
+    if (refusal) return refusal;
+    const manifest = moveManifestRepo(this.sql);
+    const sizes = fileSizesRepo(this.sql);
+    const known = manifest.statesOf(entries.map((e) => e.path));
+    const done: string[] = [];
+    for (const { path, size } of entries) {
+      if (!known.has(path)) continue;
+      manifest.finish(path, size);
+      sizes.set(path, size);
+      done.push(path);
+    }
+    if (done.length > 0) manifest.progressBy(sessionId, now);
+    return { done };
+  }
+
+  // RPC: make the epoch the account's library, only if nothing is left to copy.
+  //
+  // The op log is EMPTY when it opens, on purpose. That is the state delete-all-data
+  // leaves, and every client answers it with a full listing: it downloads the index
+  // again under the new key and pushes its own queued edits over it.
+  //
+  // `wait` is for another device's uploads: one signed a moment ago could land after
+  // the epoch opened and bring back a file deleted since. The asking device has waited
+  // for its own. Nothing is signed once no file is left, so the wait can't grow.
+  moveOpen(
+    sessionId: string,
+    acceptUnreadable: number,
+    now: number = Date.now(),
+  ): MoveOpenResult | DataRefusal {
+    const epoch = epochStateRepo(this.sql);
+    const state = this.state();
+    if (state === 'open') {
+      const row = epoch.read();
+      return {
+        result: 'open',
+        openedAt: row?.openedAt ?? now,
+        moved: row?.moved ?? 0,
+        unreadable: row?.unreadable ?? 0,
+      };
+    }
+    if (state !== 'staging') return MOVING;
+
+    const manifest = moveManifestRepo(this.sql);
+    const { todo, done, unreadable } = manifest.totals();
+    if (!epoch.read()?.listed || todo > 0) return { result: 'unfinished' };
+    if (unreadable !== acceptUnreadable) return { result: 'unreadable', count: unreadable };
+    const lastSigned = Math.max(
+      0,
+      ...manifest
+        .devices()
+        .filter((d) => d.sessionId !== sessionId)
+        .map((d) => d.lastSignedAt ?? 0),
+    );
+    const retryAfterMs = lastSigned + PUT_GRANT_MS - now;
+    if (retryAfterMs > 0) return { result: 'wait', retryAfterMs };
+
+    epoch.open(now, done, unreadable);
+    manifest.clear();
+    return { result: 'open', openedAt: now, moved: done, unreadable };
   }
 
   // RPC: delete-all-data — clear the op log AND the quota map in one serialized
@@ -405,9 +754,14 @@ export class UserDataDO extends DurableObject<Bindings> {
   // library imported and wiped in a loop reset its own count every cycle
   // (repositories/transfer-budget.ts). Account deletion clears it, separately
   // (clearTransferBudget).
-  wipeAll(): void {
+  //
+  // Refused unless the epoch is open: during a key rotation a wipe would race the copy
+  // that is filling it.
+  wipeAll(): { ok: true } | DataRefusal {
+    if (this.state() !== 'open') return MOVING;
     opLogsRepo(this.sql).wipe();
     fileSizesRepo(this.sql).clear();
+    return { ok: true };
   }
 }
 
@@ -434,12 +788,12 @@ function staleReceiptPaths(ops: ReturnType<typeof opLogsRepo>, entries: CommitEn
     .map((e) => e.path);
 }
 
-// Resolve the caller's per-user DO stub. Deterministic: the same userId always
+// Resolve the DO stub of one data epoch. Deterministic: the same data id always
 // maps to the same instance, so there is NO shard-assignment table to maintain
 // (the win over hand-sharded D1). The DO is created lazily on first access — no
 // provisioning step at account creation.
-export function userDataStub(env: Bindings, userId: string): DurableObjectStub<UserDataDO> {
-  return env.USER_DATA.get(env.USER_DATA.idFromName(userId));
+export function userDataStub(env: Bindings, dataId: DataId): DurableObjectStub<UserDataDO> {
+  return env.USER_DATA.get(env.USER_DATA.idFromName(dataIdKey(dataId)));
 }
 
 // One call to the caller's DO, asked again ONCE when the runtime marks its failure
@@ -453,16 +807,40 @@ export function userDataStub(env: Bindings, userId: string): DurableObjectStub<U
 // replayed op is one redundant row, stamped the same), and a repeated wipe finds
 // the log already empty and only bumps its generation again — which at worst
 // sends a receipted put back to R2 for a re-check (commitOps, THE FENCE).
-export async function callUserData<T>(
+//
+// It is also where a refused call becomes the api's answer: 503 `data_moving`.
+//
+// ⚠ IT HAS TO BE A 5xx. Apps released before key rotation existed retry those on their
+// own timer, and leave a 4xx on the screen until somebody acts.
+//
+// `R` is the promise and not its value because a stub's method that answers one of
+// several shapes is typed as a union of promises.
+export async function callUserData<R extends Promise<unknown>>(
   env: Bindings,
-  userId: string,
-  call: (stub: DurableObjectStub<UserDataDO>) => Promise<T>,
-): Promise<T> {
+  dataId: DataId,
+  call: (stub: DurableObjectStub<UserDataDO>) => R,
+): Promise<Exclude<Awaited<R>, { refused: unknown }>> {
+  const answer = await callOnceMore(env, dataId, call);
+  if (isRefusal(answer)) {
+    throw new HttpError(503, SYNC_ERROR.dataMoving, 'The account is changing its keys');
+  }
+  return answer as Exclude<Awaited<R>, { refused: unknown }>;
+}
+
+function isRefusal(answer: unknown): boolean {
+  return typeof answer === 'object' && answer !== null && 'refused' in answer;
+}
+
+async function callOnceMore<R extends Promise<unknown>>(
+  env: Bindings,
+  dataId: DataId,
+  call: (stub: DurableObjectStub<UserDataDO>) => R,
+): Promise<Awaited<R>> {
   try {
-    return await call(userDataStub(env, userId));
+    return await call(userDataStub(env, dataId));
   } catch (err) {
     if (!isRetryableDurableObjectError(err)) throw err;
-    return call(userDataStub(env, userId));
+    return await call(userDataStub(env, dataId));
   }
 }
 

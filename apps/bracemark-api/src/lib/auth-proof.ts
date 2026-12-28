@@ -8,6 +8,9 @@ import {
   createAccountPayloadSchema,
   createAccountPayloadV2Schema,
   hexToBytes,
+  type RotateKeysPayload,
+  rotateKeysPayloadSchema,
+  type RotateKeysRequest,
   utf8,
 } from '@stxapps/shared';
 
@@ -181,4 +184,27 @@ export async function readCreateAccountProof(request: AuthProofRequest) {
   }
   assertFresh(proof.timestamp);
   return { proof, ed25519PublicKey: proof.keys.ed25519, mlDsa87PublicKey };
+}
+
+// A key rotation's payload, signed by two sets of keys. The current ones are checked
+// against the stored keys by services/credential.ts, like any proof. The new ones are
+// checked here, against the keys the payload presents: storing keys nobody proved they
+// hold would lock the account to them.
+export async function readRotateKeysProof(
+  request: RotateKeysRequest,
+): Promise<{ proof: RotateKeysPayload; credential: ProofCredential }> {
+  const { payload, signatures, newSignatures } = request;
+  const proof = parsePayload(payload, rotateKeysPayloadSchema);
+  assertFresh(proof.timestamp);
+  const { ed25519, mlDsa87 } = proof.newKeys;
+  if (
+    !(await verifyEd25519(ed25519, payload, newSignatures.ed25519)) ||
+    !verifyMlDsa87(hexToBytes(mlDsa87), payload, newSignatures.mlDsa87)
+  ) {
+    throw new HttpError(401, 'invalid_signature', 'Signature does not match the new keys');
+  }
+  return {
+    proof,
+    credential: { v: 2, payload, signatures, mlDsa87PublicKey: proof.keys?.mlDsa87 },
+  };
 }

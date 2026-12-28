@@ -1,7 +1,7 @@
 import { type Plan, PLANS } from '@stxapps/shared';
 
 import { transferDaysRepo, type TransferStepPassed } from '../db/repositories/transfer-days';
-import type { TransferCount } from '../do/user-data';
+import type { TransferCount, TransferCounter } from '../do/user-data';
 import type { Bindings } from '../lib/env';
 import { getHighWaterPlan } from './iap';
 
@@ -55,11 +55,10 @@ export const TRANSFER_STEPS: readonly number[] = [
 // next one, with a few days to spare.
 export const TRANSFER_DAYS_KEPT = 40;
 
-export type TransferCounter = 'puts' | 'commits';
-
 const ENV_KEY: Record<TransferCounter, keyof Bindings> = {
   puts: 'TRANSFER_BUDGET_PUTS_PER_MONTH',
   commits: 'TRANSFER_BUDGET_COMMITS_PER_MONTH',
+  moves: 'TRANSFER_BUDGET_MOVES_PER_MONTH',
 };
 
 // "free:25000,plus:250000" → { free: 25000, plus: 250000 }. A pair that doesn't

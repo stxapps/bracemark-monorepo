@@ -19,6 +19,7 @@ import {
   createSyncRetryScheduler,
   type InitialSyncProgress,
   type InitialSyncProgressFn,
+  isDataMoving,
   runInitialSyncWithRetries,
   type StoreStatus,
   type SyncCycleProgress,
@@ -287,7 +288,10 @@ export function SyncProvider({
     // One reporter for every cycle this effect starts, so overlapping
     // backgroundSync calls — which join one engine run — add one listener, not two.
     const cycleProgress = createProgressCoalescer<SyncCycleProgress>((p) => {
-      if (active) setSyncProgress(p);
+      if (!active) return;
+      setSyncProgress(p);
+      // Something moved, so the api isn't refusing any more (backgroundSync, below).
+      if (p.done > 0) setBgSyncStatus((was) => (was === 'moving' ? 'syncing' : was));
     });
     const reportCycleProgress = (step: SyncCycleProgress['step'], done: number, total: number) =>
       cycleProgress.report({ step, done, total });
@@ -323,7 +327,9 @@ export function SyncProvider({
     const backgroundSync = () => {
       const deps = cycleDeps();
       if (!deps) return Promise.resolve();
-      setBgSyncStatus('syncing');
+      // 'moving' stands through the retries that only ask whether it is over: the notice
+      // and the copy it reports on would otherwise come and go with each one.
+      setBgSyncStatus((was) => (was === 'moving' ? was : 'syncing'));
       const cycle = runIncrementalSync(deps, reportCycleProgress);
       latestCycle = cycle;
       retries.watch(cycle);
@@ -353,8 +359,14 @@ export function SyncProvider({
         (err: unknown) => {
           if (!active || cycle !== latestCycle) return;
           settleCycleProgress();
-          setBgSyncStatus('error');
           setBlockedCount(0);
+          // The account's files are being copied to new keys: a wait, not a failure.
+          if (isDataMoving(err)) {
+            setBgSyncStatus('moving');
+            setLastError(null);
+            return;
+          }
+          setBgSyncStatus('error');
           setLastSyncAt(Date.now());
           setLastError(err instanceof Error ? err.message : String(err));
         },
@@ -430,6 +442,9 @@ export function SyncProvider({
         if (!active) return;
         settleProgress(false);
         setInitialSyncRetrying(false);
+        // The gate reads 'moving' off the indicator, and shows the copy instead of an
+        // error. `retryInitialSync` runs when the copy is over.
+        if (isDataMoving(err)) setBgSyncStatus('moving');
         setStoreStatus('error');
         setLastSyncAt(Date.now());
         setLastError(err instanceof Error ? err.message : String(err));

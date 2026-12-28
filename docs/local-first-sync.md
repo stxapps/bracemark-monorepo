@@ -351,6 +351,11 @@ encrypted file. Random ids — never content-derived — so filenames leak nothi
 /users/{uid}/settings/layout.enc  ← encrypted links layout, its sort, every layout's options
 ```
 
+**`{uid}` is a _data id_**: the user id for an account that has never changed its
+encryption key, and `{uid}~{n}` after its nth change. The user's Durable Object is named
+by the same id. Only the api knows it: the wire carries paths relative to the prefix, so
+no client ever sees an epoch in a path (_a new epoch must never look empty_, below).
+
 A link's metadata references the other files by id; the reference graph lives
 **inside** the ciphertext, so the server never sees it. A link is split across two
 metadata blobs by **writer** — `links/{id}.enc` (user-authored) and
@@ -380,7 +385,7 @@ rewrites the user's file (see [link-extraction.md](./link-extraction.md)):
 ```
 
 **Per-user op log** lives in a **Cloudflare Durable Object** (one DO per user,
-addressed by `idFromName(userId)`), backed by the DO's SQLite. See
+addressed by `idFromName(dataId)`), backed by the DO's SQLite. See
 `apps/bracemark-api/src/do/user-data.ts` and `do/repositories/op-logs.ts`. Each row is
 `{ seq, op: 'put' | 'delete', path, updated_at }`, where **`updated_at` is
 R2's `LastModified`** for that path (from the put's upload receipt, or read from
@@ -399,6 +404,36 @@ therefore can't invalidate a client cursor, and a wiped log is rebuildable from
 R2. (What the shared clock does NOT buy is a cursor read off a listing: the
 newest `LastModified` a client happens to list is not one, though this section
 used to say it was — _the cursor is a claim_.)
+
+### a new epoch must never look empty ⚠
+
+A key rotation ([cryptography.md](./cryptography.md), _rotating the DEK_) moves an
+account to a new R2 prefix and a new Durable Object, both empty at first. To the sync
+engine an empty library is a true answer: the fallback listing is
+download-authoritative (_fallback full sync_), so **a device that was told "nothing
+here" would erase its own copy of everything.** Released clients included, since the
+rule is theirs already.
+
+So each epoch has a state, in its own DO (`do/repositories/epoch-state.ts`), and every
+sync route asks for it before it answers:
+
+| state     | means                                     | a sync route answers |
+| --------- | ----------------------------------------- | -------------------- |
+| `staging` | the files are still being copied in       | 503 `data_moving`    |
+| `open`    | the library                               | as always            |
+| `sealed`  | the account moved on, or was deleted      | 503 `data_moving`    |
+| no row    | `open` at epoch 0; **a bug at any other** | 503 `data_moving`    |
+
+- **The state is written before anything points at the epoch**, never after.
+- **503 and not 409**, because released clients treat it as an outage: they keep their
+  library and their queue, and try again later. A current one reads the code
+  (`isDataMoving`), stops its retry timer, and shows the move instead.
+- **An old epoch's grants end with it.** Upload receipts and blob tokens name the data
+  id they were made for, so one from before a rotation is refused after it.
+- **A cleaned epoch still refuses.** Its state row outlives its files, so nothing can
+  find it empty and open.
+- **A cycle pins its session once**: token and data key together. An old key can
+  therefore never write into the new epoch.
 
 ### schema changes — shipped, so append-only on every side
 
@@ -1986,7 +2021,10 @@ Every blob is AES-256-GCM under the single data key derived from the account DEK
 (see [account.md](./account.md)); `@stxapps/web-crypto`'s `encrypt` uses a
 **fresh random 96-bit IV per call**, so one key for all files is safe. Door
 changes / password changes re-wrap only the 32-byte DEK and **never re-encrypt
-data**, so the sync layer is entirely oblivious to them.
+data**, so the sync layer is entirely oblivious to them. Changing the DEK itself does
+re-encrypt it, in a new epoch and outside the engine
+([cryptography.md](./cryptography.md), _rotating the DEK_): the mover never touches the
+local store or the queue.
 
 **Blob wire format.** Every R2 object is the binary frame
 `[version(1) || iv(12) || ciphertext+tag]` — packed/unpacked by `blob.ts` in the
@@ -2213,12 +2251,13 @@ never pays for the call. It is its own endpoint rather than a field on
 size map bounds a library at one moment; nothing in it bounds a library uploaded
 and removed again and again. So the same DO keeps one more row, the
 `transfer_budget` table (`do/repositories/transfer-budget.ts`): the calendar
-month it counts and two counters. `puts` is the paths a `files/sign` put batch
+month it counts and three counters. `puts` is the paths a `files/sign` put batch
 names, added inside `putGate` (the call the sign path already makes) and handed
 back with `refundPuts` when the quota check then refuses the batch, so a full
 library whose queue re-asks every cycle isn't counted each time. `commits` is
 the put ops a `commitOps` writes, added in that same call; deletes and stale
-batches add nothing. A call in a new month resets the row and is counted in it. A
+batches add nothing. `moves` is the files a key rotation signs, and the new epoch's DO
+starts from the old one's counts, so a rotation doesn't reset the month. A call in a new month resets the row and is counted in it. A
 count that can't be made is logged and skipped, never thrown: `commitOps` has
 already written its ops by then, and a throw would fail a commit that landed.
 **Nothing refuses a call on the count yet.** `services/transfer-budget.ts`

@@ -21,13 +21,13 @@ import {
   signOutOthersEndpoint,
 } from '@stxapps/shared';
 
+import { at, openUserData } from '../../test/user-data';
 import { app } from '../app';
 import { accountKeysRepo } from '../db/repositories/account-keys';
 import { purchasesRepo } from '../db/repositories/purchases';
 import { sessionsRepo } from '../db/repositories/sessions';
 import { usernamesRepo } from '../db/repositories/usernames';
 import { usersRepo } from '../db/repositories/users';
-import { userDataStub } from '../do/user-data';
 import { hashToken, newId } from '../lib/ids';
 import { userFileKey } from '../r2/keys';
 import { createAccount } from '../services/account';
@@ -502,9 +502,9 @@ describe('auth routes', () => {
     it('tears the account down: data, doors, user row, sessions, tombstone', async () => {
       const acct = await seedFullAccount('goodbye');
       // Something in the data plane, so the wipe half is observable too.
-      await env.USER_FILES.put(userFileKey(acct.userId, 'links/x.enc'), 'ciphertext');
+      await env.USER_FILES.put(userFileKey(at(acct.userId), 'links/x.enc'), 'ciphertext');
       // And a month's transfer count, which delete-all-data keeps and this must not.
-      await userDataStub(env, acct.userId).putGate(5);
+      await openUserData(acct.userId).putGate(5);
 
       const req = await signedBody(acct.keyPair, deletePayload('goodbye', acct.publicKey));
       const res = await app.request(
@@ -527,9 +527,9 @@ describe('auth routes', () => {
           ?.revokedAt,
       ).not.toBeNull();
       // Data plane wiped.
-      expect(await env.USER_FILES.head(userFileKey(acct.userId, 'links/x.enc'))).toBeNull();
+      expect(await env.USER_FILES.head(userFileKey(at(acct.userId), 'links/x.enc'))).toBeNull();
       // The transfer count gone with it — the one row wipeAll leaves on purpose.
-      const counted = await runInDurableObject(userDataStub(env, acct.userId), (_i, state) =>
+      const counted = await runInDurableObject(openUserData(acct.userId), (_i, state) =>
         state.storage.sql.exec('SELECT * FROM transfer_budget').toArray(),
       );
       expect(counted).toEqual([]);

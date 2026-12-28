@@ -8,7 +8,13 @@
 // sync engine (expo-react) calls encryptEntity before a PUT / decryptEntity
 // after a GET, so plaintext never crosses the network.
 
-import { AES_GCM_IV_BYTES, BLOB_FORMAT_V1, blobAad, BlobUnreadableError } from '@stxapps/shared';
+import {
+  AES_GCM_IV_BYTES,
+  BLOB_FORMAT_V1,
+  blobAad,
+  BlobUnreadableError,
+  BlobVersionError,
+} from '@stxapps/shared';
 
 import { decrypt, encrypt, type EncryptedBlob } from './aes';
 
@@ -37,7 +43,7 @@ export function unpackBlob(bytes: Uint8Array): EncryptedBlob {
   // to GCM and surface as a misleading "tampered" error. Seeing this means a
   // newer client wrote a format this build doesn't know.
   if (bytes[0] !== BLOB_FORMAT_V1) {
-    throw new Error(`Unknown blob format version: ${bytes[0]}`);
+    throw new BlobVersionError(bytes[0]);
   }
   // Copy each slice into its own buffer so the IV/ciphertext don't alias the
   // source (same defensive copy as web — quick-crypto hands views straight to

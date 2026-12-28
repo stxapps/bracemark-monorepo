@@ -145,6 +145,11 @@ export type BgSyncStatus =
   // the library is fully usable — and not 'idle', which would claim edits
   // made now are reaching other devices. Clears on resume.
   | 'paused'
+  // The account's keys were changed, and its files are still being copied to the new
+  // ones (data/data-move.ts). The api refuses every sync call until that is done. Not
+  // 'error': nothing failed, and a retry can't hurry it. The provider's timer keeps
+  // asking, so a device that only waits starts syncing by itself.
+  | 'moving'
   // The last cycle failed; requestSync retries (flips back to 'syncing'), and for
   // a failure that may clear by itself so does the provider's own timer
   // (sync/retry.ts).
@@ -209,6 +214,7 @@ export type SyncPhase =
   | 'cycle-error' // the last background cycle failed → requestSync retries
   | 'capacity-blocked' // cycle fine, but the byte/object quota refused part of it
   | 'paused' // the session expired; sync waits for a sign-in to resume
+  | 'moving' // files are being copied to new keys; sync waits for that to finish
   | 'idle'; // settled; the last cycle (if any) succeeded
 
 // Shared derivation of the user-facing sync status. Every status surface —
@@ -217,6 +223,9 @@ export type SyncPhase =
 // so the surfaces can't drift; each surface still picks its own presentation
 // (icons, actions, short pill labels) on top of the phase.
 export function getSyncPhase(store: StoreStatus, bg: BgSyncStatus): SyncPhase {
+  // Even over a first sync that couldn't run: 'initial-error' would offer a retry that
+  // can only be refused, where finishing the copy is what helps.
+  if (bg === 'moving' && store !== 'checking') return 'moving';
   if (store === 'checking') return 'checking';
   if (store === 'syncing-initial') return 'initial-syncing';
   if (store === 'error') return 'initial-error';
@@ -248,6 +257,7 @@ export const SYNC_PHASE_LABELS: Record<SyncPhase, string> = {
   // Effect first, like capacity-blocked: nothing is broken and nothing is lost,
   // so the words must not read as an error. The surfaces add "Sign in to resume".
   paused: 'Sync paused',
+  moving: 'Sync paused while your key changes',
   idle: 'Up to date',
 };
 

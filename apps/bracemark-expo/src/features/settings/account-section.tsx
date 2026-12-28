@@ -11,8 +11,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
   CircleAlert,
+  FileKey,
   KeyRound,
   MonitorSmartphone,
+  RotateCcwKey,
   ShieldCheck,
   Trash2,
   UserX,
@@ -33,6 +35,8 @@ import {
 import {
   hasRecoveryDoorQueryKey,
   hasRecoveryDoorQueryOptions,
+  KEY_CHANGE_COPY,
+  KEY_FILE_COPY,
   NEW_PASSWORD_COPY,
   RECOVERY_CODE_COPY,
   SESSION_COPY,
@@ -54,9 +58,18 @@ import { NewPasswordField, useNewPassword } from '../auth/new-password-field';
 import { PasswordInput } from '../auth/password-input';
 import { ShowOnceSecret } from '../auth/show-once-secret';
 import { AccountUsernameField } from './account-username-field';
+import { ChangeKeyView } from './change-key-view';
+import { KeyFileView } from './key-file-view';
 import { SettingsHeader, SettingsNotice, SettingsPane, SettingsRow } from './settings-kit';
 
-type AccountView = 'overview' | 'change-password' | 'recovery' | 'sign-out-others' | 'delete';
+type AccountView =
+  | 'overview'
+  | 'change-password'
+  | 'change-key'
+  | 'recovery'
+  | 'key-file'
+  | 'sign-out-others'
+  | 'delete';
 
 function DeleteAccountView({ onBack }: { onBack: () => void }) {
   const router = useRouter();
@@ -355,9 +368,8 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
           <Text className="text-xs text-muted-foreground">{SESSION_COPY.lostDevice}</Text>
           <Text className="text-xs text-muted-foreground">
             A password change doesn’t lock out someone who used your old password to take your key:
-            the key is what signs you in, and it doesn’t change. If that may have happened, move to
-            a new account. Export your links (Settings → Data), create a new account and import
-            them, then delete this one.
+            the key is what signs you in, and it doesn’t change. If that may have happened, choose
+            Change encryption key in Settings → Account.
           </Text>
         </View>
       </View>
@@ -465,9 +477,8 @@ function ChangePasswordView({ onBack }: { onBack: () => void }) {
             DEK rotation (docs/account.md) — see web for the full note. */}
         <Text className="mt-2 border-t border-border pt-4 text-xs text-muted-foreground">
           Changing your password replaces how you sign in — it doesn’t re-encrypt data you’ve
-          already synced. If you think someone actually had your old password, changing it alone
-          won’t protect data they may have already copied. In that case the safe path is to export
-          your data (Settings → Data), delete this account, and create a new one.
+          already synced. If someone could know or guess your old password, choose Change encryption
+          key in Settings → Account instead. It gives you a new password too.
         </Text>
       </View>
     </View>
@@ -762,6 +773,20 @@ export function AccountSection() {
               onPress={() => setView('recovery')}
             />
             <SettingsRow
+              icon={<Icon as={RotateCcwKey} className="size-5 text-muted-foreground" />}
+              title={KEY_CHANGE_COPY.title}
+              description={KEY_CHANGE_COPY.row}
+              testID="change-key-open"
+              onPress={() => setView('change-key')}
+            />
+            <SettingsRow
+              icon={<Icon as={FileKey} className="size-5 text-muted-foreground" />}
+              title={KEY_FILE_COPY.title}
+              description={KEY_FILE_COPY.row}
+              testID="key-file-open"
+              onPress={() => setView('key-file')}
+            />
+            <SettingsRow
               icon={<Icon as={MonitorSmartphone} className="size-5 text-muted-foreground" />}
               title="Sign out other devices"
               description="End every other signed-in session but this one."
@@ -779,6 +804,10 @@ export function AccountSection() {
         </>
       ) : view === 'change-password' ? (
         <ChangePasswordView onBack={() => setView('overview')} />
+      ) : view === 'change-key' ? (
+        <ChangeKeyView onBack={() => setView('overview')} />
+      ) : view === 'key-file' ? (
+        <KeyFileView onBack={() => setView('overview')} />
       ) : view === 'recovery' ? (
         <RecoveryCodeView onBack={() => setView('overview')} hasRecovery={hasRecovery.data} />
       ) : view === 'sign-out-others' ? (

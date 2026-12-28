@@ -8,10 +8,13 @@ import type {
   SignedUrl,
   SignOp,
 } from '@stxapps/shared';
+import { SYNC_ERROR } from '@stxapps/shared';
 
 import type { CommitEntry, OpLogFence } from '../do/user-data';
-import { callUserData } from '../do/user-data';
+import { callUserData, PUT_GRANT_MS } from '../do/user-data';
+import { type DataId, dataIdOf } from '../lib/data-id';
 import type { Bindings } from '../lib/env';
+import { HttpError } from '../lib/errors';
 import { checkPutQuota } from '../lib/quota';
 import { type Timer, untimed } from '../lib/server-timing';
 import { type BlobGrant, signBlobUrls } from '../r2/blob-token';
@@ -34,20 +37,31 @@ import { noteTransfer } from './transfer-budget';
 // are short-lived (a commit follows immediately, so a few minutes covers
 // retry/backoff); GET URLs live longer because first sync mints them in BATCH and
 // the client streams downloads lazily over a session.
-const PUT_URL_TTL_SECONDS = 5 * 60; // 5 minutes
+const PUT_URL_TTL_SECONDS = PUT_GRANT_MS / 1000; // 5 minutes
 const GET_URL_TTL_SECONDS = 60 * 60; // 1 hour
 
 // Fallback full sync (GET /v1/files/list): ONE page of objects under the user's
 // prefix with R2's own `LastModified` — the download-authoritative truth the
 // client reconciles against. The client drives the paging via `pageToken`
 // (opaque); the R2 calls, one per namespace per page, live in the bucket gateway.
+//
+// ⚠ `assertOpen` first: the bucket alone would answer a half-copied epoch as the whole
+// library, and the listing is what a client deletes its own files by.
 export async function listUserFiles(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
   pageToken: string | undefined,
   limit: number,
 ): Promise<FilesListResponse> {
-  return userFilesRepo(env).listPage(userId, pageToken, limit);
+  await assertOpen(env, dataId);
+  return userFilesRepo(env).listPage(dataId, pageToken, limit);
+}
+
+// The epoch check for what touches the bucket before, or without, a DO call of its own. Not for epoch 0: that
+// is every account that never rotated its keys, and an extra call for each of them would
+// buy only what the expired session already does (services/data-move.ts leaveEpoch).
+async function assertOpen(env: Bindings, dataId: DataId): Promise<void> {
+  if (dataId.epoch > 0) await callUserData(env, dataId, (stub) => stub.readGate());
 }
 
 // Mint signed URLs (POST /v1/files/sign). Paths arrive already shape-validated by
@@ -69,7 +83,7 @@ export async function listUserFiles(
 // presign names R2's S3 endpoint and ignores it.
 export async function signUserFileUrls(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
   op: SignOp,
   paths: string[],
   requestUrl: string,
@@ -102,20 +116,22 @@ export async function signUserFileUrls(
     // its usage, so the count is handed back when that check refuses: a full
     // library's queue re-asks every cycle, and is not uploading anything.
     const [gate, ceilings] = await Promise.all([
-      time('do-usage', () => callUserData(env, userId, (stub) => stub.putGate(paths.length))),
-      time('d1-ceilings', () => getQuotaCeilings(env, userId)),
+      time('do-usage', () => callUserData(env, dataId, (stub) => stub.putGate(paths.length))),
+      time('d1-ceilings', () => getQuotaCeilings(env, dataId.userId)),
     ]);
     try {
       checkPutQuota(ceilings, gate.usage);
     } catch (err) {
       const counted = gate.puts;
       if (counted) {
-        await callUserData(env, userId, (stub) => stub.refundPuts(paths.length, counted.period));
+        await callUserData(env, dataId, (stub) => stub.refundPuts(paths.length, counted.period));
       }
       throw err;
     }
-    await noteTransfer(env, userId, 'puts', gate.puts);
+    await noteTransfer(env, dataId.userId, 'puts', gate.puts);
     fence = gate.fence;
+  } else {
+    await assertOpen(env, dataId);
   }
 
   const method = op === 'put' ? 'PUT' : 'GET';
@@ -123,8 +139,8 @@ export async function signUserFileUrls(
 
   return time('presign', () =>
     via === 'api'
-      ? signBlobUrls(hmacSecret(env), userId, paths, method, expiresIn, requestUrl, fence)
-      : userFilesRepo(env).presignUrls(userId, paths, method, expiresIn, requestUrl),
+      ? signBlobUrls(hmacSecret(env), dataId, paths, method, expiresIn, requestUrl, { fence })
+      : userFilesRepo(env).presignUrls(dataId, paths, method, expiresIn, requestUrl),
   );
 }
 
@@ -134,12 +150,12 @@ export async function signUserFileUrls(
 // (do/repositories/file-sizes.ts).
 export async function getStorageUsage(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
   time: Timer = untimed,
 ): Promise<{ usedBytes: number; maxBytes: number }> {
   const [usage, ceilings] = await Promise.all([
-    time('do-usage', () => callUserData(env, userId, (stub) => stub.usage())),
-    time('d1-ceilings', () => getQuotaCeilings(env, userId)),
+    time('do-usage', () => callUserData(env, dataId, (stub) => stub.usage())),
+    time('d1-ceilings', () => getQuotaCeilings(env, dataId.userId)),
   ]);
   return { usedBytes: usage.totalBytes, maxBytes: ceilings.maxBytes };
 }
@@ -155,21 +171,32 @@ export async function getStorageUsage(
 // `body` is the request's stream when it declares its length, which R2 requires
 // of a stream, and otherwise a read of the whole body (routes/blob.ts) — run
 // inside `r2-put`, so the metric times the same wait either way.
+//
+// A grant with a `createSize` is a key rotation's copy (services/data-move.ts): exactly
+// that many bytes, and only where nothing is stored yet. If something is, the answer is a
+// receipt for THAT, so a copy whose answer was lost reads the same the second time.
 export async function putBlob(
   env: Bindings,
-  { userId, path, fence }: BlobGrant,
+  { dataId, path, fence, createSize }: BlobGrant,
   body: ReadableStream | (() => Promise<ArrayBuffer>),
+  declaredSize: number | undefined,
   time: Timer = untimed,
 ): Promise<BlobPutResponse> {
   const secret = hmacSecret(env);
   const repo = userFilesRepo(env);
-  const stat = await time('r2-put', async () =>
-    typeof body === 'function'
-      ? repo.putBytes(userId, path, await body())
-      : repo.put(userId, path, body),
-  );
+  const stat = await time('r2-put', async () => {
+    const bytes = typeof body === 'function' ? await body() : body;
+    if (createSize === undefined) {
+      return bytes instanceof ReadableStream
+        ? repo.put(dataId, path, bytes)
+        : repo.putBytes(dataId, path, bytes);
+    }
+    const size = bytes instanceof ReadableStream ? declaredSize : bytes.byteLength;
+    if (size !== createSize) throw new HttpError(400, 'blob_size_mismatch');
+    return (await repo.create(dataId, path, bytes)) ?? repo.head(dataId, path);
+  });
   if (!stat || !fence) return {};
-  return { receipt: await mintUploadReceipt(secret, { userId, path, stat, fence }) };
+  return { receipt: await mintUploadReceipt(secret, { dataId, path, stat, fence }) };
 }
 
 // Record committed mutations (POST /v1/ops/commit) — the R2-first, log-last
@@ -211,32 +238,37 @@ export async function putBlob(
 // first window the client's op ordering asks for negligible.
 export async function commitOps(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
   ops: CommitOp[],
   time: Timer = untimed,
 ): Promise<OpsCommitResponse> {
   const repo = userFilesRepo(env);
   const now = Date.now();
 
-  const deletes = ops.filter((o) => o.op === 'delete').map((o) => o.path);
-  await time('r2-delete', () => repo.deleteMany(userId, deletes));
+  // ⚠ BEFORE THE DELETES, which reach the bucket ahead of the DO's own refusal below. In an
+  // epoch still being copied they would erase files the copy has already counted as done,
+  // and nothing would copy them again.
+  await assertOpen(env, dataId);
 
-  const receipts = await readReceipts(env, userId, ops, now);
+  const deletes = ops.filter((o) => o.op === 'delete').map((o) => o.path);
+  await time('r2-delete', () => repo.deleteMany(dataId, deletes));
+
+  const receipts = await readReceipts(env, dataId, ops, now);
   // `r2-stat` is the existence check's wall time; `r2-list` and `r2-head` beside
   // it are the sums of the calls it made (lib/server-timing.ts). A commit whose
   // every put carried a receipt checks nothing, and reads ~0.
   const unreceipted = ops.filter((o) => o.op === 'put' && !receipts.has(o.path)).map((o) => o.path);
-  const objects = await time('r2-stat', () => repo.statMany(userId, unreceipted, { time }));
+  const objects = await time('r2-stat', () => repo.statMany(dataId, unreceipted, { time }));
 
   const first = resolveOps(ops, now, objects, receipts);
   if (first.entries.length === 0) return { results: [], failed: first.failed };
   // The DO counts the committed puts toward the month's `commits` in the same call
   // (do/user-data.ts commitOps); a stale batch writes and counts nothing.
   const { results, stale, commits } = await time('do-commit', () =>
-    callUserData(env, userId, (stub) => stub.commitOps(first.entries)),
+    callUserData(env, dataId, (stub) => stub.commitOps(first.entries)),
   );
   if (stale.length === 0) {
-    await noteTransfer(env, userId, 'commits', commits);
+    await noteTransfer(env, dataId.userId, 'commits', commits);
     return { results, failed: first.failed };
   }
 
@@ -245,15 +277,15 @@ export async function commitOps(
   // every receipted put against R2, as if none had a receipt, and commit the
   // batch again: without fences it cannot be turned down twice.
   const rechecked = await time('r2-stat', () =>
-    repo.statMany(userId, [...receipts.keys()], { time }),
+    repo.statMany(dataId, [...receipts.keys()], { time }),
   );
   for (const [path, stat] of rechecked) objects.set(path, stat);
   const second = resolveOps(ops, now, objects, new Map());
   if (second.entries.length === 0) return { results: [], failed: second.failed };
   const retried = await time('do-commit', () =>
-    callUserData(env, userId, (stub) => stub.commitOps(second.entries)),
+    callUserData(env, dataId, (stub) => stub.commitOps(second.entries)),
   );
-  await noteTransfer(env, userId, 'commits', retried.commits);
+  await noteTransfer(env, dataId.userId, 'commits', retried.commits);
   return { results: retried.results, failed: second.failed };
 }
 
@@ -264,7 +296,7 @@ export async function commitOps(
 // a commit that carries a receipt — the same deploy fails every files/sign.
 async function readReceipts(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
   ops: CommitOp[],
   now: number,
 ): Promise<Map<string, UploadReceipt>> {
@@ -274,7 +306,7 @@ async function readReceipts(
   const secret = hmacSecret(env);
   await Promise.all(
     receipted.map(async ({ path, receipt }) => {
-      const read = await readUploadReceipt(secret, receipt as string, { userId, path }, now);
+      const read = await readUploadReceipt(secret, receipt as string, { dataId, path }, now);
       if (read) receipts.set(path, read);
     }),
   );
@@ -313,8 +345,8 @@ function resolveOps(
   return { entries, failed };
 }
 
-// Wipe the user's whole data plane (POST /v1/data/delete-all; also step one of
-// account deletion — services/account.ts). Two halves, and the ORDER is the
+// Wipe the user's whole data plane (POST /v1/data/delete-all). Account deletion has
+// its own (services/account.ts eraseAllEpochs), in the same order. Two halves, and the ORDER is the
 // op-without-object invariant read in the delete direction:
 //
 //   1. DO first — clear the op log + quota map (one wipeAll RPC). With the log
@@ -329,11 +361,30 @@ function resolveOps(
 // Idempotent end to end (both halves no-op on empty), so a failure anywhere is
 // safely retried by just calling again. Returns the R2 delete count — the
 // client's receipt line.
+//
+// For one epoch, and refused while the account's files are being copied into it: the wipe
+// would race the copy. ⚠ With 409, where every other route answers 503 `data_moving`. A
+// client reads a 5xx here as "it may have run" and drops the edits it hasn't pushed, in
+// every released app too, and nothing ran. Once the copy is open the epoch before it
+// may still be there, waiting for the cron, and "delete all my data" means that one too.
 export async function deleteAllUserData(
   env: Bindings,
-  userId: string,
+  dataId: DataId,
 ): Promise<{ deletedCount: number }> {
-  await callUserData(env, userId, (stub) => stub.wipeAll());
-  const deletedCount = await userFilesRepo(env).deleteAllForUser(userId);
+  await callUserData(env, dataId, (stub) => stub.wipeAll()).catch((err: unknown) => {
+    if (err instanceof HttpError && err.code === SYNC_ERROR.dataMoving) {
+      throw new HttpError(409, err.code, err.message);
+    }
+    throw err;
+  });
+  const deletedCount = await userFilesRepo(env).deleteAllForEpoch(dataId);
+  if (dataId.epoch > 0) await clearEpoch(env, dataIdOf(dataId.userId, dataId.epoch - 1));
   return { deletedCount };
+}
+
+// Empty one epoch for good: its DO, which stays sealed, then its files. Used for the old
+// epoch after a rotation, by the cron and by delete-all-data.
+export async function clearEpoch(env: Bindings, dataId: DataId): Promise<number> {
+  await callUserData(env, dataId, (stub) => stub.retire());
+  return userFilesRepo(env).deleteAllForEpoch(dataId);
 }

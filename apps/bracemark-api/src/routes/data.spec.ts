@@ -8,9 +8,9 @@ import {
   opsCommitEndpoint,
 } from '@stxapps/shared';
 
+import { at, openUserData } from '../../test/user-data';
 import { app } from '../app';
 import { usernamesRepo } from '../db/repositories/usernames';
-import { userDataStub } from '../do/user-data';
 import { userFileKey } from '../r2/keys';
 import { issueSession } from '../services/session';
 
@@ -46,7 +46,7 @@ describe('data lifecycle routes', () => {
     auth: Record<string, string>,
     path: string,
   ): Promise<void> {
-    await env.USER_FILES.put(userFileKey(userId, path), 'ciphertext');
+    await env.USER_FILES.put(userFileKey(at(userId), path), 'ciphertext');
     const res = await app.request(
       opsCommitEndpoint.path,
       json(auth, { ops: [{ op: 'put', path }] }),
@@ -57,8 +57,8 @@ describe('data lifecycle routes', () => {
 
   // What a wipe would have removed, read straight off the two stores.
   async function stored(userId: string, path: string): Promise<{ object: boolean; ops: number }> {
-    const object = await env.USER_FILES.head(userFileKey(userId, path));
-    const { ops } = await userDataStub(env, userId).listOps(null, null);
+    const object = await env.USER_FILES.head(userFileKey(at(userId), path));
+    const { ops } = await openUserData(userId).listOps(null, null);
     return { object: object !== null, ops: ops.length };
   }
 
@@ -87,11 +87,11 @@ describe('data lifecycle routes', () => {
 
     // Op log: wiped — null bounds are exactly what routes a returning client
     // (cursor set) into the download-authoritative fallback.
-    const ops = await userDataStub(env, userId).listOps(null, null);
+    const ops = await openUserData(userId).listOps(null, null);
     expect(ops).toEqual({ ops: [], oldestUpdatedAt: null, newestUpdatedAt: null, hasMore: false });
 
     // Quota map: usage back to zero, so a fresh start isn't charged for deleted bytes.
-    await expect(userDataStub(env, userId).usage()).resolves.toEqual({
+    await expect(openUserData(userId).usage()).resolves.toEqual({
       fileCount: 0,
       totalBytes: 0,
     });
@@ -106,9 +106,9 @@ describe('data lifecycle routes', () => {
     const res = await app.request(dataDeleteAllEndpoint.path, json(auth, { username }), env);
     await expect(res.json()).resolves.toEqual({ deletedCount: 1 });
 
-    const theirs = await env.USER_FILES.head(userFileKey(neighbor.userId, 'links/theirs.enc'));
+    const theirs = await env.USER_FILES.head(userFileKey(at(neighbor.userId), 'links/theirs.enc'));
     expect(theirs).not.toBeNull();
-    const theirOps = await userDataStub(env, neighbor.userId).listOps(null, null);
+    const theirOps = await openUserData(neighbor.userId).listOps(null, null);
     expect(theirOps.ops).toHaveLength(1);
   });
 

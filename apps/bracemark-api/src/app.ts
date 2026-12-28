@@ -10,6 +10,7 @@ import { rateLimit } from './middleware/rate-limit';
 import { authRoutes } from './routes/auth';
 import { blobRoutes } from './routes/blob';
 import { dataRoutes } from './routes/data';
+import { dataMoveRoutes } from './routes/data-move';
 import {
   APPSTORE_NOTIFY_PATH,
   iapRoutes,
@@ -151,6 +152,7 @@ app.route('/', blobRoutes);
 // Data lifecycle (delete-all). Protected, destructive, whole-namespace — beside
 // the sync plane, not in it. See routes/data.ts and docs/data-lifecycle.md.
 app.route('/', dataRoutes);
+app.route('/', dataMoveRoutes);
 
 // DEV-ONLY blob proxy (routes/local-r2.ts). Always mounted but self-gates to 404
 // off the local miniflare env, so it's inert in staging/prod (which presign R2

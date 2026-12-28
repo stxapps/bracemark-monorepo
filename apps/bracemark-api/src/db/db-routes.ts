@@ -28,6 +28,12 @@ export function accountsDb(env: Bindings, accountDbId: string): D1Database {
   }
 }
 
+// Every accounts shard, for the daily cron's passes over all accounts. ⚠ A new shard
+// goes here as well as in the switch above; left out, its rotations are never cleaned.
+export function accountsDbs(env: Bindings): D1Database[] {
+  return [env.ACCOUNTS_DB_1];
+}
+
 // The shard a NEW account is placed in — the single source of truth for
 // placement, called by create-account and stored on the account. Today a
 // constant '1'; when a second shard comes online this becomes the placement
