@@ -5,8 +5,11 @@ import { CloseGuard } from './close-guard';
 let mockStatus = 'idle';
 let mockUnsent = false;
 let mockHalted = false;
+let mockWillRetry = true;
+let mockReloading = false;
+jest.mock('@/lib/reload-page', () => ({ isReloadingPage: () => mockReloading }));
 jest.mock('@stxapps/web-react', () => ({
-  useSync: () => ({ bgSyncStatus: mockStatus }),
+  useSync: () => ({ bgSyncStatus: mockStatus, syncWillRetry: mockWillRetry }),
   useUnsentEdits: () => mockUnsent,
   useUpdateRequired: () => mockHalted,
 }));
@@ -26,6 +29,8 @@ describe('CloseGuard', () => {
     mockStatus = 'syncing';
     mockUnsent = true;
     mockHalted = false;
+    mockWillRetry = true;
+    mockReloading = false;
     online(true);
   });
   afterEach(() => jest.restoreAllMocks());
@@ -43,6 +48,14 @@ describe('CloseGuard', () => {
     ['the account is full', () => (mockStatus = 'blocked-capacity')],
     ['the browser is offline', () => online(false)],
     ['a newer build has the store', () => (mockHalted = true)],
+    ['the app is reloading itself', () => (mockReloading = true)],
+    [
+      'sync failed in a way no retry fixes',
+      () => {
+        mockStatus = 'error';
+        mockWillRetry = false;
+      },
+    ],
   ])('lets the tab close when %s', (_name, arrange) => {
     arrange();
     render(<CloseGuard />);

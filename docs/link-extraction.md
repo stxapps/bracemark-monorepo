@@ -930,9 +930,12 @@ picks among `og:title`, `twitter:title`, `<meta name=title>` and `<title>`: the 
 says more than whose site it is, with the site's name taken off. A name is cut **only when
 something says it is the site's** — `og:site_name`, `application-name`, or the host. Defuddle
 also cuts any short last segment; that rule was left behind, because it turns "Intro to AI |
-Part 2" into "Intro to AI". Nor is a name cut before a dash unless it is the host's own
-("GitHub - owner/repo" loses it, "BBC News - Breaking news…" keeps it), and a front page
-keeps its title whole. Read against 68 public pages on 2026-12-29: every cut was a site's
+Part 2" into "Intro to AI". At the front only the whole name is cut, and before a dash only
+the host's own ("GitHub - owner/repo" loses it; "BBC News - Breaking news…" and "GitHub
+Copilot · Your AI pair programmer" keep theirs). A front page keeps its title whole. A title
+is refused as an unrendered template only when it **opens** with one: Defuddle refuses any
+brace, which left "What does {} mean in JavaScript?" with no title. The first version was
+read against 68 public pages on 2026-12-29: every cut was a site's
 name or a breadcrumb. An existing title changes only when its link is fetched again.
 
 ⚠ **Head tags only.** No `<h1>` and no JSON-LD: the phone's scanner stops at `</head>`, so a

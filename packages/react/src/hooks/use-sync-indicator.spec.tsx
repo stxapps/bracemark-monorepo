@@ -6,6 +6,7 @@ import {
   SYNC_RING_ASKING_MS,
   SYNC_RING_DONE_MS,
   SYNC_RING_MOVING_MS,
+  type SyncIndicator,
   useSyncIndicator,
 } from './use-sync-indicator';
 
@@ -16,12 +17,18 @@ describe('useSyncIndicator', () => {
   afterEach(() => jest.useRealTimers());
 
   function setup() {
+    // Every render's answer, not only the settled one.
+    const drawn: SyncIndicator[] = [];
     const hook = renderHook(
-      ({ phase, progress }: { phase: SyncPhase; progress: SyncCycleProgress | null }) =>
-        useSyncIndicator(phase, progress),
+      ({ phase, progress }: { phase: SyncPhase; progress: SyncCycleProgress | null }) => {
+        const indicator = useSyncIndicator(phase, progress);
+        drawn.push(indicator);
+        return indicator;
+      },
       { initialProps: { phase: 'idle' as SyncPhase, progress: null as SyncCycleProgress | null } },
     );
     return {
+      drawn,
       kind: () => hook.result.current.kind,
       current: () => hook.result.current,
       set: (phase: SyncPhase, progress: SyncCycleProgress | null = null) =>
@@ -51,6 +58,19 @@ describe('useSyncIndicator', () => {
     wait(SYNC_RING_DONE_MS);
     expect(ring.kind()).toBe('hidden');
   });
+
+  // The provider clears the progress with the phase, before this hook's effect runs.
+  it.each<SyncPhase>(['idle', 'cycle-error'])(
+    'never empties the ring on the way out (%s)',
+    (phase) => {
+      const ring = setup();
+      ring.set('syncing', upload(3));
+      wait(SYNC_RING_MOVING_MS);
+      ring.drawn.length = 0;
+      ring.set(phase);
+      expect(ring.drawn.map((indicator) => indicator.kind)).not.toContain('syncing');
+    },
+  );
 
   // The poll of a visible tab: usually one empty answer.
   it('waits longer while a cycle is only asking', () => {

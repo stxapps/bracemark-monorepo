@@ -28,7 +28,10 @@ import { isFrontPage, isSiteLabel, siteLabel } from './site-label';
 //   - A NAME IS CUT ONLY WHEN SOMETHING SAYS IT IS THE SITE'S — `og:site_name`,
 //     `application-name`, or the host. The original also cuts any short last segment,
 //     which turns "Intro to AI | Part 2" into "Intro to AI".
-//   - A NAME BEFORE A DASH stays unless it is the host's own.
+//   - A NAME AT THE FRONT goes only when it is the whole name: "GitHub Copilot · Your AI
+//     pair programmer" on github.com is about Copilot. Before a dash, only the host's own.
+//   - A BRACE IS NOT A TEMPLATE. The original refuses any title with one in it, which left
+//     "What does {} mean in JavaScript?" with no title at all.
 //   - A FRONT PAGE IS LEFT ALONE. There the site's name is the title.
 //   - A separator needs a space on each side ("Wi-Fi" on a site named Fi).
 
@@ -44,11 +47,16 @@ const BREADCRUMB_MAX_WORDS = 3;
 const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 const normalize = (text: string): string => text.trim().toLowerCase();
 
-// An unrendered template (`{{title}}`, `#post.title`), or nothing but punctuation.
-function isUnfilled(text: string): boolean {
-  if (/[{}]/.test(text) || /^#[a-zA-Z_$][\w$]*(\.[\w$]+)+$/.test(text)) return true;
-  return !/[\p{L}\p{N}]/u.test(text);
-}
+// A title that OPENS with a template nobody rendered: `{{ post.title }}`, `{title}`,
+// `${title}`, `{% … %}`, `#post.title`.
+const UNRENDERED =
+  /^(?:\{{2,3}\s*[^\s{}][^{}]*\}\}|\$?\{\s*[\w$.]+\s*\}|\{%[^{}]*%\}|#[a-zA-Z_$][\w$]*(?:\.[\w$]+)+$)/;
+// Explicit ranges, not "no `\p{L}` in it": chip-fit.ts's rule about Hermes. It also keeps a
+// title that is only an emoji.
+const PUNCTUATION_ONLY =
+  /^[\s!-/:-@[-`{-~\u00A1-\u00BF\u2000-\u206F\u3000-\u3004\u3008-\u3020\u3030\uFF01-\uFF0F]*$/;
+
+const isUnfilled = (text: string): boolean => UNRENDERED.test(text) || PUNCTUATION_ONLY.test(text);
 
 // Cleaned (whitespace collapsed, capped) BEFORE anything below reads it: a `<title>` can be
 // as long as the page.
@@ -105,7 +113,7 @@ function withoutSiteName(title: string, siteName: string, url: URL): string {
   // there only the host's own name goes ("GitHub - owner/repo: …").
   const first = title.slice(0, cuts[0].from);
   const dashed = '-–—'.includes(title[cuts[0].from + 1]);
-  if (dashed ? isSiteLabel(first, url) : namesSite(first, siteName, url)) {
+  if (isSiteLabel(first, url) || (!dashed && normalize(first) === siteName)) {
     return usable(title.slice(cuts[0].to)) ?? title;
   }
   return title;

@@ -20,6 +20,7 @@ import {
   type InitialSyncProgress,
   type InitialSyncProgressFn,
   isDataMoving,
+  isTransientSyncFailure,
   runInitialSyncWithRetries,
   type StoreStatus,
   SYNC_POLL_IDLE_MS,
@@ -84,6 +85,10 @@ interface SyncContextValue {
   // cycle's error message, or null when it succeeded.
   lastSyncAt: number | null;
   lastError: string | null;
+  // Whether a cycle in 'error' is one the timer will run again. False for a failure
+  // that waits for the person (isTransientSyncFailure), and meaningless in any other
+  // status. The close guard's: staying in the tab helps only the first.
+  syncWillRetry: boolean;
   // How many pending ops the plan/quota gate refused on the last cycle — the
   // detail line for a `blocked-*` status, exactly as `lastError` is the detail
   // for 'error'. 0 whenever nothing was refused.
@@ -173,6 +178,7 @@ export function SyncProvider({
   const [bgSyncStatus, setBgSyncStatus] = useState<BgSyncStatus>('idle');
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [syncWillRetry, setSyncWillRetry] = useState(false);
   const [blockedCount, setBlockedCount] = useState(0);
   const [initialSyncProgress, setInitialSyncProgress] = useState<InitialSyncProgress | null>(null);
   const [syncProgress, setSyncProgress] = useState<SyncCycleProgress | null>(null);
@@ -271,6 +277,7 @@ export function SyncProvider({
     setBgSyncStatus('idle');
     setLastSyncAt(null);
     setLastError(null);
+    setSyncWillRetry(false);
     setBlockedCount(0);
     setInitialSyncProgress(null);
     setSyncProgress(null);
@@ -399,6 +406,7 @@ export function SyncProvider({
             return;
           }
           setBgSyncStatus('error');
+          setSyncWillRetry(isTransientSyncFailure(err));
           setLastSyncAt(Date.now());
           setLastError(err instanceof Error ? err.message : String(err));
         },
@@ -509,6 +517,7 @@ export function SyncProvider({
       bgSyncStatus,
       lastSyncAt,
       lastError,
+      syncWillRetry,
       blockedCount,
       initialSyncProgress,
       syncProgress,
@@ -524,6 +533,7 @@ export function SyncProvider({
       bgSyncStatus,
       lastSyncAt,
       lastError,
+      syncWillRetry,
       blockedCount,
       initialSyncProgress,
       syncProgress,
@@ -607,6 +617,8 @@ export function ExternalSyncProvider({
       // there long enough to need a number.
       initialSyncProgress,
       syncProgress,
+      // Not mirrored: closing this page doesn't stop the engine's context.
+      syncWillRetry: false,
       // Not mirrored: the engine's own context retries its first sync, and no
       // external-engine client renders a gate to show it on.
       initialSyncRetrying: false,

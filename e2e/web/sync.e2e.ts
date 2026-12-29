@@ -22,7 +22,7 @@ import {
 } from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
 import { expectRowAtTop, scrollerOf, scrollTop, scrollUntilRow } from './fixtures/scroll';
-import { syncAndWait } from './fixtures/sync';
+import { countPendingOps, syncAndWait } from './fixtures/sync';
 
 // Cross-profile sync as the mounted links page receives it. The promotion rules
 // — first paint, the user's own query change, the local-write grace window, idle
@@ -676,6 +676,83 @@ test.describe('sync between clients in use at once', () => {
       } finally {
         await reader.close();
       }
+    },
+  );
+
+  test(
+    'closing the tab on an unsent edit asks first, and not once it is sent',
+    { tag: ['@SYNC-CLOSE-GUARD-001', '@full', '@online'] },
+    async ({ isolatedApp }) => {
+      const { context, page: opener } = isolatedApp;
+      // Closed below, so not the page the fixture owns.
+      const page = await context.newPage();
+      await page.goto('/links');
+      await expect(addLinkButton(page)).toBeVisible();
+      await syncAndWait(page);
+
+      const asked: string[] = [];
+      page.on('dialog', (dialog) => {
+        asked.push(dialog.type());
+        void dialog.dismiss(); // "stay"
+      });
+
+      // --- the edit is on its way out ---------------------------------------------------
+      const upload = await holdNextRequest(page, '**/*', (request) => request.method() === 'PUT');
+      const url = unresolvableUrl(unique('unsent'));
+      await addLink(page, url);
+      await upload.reached;
+      await expect(page.locator('[data-sync-ring="syncing"]')).toBeAttached();
+
+      await page.close({ runBeforeUnload: true });
+      await expect.poll(() => asked).toEqual(['beforeunload']);
+      await expect(linkRow(page, url)).toHaveCount(1);
+
+      // --- it has gone --------------------------------------------------------------------
+      await upload.release();
+      await expect.poll(() => countPendingOps(page), { timeout: 60_000 }).toBe(0);
+      await expect(page.locator('[data-sync-ring]')).toHaveCount(0);
+
+      const closed = page.waitForEvent('close');
+      await page.close({ runBeforeUnload: true });
+      await closed;
+      expect(asked).toEqual(['beforeunload']);
+      await expect(addLinkButton(opener)).toBeVisible();
+    },
+  );
+
+  test(
+    'coming back to the window brings in what another device saved, with no press of Sync',
+    { tag: ['@SYNC-RETURN-WEB-001', '@full', '@online'] },
+    async ({ isolatedApp: reader }, testInfo) => {
+      // Two Argon2id ceremonies, then the wait before a clean cycle counts as stale.
+      test.setTimeout(4 * 60 * 1000);
+      const { page } = reader;
+      await page.goto('/links');
+      await syncAndWait(page);
+
+      const remote = unresolvableUrl(unique('saved-elsewhere'));
+      const writer = await launchApp(profileDir(`return-writer-w${testInfo.workerIndex}`), {
+        existing: reader.credentials,
+      });
+      try {
+        await writer.page.goto('/links');
+        await addLink(writer.page, remote);
+        await syncAndWait(writer.page);
+      } finally {
+        await writer.close();
+      }
+
+      // The event is sent by hand: Playwright holds every page focused, so the browser
+      // never fires its own. Repeated, because the first may land inside the 30 s.
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+            return linkRow(page, remote).count();
+          },
+          { timeout: 90_000, intervals: [2_000] },
+        )
+        .toBe(1);
     },
   );
 });

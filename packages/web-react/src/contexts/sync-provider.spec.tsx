@@ -411,6 +411,18 @@ describe('retrying a failed cycle', () => {
     expect(result.current.bgSyncStatus).toBe('idle');
   });
 
+  // The close guard asks only while staying in the tab would help.
+  it.each([
+    ['one the timer runs again', new ApiTimeoutError(60_000), true],
+    ['one it does not', new ApiError(400, ''), false],
+  ])('says whether a failure is %s', async (_name, err, willRetry) => {
+    const { result } = await readySync();
+    jest.useFakeTimers();
+    await failOnce(result, err);
+    expect(result.current.bgSyncStatus).toBe('error');
+    expect(result.current.syncWillRetry).toBe(willRetry);
+  });
+
   it('re-runs a cycle that failed for good on coming back', async () => {
     const { result } = await readySync();
     jest.useFakeTimers();

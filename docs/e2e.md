@@ -1753,12 +1753,20 @@ names its platform from the run manifest.
 | `SYNC-LISTING-001`                              | a web profile signing in while another one saves           |
 | `SYNC-RETRY-001`                                | a first sync cut short, a delete elsewhere, then the retry |
 | `SYNC-TABS-001`                                 | two tabs of one profile → an independent web profile       |
+| `SYNC-RETURN-WEB-001`                           | web profile → a web window coming back into focus          |
 
 **The refresh pill is reached through the ⋯ menu's Sync, and that is the
-point.** The only non-local trigger a mounted list has is a user's request — no
-timer or focus event runs a cycle — so the case's pull is the path a real
-reader takes, and it caught that path promoting past the pill
-([client-queries.md](./client-queries.md), _the staged snapshot rule_).
+point.** A press is the one trigger whose moment the case controls, and it caught
+that path promoting past the pill
+([client-queries.md](./client-queries.md), _the staged snapshot rule_). It is not
+the only one: a return to the window and a visible tab's poll run cycles too
+([local-first-sync.md](./local-first-sync.md), _retrying a failure_).
+`SYNC-RETURN-WEB-001` covers the return, with a `focus` event it sends itself, since
+Playwright holds every page focused. The poll stays at unit level.
+
+**`SYNC-CLOSE-GUARD-001` closes the page with `runBeforeUnload`**, which a plain
+`page.close()` skips. It holds an upload to keep an edit unsent, so it also sees the
+ring round the ⋯ button.
 
 **`SYNC-CONFLICT-001` proves the documented LWW result, not a merge.** The device
 reconnects first and pushes its title; the web profile reconnects second, finds
@@ -1770,7 +1778,8 @@ case asserts it is gone from the device after a pull. The conflict matrix itself
 push is read off Settings → Data ("Last synced" with nothing waiting), because
 the ⋯ trigger's name reads the same during a cycle as after one.
 
-**The last four are the cases where two clients are busy at the same moment**,
+**`SYNC-CURSOR-001`, `-LISTING-001`, `-RETRY-001` and `-TABS-001` are the cases where
+two clients are busy at the same moment**,
 which every row above them avoids: there one client writes and another reads
 afterwards, in turn. Each used to end with the two sides disagreeing in silence
 — the cycle complete, the queue drained, the indicator idle

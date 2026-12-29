@@ -47,6 +47,9 @@ export function useSyncIndicator(
     return () => clearTimeout(timer);
   }, [syncing, clean, moving]);
 
+  // The cycle is over and the effect above hasn't run yet. Its progress is already gone, so
+  // drawing 'syncing' here would drop a full ring to the asking arc for a frame.
+  if (kind === 'syncing' && !syncing) return { kind: clean ? 'done' : 'hidden' };
   if (kind !== 'syncing') return { kind };
   return {
     kind,

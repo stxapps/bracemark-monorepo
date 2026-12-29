@@ -2573,7 +2573,10 @@ the silence it exists to end. It can only speak for its own device — the phone
 know the web still holds an unsent change — which is why it is not the fix by itself.
 
 **The close guard** (bracemark-web's `components/close-guard.tsx`) makes the browser ask
-before the tab closes on an unsent edit, while a cycle is running or will be retried. ⚠ It
+before the tab closes on an unsent edit, while a cycle is running or will be retried
+(`syncWillRetry`: an edit the server refuses for good would otherwise have every close ask).
+A reload the app starts itself (`lib/reload-page.ts`) doesn't ask: the new page sends the
+edit, and "stay" would leave the update pill stuck on its reloading state. ⚠ It
 counts a person's edits only (`hasUnsentEdits`): the titles and images a preview drain queues
 are ops too, and asking about those would teach people to click through it. The listener is
 attached only while it applies, since a standing `beforeunload` keeps a page out of Firefox's

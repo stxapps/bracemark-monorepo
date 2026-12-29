@@ -680,6 +680,26 @@
     "browsers": ["chrome", "firefox"]
   },
   {
+    "id": "SYNC-CLOSE-GUARD-001",
+    "title": "Closing the tab on an unsent edit asks first, and not once the edit is sent",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online"],
+    "fixture": "small",
+    "path": "web/sync.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
+    "id": "SYNC-RETURN-WEB-001",
+    "title": "Coming back to the window brings in what another device saved, with no press of Sync",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online"],
+    "fixture": "small",
+    "path": "web/sync.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "SYNC-BLOCKED-001",
     "title": "A push refused by the storage ceiling is reported as storage full, not as a failed sync",
     "surface": "web",

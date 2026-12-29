@@ -56,6 +56,25 @@ describe('selectTitle — which candidate', () => {
     expect(title({ ogTitle: 'Example', docTitle: 'example' }, PAGE)).toBe('Example');
   });
 
+  it.each(['{title} | Example', '${title}', '{{{ post.title }}}', '{% block title %}'])(
+    'passes over the template %s',
+    (ogTitle) => {
+      expect(title({ ogTitle, docTitle: 'How bread rises' }, PAGE)).toBe('How bread rises');
+    },
+  );
+
+  // Both of a page's titles say the same, so refusing one for its braces refused them all.
+  it.each([
+    'What does {} mean in JavaScript?',
+    'Destructuring { a, b } explained',
+    '{} vs new Object()',
+    'How to escape {{ value }} in Vue',
+    '🎉',
+    '読む',
+  ])('keeps %s', (text) => {
+    expect(title({ ogTitle: text, docTitle: text }, PAGE)).toBe(text);
+  });
+
   it('leaves a hashtag alone', () => {
     expect(title({ docTitle: '#TidyTuesday week 12' }, PAGE)).toBe('#TidyTuesday week 12');
   });
@@ -114,6 +133,22 @@ describe('selectTitle — the site’s name', () => {
   it('keeps a section’s name before a dash', () => {
     const text = 'BBC News - Breaking news, video and the latest top stories';
     expect(title({ ogTitle: text, siteName: 'BBC News' }, 'https://www.bbc.com/news')).toBe(text);
+  });
+
+  // The page is about the product, whose name starts with the site's.
+  it.each([
+    ['GitHub Copilot · Your AI pair programmer', 'https://github.com/features/copilot'],
+    ['Apple Vision Pro | Overview', 'https://www.apple.com/apple-vision-pro/'],
+  ])('keeps a product’s name at the front: %s', (text, address) => {
+    expect(title({ docTitle: text }, address)).toBe(text);
+  });
+
+  it('keeps a front segment that is only part of the declared name', () => {
+    const page = { docTitle: 'Python | Tutorial', siteName: 'Python Docs' };
+    expect(title(page, 'https://docs.example.org/a')).toBe('Python | Tutorial');
+    expect(
+      title({ ...page, docTitle: 'Python Docs | Tutorial' }, 'https://docs.example.org/a'),
+    ).toBe('Tutorial');
   });
 
   it('ignores a whole title put in og:site_name', () => {
