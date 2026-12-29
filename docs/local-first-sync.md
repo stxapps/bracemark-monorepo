@@ -2511,7 +2511,14 @@ its own. A short burst — the dropped connections above, which their L1 retries
 recovered — never reaches that count, because a transfer counts only once its
 retries are spent.
 
-**Expo's network errors.** expo's transfers fail without a type to tell a
+**Expo's network errors.** ⚠ **The global `fetch` on a phone is Expo's own since SDK 58**,
+and it reports a dropped connection as a plain `Error`, where shared's tests (here, and in
+the password and key changes) look for a browser's `TypeError`. Until 2026-12-29 every api
+call that lost its connection therefore read as refused for good: no retry in place, none on
+the timer, none when the network came back. expo-react's `createAuthApiClient` now turns it
+into a `TypeError`. A new api client for the phone has to do the same.
+
+Its transfers have the same trouble. expo's transfers fail without a type to tell a
 dropped connection by — `expo/fetch` rejects with a `FetchError` it does not
 export, React Native's fetch with a `TypeError`, `uploadAsync` with a bare
 `Error` — so expo used to retry none. They are classified at the transport,
@@ -2582,9 +2589,61 @@ are ops too, and asking about those would teach people to click through it. The 
 attached only while it applies, since a standing `beforeunload` keeps a page out of Firefox's
 back/forward cache.
 
-Still open: a phone has no background push. A share or edit whose upload is cut off when the
-app leaves the screen waits for the app to open again
-([share-sheet.md](./share-sheet.md), _the write edge it lands on_).
+A phone can't ask before it is put away. What it has instead is the next section.
+
+### a push that outlives the screen
+
+A person who saves on the phone and puts it down expects the link on the laptop. Both
+systems stop an app soon after it leaves the screen: iOS suspends it in about 5 s, and
+Android 14+ freezes a cached process after 10 s and cuts its connections. An ordinary edit
+is sent well inside that. What was stranded is a save made offline, on a slow network, or
+with an image to send. Nothing was lost, but it waited for the app to be opened. The two
+platforms allow different answers, so there are two (2026-12-29).
+
+**iOS: a little longer.** `beginBackgroundTask` buys about 30 s in all, never promised.
+`SyncProvider` takes it through its `holdBackgroundTime` prop (bracemark-expo
+`lib/background-time.ts`, `modules/bracemark-background-time`) when a cycle **starts** with
+edits queued, and lets go when the cycle ends. The iOS **share extension** can't call that
+API and has its own hold ([share-sheet.md](./share-sheet.md), _the upload outlives the
+sheet_). A save made offline on iOS still waits for the app: its scheduled tasks run at
+hours of iOS's choosing, mostly overnight, and not at all once the app is swiped away.
+
+**Android: later, by itself.** A WorkManager task (`expo-background-task`; bracemark-expo
+`lib/background-upload.android.ts`) starts the app's JavaScript with no screen, once there
+is a network, and runs one ordinary cycle (`pushInBackground`, expo-react
+`sync/background-push.ts`). The first try is **no sooner** than 15 minutes after the app is left, the package's floor,
+and then when Android likes: it batches background jobs, for up to 31 minutes more on the
+Pixel 8 AVD (`dumpsys jobscheduler`, `conn_max_connectivity_job_batch_delay_ms`). A network
+coming back tends to set it off at once: 4 s after airplane mode ended, app killed, in a
+release build. Our own Kotlin worker, expedited, could skip both waits; that is the step to
+take if they prove too long.
+
+⚠ To see it run, use a **release** build. A dev client started with no screen has no bundle
+to load, and `DevLauncher` logs an error instead.
+
+The rules, for both:
+
+- ⚠ **Only while edits are waiting.** The task is registered when the app is left with a
+  queue, and gone once the queue is empty or the app is opened
+  (`background-upload-bridge.tsx`; `share-push.ts` for a share taken with the app closed).
+  A standing one would wake every phone for nothing, and since any request slides the
+  session's expiry ([sessions.md](./sessions.md)), an unused phone would never sign out.
+- **A failure a retry can't fix ends it**: a full account, an expired session, a refusal on
+  its merits. One that may clear waits twice as long each time, up to a day. Once it has
+  ended itself, only leaving the app again brings it back: a push that finishes off screen
+  can drop the task, never register it.
+- ⚠ **Its first request usually fails.** Android opens the network to a background job a few
+  seconds after starting it (measured on the Pixel 8 AVD: `UnknownHostException`, then an
+  answer 4 s later). The api client's own retries cover it, which is only true while a lost
+  connection is recognised as one (_expo's network errors_, above).
+- ⚠ **It never wipes the device.** Its api client reports no session verdicts
+  (`backgroundApiClient`), so a revoked session is acted on when the app is next open.
+- **It fetches no previews.** That is a separate, weaker job
+  ([link-extraction.md](./link-extraction.md), the `expo:bg` sweep).
+- ⚠ **The task is defined in `index.js`**, not in a component: with no React tree, a task
+  defined by one doesn't exist, and only a log line says so.
+- **A file's PUT started off screen runs in the app** (`sync/r2.ts`, `sessionType`). By
+  default it is handed to iOS, which may put off a transfer started from the background.
 
 ### measuring a sync
 

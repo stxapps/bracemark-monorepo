@@ -83,7 +83,12 @@ test('cleanup removes the root view it holds, then lets the factory go', () => {
   // The surface stops on a host that is still there.
   const hostDropped = cleanup.indexOf('rootViewFactory.setValue(nil, forKey: "reactHost")');
   expect(hostDropped).toBeGreaterThan(removed);
-  expect(cleanup.indexOf('reactNativeFactory = nil')).toBeGreaterThan(hostDropped);
+  // …and not under a share that is still uploading: the upload is that host's JavaScript.
+  // By way of locals, never `self`, which deinit is taking away.
+  const waits = cleanup.indexOf('ShareUploadHold.whenIdle {');
+  expect(waits).toBeGreaterThan(removed);
+  expect(hostDropped).toBeGreaterThan(waits);
+  expect(cleanup.slice(waits)).not.toMatch(/\bself\b/);
   // …and it must not reach for `view`: deinit runs this too, and loading a
   // view from a deallocating controller re-enters viewDidLoad.
   expect(cleanup).not.toMatch(/\bview\./);
@@ -96,6 +101,15 @@ test('cleanup removes the root view it holds, then lets the factory go', () => {
 // went over the 120 MB cap, with no message (docs/share-sheet.md, _the share
 // extension has almost no memory to spare_). The host has to be dropped by
 // name, which the test above pins, and nothing but a footprint shows it.
+
+// A runtime left uploading and the next sheet's own are ~140 MB against a 120 MB cap, so
+// the old one goes first. Nothing but a phone killing the sheet would show it.
+test('a new sheet frees an earlier one’s runtime before it starts its own', () => {
+  const load = body(controller(), /override func viewDidLoad\(\)/);
+  const freed = load.indexOf('ShareUploadHold.releaseAll()');
+  expect(freed).toBeGreaterThan(-1);
+  expect(load.indexOf('startReactNative()')).toBeGreaterThan(freed);
+});
 
 // The sheet stays drawn until the host takes it. Tearing down in close(), from
 // viewWillDisappear, or from completeRequest's completion handler (which runs
@@ -224,6 +238,7 @@ test('every module the share sheet calls is registered for iOS, under the name J
   for (const [file, name] of [
     ['BracemarkShareModule.swift', 'BracemarkShare'],
     ['BracemarkShareSwipeGuardModule.swift', 'BracemarkShareSwipeGuard'],
+    ['BracemarkShareUploadModule.swift', 'BracemarkShareUpload'],
   ] as const) {
     const source = podSource(file);
     expect(registered).toContain(/class (\w+): Module/.exec(source)?.[1]);

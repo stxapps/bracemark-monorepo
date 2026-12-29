@@ -6,7 +6,13 @@
 // a second share can load another account's session between the first upload's
 // requests. The second spec is that case, request by request.
 
-import { defineEndpoint, SESSION_ERROR, z } from '@stxapps/shared';
+import {
+  defineEndpoint,
+  isRetryableTransportError,
+  isTransientSyncFailure,
+  SESSION_ERROR,
+  z,
+} from '@stxapps/shared';
 
 import { getSession, notifySessionVerdict, type SessionRecord } from '../data/session-store';
 import { createAuthApiClient } from './auth-api-client';
@@ -63,6 +69,31 @@ it('the plain client sends the module session’s token at the time of each requ
   expect(sentTokens()).toEqual(['Bearer token-alice', 'Bearer token-bob', null]);
 });
 
+// Expo's fetch, the global one on a phone, rejects with a plain Error.
+it.each([
+  ['signed out', null],
+  ['signed in', record('alice')],
+])('a request with no answer reads as the network, %s', async (_name, session) => {
+  currentSession.mockReturnValue(session);
+  fetchMock.mockRejectedValue(new Error('java.net.UnknownHostException: no address'));
+  const err: unknown = await api.call(pingEndpoint, {}).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(TypeError);
+  expect(isTransientSyncFailure(err)).toBe(true);
+  expect(isRetryableTransportError(err)).toBe(true);
+});
+
+it('a cancelled request does not', async () => {
+  const cancelled = new AbortController();
+  fetchMock.mockImplementation(async () => {
+    cancelled.abort();
+    throw new Error('aborted');
+  });
+  const err: unknown = await api
+    .call(pingEndpoint, {}, { signal: cancelled.signal })
+    .catch((e: unknown) => e);
+  expect(isTransientSyncFailure(err)).toBe(false);
+});
+
 it('a bound client keeps sending its own record’s token after the module session changes', async () => {
   currentSession.mockReturnValue(record('alice'));
   const bound = api.withSession(record('alice'));
@@ -88,4 +119,19 @@ it('a bound client reports a session verdict under its own record’s generation
   expect(verdicts).toHaveBeenCalledWith(
     expect.objectContaining({ generation: 'generation-alice' }),
   );
+});
+
+// The Android background upload's client: a wipe decided with nobody looking.
+it('a client told not to report verdicts keeps them to itself, bound or not', async () => {
+  fetchMock.mockImplementation(
+    async () => new Response(JSON.stringify({ error: SESSION_ERROR.revoked }), { status: 401 }),
+  );
+  currentSession.mockReturnValue(record('alice'));
+  const quiet = createAuthApiClient({ baseUrl: 'https://api.test', reportVerdicts: false });
+  await expect(quiet.call(pingEndpoint, {})).rejects.toThrow();
+  await expect(quiet.withSession(record('alice')).call(pingEndpoint, {})).rejects.toThrow();
+  expect(verdicts).not.toHaveBeenCalled();
+
+  await expect(api.call(pingEndpoint, {})).rejects.toThrow();
+  expect(verdicts).toHaveBeenCalledTimes(1);
 });

@@ -1,0 +1,6 @@
+{
+  "name": "bracemark-background-time",
+  "version": "0.0.1",
+  "private": true,
+  "description": "iOS only, app process only: asks iOS for the extra running time it gives an app that has just left the screen (UIApplication.beginBackgroundTask), so a push of a person's edits can finish (docs/local-first-sync.md, a push that outlives the screen). Kept out of the share extension, where that call is unavailable. Local Expo module, autolinked from apps/bracemark-expo/modules."
+}

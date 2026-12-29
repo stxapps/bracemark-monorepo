@@ -16,6 +16,7 @@ import {
 
 import { apiClient } from '../../lib/api-client';
 import { touchClaim } from '../../testing/scroll-claim';
+import { keepSharePushAlive } from './share-push';
 import { ShareScreen } from './share-screen';
 
 // The store seam is mocked whole — the sheet's data exchange is share-store's
@@ -121,7 +122,11 @@ test('saves a draft into the picked list and shows the saved state', async () =>
   await fireEvent.press(getByTestId('share-add'));
 
   await waitFor(() => expect(saveSharedDraftMock).toHaveBeenCalledTimes(1));
-  expect(saveSharedDraftMock).toHaveBeenCalledWith(expect.anything(), apiClient);
+  expect(saveSharedDraftMock).toHaveBeenCalledWith(
+    expect.anything(),
+    apiClient,
+    keepSharePushAlive,
+  );
   const draft = saveSharedDraftMock.mock.calls[0][0] as ShareDraft;
   expect(draft).toMatchObject({
     // The account whose lists the sheet rendered — share-store's header, _a

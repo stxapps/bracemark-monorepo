@@ -16,3 +16,7 @@ const baseUrl = process.env.EXPO_PUBLIC_API_URL;
 if (!baseUrl) throw new Error('EXPO_PUBLIC_API_URL is not set');
 
 export const apiClient = createAuthApiClient({ baseUrl });
+
+// For the background upload alone: no one is there to be told the session ended, so what
+// the server says about it waits for the open app (createAuthApiClient).
+export const backgroundApiClient = createAuthApiClient({ baseUrl, reportVerdicts: false });

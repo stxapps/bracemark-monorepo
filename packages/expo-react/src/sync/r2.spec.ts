@@ -4,6 +4,7 @@
 // Pin the seam chosen from that device result so a harmless-looking switch back
 // to global fetch does not restore a permanent sync error for every local edit.
 
+import { AppState } from 'react-native';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { File } from 'expo-file-system';
 import { uploadAsync } from 'expo-file-system/legacy';
@@ -22,6 +23,7 @@ import {
 jest.mock('expo-file-system', () => ({ File: class File {} }));
 jest.mock('expo-file-system/legacy', () => ({
   FileSystemUploadType: { BINARY_CONTENT: 'BINARY_CONTENT' },
+  FileSystemSessionType: { BACKGROUND: 0, FOREGROUND: 1 },
   uploadAsync: jest.fn(),
 }));
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
@@ -144,4 +146,22 @@ it('carries a 429’s Retry-After, for the retry to wait out', async () => {
     status: 429,
     retryAfterSeconds: 7,
   });
+});
+
+// iOS may put off a transfer handed to the system from off screen, and the app has seconds.
+it.each([
+  ['active', 0],
+  ['inactive', 0],
+  ['background', 1],
+] as const)('uploads a file started while %s in session %i', async (state, sessionType) => {
+  const app = AppState as { currentState: string };
+  const before = app.currentState;
+  app.currentState = state;
+  try {
+    mockUploadAsync.mockResolvedValue({ status: 200, body: '', headers: {}, mimeType: null });
+    await putBlobFromFile('https://blob.test/x', { uri: 'file:///x', exists: true } as File);
+    expect(mockUploadAsync.mock.calls[0][2]).toMatchObject({ sessionType });
+  } finally {
+    app.currentState = before;
+  }
 });

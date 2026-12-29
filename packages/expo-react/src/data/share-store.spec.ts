@@ -931,6 +931,17 @@ describe('saveSharedDraft — an expired session sends nothing', () => {
         draft,
       );
     });
+
+    // The sheet closes on Add's answer, so a hold taken after it is taken too late.
+    it('hands the upload over before Add resolves, and it never rejects', async () => {
+      sharedSession.mockResolvedValue(session('active'));
+      upload.mockRejectedValueOnce(new Error('offline'));
+      const onPush = jest.fn();
+      const saving = saveSharedDraft(draft, api, onPush);
+      expect(onPush).toHaveBeenCalledTimes(1);
+      await saving;
+      await expect(onPush.mock.calls[0][0]).resolves.toBeUndefined();
+    });
   });
 
   // The share activity runs in the app's process and saves through the real
@@ -966,6 +977,17 @@ describe('saveSharedDraft — an expired session sends nothing', () => {
       await settle();
       expect(write).toHaveBeenCalledTimes(1);
       expect(sync).toHaveBeenCalledWith(expect.objectContaining({ username: 'alice', api }));
+    });
+
+    it('hands the push over, and none while the session is expired', async () => {
+      const onPush = jest.fn();
+      currentSession.mockReturnValue(session('expired'));
+      await saveSharedDraft(draft, api, onPush);
+      expect(onPush).not.toHaveBeenCalled();
+
+      currentSession.mockReturnValue(session('active'));
+      await saveSharedDraft(draft, api, onPush);
+      expect(onPush).toHaveBeenCalledWith(expect.any(Promise));
     });
   });
 });

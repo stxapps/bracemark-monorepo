@@ -677,6 +677,11 @@ is `expired` they don't call the API at all — the browser extension's
 under the rule above. A verdict their requests provoke reaches no listener: they
 run no `AuthProvider`.
 
+The Expo app's Android **background upload** runs in the main process but often with no
+React tree, so no `AuthProvider`. It follows the same rule by construction, tree or not:
+its api client reports no verdicts (`createAuthApiClient`'s `reportVerdicts: false`), and
+the next request the open app makes hears the answer again.
+
 **So the browser extension's popup asks for itself when a background cycle
 fails.** The popup learns a verdict only from its own requests, and the one it
 makes unprompted is the save editor's plan check, which never mounts on a page

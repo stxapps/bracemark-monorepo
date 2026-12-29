@@ -25,6 +25,7 @@ import {
   type SyncCycleProgress,
 } from '@stxapps/shared';
 
+import { countPendingOps } from '../data/pending-store';
 import { getSession } from '../data/session-store';
 import { claimIfStillSignedIn, isFirstSyncDone } from '../data/sync-store';
 import { runIncrementalSync, runInitialSync, type SyncDeps } from '../sync/engine';
@@ -148,18 +149,28 @@ const SyncContext = createContext<SyncContextValue | null>(null);
 // defaulted, so nothing inherits a judgment by absence from a shared provider. Read
 // through a ref, so a new function each render neither re-runs the sync effect nor
 // reaches a cycle already started.
+//
+// `holdBackgroundTime` asks the OS to keep the app running, and returns the way to let go.
+// Held only over a cycle that has edits to send (docs/local-first-sync.md, _a push that
+// outlives the screen_). The app's, because the native half is (iOS only).
 export function SyncProvider({
   children,
   afterCycle,
+  holdBackgroundTime,
 }: {
   children: ReactNode;
   afterCycle?: (username: string) => Promise<boolean>;
+  holdBackgroundTime?: () => () => void;
 }) {
   const { username, status: authStatus, sessionState } = useAuth();
   const afterCycleRef = useRef(afterCycle);
   useEffect(() => {
     afterCycleRef.current = afterCycle;
   }, [afterCycle]);
+  const holdBackgroundTimeRef = useRef(holdBackgroundTime);
+  useEffect(() => {
+    holdBackgroundTimeRef.current = holdBackgroundTime;
+  }, [holdBackgroundTime]);
   const api = useApiClient();
   const [storeStatus, setStoreStatus] = useState<StoreStatus>('checking');
   const [bgSyncStatus, setBgSyncStatus] = useState<BgSyncStatus>('idle');
@@ -324,6 +335,14 @@ export function SyncProvider({
     // outcome lands on the INDICATOR (bgSyncStatus), never the gate: a failed
     // background cycle coexists with a usable store, so storeStatus stays put.
     let latestCycle: Promise<unknown> | undefined;
+    // Asked by every caller, joined cycles included: an edit made while an empty check runs
+    // rides that same cycle's rerun. It costs a pull-only cycle one count, and holds nothing.
+    const holdWhilePushing = async (cycle: Promise<unknown>) => {
+      const hold = holdBackgroundTimeRef.current;
+      if (!hold || (await countPendingOps(username)) === 0) return;
+      const release = hold();
+      await cycle.then(release, release);
+    };
     const backgroundSync = () => {
       const deps = cycleDeps();
       if (!deps) return Promise.resolve();
@@ -333,6 +352,7 @@ export function SyncProvider({
       const cycle = runIncrementalSync(deps, reportCycleProgress);
       latestCycle = cycle;
       retries.watch(cycle);
+      void holdWhilePushing(cycle).catch(() => undefined);
       // Returned for syncAndWait. Both branches below are handled, so it settles
       // with the cycle and never rejects. Each branch paints only the LATEST
       // cycle: a wake-up retries a failed one from inside its settlement, before

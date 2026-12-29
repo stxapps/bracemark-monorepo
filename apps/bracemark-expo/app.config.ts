@@ -251,6 +251,9 @@ const config: ExpoConfig = {
           // depends on either.
           '@expo/dom-webview',
           'expo-glass-effect',
+          // The app's half of a push that outlives the screen; the share extension
+          // has its own (modules/bracemark-share, ShareUploadHold).
+          'bracemark-background-time',
         ],
         // Linked into the share extension and never called from it. Only a
         // library that registers NO Fabric component can go here: codegen's
@@ -316,6 +319,8 @@ const config: ExpoConfig = {
     // library asks, and expo-iap 4.x reads its own without asking — the debug
     // build failed to compile. This asks on its behalf. See the plugin.
     './plugins/with-android-library-buildconfig',
+    // Undoes a background mode Expo declares for an Android-only package. See the plugin.
+    './plugins/with-no-ios-background-modes',
   ],
 };
 

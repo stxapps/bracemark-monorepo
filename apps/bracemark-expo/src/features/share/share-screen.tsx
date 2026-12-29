@@ -94,6 +94,7 @@ import {
 } from './share-kit';
 import { ShareListPicker } from './share-list-picker';
 import type { SharePayload } from './share-payload';
+import { keepSharePushAlive } from './share-push';
 import { ShareSpecimen } from './share-specimen';
 import { ShareTagsPicker } from './share-tags-picker';
 
@@ -313,7 +314,7 @@ export function ShareScreen({ url, title, readModeFile }: SharePayload) {
       // The api client powers saveSharedDraft's un-awaited post-write kick
       // (Android inline sync / iOS upload); Save itself only waits on the
       // durable local write.
-      const result = await saveSharedDraft(draft, apiClient);
+      const result = await saveSharedDraft(draft, apiClient, keepSharePushAlive);
       // At the plan's link cap. The gate below normally catches this before the
       // form is ever offered, so reaching it means the count moved under us —
       // Android re-counts sqlite live inside saveSharedDraft, and on iOS the

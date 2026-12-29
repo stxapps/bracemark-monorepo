@@ -69,7 +69,18 @@ jest.mock('../sync/engine', () => ({
   runInitialSync: (deps: unknown) => mockRunInitialSync(deps),
 }));
 
-const wrapper = ({ children }: { children: ReactNode }) => <SyncProvider>{children}</SyncProvider>;
+let mockPending = 0;
+jest.mock('../data/pending-store', () => ({
+  countPendingOps: () => Promise.resolve(mockPending),
+}));
+
+// The app's hold on extra background time, and the way to let go of it.
+const mockRelease = jest.fn();
+const mockHold = jest.fn(() => mockRelease);
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <SyncProvider holdBackgroundTime={mockHold}>{children}</SyncProvider>
+);
 
 async function readySync() {
   const hook = await renderHook(() => useSync(), { wrapper });
@@ -87,6 +98,9 @@ beforeEach(() => {
   mockSessionState = 'active';
   mockFirstSyncDone = true;
   mockSession = ALICE;
+  mockPending = 0;
+  mockHold.mockClear();
+  mockRelease.mockClear();
 });
 
 it('marks a local write for requestSync', async () => {
@@ -401,6 +415,39 @@ describe('retrying a failed cycle', () => {
       backToApp();
     });
     expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+// docs/local-first-sync.md, _a push that outlives the screen_.
+describe('extra background time', () => {
+  it.each([
+    ['lands', (end: { land: () => void }) => end.land()],
+    ['fails', (end: { fail: () => void }) => end.fail()],
+  ])('is held while edits are being sent, until the cycle %s', async (_name, finish) => {
+    const { result } = await readySync();
+    let end!: { land: () => void; fail: () => void };
+    mockRunIncrementalSync.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          end = {
+            land: () => resolve({ blocked: false, blockedCount: 0 }),
+            fail: () => reject(new ApiError(400, '')),
+          };
+        }),
+    );
+    mockPending = 1;
+    await act(async () => result.current.requestSync());
+    expect(mockHold).toHaveBeenCalledTimes(1);
+    expect(mockRelease).not.toHaveBeenCalled();
+
+    await act(async () => finish(end));
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked for by a cycle that only looks', async () => {
+    const { result } = await readySync();
+    await act(async () => result.current.syncNow());
+    expect(mockHold).not.toHaveBeenCalled();
   });
 });
 

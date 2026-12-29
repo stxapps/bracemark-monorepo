@@ -139,7 +139,7 @@ export function buildDraftEntities(draft: ShareDraft, now: number): DraftEntity[
 // missing signed URL — e.g. quota-denied — fails the whole upload rather than
 // committing a partial entity set; the drain retries through the real edge,
 // where quota surfaces properly). No retry wrapper: the extension process
-// lives ~a second past the ✓, so a backed-off retry would mostly outlive it —
+// has at most ~30 s past the ✓ (docs/share-sheet.md, _the upload outlives the sheet_), and
 // the durable fallback IS the retry.
 export async function uploadShareDraft(deps: ShareUploadDeps, draft: ShareDraft): Promise<void> {
   const entities = buildDraftEntities(draft, Date.now());

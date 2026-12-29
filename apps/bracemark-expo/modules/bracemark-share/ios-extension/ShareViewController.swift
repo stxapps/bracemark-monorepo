@@ -113,6 +113,8 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
     // React Native starts, and — by its age — how long it took to get here, or
     // that iOS kept this process from an earlier share.
     BracemarkShareMemoryModule.logMark("controller")
+    // An earlier sheet's runtime may still be uploading. Two don't fit under the memory cap.
+    ShareUploadHold.releaseAll()
     setupLoadingIndicator()
     isCleanedUp = false
     ShareExtensionHost.current = self
@@ -379,10 +381,19 @@ class ShareViewController: UIViewController, ShareExtensionHosting {
     // stays behind in the cycle is the factory's empty shell. Set through KVC
     // because RCTHost is not visible to Swift here — the same reason Expo's own
     // `recreateRootView` reads this key that way.
-    reactNativeFactory?.rootViewFactory.setValue(nil, forKey: "reactHost")
+    //
+    // Not while the share is still uploading: the upload runs on this host
+    // (ShareUploadHold). Nothing here may capture `self` — this runs from `deinit`.
+    let factory = reactNativeFactory
+    let delegate = reactNativeFactoryDelegate
     reactNativeFactory = nil
     reactNativeFactoryDelegate = nil
-    BracemarkShareMemoryModule.logMark("cleanup")
+    ShareUploadHold.whenIdle {
+      withExtendedLifetime(delegate) {
+        factory?.rootViewFactory.setValue(nil, forKey: "reactHost")
+      }
+      BracemarkShareMemoryModule.logMark("cleanup")
+    }
   }
 
   // MARK: The share

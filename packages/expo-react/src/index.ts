@@ -74,6 +74,7 @@ export * from './lib/json-equal';
 export * from './lib/query-managers';
 export * from './lib/reader-doc-bytes';
 export * from './lib/stall-probe';
+export * from './sync/background-push';
 export * from './sync/engine';
 export * from './sync/r2';
 export * from './sync/trace';

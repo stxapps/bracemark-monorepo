@@ -17,5 +17,10 @@ import 'expo-router/entry';
 import { AppRegistry } from 'react-native';
 
 import { ShareRoot } from './src/features/share/share-root';
+import { defineBackgroundUpload } from './src/lib/background-upload';
+
+// Here and not in a component: Android can start this bundle for the task alone, with
+// nothing mounted (src/lib/background-upload.android.ts).
+defineBackgroundUpload();
 
 AppRegistry.registerComponent('bracemarkShare', () => ShareRoot);

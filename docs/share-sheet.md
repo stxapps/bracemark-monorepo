@@ -1904,21 +1904,20 @@ not by the in-sheet kick landing.
   cancels an in-flight sync. So (a) launch the kick on an **application/process
   scope, not the Activity scope**, or `finish()` cancels it outright; and (b)
   treat even that as best-effort — a process-scope coroutine still dies on
-  reap. Delivery is guaranteed by the **pending op + next-open drain + the
-  background-task cadence**, never by the inline kick. If a hard "on the server
-  before the user looks elsewhere" guarantee is ever needed, the right tool is
-  **WorkManager** (survives process death, network-constrained, retrying) — an
-  enhancement, since the pending op already makes it lossless. (WIRED: the kick
+  reap. Delivery is guaranteed by the **pending op + next-open drain**, never by
+  the inline kick. A kick that doesn't land is also followed by the app's
+  **background upload**, a WorkManager task registered as the push starts and dropped if
+  it sends everything (`features/share/share-push.ts`;
+  [local-first-sync.md](./local-first-sync.md), _a push that outlives the screen_).
+  (WIRED: the kick
   lives in `saveSharedDraft` itself — the sheet passes the app's api client in,
   and the un-awaited `runIncrementalSync` promise runs on the app-level React
   host's JS runtime, which the activity's `finish()` doesn't cancel; that IS the
   process scope in RN terms.) Between the write and that kick, Save leaves a
   **handoff marker** for the main app — _the Android handoff_, below.
 - **iOS Save** = outbox write + best-effort upload kick + the fold +
-  `close()`. Down-sync happens on next launch/foreground drain (`ShareBridge`);
-  an opportunistic BGAppRefresh backstop (expo-background-task) remains a
-  possible enhancement, less pressing now that the upload gives cross-device
-  freshness at share time.
+  `close()`. The upload may outlive the sheet (_the upload outlives the sheet_, below).
+  Down-sync happens on next launch/foreground drain (`ShareBridge`).
 
 **A landed share counts toward the app-store review prompt.** A share is a
 save, so it is counted toward the ten saves that earn the ask — in
@@ -2068,6 +2067,19 @@ upload's language follows the sheet's language: if the sheet were ever forked
 to native SwiftUI for cold-start reasons — see below — the upload would go
 native with it, on CryptoKit + the frame BracemarkFileCrypto already produces.)
 
+**The upload outlives the sheet.** Two things used to cut it off within about a second of
+the ✓: iOS suspends the process once the request completes, and we free the React Native
+runtime the upload runs in ~0.4 s after the sheet closes. `ShareUploadHold`
+(`modules/bracemark-share`) holds off both. `saveSharedDraft` hands the upload over as it
+starts (`onPush` → `features/share/share-push.ts`), the hold keeps the process running
+through `performExpiringActivity` (an app extension's `beginBackgroundTask`, about 30 s at
+most), and `cleanupAfterClose` leaves the freeing to it. A share with nothing uploading is
+freed as promptly as before.
+
+⚠ **The next sheet frees it first** (`ShareUploadHold.releaseAll`, in `viewDidLoad`, before
+`startReactNative`). Two runtimes don't fit under the 120 MB cap. That cuts the older upload
+off, and its outbox file delivers it.
+
 **How the session crosses the process boundary.** expo-secure-store doesn't
 expose Keychain access groups, so the **BracemarkSharedKeychain** native module
 (`packages/expo-crypto`, in the `BracemarkCrypto` pod alongside BracemarkFileCrypto)
@@ -2112,7 +2124,7 @@ chips**, without waiting for the phone app to be reopened. Since rank is
 required on the draft, there is no partial-entity case here — the set is always
 complete. Failures skip the commit
 (no partial entity set) and are swallowed: no retry wrapper either — the
-extension process lives ~a second past the ✓, so the durable outbox IS the
+extension process has seconds past the ✓, so the durable outbox IS the
 retry.
 
 Prebuild verification: the extension target gets its own autolinking pass in

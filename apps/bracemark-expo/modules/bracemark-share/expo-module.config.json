@@ -11,7 +11,8 @@
       "BracemarkShareModule",
       "BracemarkShareKeyboardModule",
       "BracemarkShareMemoryModule",
-      "BracemarkShareSwipeGuardModule"
+      "BracemarkShareSwipeGuardModule",
+      "BracemarkShareUploadModule"
     ]
   }
 }

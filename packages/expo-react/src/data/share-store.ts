@@ -579,9 +579,13 @@ function snapshotAtLinkCap(snapshot: ShareTaxonomy | null): boolean {
 // commit is the local write / outbox file, so Add resolves as soon as that
 // lands and the sheet shows ✓ — delivery is guaranteed by the pending op /
 // next-open drain, not by the in-flight network work surviving the dismissal.
+//
+// `onPush` is handed that work as it starts, before Add resolves, so the app can keep the
+// process alive for it (bracemark-expo features/share/share-push.ts). It never rejects.
 export async function saveSharedDraft(
   draft: ShareDraft,
   api: AuthApiClient,
+  onPush?: (push: Promise<unknown>) => void,
 ): Promise<ShareSaveResult> {
   if (Platform.OS === 'ios') {
     // Both before the outbox write, not after: a refused draft must not become a
@@ -602,7 +606,8 @@ export async function saveSharedDraft(
     // (share-upload.ts) — buys cross-device freshness when it lands, loses
     // nothing when it doesn't (offline, no mirrored session, process reaped
     // after close()): the drain re-uploads the same ids and LWW converges.
-    void uploadQueuedDraft(api, complete);
+    const upload = uploadQueuedDraft(api, complete);
+    onPush?.(upload);
     return 'queued';
   }
   const session = getSession();
@@ -622,13 +627,14 @@ export async function saveSharedDraft(
   // loss is covered by the pending op + the app's next sync cycle. Before the
   // first sync is done the engine declines the cycle (sync/engine.ts,
   // incrementalSyncOnce) and the op waits for the one that follows the pull.
-  void engine()
+  const push = engine()
     .runIncrementalSync({
       username: session.username,
       encryptionKey: session.encryptionKey,
       api,
     })
     .catch(() => undefined);
+  onPush?.(push);
   return 'saved';
 }
 

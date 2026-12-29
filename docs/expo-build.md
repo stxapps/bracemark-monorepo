@@ -450,6 +450,11 @@ removed only in the release manifest emitted by
 monitor. That plugin owns the release overlay so another writer cannot silently
 erase either the permission removal or the ML Kit metadata removal.
 
+**WorkManager brings three permissions of its own**, through `expo-background-task`
+([local-first-sync.md](./local-first-sync.md), _a push that outlives the screen_):
+`RECEIVE_BOOT_COMPLETED` (a waiting upload survives a restart), `WAKE_LOCK` and
+`FOREGROUND_SERVICE`. None is asked of the person, and no foreground service is started.
+
 After changing this policy, prebuild Android and inspect **both merged variant
 manifests**: all four blocked permissions must be absent, backup/RTL attributes
 must be false, and the extraction-rule resource must be present. The overlay

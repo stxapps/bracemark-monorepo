@@ -18,9 +18,10 @@
 // either at runtime with "Network request failed" before sending a request.
 // The JSON API client is unaffected; this is the only in-memory binary PUT.
 
+import { AppState } from 'react-native';
 import { fetch as expoFetch } from 'expo/fetch';
 import { File } from 'expo-file-system';
-import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
+import { FileSystemSessionType, FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
 
 import {
   BlobNetworkError,
@@ -108,8 +109,10 @@ export async function getBlob(url: string, authorization?: string): Promise<Uint
       });
       if (!res.ok) throw new BlobRequestError('GET', res.status, parseRetryAfterSeconds(res));
       // The body arrives after the headers, and a connection can drop between.
+      // Any error: reading it can fail no other way, and the global fetch here is Expo's,
+      // whose errors have no type to tell by (lib/auth-api-client.ts).
       const body = await res.arrayBuffer().catch((err: unknown) => {
-        throw err instanceof TypeError ? asNetworkError('GET', err) : err;
+        throw asNetworkError('GET', err);
       });
       return new Uint8Array(body);
     },
@@ -122,6 +125,12 @@ export async function getBlob(url: string, authorization?: string): Promise<Uint
 // (BINARY_CONTENT: the file IS the request body, same shape putBlob sends), so
 // a MB-sized ciphertext never enters the JS heap. Unlike fetch, uploadAsync
 // resolves on any HTTP status, so the ok-check is ours.
+//
+// The session is iOS's choice of who runs the transfer (Android ignores it). The default,
+// BACKGROUND, hands it to the system, so one started on screen finishes even if the app is
+// suspended. But a transfer STARTED off screen the system may put off as long as it likes,
+// which would spend the app's few extra seconds waiting (docs/local-first-sync.md, _a push
+// that outlives the screen_), so that one runs in the app.
 export async function putBlobFromFile(
   url: string,
   file: File,
@@ -130,6 +139,10 @@ export async function putBlobFromFile(
   const res = await uploadAsync(url, file.uri, {
     httpMethod: 'PUT',
     uploadType: FileSystemUploadType.BINARY_CONTENT,
+    sessionType:
+      AppState.currentState === 'background'
+        ? FileSystemSessionType.FOREGROUND
+        : FileSystemSessionType.BACKGROUND,
     headers: headersFor(authorization),
   }).catch((err: unknown) => {
     throw file.exists ? asNetworkError('PUT', err) : err;

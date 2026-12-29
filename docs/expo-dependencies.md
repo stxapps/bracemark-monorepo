@@ -464,6 +464,21 @@ DEK_), because the copy runs only in the foreground and a locked phone stops it.
 only while the copy runs. `expo` already depends on the package, so declaring it added no
 native code; it is declared because the app imports it.
 
+#### expo-background-task + expo-task-manager
+
+The Android background upload ([local-first-sync.md](./local-first-sync.md), _a push that
+outlives the screen_), and nothing else. The second is the first's way of running
+JavaScript; both are declared because the app imports both.
+
+**Android only.** `expo.autolinking.apple.exclude` in the app's `package.json` keeps them,
+and the `unimodules-app-loader` they bring, out of the iOS build, and
+`lib/background-upload.ts` keeps them out of its bundle.
+
+⚠ **Expo applies expo-task-manager's config plugin without being asked**, whether or not
+`app.config.ts` names it, and it declares the iOS `fetch` background mode.
+`plugins/with-no-ios-background-modes.js` takes `UIBackgroundModes` back out. An iOS feature
+that needs a mode has to remove that plugin, or its mode is silently dropped.
+
 #### uniwind + react-native-reusables
 
 The RN equivalent of the web tailwind + shadcn stack (see architecture.md —

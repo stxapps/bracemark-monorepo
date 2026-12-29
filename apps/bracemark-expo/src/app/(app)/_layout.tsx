@@ -10,6 +10,7 @@ import {
 
 import { AppLockGate } from '../../components/app-lock-gate';
 import { AuthGuard } from '../../components/auth-guard';
+import { BackgroundUploadBridge } from '../../components/background-upload-bridge';
 import { DataMoveKeepAwake } from '../../components/data-move-notice';
 import { InitialSyncGate } from '../../components/initial-sync-gate';
 import { ShareBridge } from '../../components/share-bridge';
@@ -45,6 +46,8 @@ import { SignOutProvider } from '../../contexts/sign-out-provider';
 //                  storeStatus/requestSync to the app. Never redirects.
 //                  Mounted as SyncProviderWithSweep (the two sweeps after a
 //                  successful cycle).
+//   BackgroundUploadBridge — render-null: registers Android's background upload when the
+//                  app is left with edits unsent, and drops it on the way back.
 //   DataMoveProvider — finishing a key change: copies the library to the new
 //                  encryption key, and says so to the notice and the first-sync
 //                  gate (docs/cryptography.md, _rotating the DEK_). Needs
@@ -108,6 +111,7 @@ export default function AppLayout() {
   return (
     <AuthGuard>
       <SyncProviderWithSweep>
+        <BackgroundUploadBridge />
         <DataMoveProvider>
           <DataMoveKeepAwake />
           <SignOutProvider>

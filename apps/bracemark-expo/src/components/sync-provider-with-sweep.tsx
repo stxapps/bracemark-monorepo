@@ -22,6 +22,8 @@ import { type ReactNode, useCallback, useRef } from 'react';
 
 import { sweepDanglingExtractions, sweepOrphanFiles, SyncProvider } from '@stxapps/expo-react';
 
+import { holdBackgroundTime } from '../lib/background-time';
+
 export const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
 export function SyncProviderWithSweep({ children }: { children: ReactNode }) {
@@ -39,5 +41,9 @@ export function SyncProviderWithSweep({ children }: { children: ReactNode }) {
     return danglings + orphans > 0;
   }, []);
 
-  return <SyncProvider afterCycle={afterCycle}>{children}</SyncProvider>;
+  return (
+    <SyncProvider afterCycle={afterCycle} holdBackgroundTime={holdBackgroundTime}>
+      {children}
+    </SyncProvider>
+  );
 }

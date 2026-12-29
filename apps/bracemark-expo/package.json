@@ -27,6 +27,17 @@
     "ios:check-archive": "node ../../tools/scripts/check-native-bundle.mjs --latest-archive",
     "share:memory": "bash ../../tools/scripts/share-memory-log.sh"
   },
+  "expo": {
+    "autolinking": {
+      "apple": {
+        "exclude": [
+          "expo-background-task",
+          "expo-task-manager",
+          "unimodules-app-loader"
+        ]
+      }
+    }
+  },
   "nx": {
     "tags": [
       "type:app",
@@ -71,6 +82,7 @@
     "class-variance-authority": "*",
     "clsx": "*",
     "expo": "*",
+    "expo-background-task": "*",
     "expo-build-properties": "*",
     "expo-clipboard": "*",
     "expo-constants": "*",
@@ -93,6 +105,7 @@
     "expo-status-bar": "*",
     "expo-store-review": "*",
     "expo-system-ui": "*",
+    "expo-task-manager": "*",
     "jest-expo": "*",
     "lucide-react-native": "*",
     "metro-config": "*",

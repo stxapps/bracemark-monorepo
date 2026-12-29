@@ -28,11 +28,29 @@ import { getSession, notifySessionVerdict } from '../data/session-store';
 // which can outlive a sign-out and the next account's sign-in. Read per request,
 // the rest of either run would go out under the second account's token for blobs
 // sealed under the first's key.
-export function createAuthApiClient({ baseUrl }: { baseUrl: string }): AuthApiClient {
-  const client = createApiClient({ baseUrl, fetch: authFetch(getSession) });
+//
+// ⚠ A request that never got an answer rejects with a TypeError, whatever the runtime threw
+// (`sendOrTypeError`). That is what a browser's fetch does, and what every "was it the
+// network?" test in shared and react reads: whether a sync is retried, whether a password
+// or key change is unconfirmed. Expo installs its own fetch as the global one since SDK 58,
+// and it rejects with a plain Error, so for a while each of those took a phone that had
+// lost its connection for a refusal, and no sync was retried when it came back.
+//
+// `reportVerdicts: false` is for work with nobody watching (sync/background-push.ts): a
+// `session_revoked` heard there must not wipe the device, so it is not passed on. The next
+// request the open app makes hears it again.
+export function createAuthApiClient({
+  baseUrl,
+  reportVerdicts = true,
+}: {
+  baseUrl: string;
+  reportVerdicts?: boolean;
+}): AuthApiClient {
+  const client = createApiClient({ baseUrl, fetch: authFetch(getSession, reportVerdicts) });
   return {
     call: client.call,
-    withSession: (session) => createApiClient({ baseUrl, fetch: authFetch(() => session) }),
+    withSession: (session) =>
+      createApiClient({ baseUrl, fetch: authFetch(() => session, reportVerdicts) }),
   };
 }
 
@@ -52,15 +70,15 @@ export function createAuthApiClient({ baseUrl }: { baseUrl: string }): AuthApiCl
 //
 // The iOS share extension builds this same client, and a verdict fired there
 // reaches no listener — it runs no AuthProvider, and never acts on a 401.
-function authFetch(readSession: () => BoundSession | null): typeof fetch {
+function authFetch(readSession: () => BoundSession | null, reportVerdicts: boolean): typeof fetch {
   return async (input, init) => {
     const session = readSession();
-    if (!session) return fetch(input, init);
+    if (!session) return sendOrTypeError(input, init);
 
     const headers = new Headers(init?.headers);
     headers.set('authorization', `Bearer ${session.token}`);
-    const res = await fetch(input, { ...init, headers });
-    if (res.status === 401) {
+    const res = await sendOrTypeError(input, { ...init, headers });
+    if (res.status === 401 && reportVerdicts) {
       // A clone, so the caller still gets to read the body it's owed.
       const body = await res
         .clone()
@@ -72,3 +90,13 @@ function authFetch(readSession: () => BoundSession | null): typeof fetch {
     return res;
   };
 }
+
+// A cancelled request keeps its own error: the caller did that, not the network.
+const sendOrTypeError: typeof fetch = async (input, init) => {
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    if (err instanceof TypeError || init?.signal?.aborted) throw err;
+    throw new TypeError(err instanceof Error ? err.message : String(err), { cause: err });
+  }
+};
