@@ -25,7 +25,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ImageOff, ImagePlus } from 'lucide-react';
 
-import { hostFromText, LINK_NOTE_MAX, LINK_TITLE_MAX, TRASH_ID } from '@stxapps/shared';
+import {
+  extractedTitle,
+  hostFromText,
+  LINK_NOTE_MAX,
+  LINK_TITLE_MAX,
+  TRASH_ID,
+} from '@stxapps/shared';
 import {
   linkIdOf,
   type LinkPatch,
@@ -97,7 +103,7 @@ function LinkEditForm({
   // a backfill landing mid-edit updates them.
   const id = linkIdOf(link);
   const extraction = useLiveQuery(() => readExtraction(id), [id]);
-  const previewTitle = extraction?.title;
+  const previewTitle = extractedTitle(link.url, extraction);
 
   // Draft state, snapshotted from the row at open (this component mounts per
   // open — see LinkEditDialog). Title/note hold the OVERRIDE/typed value, not

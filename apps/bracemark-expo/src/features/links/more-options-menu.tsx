@@ -5,8 +5,8 @@
 // same phase-adaptive Sync entry and the error dot on the trigger — still the
 // links screen's only always-visible sync-error surface (pull-to-refresh gives
 // the gesture but no error affordance; the full status card lives in Settings →
-// Data). Only STANDING states get the dot: a spinner there would flicker
-// on every edit's sub-second cycle — and the blocked dot is full-ink neutral,
+// Data). Only STANDING states get the dot; a sync that is moving something gets a
+// ring round the button (sync-ring.tsx) — and the blocked dot is full-ink neutral,
 // never destructive, since the cycle completed and the library is intact. Web's
 // "Storage full" row is here too, same reasoning (the Sync item keeps its plain
 // label because a press still can't clear a full account; the row LINKS to the
@@ -41,6 +41,7 @@ import {
 } from 'lucide-react-native';
 
 import { useLocks, useSettings, useSync } from '@stxapps/expo-react';
+import { useSyncIndicator } from '@stxapps/react';
 import { getSyncPhase } from '@stxapps/shared';
 
 import { FirstLineSlot } from '../../components/first-line-slot';
@@ -58,11 +59,12 @@ import { Text } from '../../components/ui/text';
 import { useSignOutFlow } from '../../contexts/sign-out-provider';
 import { SUPPORT_URL } from '../../lib/site';
 import { cn } from '../../lib/utils';
+import { SyncRing } from './sync-ring';
 import { useViewOptions } from './view-options';
 import { useLinksViewActions } from './view-state-provider';
 
 export function MoreOptionsMenu() {
-  const { storeStatus, bgSyncStatus, syncNow } = useSync();
+  const { storeStatus, bgSyncStatus, syncProgress, syncNow } = useSync();
   const { appLock, lockApp } = useLocks();
   const { enterBulkEdit } = useLinksViewActions();
   const { openViewOptions } = useViewOptions();
@@ -73,6 +75,7 @@ export function MoreOptionsMenu() {
   const { requestSignOut, signingOut } = useSignOutFlow();
   const router = useRouter();
   const phase = getSyncPhase(storeStatus, bgSyncStatus);
+  const indicator = useSyncIndicator(phase, syncProgress);
   // Rendered inside InitialSyncGate, so storeStatus is never 'error' here —
   // 'initial-error' and its retryInitialSync belong to the gate's own screen.
   const syncError = phase === 'cycle-error';
@@ -118,6 +121,7 @@ export function MoreOptionsMenu() {
           className="relative -mr-1"
         >
           <Icon as={MoreHorizontal} className="size-5 text-foreground" />
+          <SyncRing indicator={indicator} />
           {(syncError || blocked || paused || moving) && (
             <View
               aria-hidden

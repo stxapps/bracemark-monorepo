@@ -1,3 +1,4 @@
+import { isStoredWallTitle } from '../extract/page-wall';
 import {
   cutToLength,
   type Extraction,
@@ -117,6 +118,47 @@ export function newFacet(
   extra?: Record<string, unknown>,
 ): Facet {
   return { status, extractedBy, extractedAt: Date.now(), attempts: 0, ...extra };
+}
+
+// `newFacet` for `titleImage`, from a client that tells a wall from a page
+// (extract/page-wall.ts) — every writer of that facet uses it. The stamp is what lets a
+// link an OLDER version settled on a wall's title be fetched once more and no oftener:
+// `isPreviewEligible` re-opens a `done` without it, and this never writes one.
+export function newTitleImageFacet(
+  status: Facet['status'],
+  extractedBy: string,
+  reason?: string,
+): Facet {
+  return newFacet(status, extractedBy, { wallChecked: true, ...(reason ? { reason } : {}) });
+}
+
+// Is a link's title and image worth fetching now? `isFacetEligible`, plus the links an
+// older version marked `done` with a wall's title ("X", "Reddit"). For the drains that work
+// the rows on screen; the whole-library job counts by the facet index, which has these as
+// done, and leaves them to being seen.
+export function isPreviewEligible(
+  address: string,
+  extraction: Extraction | undefined,
+  now: number,
+): boolean {
+  const facet = extraction?.facets.titleImage;
+  if (isFacetEligible(facet, now)) return true;
+  if (facet?.status !== 'done' || (facet as { wallChecked?: unknown }).wallChecked === true) {
+    return false;
+  }
+  return extraction?.title !== undefined && extractedTitle(address, extraction) === undefined;
+}
+
+// The extracted title worth SHOWING: undefined for a wall's, so the row falls back to the
+// address. Every reader of `extraction.title` for display comes through here (or through
+// `resolvedLinkTitle`, link-view.ts), or one surface says "Reddit" where another doesn't.
+export function extractedTitle(
+  address: string,
+  extraction: Pick<Extraction, 'title' | 'imageId'> | null | undefined,
+): string | undefined {
+  const title = extraction?.title;
+  if (title === undefined) return undefined;
+  return isStoredWallTitle(title, address, extraction?.imageId !== undefined) ? undefined : title;
 }
 
 // Every display field on an extraction that names a `files/{id}.enc` blob. THE list —

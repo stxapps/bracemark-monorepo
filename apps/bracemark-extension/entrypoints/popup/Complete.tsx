@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowUpRight, Folder } from 'lucide-react';
 
+import { resolvedLinkTitle } from '@stxapps/shared';
 import {
   linkIdOf,
   type LinkItem,
@@ -61,7 +62,7 @@ export function Complete({
   const liveLink = useLiveQuery(() => readLinkByUrl(link.url), [link.url]) ?? link;
   const extraction = useLiveQuery(() => readExtraction(id), [id]);
 
-  const title = liveLink.customTitle ?? extraction?.title;
+  const title = resolvedLinkTitle(liveLink, extraction);
   const imageId = liveLink.customImageId ?? extraction?.imageId;
   const imageBytes = useLiveQuery(
     () => (imageId ? readFileBytes(imageId) : Promise.resolve(undefined)),

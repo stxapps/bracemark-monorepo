@@ -20,6 +20,7 @@
 import { sql } from 'drizzle-orm';
 
 import {
+  clearDecodeCache,
   type Extraction,
   EXTRACTIONS_PREFIX,
   type Link,
@@ -272,6 +273,35 @@ describe('a plain-HTTP link this device cannot fetch', () => {
 
     expect(counts).toEqual({ done: 0, pending: 0, failedTransient: 1, failedPermanent: 1 });
     expect(counts.done + counts.pending + counts.failedTransient + counts.failedPermanent).toBe(2);
+  });
+});
+
+// A link an older version titled from X's or Reddit's empty page is `done`, and still worth
+// one more fetch (shared `isPreviewEligible`).
+describe('a link an older version titled from a wall', () => {
+  // Every row here carries the same two timestamps, which is all the decode cache tells
+  // versions apart by: without this the last case's extraction is read for this one's.
+  beforeEach(() => clearDecodeCache());
+
+  it.each([
+    ['is picked once more', {}, ['a']],
+    ['is left once a newer version has settled it', { wallChecked: true }, []],
+  ])('%s', async (_name, extra, picked) => {
+    await seedLink('a');
+    await put(pathFromId('a', EXTRACTIONS_PREFIX), {
+      id: 'a',
+      title: 'Example',
+      facets: { titleImage: newFacet('done', 'expo:fg', extra) },
+      createdAt: 1000,
+      updatedAt: 1000,
+    });
+    const links = await readLinksPendingTitleImageForLinkPaths(
+      [pathFromId('a', LINKS_PREFIX)],
+      Date.now(),
+    );
+    expect(links.map((link) => link.path)).toEqual(
+      picked.map((id) => pathFromId(id, LINKS_PREFIX)),
+    );
   });
 });
 

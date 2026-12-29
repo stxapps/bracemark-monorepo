@@ -13,11 +13,17 @@ import {
   isRenderableIconBytes,
   LINKS_PREFIX,
   mapLimit,
-  newFacet,
+  MAX_OEMBED_BYTES,
+  newTitleImageFacet,
+  type OEmbedRequest,
+  oembedRequestFor,
+  PAGE_WALL_REASONS,
   selectFaviconUrl,
   selectTitleImage,
   sniffImageMime,
+  titleFromOEmbed,
   verdictForStatus,
+  verdictForWall,
 } from '@stxapps/shared';
 
 import { newScratchFile } from '../data/cache-files';
@@ -219,8 +225,16 @@ async function extractOne(
   tier: DevicePreviewTier,
   opts: DevicePreviewOptions,
 ): Promise<{ reached: boolean; insecure: boolean }> {
+  // A post whose site walls its pages but answers for it at its own embed endpoint is asked
+  // there (shared extract/oembed.ts) — before the page when the address says so, and after
+  // it when only the redirect does (Reddit's share links).
+  const asked = postOf(url);
+  if (asked) return extractPost(username, asked, targets, tier);
+
   const page = await fetchPage(url);
   if (page.kind === 'unreached') return { reached: false, insecure: page.insecure };
+  const landed = page.finalUrl && oembedRequestFor(page.finalUrl);
+  if (landed) return extractPost(username, landed, targets, tier);
   if (page.kind === 'status') {
     const verdict = await verdictForStatus(page.status, () => priorAttempts(targets));
     await settle(username, targets, tier, verdict);
@@ -232,7 +246,18 @@ async function extractOne(
   // below sets the terminal state). A page that genuinely has no title settles `done`
   // anyway: there's nothing to come back for, and `host(url)` is the render fallback.
   const collected = collectHtmlMeta(page.bytes, page.contentType);
-  const { title, imageUrl } = selectTitleImage(collected, page.finalUrl);
+  const { title, imageUrl, wall } = selectTitleImage(collected, page.finalUrl, new URL(url));
+  if (wall) {
+    // Not the page the link names. Nothing is written over the title it has — the share
+    // sheet's, often the only good one there will be.
+    const verdict = await verdictForWall(wall, () => priorAttempts(targets));
+    await settle(username, targets, tier, verdict, wall);
+    // A site's empty shell still declares the site's icon; a sign-in page is another's.
+    if (wall !== PAGE_WALL_REASONS.signIn) {
+      await captureDeclaredFavicon(username, collected, page.finalUrl, opts);
+    }
+    return { reached: true, insecure: false };
+  }
   if (title) await writeAll(username, targets, { fields: { title } });
 
   // PASS 2 — the image, then the TERMINAL facet write. A transient image failure leaves
@@ -257,7 +282,7 @@ async function extractOne(
       deleteQuietly(image.file);
     }
   }
-  const state = newFacet(image.kind === 'transient' ? 'failed' : 'done', tier);
+  const state = newTitleImageFacet(image.kind === 'transient' ? 'failed' : 'done', tier);
   await Promise.all(
     targets.map((target) => {
       const imageId = imageIds.get(target);
@@ -275,16 +300,76 @@ async function extractOne(
   return { reached: true, insecure: false };
 }
 
+function postOf(url: string): OEmbedRequest | undefined {
+  try {
+    return oembedRequestFor(new URL(url));
+  } catch {
+    return undefined;
+  }
+}
+
+// A post's title from its site's embed endpoint: one small JSON answer, no image. The
+// endpoint's status is the link's, as a page's is — a deleted post's 404 settles it.
+async function extractPost(
+  username: string,
+  post: OEmbedRequest,
+  targets: LinkItem[],
+  tier: DevicePreviewTier,
+): Promise<{ reached: boolean; insecure: boolean }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+  let status: number;
+  let title: string | undefined;
+  try {
+    const res = await fetch(post.endpoint, {
+      headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
+      signal: controller.signal,
+    });
+    // An answer with no title in it is no use to any later try: the synthetic 415.
+    status = res.ok ? 415 : res.status;
+    if (res.ok) {
+      const body = await res.text();
+      if (body.length <= MAX_OEMBED_BYTES) title = titleFromOEmbed(post.provider, body);
+    }
+  } catch {
+    return { reached: false, insecure: false };
+  } finally {
+    clearTimeout(timer);
+  }
+  if (title === undefined) {
+    const verdict = await verdictForStatus(status, () => priorAttempts(targets));
+    await settle(username, targets, tier, verdict);
+  } else {
+    await writeAll(username, targets, {
+      fields: { title },
+      facet: 'titleImage',
+      state: newTitleImageFacet('done', tier),
+    });
+  }
+  return { reached: true, insecure: false };
+}
+
 // --- the fetches -------------------------------------------------------------
 
 type PageResult =
   | { kind: 'html'; bytes: Uint8Array; contentType: string | undefined; finalUrl: URL }
   // The server answered, but not with a page we can use — classified by status.
-  | { kind: 'status'; status: number }
+  // `finalUrl` when a request was made: where its redirects led.
+  | { kind: 'status'; status: number; finalUrl?: URL }
   // No HTTP response at all (offline, DNS, TLS, timeout) — the caller defers this.
   // `insecure`: the link is plain HTTP and neither its https twin nor the address itself
   // answered — on a release build the second is refused before it leaves the device.
   | { kind: 'unreached'; insecure: boolean };
+
+// `res.url` is the post-redirect location; RN leaves it empty on some paths, so fall back to
+// the requested URL rather than resolving relative hrefs against nothing.
+function finalUrlOf(res: Response, target: URL): URL {
+  try {
+    return res.url ? new URL(res.url) : target;
+  } catch {
+    return target;
+  }
+}
 
 // Fetch a link's HTML — `https://` FIRST for a plain-HTTP link (docs/link-extraction.md,
 // _plain-HTTP links on a phone_). This app's release builds cannot make a plain-HTTP
@@ -341,7 +426,8 @@ async function fetchPageAt(url: string): Promise<PageResult> {
       // its FINAL url is what relative og:image/icon hrefs resolve against.
       redirect: 'follow',
     });
-    if (!res.ok) return { kind: 'status', status: res.status };
+    const finalUrl = finalUrlOf(res, target);
+    if (!res.ok) return { kind: 'status', status: res.status, finalUrl };
 
     const contentType = res.headers.get('content-type') ?? undefined;
     if (contentType !== undefined && !/^\s*(text\/html|application\/xhtml)/i.test(contentType)) {
@@ -354,14 +440,6 @@ async function fetchPageAt(url: string): Promise<PageResult> {
     const body = bytes.byteLength > MAX_PAGE_BYTES ? bytes.subarray(0, MAX_PAGE_BYTES) : bytes;
     if (body.byteLength === 0) return { kind: 'status', status: 204 };
 
-    // `res.url` is the post-redirect location; RN leaves it empty on some paths, so fall
-    // back to the requested URL rather than resolving relative hrefs against nothing.
-    let finalUrl = target;
-    try {
-      if (res.url) finalUrl = new URL(res.url);
-    } catch {
-      // keep `target`
-    }
     return { kind: 'html', bytes: body, contentType, finalUrl };
   } catch {
     // Transport: offline, DNS, TLS, or our own abort. Indistinguishable per-link, which
@@ -570,7 +648,7 @@ function settle(
 ): Promise<unknown> {
   return writeAll(username, links, {
     facet: 'titleImage',
-    state: newFacet(status, tier, reason ? { reason } : undefined),
+    state: newTitleImageFacet(status, tier, reason),
   });
 }
 

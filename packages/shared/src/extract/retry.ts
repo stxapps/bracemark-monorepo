@@ -1,6 +1,7 @@
 import { type Facet } from '../sync/entities';
 import { backoff, EXTRACTION_BACKOFF_MAX_MS } from '../sync/extraction';
 import { type ExtractError, type ExtractResult, READ_MODE_REASONS } from './endpoints';
+import { PAGE_WALL_REASONS } from './page-wall';
 
 // The PERMANENT/TRANSIENT axis for one link's failed extraction — `permanent` (never
 // retry) vs `failed` (retry once cooled past `backoff` — sync/extraction.ts).
@@ -80,6 +81,19 @@ export async function verdictForExtractError(
     return verdictForStatus(status, priorAttempts);
   }
   return isPermanent(error) ? 'permanent' : 'failed';
+}
+
+// A page that answered 200 but is a wall (page-wall.ts) → the link's verdict. A bot check or
+// a sign-in redirect is often about the ADDRESS asking — a shared Workers or mobile IP — so
+// it takes the 403 ladder, where another device may still get through. A page that says only
+// its site's name is what that site sends every client that doesn't run it: settled. A
+// reason this build doesn't know (a newer server's) stays transient, on the ladder.
+export async function verdictForWall(
+  reason: string,
+  priorAttempts: () => number | Promise<number>,
+): Promise<ExtractVerdict> {
+  if (reason === PAGE_WALL_REASONS.siteName) return 'permanent';
+  return verdictForStatus(403, priorAttempts);
 }
 
 // One `ExtractResult` → the `readMode` facet's verdict, for the server tier: `done` when

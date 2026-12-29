@@ -44,10 +44,15 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 // client can tell a 404 (permanent) from a 503 (retry); see extractResultSchema.status.
 // It's the upstream's own status, never anything about our request, so it discloses
 // nothing about the caller.
+//
+// `finalUrl` goes with it: where the redirects had led when that status came back, so the
+// route can tell a post its site answers for elsewhere (shared extract/oembed.ts) from a
+// page that is simply refused. In memory only — never logged, never in `message`.
 export class SafeFetchError extends Error {
   constructor(
     readonly code: ExtractError,
     readonly status?: number,
+    readonly finalUrl?: URL,
   ) {
     super(code);
     this.name = 'SafeFetchError';
@@ -125,7 +130,7 @@ export async function safeFetch(
 
     if (!res.ok) {
       await res.body?.cancel().catch(() => undefined);
-      throw new SafeFetchError('bad_status', res.status);
+      throw new SafeFetchError('bad_status', res.status, current);
     }
 
     return { response: res, finalUrl: current };

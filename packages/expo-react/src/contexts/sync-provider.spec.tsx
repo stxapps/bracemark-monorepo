@@ -388,7 +388,7 @@ describe('retrying a failed cycle', () => {
     await waitFor(() => expect(result.current.bgSyncStatus).toBe('idle'));
   });
 
-  it('syncs on coming back once the last cycle is over 10 min old, and not before', async () => {
+  it('syncs on coming back once the last cycle is old enough, and not before', async () => {
     await readySync();
     jest.useFakeTimers();
     await act(async () => {

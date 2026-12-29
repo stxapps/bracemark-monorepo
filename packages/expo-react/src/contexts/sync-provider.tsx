@@ -309,7 +309,7 @@ export function SyncProvider({
     // starts a PENDING retry at once; NetInfo reports the current state on
     // subscribing, and with nothing pending that is a no-op. The app coming back
     // to the foreground does that too, and also re-runs a cycle that failed for
-    // any reason, or one that settled over 10 min ago — and a cycle still in
+    // any reason, or one that settled over 30 s ago — and a cycle still in
     // flight on the way back, whose requests' deadlines have just fired together
     // (Android stops JS timers in the background), is retried the moment it
     // fails instead of 5 s later. docs/local-first-sync.md, _retrying a failure_.

@@ -112,13 +112,24 @@ export const SYNC_RETRY_JITTER = 0.25;
 export const SYNC_WAKE_MIN_INTERVAL_MS = 30_000;
 
 // Coming back to the tab or app starts a cycle when the last one settled longer
-// ago than this, clean or not. A clean cycle schedules nothing after it — the
-// next one is a write's, a press's or a launch's — so a device that sat in a
-// pocket all afternoon would otherwise show the morning's library until one of
-// those. Ten minutes because a cycle with nothing to move is one empty
-// `opsList` call, and a person who switches away and straight back has seen
-// the last one land.
-export const SYNC_STALE_AFTER_MS = 10 * 60_000;
+// ago than this, clean or not. The wake interval, so every real return syncs: a
+// person who comes back is often coming from their OTHER device, where they just
+// changed something. This was ten minutes until 2026-12-29, on the argument that
+// someone who switches away and straight back has seen the last cycle land — true
+// of one device, and exactly wrong for two: organize on the web, pick up the
+// phone, and it showed the old library with nothing saying so. A cycle with
+// nothing to move is one empty `opsList` call.
+export const SYNC_STALE_AFTER_MS = SYNC_WAKE_MIN_INTERVAL_MS;
+
+// A web tab left open and VISIBLE asks this often, since nothing else would: no
+// return, no write, no press. Two minutes is short enough that a link saved on the
+// phone is there when the person looks up, at one small request each time.
+export const SYNC_POLL_MS = 2 * 60_000;
+
+// …until nobody has clicked, typed or scrolled for this long. A tab left visible in an
+// empty room would otherwise ask all night, and each request slides its session's expiry
+// (docs/sessions.md), so it would also never expire. The next touch syncs at once.
+export const SYNC_POLL_IDLE_MS = 10 * 60_000;
 
 export function jitteredSyncDelayMs(baseMs: number, random: () => number = Math.random): number {
   return Math.round(baseMs * (1 - SYNC_RETRY_JITTER + 2 * SYNC_RETRY_JITTER * random()));
@@ -130,14 +141,18 @@ export interface SyncRetryScheduler {
   // failure drops the retry and waits for a person. Coalesced callers share one
   // cycle promise, so a promise already watched is not counted twice.
   watch(cycle: Promise<unknown>): void;
-  // The device came back online (`'online'`), or the person came back to the
-  // tab or app (`'foreground'`): start a cycle now if one is due, and the last
+  // The device came back online (`'online'`), the person came back to the tab or
+  // app (`'foreground'`), or a visible tab's timer ticked (`'poll'`): start a cycle now if one is due, and the last
   // wake-up that started one was long enough ago. Due means —
   //   both      a retry is pending: a transient failure is waiting out its step.
   //   foreground  the last cycle failed for any reason, or settled longer ago
   //             than SYNC_STALE_AFTER_MS. A permanent failure gets this one
   //             try per return, as it would a launch's; the network coming back
   //             cannot fix it, so `'online'` leaves it.
+  //   poll      a visible web tab's timer (SYNC_POLL_MS): the last cycle was clean and
+  //             settled at least that long ago. Never while a retry is pending or
+  //             after a failure — a poll must not outrun the backoff during an
+  //             outage, or repeat what no retry can fix.
   // A wake-up while a cycle runs starts nothing, but a transient failure of
   // that cycle is retried at once instead of on the schedule: a cycle that
   // spans a trip to the background is the one the trip breaks (an Android app's
@@ -151,7 +166,7 @@ export interface SyncRetryScheduler {
   dispose(): void;
 }
 
-export type SyncWakeReason = 'online' | 'foreground';
+export type SyncWakeReason = 'online' | 'foreground' | 'poll';
 
 export interface SyncRetrySchedulerOptions {
   // Start a cycle. The provider's own runner, which watches what it starts.
@@ -250,10 +265,16 @@ export function createSyncRetryScheduler(options: SyncRetrySchedulerOptions): Sy
     wake(reason) {
       if (disposed) return;
       if (running > 0) {
-        wokeMidCycle = true;
+        // A poll is not a person coming back: it leaves a failure to the backoff.
+        if (reason !== 'poll') wokeMidCycle = true;
         return;
       }
       if (lastSettledAt === undefined) return;
+      if (reason === 'poll') {
+        const clean = timer === undefined && !lastFailed;
+        if (clean && now() - lastSettledAt >= SYNC_POLL_MS) runForWake();
+        return;
+      }
       const due =
         timer !== undefined ||
         (reason === 'foreground' && (lastFailed || now() - lastSettledAt >= SYNC_STALE_AFTER_MS));

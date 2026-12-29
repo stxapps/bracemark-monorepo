@@ -72,6 +72,76 @@ describe('POST /v1/extract', () => {
     expect(body.results[0].imageUrl).toBe('https://example.com/img/lead.png');
   });
 
+  describe('a site that walls its pages', () => {
+    const X_ANSWER =
+      'https://publish.x.com/oembed?omit_script=1&dnt=1&url=https%3A%2F%2Fx.com%2Fi%2Fstatus%2F20';
+    const page = (body: string) =>
+      new Response(body, { status: 200, headers: { 'content-type': 'text/html' } });
+
+    it('asks a post’s site about it, and never fetches the page', async () => {
+      const mock = stubFetch(() =>
+        Response.json({ author_name: 'jack', html: '<p>just setting up my twttr</p>' }),
+      );
+      const { body } = await postExtract(['https://x.com/jack/status/20']);
+      expect(body.results[0]).toEqual({
+        url: 'https://x.com/jack/status/20',
+        ok: true,
+        title: 'jack on X: "just setting up my twttr"',
+      });
+      expect(mock.mock.calls.map(([url]) => String(url))).toEqual([X_ANSWER]);
+    });
+
+    it('relays the endpoint’s status as the link’s', async () => {
+      stubFetch(() => new Response('', { status: 404 }));
+      const { body } = await postExtract(['https://x.com/jack/status/20']);
+      expect(body.results[0]).toMatchObject({ ok: false, error: 'bad_status', status: 404 });
+    });
+
+    it.each([200, 403])('follows a share link to its post (landing on a %i)', async (status) => {
+      stubFetch((url) => {
+        if (url.includes('/s/'))
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://www.reddit.com/r/IAmA/comments/z1c9z/x/' },
+          });
+        if (url.includes('/oembed')) return Response.json({ title: 'I am Barack Obama' });
+        return new Response('<title>Reddit</title>', {
+          status,
+          headers: { 'content-type': 'text/html' },
+        });
+      });
+      const share = 'https://www.reddit.com/r/IAmA/s/AbCdEf1234';
+      const { body } = await postExtract([share]);
+      expect(body.results[0]).toEqual({ url: share, ok: true, title: 'I am Barack Obama' });
+    });
+
+    // Not the host as a title either: the client keeps what it had.
+    it('says why, and gives no title, for a page that is only its site’s name', async () => {
+      stubFetch(() => page('<title>Reddit</title>'));
+      const address = 'https://www.reddit.com/r/programming/';
+      const { body } = await postExtract([address]);
+      expect(body.results[0]).toEqual({
+        url: address,
+        ok: true,
+        titleImageReason: 'site-name-only',
+      });
+    });
+
+    it('says so when it was sent to a sign-in page', async () => {
+      stubFetch((url) =>
+        url.includes('/login')
+          ? page('<title>Welcome back</title>')
+          : new Response(null, { status: 302, headers: { location: '/login?next=/doc' } }),
+      );
+      const { body } = await postExtract(['https://example.com/doc']);
+      expect(body.results[0]).toEqual({
+        url: 'https://example.com/doc',
+        ok: true,
+        titleImageReason: 'sign-in',
+      });
+    });
+  });
+
   it('blocks a private-IP URL WITHOUT fetching it', async () => {
     const mock = stubFetch(() => new Response('nope'));
 

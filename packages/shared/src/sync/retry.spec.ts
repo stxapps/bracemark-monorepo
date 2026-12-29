@@ -10,6 +10,7 @@ import {
   isTransientSyncFailure,
   jitteredSyncDelayMs,
   runInitialSyncWithRetries,
+  SYNC_POLL_MS,
   SYNC_RETRY_DELAYS_MS,
   SYNC_RETRY_JITTER,
   SYNC_STALE_AFTER_MS,
@@ -233,6 +234,57 @@ describe('createSyncRetryScheduler', () => {
     expect(run).not.toHaveBeenCalled();
     scheduler.wake('foreground');
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  // Two devices: a change made on one is on screen when the person picks up the other.
+  it('counts a cycle stale as soon as another wake-up may run', () => {
+    expect(SYNC_STALE_AFTER_MS).toBe(SYNC_WAKE_MIN_INTERVAL_MS);
+  });
+
+  describe('a poll', () => {
+    it('starts a cycle once a clean one is old enough, and not before', async () => {
+      const { clock, run, scheduler, succeed } = setup();
+      scheduler.wake('poll');
+      await succeed();
+      clock.advance(SYNC_POLL_MS - 1);
+      scheduler.wake('poll');
+      expect(run).not.toHaveBeenCalled();
+
+      clock.advance(1);
+      scheduler.wake('poll');
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    // An outage's backoff climbs to 30 minutes; a poll every two would undo it.
+    it('never outruns the backoff, nor repeats a permanent failure', async () => {
+      const outage = setup();
+      for (const wait of SYNC_RETRY_DELAYS_MS) {
+        await outage.fail();
+        outage.clock.advance(wait);
+      }
+      await outage.fail();
+      outage.run.mockClear();
+      outage.clock.advance(SYNC_POLL_MS);
+      outage.scheduler.wake('poll');
+      expect(outage.run).not.toHaveBeenCalled();
+
+      const refused = setup();
+      await refused.fail(new ApiError(400, ''));
+      refused.clock.advance(SYNC_POLL_MS);
+      refused.scheduler.wake('poll');
+      expect(refused.run).not.toHaveBeenCalled();
+    });
+
+    it('is not a return: a cycle it finds running keeps to the schedule', async () => {
+      const { clock, run, scheduler } = setup();
+      let fail!: (err: unknown) => void;
+      scheduler.watch(new Promise((_, reject) => (fail = reject)));
+      scheduler.wake('poll');
+      fail(new ApiError(503, ''));
+      await settle();
+      expect(run).not.toHaveBeenCalled();
+      expect(clock.waits()).toEqual([SYNC_RETRY_DELAYS_MS[0]]);
+    });
   });
 
   // A permanent failure waits for a write, a press or a launch — and coming

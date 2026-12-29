@@ -5,6 +5,7 @@
 // Kept tiny and side-effect-light — no network, no React — so the queue has one
 // owner, mirroring sync-store's ownership of the bookkeeping row.
 
+import { EXTRACTIONS_PREFIX, FILES_PREFIX } from '@stxapps/shared';
 import { newId } from '@stxapps/web-crypto';
 
 import { db, type PendingOpRecord } from './db';
@@ -65,6 +66,17 @@ export function pendingDeleteRecord(
 // use-pending-changes-count.ts is the live version of the same query.
 export function countPendingOps(username: string): Promise<number> {
   return db.pendingOps.where('username').equals(username).count();
+}
+
+// Whether any queued op is a person's edit rather than a preview fetch's write
+// (use-unsent-edits.ts says why they differ).
+export async function hasUnsentEdits(username: string): Promise<boolean> {
+  const first = await db.pendingOps
+    .where('username')
+    .equals(username)
+    .filter((op) => !op.path.startsWith(EXTRACTIONS_PREFIX) && !op.path.startsWith(FILES_PREFIX))
+    .first();
+  return first !== undefined;
 }
 
 // The full queue for an account, in no particular order — the engine imposes its

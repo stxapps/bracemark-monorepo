@@ -41,6 +41,7 @@ import {
   LISTS_PREFIX,
   MY_LIST_ID,
   newFacet,
+  newTitleImageFacet,
   pathFromId,
   PINS_PREFIX,
   ranksBetween,
@@ -548,6 +549,23 @@ describe('the ids the read edge decides', () => {
       id: 'lnk-a',
       rank: RANK_B,
     });
+  });
+});
+
+// A link an older version titled from X's or Reddit's empty page is `done`, and still worth
+// one more fetch (shared `isPreviewEligible`).
+describe('a link an older version titled from a wall', () => {
+  it.each([
+    ['is picked once more', newFacet('done', 'server'), 1],
+    ['is left once a newer version has settled it', newTitleImageFacet('done', 'server'), 0],
+  ])('%s', async (_name, state, picked) => {
+    await seedLink('a');
+    await writeExtraction(USER, 'a', { fields: { title: 'Example' }, facet: 'titleImage', state });
+    const links = await readLinksPendingTitleImageForLinkPaths(
+      [pathFromId('a', LINKS_PREFIX)],
+      Date.now(),
+    );
+    expect(links).toHaveLength(picked);
   });
 });
 

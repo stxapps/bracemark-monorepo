@@ -699,12 +699,13 @@ export default function Page() {
           saved on that device, and the All links setting also covers links synced from another
           device or added by import as they come into view. With All links selected, Generate all
           works through every pending link. When a mobile app keeps a read-mode copy with the
-          article’s images, it fetches those images itself too. Neither path involves our servers.
-          The browser extension asks for the narrowest permission that does its job: it can read a
-          tab only in the moment you click to save it, and it holds no standing access to your
-          browsing. Its background service talks only to our API; during the save, code in that tab
-          may fetch the preview image named by the page, and the images in the article when you keep
-          a read-mode copy with them.
+          article’s images, it fetches those images itself too. Some sites have a public address of
+          their own that describes their pages; an app may ask that address instead of the page.
+          Neither path involves our servers. The browser extension asks for the narrowest permission
+          that does its job: it can read a tab only in the moment you click to save it, and it holds
+          no standing access to your browsing. Its background service talks only to our API; during
+          the save, code in that tab may fetch the preview image named by the page, and the images
+          in the article when you keep a read-mode copy with them.
         </p>
         <p>
           Browsers do not allow one web page to fetch another site, so the web app has two{' '}
@@ -713,14 +714,14 @@ export default function Page() {
           on. With Server previews on, newly saved links and older pending links are sent as they
           come into view while you browse; Generate all sends every pending link. With Server read
           mode on, a link is sent only when you ask for a read-mode copy of it. The service receives
-          the address, fetches the page, returns the title and preview image — or, for a read-mode
-          copy, the article’s text and the images in it, whose addresses the web app sends it one by
-          one — and keeps no page data: it stores no URLs, writes none to its logs, holds no key,
-          and is not told which account asked. It briefly holds the IP address each request comes
-          from, in a rate limiter, so that no single source can abuse it. The same service is
-          described from the other side — for the people who run the sites it fetches — on{' '}
-          <Link href="/extractor">its own page</Link>, including the caps it holds itself to and how
-          to turn it away.
+          the address, fetches the page (or asks the site’s own public address that describes it),
+          returns the title and preview image — or, for a read-mode copy, the article’s text and the
+          images in it, whose addresses the web app sends it one by one — and keeps no page data: it
+          stores no URLs, writes none to its logs, holds no key, and is not told which account
+          asked. It briefly holds the IP address each request comes from, in a rate limiter, so that
+          no single source can abuse it. The same service is described from the other side — for the
+          people who run the sites it fetches — on <Link href="/extractor">its own page</Link>,
+          including the caps it holds itself to and how to turn it away.
         </p>
 
         <h3>If you contact us</h3>

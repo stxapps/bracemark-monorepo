@@ -52,7 +52,13 @@ import {
   useLocks,
   warnIfNotSwept,
 } from '@stxapps/expo-react';
-import { hostFromText, LINK_NOTE_MAX, LINK_TITLE_MAX, TRASH_ID } from '@stxapps/shared';
+import {
+  extractedTitle,
+  hostFromText,
+  LINK_NOTE_MAX,
+  LINK_TITLE_MAX,
+  TRASH_ID,
+} from '@stxapps/shared';
 
 import { ErrorText } from '../../components/error-text';
 import { LabeledField } from '../../components/links/labeled-field';
@@ -94,7 +100,7 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
   // a backfill landing mid-edit updates them.
   const id = linkIdOf(link);
   const extraction = useLiveRead(() => readExtraction(id), [id], ['items']);
-  const previewTitle = extraction?.title;
+  const previewTitle = extractedTitle(link.url, extraction);
 
   // Draft state, snapshotted from the link at mount (this component mounts per
   // open — see LinkEditPanel's key). Title/note hold the OVERRIDE/typed

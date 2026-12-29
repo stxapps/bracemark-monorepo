@@ -17,7 +17,7 @@
 // evaluates the same predicate inside a SQL DELETE rather than a read-then-filter, which
 // is why it has its own coverage (expo-react data/item-store.spec.ts).
 
-import { LINKS_PREFIX, pathFromId } from '@stxapps/shared';
+import { EXTRACTIONS_PREFIX, FILES_PREFIX, LINKS_PREFIX, pathFromId } from '@stxapps/shared';
 
 import { db, type PendingOpRecord } from './db';
 import {
@@ -25,6 +25,7 @@ import {
   clearPendingOps,
   enqueueDelete,
   enqueuePut,
+  hasUnsentEdits,
   listPendingOps,
   pendingDeleteRecord,
   pendingPutRecord,
@@ -168,6 +169,19 @@ describe('clearDrainedOps', () => {
     await clearDrainedOps([]);
 
     expect(await listPendingOps(USER)).toHaveLength(1);
+  });
+});
+
+describe('hasUnsentEdits', () => {
+  // What a preview fetch queues is not something to stop a person closing the tab for.
+  it('counts a person’s edit, and not a preview’s writes or another account’s', async () => {
+    await enqueuePut(USER, pathFromId('l_1', EXTRACTIONS_PREFIX), 0);
+    await enqueuePut(USER, pathFromId('f_1', FILES_PREFIX), 0);
+    await enqueuePut(OTHER, PATH, 0);
+    expect(await hasUnsentEdits(USER)).toBe(false);
+
+    await enqueueDelete(USER, PATH, 1);
+    expect(await hasUnsentEdits(USER)).toBe(true);
   });
 });
 

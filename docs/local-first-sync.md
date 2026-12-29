@@ -2450,10 +2450,23 @@ passes show in a trace: the second is a `push.again` or `pull.again` span.
   - Coming back to the **tab or app** (`visibilitychange`, `AppState`
     `active`) starts a pending retry too, and also re-runs a cycle that failed
     _for any reason_ — the person's return gets the one try a launch would —
-    and one that settled longer ago than 10 min (`SYNC_STALE_AFTER_MS`), clean
-    or not. Nothing else syncs after a clean cycle until a write, a press or a
-    launch, so without it a phone back from an afternoon in a pocket shows the
-    morning's library.
+    and one that settled longer ago than 30 s (`SYNC_STALE_AFTER_MS`, the wake
+    interval), clean or not — so every real return syncs. It was 10 min until
+    2026-12-29, reasoning that someone straight back has seen the last cycle
+    land. That is one device's view. A person with two comes back FROM the other
+    one: they organized on the web, picked up the phone within ten minutes, and
+    it showed the old library. On web a window's `focus` counts too, for a tab
+    that stayed visible beside another app.
+  - A **visible web tab** nobody touches asks every 2 min (`SYNC_POLL_MS`), or it
+    would show the phone's saves only once someone left and came back. It runs
+    after a clean cycle only: never beside a pending retry, whose backoff it
+    would undo, and never after a failure no retry can fix. It **stops once nobody has
+    clicked, typed or scrolled for 10 min** (`SYNC_POLL_IDLE_MS`), and the next touch
+    syncs at once: a tab left visible in an empty room is most of what a poll costs, and
+    since any request slides its session's expiry ([sessions.md](./sessions.md)), one
+    that never stopped would never expire either. Measured 2026-12-29, a check with
+    nothing to fetch is one `ops/list` of ~0.5 KB, ~60 ms of main thread on a dev build,
+    and no write on the server beyond a session's daily renewal.
   - A wake-up that finds a cycle **still running** starts nothing, but if that
     cycle then fails transiently it is retried at once, not 5 s later, and
     without climbing the backoff. That is the cycle a trip to the background
@@ -2545,6 +2558,30 @@ its NetInfo wake-up; the gate's line is each app's `initial-sync-gate.tsx`.
 expo's typed network errors are pinned by `expo-react/src/sync/r2.spec.ts`; the
 server's two retries by bracemark-api's `r2/user-files.spec.ts` and
 `do/user-data.spec.ts`.
+
+### what a person sees of a sync
+
+Two things on the links pages, both added 2026-12-29 because people closed a tab, or put a
+phone away, on work that hadn't gone anywhere.
+
+**The ring** round the ⋯ button (`sync-ring.tsx` in both apps; `useSyncIndicator` in
+`@stxapps/react` decides when) fills as a cycle moves things and ends in a check. It waits
+0.4 s once something is moving and 1.5 s while a cycle is only asking, so an edit's own quick
+push and the poll above draw nothing. Failures, a full account and a paused sync keep the
+dot. There is no setting to hide it: it is gone when nothing is moving, and a hidden one is
+the silence it exists to end. It can only speak for its own device — the phone has no way to
+know the web still holds an unsent change — which is why it is not the fix by itself.
+
+**The close guard** (bracemark-web's `components/close-guard.tsx`) makes the browser ask
+before the tab closes on an unsent edit, while a cycle is running or will be retried. ⚠ It
+counts a person's edits only (`hasUnsentEdits`): the titles and images a preview drain queues
+are ops too, and asking about those would teach people to click through it. The listener is
+attached only while it applies, since a standing `beforeunload` keeps a page out of Firefox's
+back/forward cache.
+
+Still open: a phone has no background push. A share or edit whose upload is cut off when the
+app leaves the screen waits for the app to open again
+([share-sheet.md](./share-sheet.md), _the write edge it lands on_).
 
 ### measuring a sync
 

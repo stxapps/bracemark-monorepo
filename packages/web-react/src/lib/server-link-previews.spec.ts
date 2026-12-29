@@ -161,6 +161,19 @@ describe('runServerTitleImageBatch', () => {
     expect((await readExtraction('l_1'))?.title).toBeUndefined();
   });
 
+  // The server answered, but with a sign-in form or an empty shell in the page's place.
+  it('writes no title for a wall, and keeps the one the link had', async () => {
+    await writeExtraction(USER, 'l_1', { fields: { title: 'As shared' } });
+    const extractor = client({
+      extract: jest.fn(async (url: string) => ok(url, { titleImageReason: 'site-name-only' })),
+    });
+
+    await runServerTitleImageBatch(USER, [linkItem('l_1', 'https://x.com/jack')], extractor);
+
+    expect((await readExtraction('l_1'))?.title).toBe('As shared');
+    expect(await facetOf('l_1')).toMatchObject({ status: 'permanent', reason: 'site-name-only' });
+  });
+
   // THE THROW SIDE. A transport failure tells us nothing about any link, so it propagates
   // and the drain retries on the next wake — with NOTHING written, so no link's backoff
   // was burned by an outage.

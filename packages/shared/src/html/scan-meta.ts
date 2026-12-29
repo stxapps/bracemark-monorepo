@@ -443,6 +443,21 @@ function collectedOf(scanned: Scanned): CollectedMeta {
         case 'og:title':
           collected.ogTitle ??= content;
           break;
+        case 'twitter:title':
+          collected.twitterTitle ??= content;
+          break;
+        case 'title':
+          collected.metaTitle ??= content;
+          break;
+        case 'og:site_name':
+          collected.siteName ??= content;
+          break;
+        case 'application-name':
+          collected.applicationName ??= content;
+          break;
+        case 'author':
+          collected.author ??= content;
+          break;
         case 'og:image':
           collected.ogImage ??= content;
           break;

@@ -293,12 +293,14 @@ export default function Page() {
               discovers a page. One extraction attempt for one saved link makes one document request
               to you, plus one for a preview image if your document names one. A transient failure
               can be retried later. The person’s browser can’t read that image cross-origin any more
-              than it could read your page — that’s why we need the second request. Keeping the
-              article’s text is a separate ask the person makes for one link at a time: the service
-              reads your robots.txt first, then the document, so it is usually a second request for
-              a page you have already answered for. If they keep the article’s images with its text,
-              each image is one more request to wherever your document says it is — our web app asks
-              for twelve at most, a few at a time.
+              than it could read your page — that’s why we need the second request. If your site
+              describes its pages at a public address of its own, we may ask that address instead of
+              the page; a short link that redirects to such a page costs you one request more.
+              Keeping the article’s text is a separate ask the person makes for one link at a time:
+              the service reads your robots.txt first, then the document, so it is usually a second
+              request for a page you have already answered for. If they keep the article’s images
+              with its text, each image is one more request to wherever your document says it is —
+              our web app asks for twelve at most, a few at a time.
             </p>
             <p>
               There is a backlog, though, and it is theirs rather than ours. Links saved before

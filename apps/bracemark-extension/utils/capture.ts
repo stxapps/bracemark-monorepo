@@ -24,6 +24,7 @@
 import {
   type CollectedMeta,
   isReaderHref,
+  type PageWallReason,
   READER_IMAGE_MAX_SOURCE_BYTES,
   type ReaderDoc,
   readerDocSchema,
@@ -73,7 +74,7 @@ export const PAGE_META_SCRIPT = '/page-meta.js';
 // a canvas the injected func doesn't have.
 export async function captureTitleImage(
   tabId: number,
-): Promise<{ title?: string; image?: Uint8Array }> {
+): Promise<{ title?: string; image?: Uint8Array; wall?: PageWallReason }> {
   // The collector is a bundled FILE (entrypoints/page-meta.ts → web-react
   // `lib/page-meta.ts`), not an inline func, so expo's capture screen runs the very same
   // one inside its WebView: one live-DOM collector, not two kept in step by hand.
@@ -107,7 +108,8 @@ export async function captureTitleImage(
   // `selectTitleImage` also resolves the winner against `base` and drops it unless it's
   // http(s) — so the URL handed to the in-page fetch below can never be a `data:` or
   // `javascript:` href (and a page's `data:` og:image is skipped by every tier alike).
-  const { title, imageUrl } = selectTitleImage(page.collected, base);
+  const { title, imageUrl, wall } = selectTitleImage(page.collected, base);
+  if (wall) return { wall };
   if (!imageUrl) return { title };
 
   const [download] = await browser.scripting.executeScript({

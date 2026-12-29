@@ -17,6 +17,8 @@ import {
   ApiTimeoutError,
   INITIAL_SYNC_RETRY_DELAYS_MS,
   SYNC_ERROR,
+  SYNC_POLL_IDLE_MS,
+  SYNC_POLL_MS,
   SYNC_RETRY_DELAYS_MS,
   SYNC_RETRY_JITTER,
   SYNC_STALE_AFTER_MS,
@@ -421,7 +423,7 @@ describe('retrying a failed cycle', () => {
     await waitFor(() => expect(result.current.bgSyncStatus).toBe('idle'));
   });
 
-  it('syncs on coming back once the last cycle is over 10 min old, and not before', async () => {
+  it('syncs on coming back once the last cycle is old enough, and not before', async () => {
     await readySync();
     jest.useFakeTimers();
     await act(async () => {
@@ -434,6 +436,65 @@ describe('retrying a failed cycle', () => {
       backToApp();
     });
     expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
+  });
+
+  // Another window in front leaves the tab `visible`, so only `focus` says it's back.
+  it('syncs when the window is focused again', async () => {
+    await readySync();
+    jest.useFakeTimers();
+    await act(() => jest.advanceTimersByTimeAsync(SYNC_STALE_AFTER_MS));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls while the tab is visible, and not while it is hidden', async () => {
+    jest.useFakeTimers(); // before the mount, which starts the poll's timer
+    await readySync();
+    const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_MS * 2));
+    expect(mockRunIncrementalSync).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue('visible');
+    await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_MS / 2));
+    expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
+  });
+
+  // A tab left visible in an empty room.
+  it.each(['pointerdown', 'keydown', 'wheel'])(
+    'stops polling once nobody has touched the tab, and syncs at once on a %s',
+    async (type) => {
+      jest.useFakeTimers();
+      await readySync();
+      await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_IDLE_MS));
+      expect(mockRunIncrementalSync).toHaveBeenCalled(); // it did poll until then
+      mockRunIncrementalSync.mockClear();
+      await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_MS * 10));
+      expect(mockRunIncrementalSync).not.toHaveBeenCalled();
+
+      await act(async () => {
+        window.dispatchEvent(new Event(type));
+      });
+      expect(mockRunIncrementalSync).toHaveBeenCalledTimes(1);
+      // And polling is back.
+      await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_MS * 1.5));
+      expect(mockRunIncrementalSync).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('keeps polling for someone who is using the tab, without a sync per click', async () => {
+    jest.useFakeTimers();
+    await readySync();
+    await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_IDLE_MS - 1_000));
+    mockRunIncrementalSync.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
+    expect(mockRunIncrementalSync).not.toHaveBeenCalled();
+    await act(() => jest.advanceTimersByTimeAsync(SYNC_POLL_MS * 2));
+    expect(mockRunIncrementalSync).toHaveBeenCalled();
   });
 
   it('leaves no retry behind once the provider is gone', async () => {

@@ -1,6 +1,7 @@
 import type { ImportedLink } from '../import/bundle';
 import type { Extraction, Link, Tag } from '../sync/entities';
 import type { ListItem } from '../sync/items';
+import { resolvedLinkTitle } from '../sync/link-view';
 import { LIST_NO_CHILDREN_IDS, MY_LIST_ID, TRASH_ID } from '../sync/system-lists';
 import { buildTree, TREE_MAX_DEPTH, type TreeNode } from '../sync/tree';
 import { hostFromText } from '../url/url';
@@ -191,7 +192,7 @@ export function bundleFromLibrary(
 
     const row: ExportLinkRow = {
       url: link.url,
-      title: link.customTitle ?? extraction?.title ?? hostFromText(link.url),
+      title: resolvedLinkTitle(link, extraction) ?? hostFromText(link.url),
       tagNames: link.tagIds
         .map((id) => tagNameById.get(id))
         .filter((name): name is string => name !== undefined),

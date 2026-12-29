@@ -33,6 +33,7 @@ export type { TitleImage };
 export async function extractTitleImage(
   html: Uint8Array<ArrayBuffer>,
   finalUrl: URL,
+  requestedUrl: URL = finalUrl,
 ): Promise<TitleImage> {
   const collected: CollectedMeta = {};
 
@@ -51,6 +52,21 @@ export async function extractTitleImage(
     switch (key.toLowerCase()) {
       case 'og:title':
         collected.ogTitle ??= value;
+        break;
+      case 'twitter:title':
+        collected.twitterTitle ??= value;
+        break;
+      case 'title':
+        collected.metaTitle ??= value;
+        break;
+      case 'og:site_name':
+        collected.siteName ??= value;
+        break;
+      case 'application-name':
+        collected.applicationName ??= value;
+        break;
+      case 'author':
+        collected.author ??= value;
         break;
       case 'og:image':
         collected.ogImage ??= value;
@@ -101,5 +117,5 @@ export async function extractTitleImage(
   await transformed.arrayBuffer();
   collected.docTitle = decodeHtmlEntities(titleBuffer);
 
-  return selectTitleImage(collected, finalUrl);
+  return selectTitleImage(collected, finalUrl, requestedUrl);
 }

@@ -198,6 +198,13 @@ describe('captureTitleImage — which image wins', () => {
     await expect(captureTitleImage(1)).resolves.toEqual({ title: 'A page', image: PNG });
   });
 
+  it('reports a bot check, with neither its title nor its image', async () => {
+    setPage('<meta property="og:image" content="http://localhost/og.png">', 'Just a moment...');
+    serveImage('http://localhost/og.png', PNG);
+
+    await expect(captureTitleImage(1)).resolves.toEqual({ wall: 'bot-check' });
+  });
+
   it('prefers og:image over twitter:image when both are declared', async () => {
     setPage(
       '<meta name="twitter:image" content="http://localhost/twitter.png">' +

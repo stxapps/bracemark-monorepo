@@ -1,4 +1,10 @@
-import { cleanTitle } from '../sync/extraction';
+import { selectTitle } from './page-title';
+import {
+  PAGE_WALL_REASONS,
+  type PageWallReason,
+  redirectedToSignIn,
+  wallOfTitle,
+} from './page-wall';
 
 // WHICH tag a page's title / preview image / favicon comes from — the selection rules,
 // separated from the PARSING that collects the candidates. Every extracting client
@@ -14,7 +20,8 @@ import { cleanTitle } from '../sync/extraction';
 // deliberately pure and DOM-free: it takes what a parser collected, never markup.
 //
 // Preference order, matching what real pages mean:
-//   title   → og:title, else <title>
+//   title   → og:title, twitter:title, <meta name=title>, <title> — the first that says
+//             more than the site's name, without that name (page-title.ts)
 //   image   → og:image(:url|:secure_url), else twitter:image, else <link rel=image_src>
 //   favicon → the smallest declared icon at least ICON_MIN_PX across, else the first
 //             declared icon, else the apple-touch fallback (see selectFaviconUrl)
@@ -40,7 +47,13 @@ export interface CollectedIcon {
 // collect them all, in document order.
 export interface CollectedMeta {
   ogTitle?: string;
+  twitterTitle?: string;
+  metaTitle?: string; // <meta name=title>
   docTitle?: string;
+  // Who the page belongs to — read to take the site's name OFF a title, never shown.
+  siteName?: string; // og:site_name
+  applicationName?: string; // <meta name=application-name>
+  author?: string; // <meta name=author>
   ogImage?: string;
   ogImageUrl?: string;
   ogImageSecure?: string;
@@ -52,6 +65,9 @@ export interface CollectedMeta {
 export interface TitleImage {
   title?: string;
   imageUrl?: string;
+  // Set when the page isn't the one the link names (page-wall.ts) — a sign-in form, a bot
+  // check, an empty shell. Then there is no title or image: both would be the wall's.
+  wall?: PageWallReason;
 }
 
 // Resolve a (possibly relative) URL against the page URL and keep it only if it's
@@ -71,11 +87,20 @@ export function resolveHttpUrl(raw: string | undefined, base: URL): string | und
   return abs.toString();
 }
 
-// The `titleImage` facet's two values. Select first, clean once: `cleanTitle` caps to
-// LINK_TITLE_MAX and drops blanks, so the result always satisfies
+// The `titleImage` facet's two values. `selectTitle` answers with a `cleanTitle`d string
+// (capped to LINK_TITLE_MAX, blanks dropped), so the result always satisfies
 // `extractionSchema.title` no matter which client produced it.
-export function selectTitleImage(collected: CollectedMeta, base: URL): TitleImage {
-  const title = cleanTitle(collected.ogTitle ?? collected.docTitle);
+//
+// `base` is the FINAL address. `requested`, from a client that fetched the page itself, is
+// the one it asked for: landing on a sign-in page is seen only by comparing the two.
+export function selectTitleImage(
+  collected: CollectedMeta,
+  base: URL,
+  requested: URL = base,
+): TitleImage {
+  if (redirectedToSignIn(requested, base)) return { wall: PAGE_WALL_REASONS.signIn };
+
+  const title = selectTitle(collected, base);
   const rawImage =
     collected.ogImage ??
     collected.ogImageUrl ??
@@ -83,7 +108,10 @@ export function selectTitleImage(collected: CollectedMeta, base: URL): TitleImag
     collected.twitterImage ??
     collected.imageSrc;
 
-  return { title, imageUrl: resolveHttpUrl(rawImage, base) };
+  const imageUrl = resolveHttpUrl(rawImage, base);
+
+  const wall = title === undefined ? undefined : wallOfTitle(title, base, imageUrl !== undefined);
+  return wall === undefined ? { title, imageUrl } : { wall };
 }
 
 // The smallest icon we'd rather have: below this an icon is a 16px favicon that looks

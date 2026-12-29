@@ -20,7 +20,7 @@ import {
   useReaderImages,
 } from '@stxapps/expo-react';
 import { LOCK_COPY, useSlow } from '@stxapps/react';
-import { hostFromText, readerPublishedAt, waybackUrl } from '@stxapps/shared';
+import { hostFromText, readerPublishedAt, resolvedLinkTitle, waybackUrl } from '@stxapps/shared';
 
 import { LockPane } from '../../components/lock-pane';
 import {
@@ -358,7 +358,7 @@ export function ReaderScreen({ linkId }: { linkId: string }) {
   const settled = link !== undefined && extraction !== undefined && lockStatus === 'ready';
   const locked = settled && link !== null && isListLocked(link.listId);
   const host = link ? hostFromText(link.url) : '';
-  const title = link ? (link.customTitle ?? extraction?.title ?? host) : '';
+  const title = link ? (resolvedLinkTitle(link, extraction) ?? host) : '';
   const waybackHref = link && !locked ? waybackUrl(link.url, link.createdAt) : undefined;
   const readModeId = locked ? undefined : (extraction?.readModeId ?? undefined);
   const readModeImagesId = locked ? undefined : (extraction?.readModeImagesId ?? undefined);

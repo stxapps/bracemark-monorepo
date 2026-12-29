@@ -9,7 +9,11 @@ import {
   type ExtractResponse,
   type ExtractResult,
   hostFromUrl,
+  MAX_OEMBED_BYTES,
+  type OEmbedRequest,
+  oembedRequestFor,
   READ_MODE_REASONS,
+  titleFromOEmbed,
 } from '@stxapps/shared';
 
 import type { AppEnv } from '../lib/env';
@@ -95,13 +99,46 @@ const robotsReason = (verdict: Exclude<RobotsVerdict, 'allowed'>) =>
     ? READ_MODE_REASONS.robotsDisallowed
     : READ_MODE_REASONS.robotsUnavailable;
 
+// A post's title from its site's own embed endpoint, in place of a page the site won't show
+// (shared extract/oembed.ts). Through safeFetch like every other fetch, and a refusal is
+// thrown like one: the endpoint's 404 for a deleted post is the link's 404.
+async function extractPost(requestedUrl: string, post: OEmbedRequest): Promise<ExtractResult> {
+  const { response } = await safeFetch(post.endpoint, 'application/json');
+  const body = new TextDecoder().decode(await readCappedBytes(response, MAX_OEMBED_BYTES));
+  const title = titleFromOEmbed(post.provider, body);
+  if (title === undefined) throw new SafeFetchError('unsupported_type');
+  return { url: requestedUrl, ok: true, title };
+}
+
+// One URL's typed failure. Relays the upstream status when there is one (`bad_status`) —
+// it's what lets the client settle a 404 `permanent` and a 503 `failed` instead of
+// retrying both.
+function failureOf(requestedUrl: string, err: unknown): ExtractResult {
+  if (err instanceof SafeFetchError) {
+    return {
+      url: requestedUrl,
+      ok: false,
+      error: err.code,
+      ...(err.status !== undefined ? { status: err.status } : {}),
+    };
+  }
+  // Unexpected — record a generic transient failure, never leak internals/the URL.
+  console.error('extractOne failed:', err instanceof Error ? err.name : 'unknown');
+  return { url: requestedUrl, ok: false, error: 'fetch_failed' };
+}
+
 // Extract one URL, never throwing — every failure becomes a typed result entry so
 // one bad URL can't sink the batch. `requestedUrl` is echoed back verbatim so the
 // client correlates results without relying on array order.
 async function extractOne(requestedUrl: string, plan: ExtractPlan): Promise<ExtractResult> {
   const wantTitle = plan.facets.has('titleImage');
   const wantRead = plan.facets.has('readMode');
+  // Read mode needs the page itself, so a request for both takes both from the page.
+  const postAt = (url: URL) => (wantTitle && !wantRead ? oembedRequestFor(url) : undefined);
   try {
+    const asked = postAt(new URL(requestedUrl));
+    if (asked) return await extractPost(requestedUrl, asked);
+
     // Read mode reads robots.txt for the address asked — awaited first when read mode is
     // ALL that was asked (a disallowed page is then never fetched), else started beside
     // the page fetch. The URL parse can't fail for a request that passed the contract.
@@ -117,6 +154,11 @@ async function extractOne(requestedUrl: string, plan: ExtractPlan): Promise<Extr
     }
 
     const { response, finalUrl } = await safeFetch(requestedUrl, 'text/html,application/xhtml+xml');
+    const landed = postAt(finalUrl);
+    if (landed) {
+      await response.body?.cancel().catch(() => undefined);
+      return await extractPost(requestedUrl, landed);
+    }
     const contentType = contentTypeOf(response);
 
     const result: ExtractResult = { url: requestedUrl, ok: true };
@@ -133,11 +175,21 @@ async function extractOne(requestedUrl: string, plan: ExtractPlan): Promise<Extr
     } else {
       const html = await readCappedBytes(response, MAX_HTML_BYTES);
       if (wantTitle) {
-        const { title, imageUrl } = await extractTitleImage(html, finalUrl);
-        // Always provide at least the host as a provisional title (better than a bare
-        // URL meanwhile); og:title supersedes it when present.
-        result.title = title ?? hostFromUrl(finalUrl);
-        if (imageUrl) result.imageUrl = imageUrl;
+        const { title, imageUrl, wall } = await extractTitleImage(
+          html,
+          finalUrl,
+          new URL(requestedUrl),
+        );
+        if (wall) {
+          // Not the page: no title at all, not even the host's, so the client keeps
+          // whatever it had and shows the address.
+          result.titleImageReason = wall;
+        } else {
+          // Always provide at least the host as a provisional title (better than a bare
+          // URL meanwhile); og:title supersedes it when present.
+          result.title = title ?? hostFromUrl(finalUrl);
+          if (imageUrl) result.imageUrl = imageUrl;
+        }
       }
       if (wantRead) {
         // The verdict that counts is the FINAL page's: a redirect can land on another
@@ -172,19 +224,16 @@ async function extractOne(requestedUrl: string, plan: ExtractPlan): Promise<Extr
     }
     return result;
   } catch (err) {
-    if (err instanceof SafeFetchError) {
-      // Relay the upstream status when there is one (`bad_status`) — it's what lets the
-      // client settle a 404 `permanent` and a 503 `failed` instead of retrying both.
-      return {
-        url: requestedUrl,
-        ok: false,
-        error: err.code,
-        ...(err.status !== undefined ? { status: err.status } : {}),
-      };
-    }
-    // Unexpected — record a generic transient failure, never leak internals/the URL.
-    console.error('extractOne failed:', err instanceof Error ? err.name : 'unknown');
-    return { url: requestedUrl, ok: false, error: 'fetch_failed' };
+    // A short link whose post page was REFUSED rather than walled: its address is still a
+    // post's, so its site is asked the way it answers.
+    const refused =
+      err instanceof SafeFetchError && err.finalUrl?.toString() !== new URL(requestedUrl).toString()
+        ? err.finalUrl && postAt(err.finalUrl)
+        : undefined;
+    if (!refused) return failureOf(requestedUrl, err);
+    return extractPost(requestedUrl, refused).catch((inner: unknown) =>
+      failureOf(requestedUrl, inner),
+    );
   }
 }
 

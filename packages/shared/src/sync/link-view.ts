@@ -8,6 +8,7 @@
 // the copies used to be kept equal only by comments.
 
 import type { Extraction } from './entities';
+import { extractedTitle } from './extraction';
 import type { LinkItem } from './items';
 import type { LinkQuery } from './link-query';
 
@@ -66,16 +67,17 @@ export const LINK_VIEW_FIELDS = {
   screenshotId: true,
 } satisfies Record<keyof LinkViewFields, true>;
 
-// The title a link SHOWS: the user's override, else the extracted one. One rule
+// The title a link SHOWS: the user's override, else the extracted one — unless that is a
+// sign-in or bot page's (`extractedTitle`), which counts as none. One rule
 // for the row (`toLinkView`) and for what a title or basic search matches against
 // (link-match.ts), so a search always runs over the title on screen. `undefined`
 // when there is neither — the view falls back to the URL host, a search to an
 // empty haystack.
 export function resolvedLinkTitle(
-  link: LinkItem,
-  extraction: Extraction | undefined,
+  link: Pick<LinkItem, 'url' | 'customTitle'>,
+  extraction: Pick<Extraction, 'title' | 'imageId'> | null | undefined,
 ): string | undefined {
-  return link.customTitle ?? extraction?.title;
+  return link.customTitle ?? extractedTitle(link.url, extraction);
 }
 
 // Resolve one link + its (optional) extraction into the display row the UI

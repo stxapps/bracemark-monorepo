@@ -196,6 +196,11 @@ native intact: `role="progressbar"` and all four `aria-value*` are on RN's
 supported list (see the note at the top), so `aria-valuetext` really does reach
 VoiceOver and TalkBack rather than type-checking and doing nothing.
 
+The ring round the links page's ⋯ button (`sync-ring.tsx`, both apps) is the one sync
+drawing that is **not** a progressbar: it is `aria-hidden` and doesn't rename the button. It
+comes and goes with ordinary work, so a name that changed with it would be read out all day.
+The menu under it says "Syncing…", and Settings → Data has the count.
+
 The visible counter line beside it — the count and the percent — is
 `aria-hidden`, because the progressbar already announces that exact string as
 its value and a screen reader would

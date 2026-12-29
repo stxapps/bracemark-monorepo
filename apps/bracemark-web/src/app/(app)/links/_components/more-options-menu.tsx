@@ -10,8 +10,9 @@ import { useRef } from 'react';
 // The Sync item adapts to the sync phase, and a failed cycle also surfaces as a
 // dot on the trigger — the topbar is the links page's only always-visible sync
 // error surface (the full status card lives in Settings → Data). Only STANDING
-// states get the dot: a spinner there would flicker on every edit's sub-second
-// cycle.
+// states get the dot. A sync that is moving something gets a RING round the button
+// instead (sync-ring.tsx), once it has run long enough not to flicker on every
+// edit's sub-second cycle.
 //
 // 'capacity-blocked' is the one phase the Sync ITEM doesn't absorb. Its two
 // variants re-label the same action by what pressing it will do (Syncing… = in
@@ -41,6 +42,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { useSyncIndicator } from '@stxapps/react';
 import { getSyncPhase } from '@stxapps/shared';
 import { useEntitlements, useLocks, useSettings, useSync } from '@stxapps/web-react';
 import { Button } from '@stxapps/web-ui/components/ui/button';
@@ -57,6 +59,7 @@ import { SUPPORT_URL } from '../../../../lib/site';
 import { DEFAULT_SECTION_ID } from '../../settings/sections';
 import { useLinksViewState } from '../_contexts/view-state-provider';
 import { resolveLayout } from '../_layouts/resolve-layout';
+import { SyncRing } from './sync-ring';
 
 import { LAYOUT_ICONS } from '@/components/layout-options-controls';
 
@@ -95,10 +98,11 @@ interface MoreOptionsMenuProps {
 export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuProps = {}) {
   const openingViewOptions = useRef(false);
   const ViewOptionsIcon = useViewOptionsIcon();
-  const { storeStatus, bgSyncStatus, syncNow } = useSync();
+  const { storeStatus, bgSyncStatus, syncProgress, syncNow } = useSync();
   const { appLock, lockApp } = useLocks();
   const { requestSignOut, signingOut } = useSignOutFlow();
   const phase = getSyncPhase(storeStatus, bgSyncStatus);
+  const indicator = useSyncIndicator(phase, syncProgress);
   // Rendered inside InitialSyncGate, so storeStatus is never 'error' here —
   // 'initial-error' and its retryInitialSync belong to the gate's own screen.
   const syncError = phase === 'cycle-error';
@@ -137,6 +141,7 @@ export function MoreOptionsMenu({ onBulkEdit, onViewOptions }: MoreOptionsMenuPr
               bulk-edit toolbar's own overflow trigger is bumped to match, since
               that bar swaps into the slot below this one. */}
           <MoreHorizontal className="size-5" />
+          <SyncRing indicator={indicator} />
           {(syncError || blocked || paused || moving) && (
             /* The topbar's dot ladder, ranked by what the mark asks of the user
                rather than by how bad the state sounds: `bg-destructive` (the

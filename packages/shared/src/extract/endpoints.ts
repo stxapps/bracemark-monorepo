@@ -141,13 +141,19 @@ export type ExtractError = z.infer<typeof extractErrorSchema>;
 export const extractResultSchema = z.object({
   url: z.string(),
   ok: z.boolean(),
-  // og:title (preferred) or <title>, capped like the entity's `title`
+  // The page's own title (extract/page-title.ts), or a post's from its site's embed
+  // endpoint (extract/oembed.ts), capped like the entity's `title`
   // (LINK_TITLE_MAX). On graceful degradation (non-HTML target) this is the bare
   // host, mirroring the client's `host(url)` fallback — never garbage.
   title: z.string().max(LINK_TITLE_MAX).optional(),
   // og:image / lead-image, resolved to an absolute URL against the final (post-
   // redirect) page URL. Absent when none was found.
   imageUrl: httpUrlSchema.optional(),
+  // Why an `ok` result that was asked for `titleImage` has neither title nor image: the page
+  // that answered was a wall (PAGE_WALL_REASONS, extract/page-wall.ts). A free string, for
+  // READ_MODE_REASONS' reason, and optional, so a client from before it reads the result as
+  // a page that had no title — which shows the link's address, the right thing.
+  titleImageReason: z.string().optional(),
   // The og:image bytes, base64-encoded — present ONLY on an opt-in single-URL
   // `inlineImage` request whose image fetch succeeded (under the SSRF guard + a
   // dedicated inline byte cap); absent otherwise, in which case the client uses

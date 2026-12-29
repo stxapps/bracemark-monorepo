@@ -635,7 +635,8 @@ two halves split cleanly by writer _and_ by file:
 - **the user owns `links.customTitle` / `links.customImageId`** — written only by the
   explicit "edit title/image" action, in `links/`.
 
-The UI renders **`customTitle ?? extraction.title ?? host(url)`** and
+The UI renders **`customTitle ?? extraction.title ?? host(url)`** (a sign-in or bot page's
+title counting as none — _a page that is a wall_) and
 **`customImageId ?? extraction.imageId`**, so a manual edit always wins. Three
 properties fall out for free:
 
@@ -921,6 +922,67 @@ catches a new field left off it, not a ref kept somewhere else.
 `linkSchema` keeps only the **user-authored** fields, including the manual overrides
 `customTitle?` / `customImageId?` (see _manual overrides_); it carries **none** of
 the extracted display fields — that's the writer-split (see _the data model_).
+
+#### the title a page gives
+
+`selectTitle` (`@stxapps/shared` `extract/page-title.ts`, a port of Defuddle's rules, MIT)
+picks among `og:title`, `twitter:title`, `<meta name=title>` and `<title>`: the first that
+says more than whose site it is, with the site's name taken off. A name is cut **only when
+something says it is the site's** — `og:site_name`, `application-name`, or the host. Defuddle
+also cuts any short last segment; that rule was left behind, because it turns "Intro to AI |
+Part 2" into "Intro to AI". Nor is a name cut before a dash unless it is the host's own
+("GitHub - owner/repo" loses it, "BBC News - Breaking news…" keeps it), and a front page
+keeps its title whole. Read against 68 public pages on 2026-12-29: every cut was a site's
+name or a breadcrumb. An existing title changes only when its link is fetched again.
+
+⚠ **Head tags only.** No `<h1>` and no JSON-LD: the phone's scanner stops at `</head>`, so a
+client that read them would title the same page differently. A new field goes into every
+collector at once — `html.ts`, `scan-meta.ts`, `page-meta.ts` — and into the two lists that
+name the fields, `HEAD_FIELDS` (`page-meta.ts`) and `META_FIELDS` (the capture screen's
+`use-page-capture.ts`), which drop what they don't name without a word. Then regenerate the
+capture scripts (`tools/scripts/generate-reader-capture.ts`).
+
+#### a page that is a wall
+
+⚠ **A `200` is not the page.** X answers a fetcher's request for any post with an empty page
+titled "X"; Reddit answers with "Reddit", or a redirect to its sign-in form. Each was stored
+as a success, over whatever title the share sheet had given, and never fetched again, so
+every link to either site read the same. `selectTitleImage` now answers with a `wall` and no
+title or image (`extract/page-wall.ts`) when:
+
+- the title is only the site's name, by the host, on a page that isn't the front page and
+  has no preview image of its own;
+- the fetch was redirected to a sign-in path the link didn't name;
+- the title is one of a **short** list: bot checks any site can send, and the few sites whose
+  wall the host alone doesn't give away. The rules catch a site nobody listed; the list is
+  for what they can't, and an entry is a page that was seen.
+
+A walled link takes a facet with the `reason` and **no title**, so a provisional one stays.
+Only-the-site's-name settles `permanent`; a sign-in redirect or a bot check climbs the 403
+ladder, being often about the address that asked (`verdictForWall`). The browser extension
+writes `failed`, so another client may still do better than the tab did.
+
+**Titles already stored** are judged where they are read: `extractedTitle`
+(`sync/extraction.ts`) answers undefined for a wall's, and the row shows its address. ⚠ Every
+surface that shows an extracted title goes through it or `resolvedLinkTitle`, never
+`extraction.title`. Such a link is also fetched **once** more, when a drain that is on sees it
+on screen (`isPreviewEligible`): every facet a current client writes carries `wallChecked`
+(`newTitleImageFacet`), and only a `done` without it is re-opened. The counts in Settings and
+_Generate all_ still hold it as done.
+
+#### posts that answer by oEmbed
+
+X and Reddit won't show a post to a fetcher but answer about it at their own public embed
+endpoint. So for a post's address that endpoint is asked **instead of** the page
+(`extract/oembed.ts`): X gives the author and the words, Reddit the title, neither an image.
+An address that only redirects to a post (Reddit's `/s/` share links, a shortener) is fetched
+as a page first and asked about where it lands, even when it lands on a refusal. The
+endpoint's status is the link's: a deleted post's `404` settles it.
+
+This is not the third-party service _the stance_ rules out. The endpoint belongs to the site
+the link points at, which would have had the page request; it gets the post's id and nothing
+else of the address — no share token, no tracking parameter. **That is the test for a third
+one.** A service that unfurls other people's links fails it.
 
 #### three collectors, one meaning — and only one of them decodes for free
 

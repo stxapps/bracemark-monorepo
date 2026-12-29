@@ -1,6 +1,7 @@
 import {
   keepOnSaveOf,
   newFacet,
+  newTitleImageFacet,
   normalizeUrl,
   type ReaderImageEntry,
   SCREENSHOT_JPEG_QUALITY,
@@ -86,7 +87,16 @@ export async function runExtraction(
         // `selectTitleImage`, whose last step is `cleanTitle` (LINK_TITLE_MAX, satisfying
         // `extractionSchema.title`), so every tier's title is capped identically. Only
         // resizeImage is left here: it needs a canvas the injected func has no access to.
-        const { title, image } = await captureTitleImage(tabId);
+        const { title, image, wall } = await captureTitleImage(tabId);
+        // The tab shows a sign-in form or a bot check, not the page. Left `failed`, not
+        // settled: this tier can't retry by itself, but another client can.
+        if (wall) {
+          await writeExtraction(username, linkId, {
+            facet,
+            state: newTitleImageFacet('failed', EXTRACTED_BY, wall),
+          });
+          break;
+        }
 
         // PASS 1 — the title alone, FIELDS-ONLY (the facet stays pending so pass 2 still
         // sets the terminal state). Both other tiers split the write this way so an image
@@ -175,10 +185,15 @@ export async function runExtraction(
     // it off. `newFacet` stamps the shared base fields (`extractedAt` for backoff eligibility,
     // the `attempts: 0` placeholder `writeExtraction` overrides with prior + 1 on a `failed`
     // write so repeated failures escalate) — see its doc in shared/sync/extraction.ts.
-    await writeExtraction(username, linkId, { facet, state: newFacet('failed', EXTRACTED_BY) });
+    await writeExtraction(username, linkId, { facet, state: stateOf(facet, 'failed') });
     throw err;
   }
 }
+
+const stateOf = (facet: ExtractionFacet, status: 'done' | 'failed') =>
+  facet === 'titleImage'
+    ? newTitleImageFacet(status, EXTRACTED_BY)
+    : newFacet(status, EXTRACTED_BY);
 
 function markDone(
   username: string,
@@ -186,6 +201,6 @@ function markDone(
   facet: ExtractionFacet,
   opts: { fields?: ExtractionFields } = {},
 ): Promise<void> {
-  const state = newFacet('done', EXTRACTED_BY);
+  const state = stateOf(facet, 'done');
   return writeExtraction(username, linkId, { fields: opts.fields, facet, state });
 }

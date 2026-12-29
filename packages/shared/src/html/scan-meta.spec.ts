@@ -56,6 +56,19 @@ describe('scanHtmlMeta', () => {
     });
   });
 
+  it('collects what a title’s site name is read from', () => {
+    const html = `<head><meta name="twitter:title" content="T"><meta name="title" content="M">
+      <meta property="og:site_name" content="S"><meta name="application-name" content="A">
+      <meta name="author" content="W"></head>`;
+    expect(scanHtmlMeta(html, { maxChars: BIG, through: 'head' })).toEqual({
+      twitterTitle: 'T',
+      metaTitle: 'M',
+      siteName: 'S',
+      applicationName: 'A',
+      author: 'W',
+    });
+  });
+
   it('opens a value only after `=`: a stray quote is a character', () => {
     const html = `<head><meta " property="og:title" content="Real"><meta property="og:image" content="/i.jpg"></head>`;
     expect(scanHtmlMeta(html, { maxChars: BIG, through: 'head' })).toEqual({

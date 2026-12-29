@@ -9,6 +9,7 @@ import { SignOutProvider } from '@stxapps/web-ui/contexts/sign-out-provider';
 
 import { AppLockGate } from '@/components/app-lock-gate';
 import { AuthGuard } from '@/components/auth-guard';
+import { CloseGuard } from '@/components/close-guard';
 import { InitialSyncGate } from '@/components/initial-sync-gate';
 import { SyncProviderWithSweep } from '@/components/sync-provider-with-sweep';
 import { WelcomeGate } from '@/components/welcome-gate';
@@ -36,6 +37,9 @@ import { PaywallProvider } from '@/contexts/paywall-provider';
 //                     successful cycle, inside the cycle lock — bracemark-web
 //                     only, on purpose: see that file's header for why a
 //                     selective-sync client must never inherit it.
+//   CloseGuard      — asks before the tab closes on an edit that hasn't been sent.
+//                     Draws nothing. Above the gates, so a tab showing the lock
+//                     screen still asks.
 //   DataMoveProvider — finishing a change of the encryption key on this device:
 //                     whether the library is still being copied to the new key, how
 //                     far it is, and the copy itself. Reads the sync status, so it
@@ -82,6 +86,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
       <SyncProviderWithSweep>
+        <CloseGuard />
         <DataMoveProvider>
           <SignOutProvider>
             <FileContentProvider>

@@ -35,6 +35,7 @@ import { type LinkItem, LINKS_PREFIX, MY_LIST_ID, pathFromId } from '@stxapps/sh
 import { clearCacheFiles } from '../data/cache-files';
 import { getDb } from '../data/db';
 import { readFavicon } from '../data/favicon-store';
+import { writeExtraction } from '../data/mutations';
 import { readExtraction } from '../data/queries';
 import { seedNewAccount } from '../data/sync-store';
 import { runDeviceTitleImageBatch } from './device-link-previews';
@@ -147,6 +148,68 @@ describe('runDeviceTitleImageBatch', () => {
     const extraction = await readExtraction('l_1');
     expect(extraction?.title).toBe('A real title');
     expect(extraction?.facets.titleImage?.status).toBe('done');
+  });
+
+  describe('a site that walls its pages', () => {
+    const X_POST = 'https://x.com/jack/status/20?s=46';
+    const X_ANSWER =
+      'https://publish.x.com/oembed?omit_script=1&dnt=1&url=https%3A%2F%2Fx.com%2Fi%2Fstatus%2F20';
+    const REDDIT_ANSWER =
+      'https://www.reddit.com/oembed?url=https%3A%2F%2Fwww.reddit.com%2Fr%2Fall%2Fcomments%2Fz1c9z%2F';
+    const run = (id: string, url: string) =>
+      runDeviceTitleImageBatch(USER, [linkItem(id, url)], TIER, { optedIn: false });
+
+    it('asks a post’s site about it, and never fetches the page', async () => {
+      routes({
+        [X_ANSWER]: () =>
+          Response.json({ author_name: 'jack', html: '<p>just setting up my twttr</p>' }),
+      });
+      await run('l_1', X_POST);
+
+      expect((await readExtraction('l_1'))?.title).toBe('jack on X: "just setting up my twttr"');
+      expect((await facetOf('l_1'))?.status).toBe('done');
+      expect(requestedUrls()).toEqual([X_ANSWER]);
+    });
+
+    it('settles a deleted post on the endpoint’s own 404', async () => {
+      routes({ [X_ANSWER]: () => new Response('', { status: 404 }) });
+      await run('l_1', X_POST);
+      expect((await facetOf('l_1'))?.status).toBe('permanent');
+    });
+
+    // Reddit's share link names no post; where it lands does — even refused.
+    it.each([200, 403])('follows a share link to its post (landing on a %i)', async (status) => {
+      const share = 'https://www.reddit.com/r/IAmA/s/AbCdEf1234';
+      routes({
+        [share]: () => {
+          const res = new Response('<title>Reddit</title>', {
+            status,
+            headers: { 'content-type': 'text/html' },
+          });
+          Object.defineProperty(res, 'url', {
+            value: 'https://www.reddit.com/r/IAmA/comments/z1c9z/x/?share_id=abc',
+          });
+          return res;
+        },
+        [REDDIT_ANSWER]: () => Response.json({ title: 'I am Barack Obama' }),
+      });
+      await run('l_1', share);
+      expect((await readExtraction('l_1'))?.title).toBe('I am Barack Obama');
+    });
+
+    // What every X and Reddit link used to become.
+    it('writes no title from the wall, and keeps the one the share sheet gave', async () => {
+      const address = 'https://www.reddit.com/r/programming/';
+      routes({ [address]: () => html('<title>Reddit</title>') });
+      await writeExtraction(USER, 'l_1', { fields: { title: 'r/programming, shared' } });
+      await run('l_1', address);
+
+      expect((await readExtraction('l_1'))?.title).toBe('r/programming, shared');
+      expect(await facetOf('l_1')).toMatchObject({
+        status: 'permanent',
+        reason: 'site-name-only',
+      });
+    });
   });
 
   // The tier is what lets a later, better sighting UPGRADE this one — a background sweep
@@ -330,7 +393,7 @@ describe('runDeviceTitleImageBatch', () => {
     // those hosts — recorded, so the drain makes progress instead of re-picking them on
     // every scan forever.
     it('records the unreachable links as failed once any link got a response', async () => {
-      routes({ 'https://b.example/y': () => html('<title>B</title>') });
+      routes({ 'https://b.example/y': () => html('<title>Another page</title>') });
 
       await expect(
         runDeviceTitleImageBatch(

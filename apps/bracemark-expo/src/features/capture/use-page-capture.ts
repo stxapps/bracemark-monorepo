@@ -56,6 +56,11 @@ const MAX_IMAGE_BASE64_CHARS = Math.ceil((READER_IMAGE_MAX_SOURCE_BYTES * 4) / 3
 
 const META_FIELDS = [
   'ogTitle',
+  'twitterTitle',
+  'metaTitle',
+  'siteName',
+  'applicationName',
+  'author',
   'docTitle',
   'ogImage',
   'ogImageUrl',

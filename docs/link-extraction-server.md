@@ -40,7 +40,7 @@ browser that can't fetch for itself. It is a **separate app**, not a route in
   can't reach your private network or cloud IMDS (`169.254.169.254`), which
   neutralizes the classic server-side-fetch SSRF.
 - **Pure function, never a writer.** `bracemark-extractor` takes
-  `POST { urls, facets? } → [{ url, ok, title?, imageUrl?, readMode?, readModeImages?, readModeReason?, error? }]`
+  `POST { urls, facets? } → [{ url, ok, title?, imageUrl?, titleImageReason?, readMode?, readModeImages?, readModeReason?, error? }]`
   — a **per-URL result array** (partial success, never all-or-nothing, so each link's facet records
   its own `done` / `failed` / `permanent`) — **plaintext**, and returns it to
   the requesting client. The **client** (which holds the data key) does the E2E
@@ -208,12 +208,13 @@ consents to the same service, each off by default
 ### deferred / open
 
 - **Non-HTML & JS-rendered targets (`bracemark-extractor`).** Saved URLs aren't all
-  server-rendered HTML: PDFs, a direct image (which _is_ the preview), and
-  oEmbed-only sites (YouTube/Twitter) each need their own handling, and a JS-shell
+  server-rendered HTML: PDFs and a direct image (which _is_ the preview) each need
+  their own handling (X and Reddit posts have theirs —
+  [link-extraction.md](./link-extraction.md), _posts that answer by oEmbed_), and a JS-shell
   SPA may carry no server-side og tags at all (the extractor runs no JS — `server`
   tier is raw-HTML only). v1 should **detect `content-type` and degrade gracefully**
   (fall back to `title = host`) rather than return garbage; richer per-type handling
-  (PDF title, oEmbed, eventual Browser-Rendering JS execution) is the open scope
+  (PDF title, eventual Browser-Rendering JS execution) is the open scope
   call.
 - **Server read mode is built; the robots.txt question it opened is settled — below.**
 

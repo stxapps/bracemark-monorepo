@@ -61,6 +61,21 @@ export function collectPageMeta(page: Document): { href: string; collected: Coll
       case 'og:title':
         collected.ogTitle ??= value;
         break;
+      case 'twitter:title':
+        collected.twitterTitle ??= value;
+        break;
+      case 'title':
+        collected.metaTitle ??= value;
+        break;
+      case 'og:site_name':
+        collected.siteName ??= value;
+        break;
+      case 'application-name':
+        collected.applicationName ??= value;
+        break;
+      case 'author':
+        collected.author ??= value;
+        break;
       case 'og:image':
         collected.ogImage ??= value;
         break;
@@ -138,6 +153,11 @@ export const PAGE_REFETCH_MAX_CHARS = 3 * 1024 * 1024;
 // which the page keeps current.
 const HEAD_FIELDS = [
   'ogTitle',
+  'twitterTitle',
+  'metaTitle',
+  'siteName',
+  'applicationName',
+  'author',
   'ogImage',
   'ogImageUrl',
   'ogImageSecure',

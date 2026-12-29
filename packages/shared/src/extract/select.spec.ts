@@ -40,6 +40,22 @@ describe('selectTitleImage', () => {
     expect(selectTitleImage({}, BASE).title).toBeUndefined();
   });
 
+  // X's page for any post, as it answers a fetcher: 200, and nothing but its name.
+  it('gives a wall’s reason, and neither its title nor its image', () => {
+    const post = new URL('https://x.com/jack/status/20');
+    expect(selectTitleImage({ docTitle: 'X', ogImage: '/logo.png' }, post)).toEqual({
+      wall: 'site-name-only',
+    });
+  });
+
+  it('gives a sign-in page’s when that is where the fetch landed', () => {
+    const asked = new URL('https://example.com/doc/1');
+    const landed = new URL('https://example.com/login?next=/doc/1');
+    expect(selectTitleImage({ ogTitle: 'Welcome back' }, landed, asked)).toEqual({
+      wall: 'sign-in',
+    });
+  });
+
   // The documented image order, walked one fallback at a time. Each row carries the
   // winner as `/a.png` plus EVERY lower-priority candidate — without the full set a
   // row only proves "beats the tags that happened to be present", and swapping two

@@ -8,8 +8,9 @@ import {
   LINKS_PREFIX,
   mapLimit,
   MAX_EXTRACT_URLS,
-  newFacet,
+  newTitleImageFacet,
   verdictForExtractError,
+  verdictForWall,
 } from '@stxapps/shared';
 import { newId } from '@stxapps/web-crypto';
 
@@ -113,7 +114,18 @@ export async function runServerTitleImageBatch(
         );
         await writeAll(username, targets, {
           facet: 'titleImage',
-          state: newFacet(verdict, EXTRACTED_BY),
+          state: newTitleImageFacet(verdict, EXTRACTED_BY),
+        });
+        return;
+      }
+
+      // The page that answered wasn't the link's (a sign-in form, an empty shell). No title
+      // is written, so one the share sheet or an import gave stays.
+      if (result.titleImageReason) {
+        const verdict = await verdictForWall(result.titleImageReason, () => priorAttempts(targets));
+        await writeAll(username, targets, {
+          facet: 'titleImage',
+          state: newTitleImageFacet(verdict, EXTRACTED_BY, result.titleImageReason),
         });
         return;
       }
@@ -137,7 +149,10 @@ export async function runServerTitleImageBatch(
       // A transient image failure leaves the facet `failed` so backoff retries it (the
       // image isn't lost to a passing throttle); otherwise the facet settles `done`. The
       // writer bumps the retry counter only on a `failed` state (done resets to attempts: 0).
-      const state = newFacet(image.kind === 'transient' ? 'failed' : 'done', EXTRACTED_BY);
+      const state = newTitleImageFacet(
+        image.kind === 'transient' ? 'failed' : 'done',
+        EXTRACTED_BY,
+      );
       if (image.kind !== 'bytes') {
         await writeAll(username, targets, { facet: 'titleImage', state });
         return;
@@ -167,7 +182,7 @@ export async function runServerTitleImageBatch(
       // title from pass 1 intact.
       await writeAll(username, targets, {
         facet: 'titleImage',
-        state: newFacet('failed', EXTRACTED_BY),
+        state: newTitleImageFacet('failed', EXTRACTED_BY),
       });
     }
   });

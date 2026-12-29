@@ -10,6 +10,7 @@ export * from './hooks/use-slow';
 export * from './hooks/use-stable-id';
 export * from './hooks/use-storage-usage';
 export * from './hooks/use-subscription-status';
+export * from './hooks/use-sync-indicator';
 export * from './hooks/use-username-available';
 export * from './lib/appearance-copy';
 export * from './lib/chip-fit';

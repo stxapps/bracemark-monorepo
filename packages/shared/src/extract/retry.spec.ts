@@ -1,5 +1,11 @@
 import { backoff, EXTRACTION_BACKOFF_MAX_MS } from '../sync/extraction';
-import { isPermanent, readModeVerdictOf, verdictForExtractError, verdictForStatus } from './retry';
+import {
+  isPermanent,
+  readModeVerdictOf,
+  verdictForExtractError,
+  verdictForStatus,
+  verdictForWall,
+} from './retry';
 
 // The attempt count at which the backoff ladder tops out — the point the 403 rule gives up
 // at. Derived by WALKING `backoff` itself, not by restating its curve: a copy of the formula
@@ -24,6 +30,21 @@ describe('isPermanent', () => {
     'is transient: %s',
     (error) => {
       expect(isPermanent(error)).toBe(false);
+    },
+  );
+});
+
+describe('verdictForWall', () => {
+  it('settles a page that says only its site’s name', async () => {
+    await expect(verdictForWall('site-name-only', () => 0)).resolves.toBe('permanent');
+  });
+
+  // Often about the address asking, so another device may still get the page.
+  it.each(['sign-in', 'bot-check', 'a-newer-reason'])(
+    'puts %s on the 403 ladder',
+    async (reason) => {
+      await expect(verdictForWall(reason, () => 0)).resolves.toBe('failed');
+      await expect(verdictForWall(reason, () => 20)).resolves.toBe('permanent');
     },
   );
 });

@@ -139,6 +139,22 @@ beforeEach(() => {
   onThePage();
 });
 
+describe('a tab showing a wall in the page’s place', () => {
+  // `failed`, never `done`: this is the top tier, and a `done` would stop every other
+  // client from getting the title this one didn't.
+  it('writes no title and leaves the link for another client', async () => {
+    mockCaptureTitleImage.mockResolvedValue({ wall: 'bot-check' });
+    await run('titleImage');
+
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      facet: 'titleImage',
+      state: { status: 'failed', reason: 'bot-check' },
+    });
+    expect(writes()[0].fields).toBeUndefined();
+  });
+});
+
 describe('the guards that run before any capture', () => {
   it('refuses a link that is not in the local store', async () => {
     mockReadLinkById.mockResolvedValue(undefined);

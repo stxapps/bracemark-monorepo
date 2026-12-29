@@ -41,6 +41,7 @@ import {
   getCachedLink,
   hasTextClause,
   isFacetEligible,
+  isPreviewEligible,
   linkFieldsMatch,
   LINKS_PREFIX,
   linkSchema,
@@ -681,8 +682,9 @@ export async function readLinksPendingTitleImageForLinkPaths(
     if (skipExtractionPaths?.has(extractionPathForLink(record.path))) continue;
 
     const exRecord = exRecords[i];
-    const facet = exRecord ? decodeCachedExtraction(exRecord)?.facets.titleImage : undefined;
-    if (isFacetEligible(facet, now)) pending.push(record);
+    const extraction = exRecord ? decodeCachedExtraction(exRecord) : undefined;
+    // isPreviewEligible: also a link an older version titled from a sign-in or bot page.
+    if (isPreviewEligible(record.itemUrl ?? '', extraction, now)) pending.push(record);
   }
   return decodeLinks(pending);
 }

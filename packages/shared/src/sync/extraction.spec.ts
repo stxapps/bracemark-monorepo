@@ -2,14 +2,17 @@ import { extractionSchema, type Facet, facetSchema, LINK_TITLE_MAX, linkSchema }
 import {
   backoff,
   cleanTitle,
+  extractedTitle,
   EXTRACTION_BACKOFF_BASE_MS,
   EXTRACTION_BACKOFF_MAX_MS,
   EXTRACTION_FILE_REF_FIELDS,
   extractionFileIds,
   isFacetEligible,
+  isPreviewEligible,
   KEEP_ON_SAVE_DEFAULTS,
   keepOnSaveOf,
   newFacet,
+  newTitleImageFacet,
   replacedExtractionFileIds,
   tierOf,
 } from './extraction';
@@ -139,6 +142,38 @@ describe('isFacetEligible', () => {
     // here. Falling back to epoch 0 retries now, which is the safe direction —
     // the alternative is a facet that can never be retried at all.
     expect(isFacetEligible(facet({ extractedAt: undefined, attempts: 1 }), NOW)).toBe(true);
+  });
+});
+
+// A link an older version settled `done` with a wall's title: shown as its address, and
+// fetched once more by a version that knows better — once, whatever that fetch finds.
+describe('a wall’s title already stored', () => {
+  const POST = 'https://x.com/jack/status/20';
+  const stored = (title: string, state: ReturnType<typeof newFacet>) => ({
+    id: 'l_1',
+    title,
+    facets: { titleImage: state },
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  it('is not shown', () => {
+    const extraction = stored('X', newFacet('done', 'expo:fg'));
+    expect(extractedTitle(POST, extraction)).toBeUndefined();
+    expect(extractedTitle(POST, { ...extraction, title: 'jack on X' })).toBe('jack on X');
+    expect(extractedTitle(POST, undefined)).toBeUndefined();
+  });
+
+  it('is fetched again, and only it', () => {
+    const now = Date.now();
+    expect(isPreviewEligible(POST, stored('X', newFacet('done', 'expo:fg')), now)).toBe(true);
+    expect(isPreviewEligible(POST, stored('Real', newFacet('done', 'expo:fg')), now)).toBe(false);
+    expect(isPreviewEligible(POST, undefined, now)).toBe(true);
+  });
+
+  it.each(['done', 'permanent'] as const)('is never fetched twice (%s)', (status) => {
+    const extraction = stored('X', newTitleImageFacet(status, 'expo:fg'));
+    expect(isPreviewEligible(POST, extraction, Date.now() + EXTRACTION_BACKOFF_MAX_MS)).toBe(false);
   });
 });
 

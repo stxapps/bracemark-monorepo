@@ -22,6 +22,8 @@ import {
   isDataMoving,
   runInitialSyncWithRetries,
   type StoreStatus,
+  SYNC_POLL_IDLE_MS,
+  SYNC_POLL_MS,
   type SyncCycleProgress,
 } from '@stxapps/shared';
 
@@ -31,6 +33,10 @@ import { useUpdateRequired } from '../hooks/use-update-required';
 import { runIncrementalSync, runInitialSync, type SyncDeps } from '../sync/engine';
 import { installSyncTraceFromFlag } from '../sync/trace';
 import { useAuth } from './auth-provider';
+
+// What says a person is at the tab. `wheel`, not `scroll`: the page scrolls itself too.
+// A finger's scroll starts with a pointerdown.
+const TOUCH_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 // The timing spans `measure:sync` reads, when this browser's flag asks for them
 // (sync/trace.ts). At module scope so the recorder is in place before any cycle.
@@ -318,14 +324,33 @@ export function SyncProvider({
     // a PENDING retry at once, so a device that was offline for a 30-minute step
     // does not sit out the rest of it. Coming back to the tab does that too, and
     // also re-runs a cycle that failed for any reason, or one that settled over
-    // 10 min ago; a cycle still in flight then is retried the moment it fails
-    // instead of 5 s later. docs/local-first-sync.md, _retrying a failure_.
+    // 30 s ago; a cycle still in flight then is retried the moment it fails
+    // instead of 5 s later. `focus` is the same return for a tab that stayed
+    // visible beside another window, which fires no visibilitychange. A tab that
+    // stays visible polls, until nobody has touched it for SYNC_POLL_IDLE_MS;
+    // the first touch after that is a return like the others. docs/local-first-sync.md, _retrying a failure_.
     const wake = () => retries.wake('online');
+    let lastTouchedAt = Date.now();
+    const untouched = () => Date.now() - lastTouchedAt >= SYNC_POLL_IDLE_MS;
     const wakeIfVisible = () => {
-      if (document.visibilityState === 'visible') retries.wake('foreground');
+      if (document.visibilityState !== 'visible') return;
+      lastTouchedAt = Date.now();
+      retries.wake('foreground');
     };
+    // Every click, key and wheel tick lands here, so it only reads a clock.
+    const touched = () => {
+      if (untouched()) wakeIfVisible();
+      else lastTouchedAt = Date.now();
+    };
+    // Captured, so a handler that stops the event doesn't hide the person.
+    const touchOptions = { capture: true, passive: true };
+    for (const type of TOUCH_EVENTS) window.addEventListener(type, touched, touchOptions);
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wakeIfVisible);
+    window.addEventListener('focus', wakeIfVisible);
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible' && !untouched()) retries.wake('poll');
+    }, SYNC_POLL_MS / 4);
 
     // Returning visit → render local data now, refresh in the background. The
     // outcome lands on the INDICATOR (bgSyncStatus), never the gate: a failed
@@ -468,6 +493,9 @@ export function SyncProvider({
       retries.dispose();
       window.removeEventListener('online', wake);
       document.removeEventListener('visibilitychange', wakeIfVisible);
+      window.removeEventListener('focus', wakeIfVisible);
+      for (const type of TOUCH_EVENTS) window.removeEventListener(type, touched, touchOptions);
+      clearInterval(poll);
       if (retryWait) {
         clearTimeout(retryWait.timer);
         retryWait.resolve();

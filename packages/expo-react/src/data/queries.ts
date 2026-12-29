@@ -74,6 +74,7 @@ import {
   INSECURE_HTTP_REASON,
   isFacetEligible,
   isInsecureHttpFailure,
+  isPreviewEligible,
   linkFieldsMatch,
   LINKS_PREFIX,
   linkSchema,
@@ -770,8 +771,14 @@ export async function readLinksPendingTitleImageForLinkPaths(
     if (skipExtractionPaths?.has(extractionPathForLink(row.path))) continue;
 
     const exRow = exRows[i];
-    const facet = exRow ? decodeCachedExtraction(exRow)?.facets.titleImage : undefined;
-    if (isFacetEligibleOnPhone(facet, now)) pending.push(row);
+    const extraction = exRow ? decodeCachedExtraction(exRow) : undefined;
+    // isPreviewEligible: also a link an older version titled from a sign-in or bot page.
+    if (
+      !isInsecureHttpFailure(extraction?.facets.titleImage) &&
+      isPreviewEligible(row.itemUrl ?? '', extraction, now)
+    ) {
+      pending.push(row);
+    }
   }
   return decodeLinks(pending);
 }

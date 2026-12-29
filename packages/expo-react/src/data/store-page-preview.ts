@@ -1,7 +1,7 @@
 import type { File } from 'expo-file-system';
 
 import { newId } from '@stxapps/expo-crypto/lib/ids';
-import { newFacet } from '@stxapps/shared';
+import { newTitleImageFacet } from '@stxapps/shared';
 
 import {
   assertExtractionWritable,
@@ -53,7 +53,7 @@ export async function storePagePreview(
   await writeExtraction(username, linkId, {
     fields,
     facet: 'titleImage',
-    state: newFacet('done', 'expo:fg'),
+    state: newTitleImageFacet('done', 'expo:fg'),
   });
   return true;
 }

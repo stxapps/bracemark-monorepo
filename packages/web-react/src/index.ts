@@ -63,6 +63,7 @@ export * from './hooks/use-sign-out';
 export * from './hooks/use-tag-mutations';
 export * from './hooks/use-tags';
 export * from './hooks/use-unsaved-draft';
+export * from './hooks/use-unsent-edits';
 export * from './hooks/use-update-required';
 export * from './lib/auth-api-client';
 export { type DoorProofInput, UnconfirmedSaveError } from './lib/door-proof';

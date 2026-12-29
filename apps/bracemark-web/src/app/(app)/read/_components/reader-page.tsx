@@ -11,6 +11,7 @@ import {
   openableUrl,
   READ_MODE_REASONS,
   readerPublishedAt,
+  resolvedLinkTitle,
   waybackUrl,
 } from '@stxapps/shared';
 import {
@@ -695,7 +696,7 @@ export function ReaderPage() {
   const locked = settled && link !== null && isListLocked(link.listId);
 
   const host = link ? hostFromText(link.url) : '';
-  const title = link ? (link.customTitle ?? extraction?.title ?? host) : '';
+  const title = link ? (resolvedLinkTitle(link, extraction) ?? host) : '';
   const href = link ? openableUrl(link.url) : undefined;
   const waybackHref = link ? waybackUrl(link.url, link.createdAt) : undefined;
   const readModeId = locked ? undefined : (extraction?.readModeId ?? undefined);
