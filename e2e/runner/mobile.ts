@@ -29,6 +29,7 @@ import { type ScaleLibrary, writeScaleLibrary } from '../web/fixtures/scale-libr
 import { scrollerOf, scrollUntilRow } from '../web/fixtures/scroll';
 import { syncAndWait } from '../web/fixtures/sync';
 import { createInSettings } from '../web/fixtures/taxonomy';
+import { runJobNow, workManagerJobs } from './android-jobs';
 import { startFaultApi } from './api-fault';
 import { type ApiControl, controlApi } from './api-pause';
 import { type NativePlatform, parseNativeCli, SHARE_SHEETS_DEFAULT } from './cli';
@@ -882,6 +883,7 @@ async function main(): Promise<void> {
           }
           if (
             testCase.id.startsWith('OFFLINE-') ||
+            testCase.id === 'BACKGROUND-UPLOAD-ANDROID-001' ||
             testCase.id === 'SIGN-OUT-RESIDUE-NATIVE-001' ||
             testCase.id === 'SESSION-INVALID-NATIVE-001' ||
             testCase.id === 'SESSION-EXPIRED-NATIVE-001' ||
@@ -2106,6 +2108,34 @@ async function main(): Promise<void> {
           'mobile/flows/parts/offline-export-local.yaml',
           async (context) => {
             await assertExported(context, [env.SYNCED_URL, env.ADDED_URL]);
+            return null;
+          },
+        ];
+      }
+      if (testCase.id === 'BACKGROUND-UPLOAD-ANDROID-001') {
+        env.SYNCED_URL = offlineUrl;
+        env.ADDED_URL = unresolvableUrl(`${run.runId}-background-upload-added`);
+        cleanupActions.push(async () => setApiReachable(run.deviceId, true));
+        const jobCount = async () => (await workManagerJobs(run.deviceId)).length;
+        steps = [
+          testCase.path,
+          async () => {
+            // Nothing waits, so nothing is registered: a standing task is the bug.
+            expect(await jobCount()).toBe(0);
+            await setApiReachable(run.deviceId, false);
+            return null;
+          },
+          'mobile/flows/parts/background-upload-leave.yaml',
+          async () => {
+            await expect.poll(jobCount, { timeout: 20_000 }).toBe(1);
+            await setApiReachable(run.deviceId, true);
+            const [job] = await workManagerJobs(run.deviceId);
+            await runJobNow(run.deviceId, job);
+            // Gone, and not put back for another try: it sent everything.
+            await expect.poll(jobCount, { timeout: 90_000 }).toBe(0);
+            await readFromWeb(`${run.runId}-${testCase.id}-reader`, credentials, [
+              { url: env.ADDED_URL },
+            ]);
             return null;
           },
         ];

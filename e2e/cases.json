@@ -1815,6 +1815,16 @@
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
+    "id": "BACKGROUND-UPLOAD-ANDROID-001",
+    "title": "Android saves a link with its api route removed and is left; the job it registered sends the link to a web profile without the app being opened, and is then gone",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "destructive", "android"],
+    "fixture": "small",
+    "path": "mobile/flows/background-upload.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
     "id": "OFFLINE-API-ERROR-ANDROID-001",
     "title": "With the api answering 500 and then 404, Android stays signed in, reads, writes, survives a cold start, exports this device's copy, and drains its queue to a web profile",
     "surface": "native",
@@ -1913,6 +1923,16 @@
     "tier": "release",
     "traits": ["online", "ios", "android"],
     "fixture": "empty",
+    "path": "mobile/RELEASE.md",
+    "artifacts": ["manual-checklist"]
+  },
+  {
+    "id": "BACKGROUND-UPLOAD-RELEASE-001",
+    "title": "On real phones a release build sends what was saved before the app was left: Android from a killed process, iPhone in its extra seconds, the share extension after its sheet",
+    "surface": "native",
+    "tier": "release",
+    "traits": ["online", "ios", "android"],
+    "fixture": "small",
     "path": "mobile/RELEASE.md",
     "artifacts": ["manual-checklist"]
   },

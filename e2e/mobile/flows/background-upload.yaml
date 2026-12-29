@@ -1,0 +1,18 @@
+# Sign in to an account holding one link written on the web, then hand the device to the
+# runner, which cuts it off the api. parts/background-upload-leave.yaml saves a link that
+# can't be sent and leaves the app; the runner gives the api back, runs the job Android
+# holds for the app, and reads the link from a web profile. The app is never opened again.
+#
+#   maestro test mobile/flows/background-upload.yaml -e USERNAME=… -e PASSWORD=… \
+#     -e SYNCED_URL=https://….invalid/background-upload-synced
+appId: com.bracemark.app
+tags: [BACKGROUND-UPLOAD-ANDROID-001, full, online, destructive, android]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible: ".*${SYNCED_URL.replace('https://', '')}.*"
+    timeout: 60000
+- tapOn:
+    text: 'Dismiss'
+    optional: true

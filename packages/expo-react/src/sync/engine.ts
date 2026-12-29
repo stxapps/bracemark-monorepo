@@ -630,6 +630,12 @@ export function runIncrementalSync(
   return run;
 }
 
+// Whether a cycle is running now, so that runIncrementalSync would join it
+// (background-push.ts, which has to tell a stale one's failure from its own).
+export function isSyncRunning(username: string): boolean {
+  return inflightSyncs.has(username);
+}
+
 // One cycle, under the cycle lock from its first read to its last write — so a
 // holdSyncCycles caller is never overlapped by one.
 function incrementalSyncOnce(deps: SyncDeps, report: SyncCycleProgressFn): Promise<SyncOutcome> {

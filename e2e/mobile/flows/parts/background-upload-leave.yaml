@@ -1,0 +1,10 @@
+# Part two of BACKGROUND-UPLOAD-ANDROID-001: the api is out of reach. Save a link, then leave
+# with it unsent. Home, not a stop: a dev client started with no screen has no bundle to run.
+appId: com.bracemark.app
+---
+- runFlow:
+    file: ../subflows/add-link.yaml
+    env:
+      URL: ${ADDED_URL}
+- takeScreenshot: background-upload-queued
+- pressKey: Home

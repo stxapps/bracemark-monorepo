@@ -611,6 +611,10 @@ case already carries `online`) and are `full`, so they never block a smoke run;
       answering 500 and then 404, stay signed in, read, write, cold-start,
       export, and drain to a web profile. Android only: the iOS simulator has no
       per-device api route to point elsewhere.
+- [x] `BACKGROUND-UPLOAD-ANDROID-001` Save a link with the api route removed, leave
+      the app, give the route back and run the app's WorkManager job: a web profile
+      reads the link with the app never reopened, and the job is gone. Android only:
+      iOS has no job to run.
 - [x] `SESSION-INVALID-NATIVE-001` A session revoked from a web profile wipes
       the device's SQLite store on its next request and lands on sign-in; signing
       back in on the same install restores the library.

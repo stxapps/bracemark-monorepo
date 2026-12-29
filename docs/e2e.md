@@ -2139,6 +2139,17 @@ the freeze, a hang. The stand-in's body is plain text, not the api's error
 shape: a server that has gone does not speak the contract. Its cold start under
 404 is the native reload, and must restore the session.
 
+**A push from off screen** (`BACKGROUND-UPLOAD-ANDROID-001`). With the api's route
+removed, the device saves a link and is sent to the Home screen. The runner gives the route
+back, runs the WorkManager job the app registered (`runner/android-jobs.ts`; its own delay is
+15 minutes at least), waits for the job to be gone, and reads the link from a web profile.
+The app is never opened again, and its timers are stopped while it is away, so only the job
+can have sent it. The case also fails on a job registered with nothing to send. Android only:
+iOS has no job to run ([local-first-sync.md](./local-first-sync.md), _a push that outlives
+the screen_). ⚠ The process stays alive throughout, because a dev client started with no
+screen has no bundle. A job that starts the app from nothing is
+`BACKGROUND-UPLOAD-RELEASE-001`'s, by hand (`e2e/mobile/RELEASE.md`).
+
 The receipt's wording is not the subflow's to assert: the cases above export
 with the api out of reach and follow it with
 `subflows/assert-export-local-copy.yaml`, which finds the sentence that calls

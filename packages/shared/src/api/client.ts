@@ -158,7 +158,24 @@ async function send<TRequest extends z.ZodType, TResponse extends z.ZodType>(
     throw new ApiError(res.status, await res.text().catch(() => ''), parseRetryAfterSeconds(res));
   }
 
-  return endpoint.response.parse(await res.json());
+  return endpoint.response.parse(await readJson(res, signal));
+}
+
+// The body arrives after the headers, and a connection can drop between. A browser
+// rejects that read with a TypeError, as it does the request itself; Expo's fetch, the
+// global one on a phone, with a plain Error. Every "was it the network?" test reads the
+// TypeError (isTransientSyncFailure, isRetryableTransportError, the unconfirmed password
+// and key changes), so without this an answer cut off half way read as a refusal.
+// Whole but not JSON (a proxy's page) is not the network, and neither is a cancel. By
+// `name`, since a SyntaxError from another realm is not an `instanceof` this one's.
+async function readJson(res: Response, signal: AbortSignal | undefined): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch (err) {
+    if (err instanceof TypeError || signal?.aborted) throw err;
+    if (err instanceof Error && err.name === 'SyntaxError') throw err;
+    throw new TypeError(err instanceof Error ? err.message : String(err), { cause: err });
+  }
 }
 
 export interface ApiClient {

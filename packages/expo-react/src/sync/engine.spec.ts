@@ -80,6 +80,7 @@ import {
 } from '../testing/memory-file-system';
 import {
   holdSyncCycles,
+  isSyncRunning,
   loadEntityContent,
   loadEntityContents,
   recheckUnreadable,
@@ -710,6 +711,18 @@ describe('holding the sync cycles off', () => {
     release(EMPTY_PAGE);
     await Promise.all([cycle, held]);
     expect(order).toEqual(['cycle released', 'work']);
+  });
+
+  // background-push.ts runs a joined cycle's failure again, so by then it must have let go.
+  it('says a cycle is running until it has settled, failures included', async () => {
+    let fail!: (err: Error) => void;
+    const blockedList = new Promise<OpsListReply>((_, reject) => (fail = reject));
+    expect(isSyncRunning(USER)).toBe(false);
+    const cycle = runIncrementalSync(deps({ opsList: () => blockedList }));
+    expect(isSyncRunning(USER)).toBe(true);
+    const seen = cycle.catch(() => isSyncRunning(USER));
+    fail(new ApiError(400, ''));
+    expect(await seen).toBe(false);
   });
 
   it('keeps a cycle asked for meanwhile waiting until the work settles', async () => {

@@ -1,3 +1,4 @@
+import { isTransientSyncFailure } from '../sync/retry';
 import { z } from '../zod';
 import {
   ApiError,
@@ -9,6 +10,7 @@ import {
   parseRetryAfterSeconds,
 } from './client';
 import { API_V1, defineEndpoint } from './endpoint';
+import { isRetryableTransportError } from './retry';
 
 const BASE = 'https://api.example.test';
 
@@ -222,6 +224,26 @@ describe('callEndpoint — responses', () => {
     await expect(
       callEndpoint({ baseUrl: BASE, fetch: f.fetch }, getThings, { q: 'hello' }),
     ).rejects.toMatchObject({ status: 500, retryAfterSeconds: undefined });
+  });
+
+  // Expo's fetch rejects a body cut off half way with a plain Error, a browser's with a
+  // TypeError. Both are the network.
+  it('reads an answer cut off half way as the network, and a page that is not JSON as not', async () => {
+    const answering = (err: Error) =>
+      recordingFetch({ ...response({}), json: () => Promise.reject(err) } as Response).fetch;
+    const failure = (err: Error) =>
+      callEndpoint({ baseUrl: BASE, fetch: answering(err) }, getThings, { q: 'x' }).catch(
+        (e: unknown) => e,
+      );
+
+    const cut = await failure(new Error('unexpected end of stream'));
+    expect(cut).toBeInstanceOf(TypeError);
+    expect(isRetryableTransportError(cut)).toBe(true);
+    expect(isTransientSyncFailure(cut)).toBe(true);
+
+    const page = await failure(new SyntaxError('Unexpected token <'));
+    expect(page).toBeInstanceOf(SyntaxError);
+    expect(isTransientSyncFailure(page)).toBe(false);
   });
 
   it('still reports the status when the error body cannot be read', async () => {

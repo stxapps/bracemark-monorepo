@@ -447,6 +447,29 @@ install so the device has never been asked.
    Play shows its in-app review card; a sideloaded build calls the same code and
    shows nothing, which is expected.
 
+## Uploads after the app is left
+
+`BACKGROUND-UPLOAD-RELEASE-001` `release` `online` `ios` `android`
+
+What `BACKGROUND-UPLOAD-ANDROID-001` can't show: a process that Android starts for the
+upload alone, which a development build has no bundle for, and iOS's extra seconds, which
+the simulator doesn't enforce (docs/local-first-sync.md, _a push that outlives the
+screen_). Use a release build on each phone, and a web profile on the same account to look
+from. Don't reopen the app until the step says so.
+
+1. **Android, killed.** Turn on airplane mode, save a link, go to the Home screen, and swipe
+   the app away in Recents. Turn airplane mode off. The link reaches the web without the app
+   being opened: often in seconds, usually no more than 45 minutes after the app was left.
+2. **Android, shared with the app closed.** Swipe the app away, turn on airplane mode, share a
+   page from Chrome and save it, then turn airplane mode off. Same result.
+3. **iPhone, slow network.** Turn on a slow Network Link Conditioner profile (Settings →
+   Developer). Save a link and go to the Home screen at once. It reaches the web within about
+   30 seconds.
+4. **iPhone, the share extension.** On the same profile, share a page from Safari, press Save,
+   and let the sheet close. It reaches the web within about 30 seconds. Then share twice in a
+   row, the second as soon as the first sheet has closed: the second sheet opens and saves,
+   and both links are in the app when it is next opened.
+
 ## Android foldable
 
 `WINDOW-FOLD-ANDROID-001` `release` `online` `android`

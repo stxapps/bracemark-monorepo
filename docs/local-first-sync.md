@@ -992,8 +992,8 @@ duplicate path.
 > cycle, parking the last op until Retry and its minute-long listing. Each attempt
 > is its own `blob.put` or `blob.get` span, so `measure:sync` shows a retried
 > transfer as a failed span before it. The share sheet's upload
-> (`share-upload.ts`) does not retry: its process outlives the ✓ by about a
-> second, and the outbox is its retry. This is the first of four retry layers;
+> (`share-upload.ts`) does not retry: its process outlives the ✓ by about 30 s
+> at most, and the outbox is its retry. This is the first of four retry layers;
 > _retrying a failure_ has the other three.
 >
 > Three rules keep that from becoming a correctness hole:
@@ -2516,7 +2516,9 @@ and it reports a dropped connection as a plain `Error`, where shared's tests (he
 the password and key changes) look for a browser's `TypeError`. Until 2026-12-29 every api
 call that lost its connection therefore read as refused for good: no retry in place, none on
 the timer, none when the network came back. expo-react's `createAuthApiClient` now turns it
-into a `TypeError`. A new api client for the phone has to do the same.
+into a `TypeError`. A new api client for the phone has to do the same. An **answer cut off
+half way** is the same trouble one step later, when the body is read, so shared's client
+does it there for every platform (`api/client.ts`, `readJson`).
 
 Its transfers have the same trouble. expo's transfers fail without a type to tell a
 dropped connection by — `expo/fetch` rejects with a `FetchError` it does not
@@ -2636,6 +2638,10 @@ The rules, for both:
   seconds after starting it (measured on the Pixel 8 AVD: `UnknownHostException`, then an
   answer 4 s later). The api client's own retries cover it, which is only true while a lost
   connection is recognised as one (_expo's network errors_, above).
+- ⚠ **It may join a cycle the app left hanging.** Android stops an app's JS timers with the
+  screen, so a request that was still out meets its deadline the moment the task starts them
+  again, and the task shares that failure (L3's last wake-up, above, is the same thing on a
+  return). It runs once more at once; only its own cycle's failure waits.
 - ⚠ **It never wipes the device.** Its api client reports no session verdicts
   (`backgroundApiClient`), so a revoked session is acted on when the app is next open.
 - **It fetches no previews.** That is a separate, weaker job
