@@ -2,7 +2,7 @@ import { type ApiClient, ApiError } from '../api/client';
 import { BlobUnreadableError } from '../crypto/blob-unreadable-error';
 import { BlobVersionError } from '../crypto/blob-version-error';
 import { BlobRequestError } from '../sync/blob-transfer';
-import { SET_OUTAGE_FAILURES } from '../sync/retry';
+import { SET_OUTAGE_FAILURES, SyncIncompleteError } from '../sync/retry';
 import {
   DATA_MOVE_ERROR,
   DATA_MOVE_PAGE,
@@ -206,6 +206,23 @@ describe('runDataMove', () => {
     expect(slept).toEqual([40_000, 5_000]);
   });
 
+  // The caller holds a lock for as long as the run lasts, so one that sleeps on would keep
+  // the next run on this device waiting for minutes.
+  it('stops at once when told to during that wait', async () => {
+    const { api, server } = fakeServer(library(1));
+    server.waits.push(300);
+    const controller = new AbortController();
+    const forever = () => {
+      queueMicrotask(() => controller.abort());
+      return new Promise<void>(() => undefined);
+    };
+    const run = runDataMove({ api, copy: copyOk(), sleep: forever, signal: controller.signal });
+    const late = new Promise((resolve) => setTimeout(() => resolve('still asleep'), 200));
+
+    await expect(Promise.race([run.catch(() => 'stopped'), late])).resolves.toBe('stopped');
+    expect(server.open).toBe(false);
+  });
+
   describe('a file that does not copy', () => {
     const paths = Object.keys(library(3));
     const failing = (error: (path: string) => unknown, times = Infinity) => {
@@ -268,6 +285,19 @@ describe('runDataMove', () => {
         result: 'open',
       });
       expect(server.files.get(paths[1])!.state).toBe('gone');
+    });
+
+    // The server looked, and the file is as it was listed. Once can be a file caught as it
+    // changed; again and again is a fault, and each pass downloads the file again.
+    it('ends the run when the server keeps finding nothing wrong with it', async () => {
+      const { api, count } = fakeServer(library(3));
+      const refused = failing(() => new BlobRequestError('PUT', 400), 10);
+
+      await expect(runDataMove({ api, copy: refused, sleep })).rejects.toBeInstanceOf(
+        SyncIncompleteError,
+      );
+      expect(refused.mock.calls.filter(([f]) => f.path === paths[1])).toHaveLength(2);
+      expect(count('done')).toBe(2);
     });
 
     it('gets a fresh URL in another pass when it failed for now', async () => {

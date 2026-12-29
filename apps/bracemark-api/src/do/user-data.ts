@@ -712,7 +712,11 @@ export class UserDataDO extends DurableObject<Bindings> {
     const manifest = moveManifestRepo(this.sql);
     const { todo, done, unreadable } = manifest.totals();
     if (!epoch.read()?.listed || todo > 0) return { result: 'unfinished' };
-    if (unreadable !== acceptUnreadable) return { result: 'unreadable', count: unreadable };
+    // None left is never a question, whatever was accepted: another device may have copied
+    // them since the person pressed the button.
+    if (unreadable > 0 && unreadable !== acceptUnreadable) {
+      return { result: 'unreadable', count: unreadable };
+    }
     const lastSigned = Math.max(
       0,
       ...manifest

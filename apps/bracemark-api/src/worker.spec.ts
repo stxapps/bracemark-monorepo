@@ -7,6 +7,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { sessionsRepo } from './db/repositories/sessions';
+import { usernamesRepo } from './db/repositories/usernames';
 import { hashToken, newId } from './lib/ids';
 import { SESSION_PURGE_MS } from './services/session';
 import worker from './worker';
@@ -33,5 +34,20 @@ describe('scheduled', () => {
     await waitOnExecutionContext(ctx);
 
     expect(await sessionsRepo(env.SESSIONS_DB).findByTokenHash(tokenHash)).toBeNull();
+  });
+
+  it('clears the files of an account deleted yesterday', async () => {
+    const directory = usernamesRepo(env.DIRECTORY_DB);
+    await directory.claim({ username: 'cronswept', userId: 'u_cron_swept', accountDbId: '1' });
+    await env.DIRECTORY_DB.prepare('UPDATE usernames SET deleted_at = ? WHERE username = ?')
+      .bind(Date.now() - DAY_MS, 'cronswept')
+      .run();
+    await env.USER_FILES.put('users/u_cron_swept/links/a.enc', 'late');
+
+    const ctx = createExecutionContext();
+    await worker.scheduled(createScheduledController(), env, ctx);
+    await waitOnExecutionContext(ctx);
+
+    expect(await env.USER_FILES.head('users/u_cron_swept/links/a.enc')).toBeNull();
   });
 });

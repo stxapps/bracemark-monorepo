@@ -16,6 +16,7 @@ import {
   runIncrementalSync,
   runInitialSync,
   type SyncDeps,
+  updateSessionMove,
 } from '@stxapps/web-react';
 
 import { apiClient } from './api-client';
@@ -74,6 +75,15 @@ function buildDeps(): SyncDeps | null {
     api: apiClient.withSession(session),
     pathFilter,
   };
+}
+
+// A sign-in while the account's keys were being changed left the old data key on the session,
+// for a copy this browser extension never makes. A sync that went through says the copy is
+// over, so the key goes, as the apps' DataMoveProvider drops theirs. Failing to only means
+// the next sync tries again.
+async function dropOldKey(): Promise<void> {
+  const session = getSession();
+  if (session?.move) await updateSessionMove(session.generation, null).catch(() => undefined);
 }
 
 // Single-flight at the worker level too: overlapping triggers (alarm + a KICK_SYNC
@@ -231,6 +241,7 @@ export function runSync(): Promise<void> {
             progress.report({ step: 'initial', done, total }),
           );
         }
+        await dropOldKey();
         await setState({
           storeStatus: 'ready',
           bgSyncStatus,

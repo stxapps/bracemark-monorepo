@@ -232,6 +232,17 @@
     "browsers": ["chrome", "firefox"]
   },
   {
+    "id": "WEB-ACCOUNT-014",
+    "title": "A key change cut off by a reload goes on by itself on the same device, and leaves no old key behind",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive"],
+    "fixture": "empty",
+    "path": "web/account.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"],
+    "browsers": ["chrome", "firefox"]
+  },
+  {
     "id": "VERSION-SKEW-WEB-001",
     "title": "A newer build upgrading the data database closes the old tab's connection at once, keeps an unsaved editor on screen, and offers the reload",
     "surface": "web",
@@ -1946,6 +1957,26 @@
     "path": "mobile/contract/add-link.yaml",
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"],
     "environments": ["local", "staging"]
+  },
+  {
+    "id": "CONTRACT-KEY-NATIVE-001",
+    "title": "A key change made on native survives the app being killed during the copy, and web reads the whole library with the new password",
+    "surface": "contract",
+    "tier": "full",
+    "traits": ["online", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/contract/change-key.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
+    "id": "CONTRACT-KEY-WEB-001",
+    "title": "Native finishes a key change that a browser made and never copied, and web reads what native sealed",
+    "surface": "contract",
+    "tier": "full",
+    "traits": ["online", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/contract/finish-key-change.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {
     "id": "VISUAL-APP-001",

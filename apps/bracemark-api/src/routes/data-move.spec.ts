@@ -42,11 +42,13 @@ import {
 import { at } from '../../test/user-data';
 import { app } from '../app';
 import { accountKeysRepo } from '../db/repositories/account-keys';
+import { dataMovesRepo } from '../db/repositories/data-moves';
 import { usernamesRepo } from '../db/repositories/usernames';
 import { usersRepo } from '../db/repositories/users';
 import { PUT_GRANT_MS, userDataStub } from '../do/user-data';
 import { parseDataId } from '../lib/data-id';
 import { userFileKey } from '../r2/keys';
+import { sweepDeletedAccounts } from '../services/account';
 import { cleanMoves } from '../services/data-move';
 import { reportRotations } from '../services/rotation-report';
 import { issueSession } from '../services/session';
@@ -859,6 +861,33 @@ describe('copying', () => {
     expect(await rowsOf(account.userId)).toMatchObject([{ paths: 2, unreadable: 1 }]);
   });
 
+  // The count on one device's screen can be out of date by the time its button is pressed:
+  // another device tried the files again, and they opened. The contract has no
+  // "unreadable: 0", so answering that would fail the client's parse, not ask a person.
+  it('opens when every file someone agreed to lose has been copied after all', async () => {
+    const account = await moving('copy-accept-late', ['links/a.enc']);
+    const files = [{ path: 'links/a.enc', outcome: 'unreadable' }];
+    await ok(await call(dataMoveSettleEndpoint, { files }, account.token));
+    const { files: again } = await signMove(account.token, ['links/a.enc'], true);
+    const landed = await copy(again[0]);
+    await ok(await call(dataMoveCommitEndpoint, { files: [landed] }, account.token));
+
+    expect(await open(account.token, 1)).toEqual({ result: 'open' });
+    expect(await listed(account.token)).toEqual(['links/a.enc']);
+  });
+
+  it('counts a file that was gone toward no storage while the copy runs', async () => {
+    const account = await moving('copy-usage', ['links/a.enc', 'links/b.enc']);
+    await env.USER_FILES.delete(userFileKey(at(account.userId), 'links/a.enc'));
+    const files = [{ path: 'links/a.enc', outcome: 'recheck' }];
+    await ok(await call(dataMoveSettleEndpoint, { files }, account.token));
+
+    expect(await userDataStub(env, at(account.userId, 1)).usage()).toEqual({
+      fileCount: 1,
+      totalBytes: 15,
+    });
+  });
+
   it('skips a key no client could have written', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const before = await newAccount('copy-malformed');
@@ -913,6 +942,38 @@ describe('leaving in the middle', () => {
       );
       expect(left).toEqual([]);
     }
+  });
+
+  // The upload asks nobody whether the account is still there, so the cron clears up after it.
+  it('clears a file uploaded after the deletion, in every epoch, and nobody else’s', async () => {
+    const other = await newAccount('leave-sweep-other');
+    await seed(other, ['links/a.enc']);
+    const before = await newAccount('leave-sweep');
+    await seed(before, ['links/a.enc']);
+    const early = await ok<{ urls: SignedUrl[] }>(
+      await call(
+        filesSignEndpoint,
+        { op: 'put', paths: ['links/b.enc'], via: 'api' },
+        before.token,
+      ),
+    );
+    const account = await rotate(before);
+    await prepare(account.token);
+    const { files } = await signMove(account.token, ['links/a.enc']);
+    const payload = payloadOf('delete-account', account.username);
+    const signatures = await signaturesOf(account.keys, payload);
+    await ok(await call(deleteAccountEndpoint, { payload, signatures }, account.token));
+    await transfer(files[0].put, 'PUT', 'new:links/a.enc');
+    await transfer(early.urls[0], 'PUT', 'old:links/b.enc');
+    expect(await objectsOf(account.userId)).toHaveLength(2);
+
+    // Too soon: a link could still be in use.
+    await sweepDeletedAccounts(env, Date.now() + HOUR_MS / 2);
+    expect(await objectsOf(account.userId)).toHaveLength(2);
+
+    await sweepDeletedAccounts(env, Date.now() + 2 * HOUR_MS);
+    expect(await objectsOf(account.userId)).toEqual([]);
+    expect(await objectsOf(other.userId)).toHaveLength(1);
   });
 
   it('takes the old copy along when all data is deleted right after a move', async () => {
@@ -985,6 +1046,27 @@ describe('the daily cron', () => {
 
     expect(await objectsOf(account.userId)).toHaveLength(2);
     expect(await rowsOf(account.userId)).toMatchObject([{ cleaned_at: null }]);
+  });
+
+  // A move nobody finishes stays on the list for good. Enough of them, oldest first, would
+  // fill every run, and no old copy would be deleted again.
+  it('takes the finished moves before the ones nobody finishes', async () => {
+    const waiting = await rotate(await newAccount('cron-waiting'));
+    const finished = await rotate(await newAccount('cron-finished'));
+    await prepare(finished.token);
+    await open(finished.token);
+    await env.ACCOUNTS_DB_1.batch([
+      env.ACCOUNTS_DB_1.prepare('UPDATE data_moves SET created_at = 1 WHERE user_id = ?').bind(
+        waiting.userId,
+      ),
+      env.ACCOUNTS_DB_1.prepare('UPDATE data_moves SET opened_at = 2 WHERE user_id = ?').bind(
+        finished.userId,
+      ),
+    ]);
+
+    const [first] = await dataMovesRepo(env.ACCOUNTS_DB_1).listUncleaned(1);
+
+    expect(first.userId).toBe(finished.userId);
   });
 
   it('writes one row of totals that names nobody', async () => {

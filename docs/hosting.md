@@ -1244,7 +1244,8 @@ this entire phase.
 finished session rows on their two retention clocks
 ([sessions.md](./sessions.md)), logs the last 24 h of new accounts and drops
 past days of the signup cap's counter ([account.md](./account.md), _creating an
-account_). It ships with the deploy like any other config;
+account_), and clears files that landed just after their account was deleted
+([data-lifecycle.md](./data-lifecycle.md), _the full teardown_). It ships with the deploy like any other config;
 `wrangler dev` never fires it, and `curl
 "http://127.0.0.1:8787/cdn-cgi/handler/scheduled"` runs it locally.
 

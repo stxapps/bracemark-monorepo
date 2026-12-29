@@ -1733,8 +1733,13 @@ idempotent:
 
 1. **Wipe the data plane, in every epoch the account has had** — not only the one its
    sessions are in, because a key change leaves the old copy for up to a day and an
-   unfinished one leaves two. Each epoch's DO is sealed as it is wiped, so an upload
-   still in flight can't land after. An unfinished key change doesn't refuse this, as
+   unfinished one leaves two. Each epoch's DO is sealed as it is wiped, so no
+   sync and no copy can go on after it. ⚠ An upload URL already handed out still works
+   until it expires, up to five minutes, because the blob route asks no DO. An object
+   written through one is sealed under keys nobody has a door to, and the daily cron deletes it:
+   `sweepDeletedAccounts` clears the files of every account deleted between an hour and three
+   days ago, once more. Asking a DO on every upload would close the gap at once, and costs
+   every upload to do it. An unfinished key change doesn't refuse this, as
    it does delete-all. Then clear the month's transfer count (`clearTransferBudget`), the one row the
    DO keeps through that wipe ([local-first-sync.md](./local-first-sync.md),
    _authorization & quota_).

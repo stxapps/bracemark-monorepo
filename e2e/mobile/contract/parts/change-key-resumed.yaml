@@ -1,0 +1,18 @@
+# Part three of CONTRACT-KEY-NATIVE-001 (../change-key.yaml). Nothing here taps the notice:
+# the device that made the change goes on by itself. The api is still slow, so that what the
+# first launch copied can be seen to count.
+appId: com.bracemark.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'data-move-notice'
+    timeout: 120000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: '.*[1-9][0-9]* of [0-9]+ files.*'
+          timeout: 60000
+- takeScreenshot: copy-resumed-after-kill

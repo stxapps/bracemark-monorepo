@@ -120,6 +120,39 @@ describe('usernames directory', () => {
     await expect(repo.findByUsername('stillactive')).resolves.toMatchObject({ deletedAt: null });
   });
 
+  // The daily sweep's list (services/account.ts), at times no other case uses.
+  it('lists the accounts deleted in a window, newest first, up to a limit', async () => {
+    const at = 3_000_000_000_000;
+    const now = vi.spyOn(Date, 'now');
+    for (const [name, deletedAt] of [
+      ['sweeptooold', at - 1],
+      ['sweepfirst', at],
+      ['sweeplast', at + 9],
+      ['sweeptoonew', at + 10],
+    ] as const) {
+      await repo.claim({ username: name, userId: `u_${name}`, accountDbId: '1' });
+      now.mockReturnValue(deletedAt);
+      await repo.tombstone(name, `u_${name}`);
+    }
+    await repo.claim({ username: 'sweepalive', userId: 'u_sweepalive', accountDbId: '1' });
+
+    await expect(repo.listDeletedBetween(at, at + 10, 5)).resolves.toEqual([
+      'u_sweeplast',
+      'u_sweepfirst',
+    ]);
+    await expect(repo.listDeletedBetween(at, at + 10, 1)).resolves.toEqual(['u_sweeplast']);
+  });
+
+  it('reads that list from its index, not the whole directory', async () => {
+    const plan = await env.DIRECTORY_DB.prepare(
+      `EXPLAIN QUERY PLAN SELECT user_id FROM usernames WHERE deleted_at >= ? AND deleted_at < ?
+        ORDER BY deleted_at DESC LIMIT ?`,
+    )
+      .bind(1, 2, 3)
+      .all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join()).toContain('idx_usernames_deleted_at');
+  });
+
   // The daily report's account count (services/signup-report.ts). Claimed at a
   // time far past every other case's, so the count sees only this case's rows.
   it('counts the names claimed since a time, tombstones included', async () => {

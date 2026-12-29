@@ -2,7 +2,8 @@
 --
 -- For changes to a LIVE db, add a numbered migration under
 -- db/migrations/directory/ — keep this snapshot and the migration set in lockstep
--- (0001_init.sql + 0002_usernames_created_at.sql together produce this file).
+-- (0001_init.sql, 0002_usernames_created_at.sql and 0003_usernames_deleted_at.sql
+-- together produce this file).
 -- See db/migrations/README.md.
 --
 -- The GLOBAL, never-sharded registry: the username uniqueness namespace and the
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS usernames (
 CREATE INDEX IF NOT EXISTS idx_usernames_user_id ON usernames(user_id);
 -- The daily signup report's range (0002, services/signup-report.ts).
 CREATE INDEX IF NOT EXISTS idx_usernames_created_at ON usernames(created_at);
+-- The daily sweep of deleted accounts' files (0003, services/account.ts).
+CREATE INDEX IF NOT EXISTS idx_usernames_deleted_at ON usernames(deleted_at)
+  WHERE deleted_at IS NOT NULL;
 
 -- Subscription purchases — one row per provider subscription.
 -- GLOBAL (here, not an account shard) because webhook events

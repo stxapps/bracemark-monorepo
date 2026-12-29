@@ -1,0 +1,56 @@
+# Contract leg: finish on the device a key change made in the browser. Driven by
+# `runner/key-change.ts`.
+#
+# Not subflows/sign-in.yaml, which waits for the links screen: this account's first sync
+# can't start until its library is copied, so sign-in lands on the notice instead.
+#
+# Parameters: USERNAME, PASSWORD (the NEW one), LINK (the title of a link).
+appId: com.bracemark.app
+tags: [CONTRACT-KEY-WEB-001, full, online, ios, android]
+---
+- runFlow:
+    file: ../flows/subflows/cold-launch.yaml
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 60000
+- tapOn: 'Sign in'
+- runFlow:
+    file: ../flows/subflows/sign-in-fields.yaml
+- tapOn:
+    id: 'sign-in-submit'
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: 'data-move-continue'
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn:
+                text: 'Not Now'
+                optional: true
+      - assertVisible:
+          id: 'data-move-continue'
+          optional: true
+# It asks. This device did not make the change, and another one may be at work.
+- extendedWaitUntil:
+    visible:
+      id: 'data-move-continue'
+    timeout: 60000
+- assertVisible:
+    id: 'data-move-gate'
+- takeScreenshot: first-sync-waits-for-the-copy
+- tapOn:
+    id: 'data-move-continue'
+- extendedWaitUntil:
+    visible:
+      id: 'links-screen'
+    timeout: 180000
+- extendedWaitUntil:
+    visible: '.*${LINK}.*'
+    timeout: 60000
+- assertNotVisible:
+    id: 'data-move-notice'
+- takeScreenshot: library-under-the-new-key

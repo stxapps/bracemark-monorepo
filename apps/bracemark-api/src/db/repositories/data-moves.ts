@@ -119,11 +119,15 @@ export function dataMovesRepo(db: D1Database) {
       return results.map((r) => r.created_at);
     },
 
-    // The cron's work list, oldest first.
+    // The cron's work list: the opened ones first, longest open first, since those have an
+    // old copy to delete. ⚠ Not oldest first over all of them. A move nobody finishes is
+    // never cleaned, so enough of those would fill every run for good. They come last,
+    // newest first: an old one was sealed by a run long ago.
     async listUncleaned(limit: number): Promise<DataMoveEntity[]> {
       const { results } = await db
         .prepare(
-          `SELECT ${COLUMNS} FROM data_moves WHERE cleaned_at IS NULL ORDER BY created_at LIMIT ?`,
+          `SELECT ${COLUMNS} FROM data_moves WHERE cleaned_at IS NULL
+            ORDER BY opened_at IS NULL, opened_at, created_at DESC LIMIT ?`,
         )
         .bind(limit)
         .all<DataMoveRow>();

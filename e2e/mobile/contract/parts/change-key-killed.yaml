@@ -1,0 +1,39 @@
+# Part two of CONTRACT-KEY-NATIVE-001 (../change-key.yaml). The api is slow by now, so the
+# copy is still going when the app is killed.
+appId: com.bracemark.app
+---
+- copyTextFrom:
+    id: 'change-key-shown-password'
+- scrollUntilVisible:
+    element:
+      id: 'change-key-check'
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'change-key-check'
+- inputText: ${maestro.copiedText}
+- hideKeyboard
+# To the end first: with only its top edge on screen a button counts as visible, and the tap
+# lands under it.
+- scroll
+- scrollUntilVisible:
+    element:
+      id: 'change-key-commit'
+- tapOn:
+    id: 'change-key-commit'
+- extendedWaitUntil:
+    visible:
+      id: 'data-move-notice'
+    timeout: 120000
+# Progress moves when a whole batch has landed, so past this the copy is part done. Android
+# only: it folds the bar's value into its name, and iOS shows the count to nobody
+# (../../flows/loading-state.yaml), so there the kill comes at the start of the copy.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: '.*[1-9][0-9]* of [0-9]+ files.*'
+          timeout: 240000
+- takeScreenshot: key-changed-copy-running
+- stopApp

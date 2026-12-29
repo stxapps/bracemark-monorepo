@@ -393,8 +393,13 @@ step 2.
 with no account in it ([server-storage.md](./server-storage.md)). A missing row means the
 cron didn't run, so nothing was cleaned.
 
+**Checked on devices:** an iOS 27.2 simulator and an Android 16 emulator, 2026-12-28, with
+development builds and the local api: the frozen vectors, and a change made on either side
+and finished on the phone (`CONTRACT-KEY-NATIVE-001`, `CONTRACT-KEY-WEB-001`,
+[e2e.md](./e2e.md)).
+
 **Not verified yet:** that R2 itself, and not only Miniflare, refuses the second
-create-only PUT; and the whole flow on a real phone.
+create-only PUT; and the whole flow on a real phone, or in a Release build.
 
 | piece                                        | where                                                                                                |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |

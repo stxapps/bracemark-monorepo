@@ -74,8 +74,9 @@ const GET_TTL_SECONDS = 60 * 60;
 // two, so this keeps the call well inside the client's deadline.
 const PREPARE_PAGES = 5;
 
-// How many unfinished rotations one cron run looks at. Past it the rest wait a day,
-// which the daily totals would show.
+// How many unfinished rotations one cron run looks at, the finished ones first
+// (data-moves.ts listUncleaned). Past it the rest wait a day, which the daily totals
+// would show.
 const CLEAN_BATCH = 500;
 
 // Step 1 and 2 (POST /v1/auth/rotate-keys). The route has read the proof and checked that
@@ -341,7 +342,8 @@ export async function settleMove(
     const object = objects.get(path);
     return object
       ? { path, state: 'todo' as const, size: object.size }
-      : { path, state: 'gone' as const };
+      : // Size 0, so the storage shown during the move doesn't count it.
+        { path, state: 'gone' as const, size: 0 };
   });
   const answer = await callUserData(env, session.dataId, (stub) => stub.settleMovePaths(entries));
   return { states: moving(answer).states };

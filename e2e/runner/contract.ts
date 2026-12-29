@@ -1,5 +1,6 @@
 import { parseNativeCli } from './cli';
 import { E2E_ENVIRONMENT } from './environment';
+import { runKeyChangeOnDevice, runKeyChangeOnWeb } from './key-change';
 import { runMobileToWeb } from './mobile-to-web';
 import { prepareNativeRun } from './native-run';
 import { selectCasesForPlatform, validateCaseRegistry } from './registry';
@@ -25,6 +26,8 @@ async function main(): Promise<void> {
       if (testCase.id === 'CONTRACT-VECTORS-001') await runVectors(run, testCase);
       else if (testCase.id === 'CONTRACT-WEB-MOBILE-001') await runWebToMobile(run, testCase);
       else if (testCase.id === 'CONTRACT-MOBILE-WEB-001') await runMobileToWeb(run, testCase);
+      else if (testCase.id === 'CONTRACT-KEY-NATIVE-001') await runKeyChangeOnDevice(run, testCase);
+      else if (testCase.id === 'CONTRACT-KEY-WEB-001') await runKeyChangeOnWeb(run, testCase);
       else throw new Error(`no contract runner owns ${testCase.id}`);
     }
     await run.finish('passed');

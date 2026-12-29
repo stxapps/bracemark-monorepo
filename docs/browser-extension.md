@@ -208,7 +208,9 @@ silent visual regression, so they're written down:
 new key ([cryptography.md](./cryptography.md), _rotating the DEK_), the browser
 extension's syncs answer `data_moving`. It can't copy anything itself: its background
 worker lives for seconds and a copy can take an hour. So the popup says that syncing is
-paused and opens the web app, and saves keep queueing.
+paused and opens the web app, and saves keep queueing. A sign-in meanwhile still stores the
+old data key on its session, as the apps' do, so the background drops it after the first
+sync that goes through (`utils/sync-runner.ts`).
 
 ### storage across extension contexts
 

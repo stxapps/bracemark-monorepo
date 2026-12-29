@@ -481,3 +481,34 @@ async function eraseAllEpochs(env: Bindings, { userId, dataId }: SessionContext)
   }
   await userFilesRepo(env).deleteAllForUser(userId);
 }
+
+// An upload link handed out before the deletion works until it expires (services/sync.ts,
+// PUT_URL_TTL_SECONDS), and nothing at the upload asks whether the account is still there.
+// An hour is well past that, a slow upload included.
+const SWEEP_AFTER_MS = 60 * 60 * 1000;
+// Several daily runs see each account, so a run that failed or never came is made up for.
+const SWEEP_DAYS = 3;
+const SWEEP_BATCH = 1000;
+
+// The daily cron's second pass over deleted accounts (worker.ts): whatever landed in R2
+// after eraseAllEpochs cleared it. Nothing is written down, as clearing an empty prefix
+// again is only two listings. One failure must not stop the rest.
+export async function sweepDeletedAccounts(
+  env: Bindings,
+  now: number = Date.now(),
+): Promise<{ accounts: number; files: number }> {
+  const userIds = await usernamesRepo(env.DIRECTORY_DB).listDeletedBetween(
+    now - SWEEP_DAYS * 24 * 60 * 60 * 1000,
+    now - SWEEP_AFTER_MS,
+    SWEEP_BATCH,
+  );
+  let files = 0;
+  for (const userId of userIds) {
+    try {
+      files += await userFilesRepo(env).deleteAllForUser(userId);
+    } catch (err) {
+      console.error(`sweepDeletedAccounts: could not clear the files of ${userId}`, err);
+    }
+  }
+  return { accounts: userIds.length, files };
+}

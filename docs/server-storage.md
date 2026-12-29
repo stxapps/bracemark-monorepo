@@ -62,6 +62,8 @@ CREATE TABLE usernames (
 );
 CREATE INDEX idx_usernames_user_id ON usernames(user_id);
 CREATE INDEX idx_usernames_created_at ON usernames(created_at); -- the daily signup report
+CREATE INDEX idx_usernames_deleted_at ON usernames(deleted_at)  -- the daily sweep of deleted accounts
+  WHERE deleted_at IS NOT NULL;
 
 -- ACCOUNTS_DB_N (one per shard) ---------------------------------------------
 

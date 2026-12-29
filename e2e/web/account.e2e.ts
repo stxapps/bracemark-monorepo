@@ -14,6 +14,7 @@ import {
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
 import { API_URL, SITE_URL } from './fixtures/env';
+import { changeKey, holdCopy } from './fixtures/key-change';
 import { launchApp } from './fixtures/launch';
 import { WEB_VIEWPORTS } from './fixtures/layout';
 import { addLink, addLinkButton, linkRow } from './fixtures/links';
@@ -1104,18 +1105,8 @@ test.describe('account', () => {
         await expect(linkRow(other.page, synced[0])).toBeVisible({ timeout: 60_000 });
 
         // The change itself goes through, and no file is copied.
-        await page.route('**/v1/data-move/sign', (route) => route.abort('failed'));
-        await page.goto('/settings/account');
-        await page.getByRole('button', { name: /^Change encryption key/ }).click();
-        await page.locator('#ck-current').fill(credentials.password);
-        const words = await page.locator('#ck-new-password').inputValue();
-        expect(words).not.toBe('');
-        await page.getByRole('button', { name: 'Continue', exact: true }).click();
-        await page.locator('#ck-check').fill(words, { timeout: 60_000 });
-        await page.getByRole('button', { name: 'Change encryption key', exact: true }).click();
-        await expect(page.getByText(/^Your key has been changed\./)).toBeVisible({
-          timeout: 60_000,
-        });
+        await holdCopy(page);
+        const words = await changeKey(page, credentials.password);
         await expect(page.getByText('Finish changing your key')).toBeVisible({ timeout: 60_000 });
         await context.newPage(); // the profile closes with its last page
         await page.close();
@@ -1160,6 +1151,70 @@ test.describe('account', () => {
         ).rejects.toThrow(/refused/);
       } finally {
         await other.close();
+      }
+    },
+  );
+
+  // The ordinary ending, and the one thing about it no spec can show: the old key is a
+  // non-extractable CryptoKey in the session record, and has to come back out of IndexedDB
+  // able to open files, or a reload in the middle would strand the device that was chosen.
+  test(
+    'a key change cut off by a reload goes on by itself on the same device, and leaves no old key behind',
+    { tag: ['@WEB-ACCOUNT-014', '@full', '@online', '@destructive'] },
+    async ({ isolatedApp: app }, testInfo) => {
+      test.setTimeout(3 * 60 * 1000);
+      const { page, credentials } = app;
+      const urls = [1, 2, 3].map((n) => unresolvableUrl(unique(`key-reload-${n}`)));
+      for (const url of urls) await addLink(page, url);
+      await syncAndWait(page);
+      const holdsOldKey = () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve, reject) => {
+              const open = indexedDB.open('bracemark-session');
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const read = open.result.transaction('session').objectStore('session');
+                const get = read.get('current');
+                get.onerror = () => reject(get.error);
+                get.onsuccess = () => {
+                  open.result.close();
+                  resolve(get.result?.move?.previousDataKey instanceof CryptoKey);
+                };
+              };
+            }),
+        );
+
+      await holdCopy(page);
+      const words = await changeKey(page, credentials.password);
+      const notice = page.getByText('Finish changing your key');
+      await expect(notice).toBeVisible({ timeout: 60_000 });
+      expect(await holdsOldKey()).toBe(true);
+
+      // Away before the transfers work again, so only the next load can finish them.
+      await page.goto('about:blank');
+      await page.unroute('**/v1/data-move/sign');
+      const opened = page.waitForResponse(
+        async (r) => r.url().endsWith('/v1/data-move/open') && (await r.json()).result === 'open',
+        { timeout: 60_000 },
+      );
+      await page.goto('/links');
+      await opened;
+
+      await expect(notice).toHaveCount(0, { timeout: 60_000 });
+      await syncAndWait(page);
+      for (const url of urls) await expect(linkRow(page, url)).toBeVisible();
+      await expect.poll(holdsOldKey).toBe(false);
+
+      const fresh = await launchApp(profileDir(`key-reload-fresh-w${testInfo.workerIndex}`), {
+        existing: { ...credentials, password: words },
+      });
+      try {
+        for (const url of urls) {
+          await expect(linkRow(fresh.page, url)).toBeVisible({ timeout: 60_000 });
+        }
+      } finally {
+        await fresh.close();
       }
     },
   );

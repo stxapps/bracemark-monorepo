@@ -1,0 +1,10 @@
+# Part four of CONTRACT-KEY-NATIVE-001 (../change-key.yaml), with the api at full speed.
+appId: com.bracemark.app
+---
+- extendedWaitUntil:
+    notVisible:
+      id: 'data-move-notice'
+    timeout: 180000
+- assertVisible:
+    id: 'links-screen'
+- takeScreenshot: key-change-finished

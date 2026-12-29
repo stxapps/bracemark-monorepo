@@ -1,0 +1,66 @@
+# Contract leg: change the encryption key on the device. Driven by `runner/key-change.ts`,
+# in four parts, because the runner reads the new password off the screen and slows the
+# api in between:
+#
+#   this flow                      sign in, and stop with both new secrets on screen;
+#   parts/change-key-killed.yaml   make the change, and kill the app during the copy;
+#   parts/change-key-resumed.yaml  open it again, and see it go on from where it was;
+#   (runner lets the api go)
+#   parts/change-key-finished.yaml touch nothing until it has finished.
+#
+# Parameters: USERNAME, PASSWORD.
+appId: com.bracemark.app
+tags: [CONTRACT-KEY-NATIVE-001, full, online, ios, android]
+---
+- runFlow:
+    file: ../flows/subflows/sign-in.yaml
+- runFlow:
+    file: ../flows/subflows/open-settings.yaml
+    env:
+      SECTION: account
+- scrollUntilVisible:
+    element:
+      id: 'change-key-open'
+- tapOn:
+    id: 'change-key-open'
+- scrollUntilVisible:
+    element:
+      id: 'change-key-current'
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'change-key-current'
+- inputText: ${PASSWORD}
+- hideKeyboard
+# The new password is the one the field suggests.
+# To the end first: with only its top edge on screen a button counts as visible, and the tap
+# lands under it.
+- scroll
+- scrollUntilVisible:
+    element:
+      id: 'change-key-prepare'
+      enabled: true
+- tapOn:
+    id: 'change-key-prepare'
+# Argon2id on the device, for the old door and the new one. iOS may offer to save a password
+# over the screen that follows (subflows/sign-in.yaml).
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: 'change-key-shown-password'
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn:
+                text: 'Not Now'
+                optional: true
+      - assertVisible:
+          id: 'change-key-shown-password'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'change-key-shown-password'
+    timeout: 120000

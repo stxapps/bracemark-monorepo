@@ -44,6 +44,19 @@ dev-only screen (`/contract-vectors`) rather than asserting through the UI,
 because what it needs to compare is bytes, and it needs no account, no api and no
 `npm run dev` at all.
 
+The **key change** legs (`runner/key-change.ts`) cross the same boundary with a whole
+library ([cryptography.md](./cryptography.md), _rotating the DEK_). In
+`CONTRACT-KEY-NATIVE-001` the device makes the change and its app is killed during the
+copy (on Android after its first batch; iOS shows Maestro no count to wait for); the next
+launch must go on from there and finish with no press, which needs the old key back out of the Keychain or Keystore. The runner slows the
+api (`runner/api-pause.ts`) so the kill lands in the middle, and reads `data_moves` to
+prove that it did. In
+`CONTRACT-KEY-WEB-001` a browser makes the change and copies nothing, and a device with
+an empty store finishes it, so native opens the old key that web sealed. Both libraries
+hold kept copies, because native re-seals `files/` from file to file, a path nothing
+else runs. Both end in a fresh browser that draws a screenshot the device sealed, and
+is refused with the old password. Local only: they read D1 and slow the api.
+
 ### why `e2e/` and not `apps/bracemark-web-e2e`
 
 Nx's generators default to an `<app>-e2e` sibling. That is wrong here, for four
@@ -1571,6 +1584,11 @@ All of them are in the app:
 | `change-password-show-new`              | ” — the done screen's "Show my new password"                                                          |
 | `change-password-shown-new`             | ” — the new password that opens, as text                                                              |
 | `change-password-done`                  | ” — the done screen's Done                                                                            |
+| `change-key-open`                       | `src/features/settings/account-section.tsx` — the Account row                                         |
+| `change-key-<part>`                     | `src/features/settings/change-key-view.tsx` — `current` `prepare` `shown-password` `check` `commit`   |
+| `data-move-notice`                      | `src/components/data-move-notice.tsx` — the library is still being copied to a new key                |
+| `data-move-gate`                        | ” — the same, in place of a first sync that can't start                                               |
+| `data-move-continue`                    | ” — copy on this device                                                                               |
 | `recovery-code-open`                    | `src/features/settings/account-section.tsx` — the Account row                                         |
 | `recovery-code-current`                 | ” — the current-password proof                                                                        |
 | `recovery-code-submit`                  | ” — Generate (its label is the state: "Generate new code", "Generating…")                             |
@@ -1722,6 +1740,8 @@ names its platform from the run manifest.
 | ----------------------------------------------- | ---------------------------------------------------------- |
 | `CONTRACT-WEB-MOBILE-001`                       | web → iOS, web → Android                                   |
 | `CONTRACT-MOBILE-WEB-001`                       | iOS → web, Android → web                                   |
+| `CONTRACT-KEY-NATIVE-001`                       | iOS → web, Android → web, under a new key                  |
+| `CONTRACT-KEY-WEB-001`                          | web → iOS → web, web → Android → web, under a new key      |
 | `EXT-SYNC-001` / `-002`                         | web → browser extension, browser extension → web           |
 | `SYNC-REFRESH-PILL-WEB-001`                     | web profile → an engaged web profile                       |
 | `SYNC-PREVIEW-ENGAGED-WEB-001`                  | web profile's extraction → an engaged web profile          |
@@ -2039,6 +2059,10 @@ them differently:
   profile with an empty store must read every link, the queued one included, and the old
   password must be refused. Miniflare's R2 answers here, so it says nothing about how R2
   itself treats the create-only PUT.
+- **A key change cut off by a reload** (the same section). `WEB-ACCOUNT-014` holds the
+  copy back as `013` does, leaves the page, lets the copy through and opens the app again.
+  It must finish with nobody pressing anything, which needs the old key to come back out of
+  IndexedDB able to open files, and the session record must hold no old key afterwards.
 - **A door rotation whose answer is lost** ([api-contracts.md](./api-contracts.md),
   _a timeout does not mean nothing happened_). Each drops an answer at the browser
   with `page.route`, and records whether the save reached the server, which is

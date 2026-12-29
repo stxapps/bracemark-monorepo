@@ -99,6 +99,20 @@ export function usernamesRepo(db: D1Database) {
         .run();
     },
 
+    // The accounts deleted from `since` up to `before` (ms), for the daily sweep of their
+    // files (services/account.ts). Newest first, so a cut at `limit` leaves out accounts
+    // an earlier run has already swept.
+    async listDeletedBetween(since: number, before: number, limit: number): Promise<string[]> {
+      const { results } = await db
+        .prepare(
+          `SELECT user_id FROM usernames WHERE deleted_at >= ? AND deleted_at < ?
+            ORDER BY deleted_at DESC LIMIT ?`,
+        )
+        .bind(since, before, limit)
+        .all<{ user_id: string }>();
+      return results.map((r) => r.user_id);
+    },
+
     // How many names were claimed at or after `since` (ms) — the daily report's
     // account count (services/signup-report.ts). Every claim counts, tombstones
     // included: a deleted account was still created that day.

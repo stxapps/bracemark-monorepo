@@ -34,9 +34,13 @@ import {
 // the state it publishes, and a real cycle would only re-test web-react here.
 
 const mockClaim = jest.fn<Promise<void>, [string]>();
-const mockGetSession = jest.fn<{ username: string; encryptionKey: unknown } | null, []>();
+const mockGetSession = jest.fn<
+  { username: string; encryptionKey: unknown; generation?: string; move?: unknown } | null,
+  []
+>();
 const mockIsFirstSyncDone = jest.fn<Promise<boolean>, [string]>();
 type Report = (...args: number[] | [string, number, number]) => void;
+const mockUpdateSessionMove = jest.fn<Promise<boolean>, [string, null]>();
 const mockRunInitialSync = jest.fn<Promise<void>, [SyncDeps, Report?]>();
 const mockRunIncrementalSync = jest.fn<Promise<SyncOutcome>, [SyncDeps, Report?]>();
 
@@ -46,6 +50,7 @@ jest.mock('@stxapps/web-react', () => ({
   isFirstSyncDone: mockIsFirstSyncDone,
   runInitialSync: mockRunInitialSync,
   runIncrementalSync: mockRunIncrementalSync,
+  updateSessionMove: mockUpdateSessionMove,
 }));
 
 // Never called here: a bound client only records which session it was bound to,
@@ -103,6 +108,34 @@ beforeEach(() => {
   mockRunIncrementalSync.mockResolvedValue(CLEAN);
   mockRunInitialSync.mockResolvedValue(undefined);
   mockClaim.mockResolvedValue(undefined);
+  mockUpdateSessionMove.mockResolvedValue(true);
+});
+
+// A sign-in during a key change stores the old data key on the session, for the copy. The
+// apps' DataMoveProvider drops it when the copy is over, and nothing here mounts one.
+describe('runSync — the old key of a key change', () => {
+  const moving = { ...SESSION, generation: 'gen-1', move: { previousDataKey: {}, started: false } };
+
+  it.each([true, false])('is dropped once a sync goes through (first done: %s)', async (done) => {
+    mockGetSession.mockReturnValue(moving);
+    mockIsFirstSyncDone.mockResolvedValue(done);
+
+    await freshRunner().runSync();
+
+    expect(mockUpdateSessionMove).toHaveBeenCalledWith('gen-1', null);
+    expect(mirror().bgSyncStatus).toBe('idle');
+  });
+
+  it('is kept while the api still refuses, and failing to drop it fails no sync', async () => {
+    mockGetSession.mockReturnValue(moving);
+    mockRunIncrementalSync.mockRejectedValueOnce(new Error('refused'));
+    await freshRunner().runSync();
+    expect(mockUpdateSessionMove).not.toHaveBeenCalled();
+
+    mockUpdateSessionMove.mockRejectedValue(new Error('IndexedDB'));
+    await freshRunner().runSync();
+    expect(mirror().bgSyncStatus).toBe('idle');
+  });
 });
 
 describe('runSync — what it mirrors', () => {

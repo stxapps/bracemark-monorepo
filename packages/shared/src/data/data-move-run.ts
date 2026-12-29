@@ -119,10 +119,11 @@ async function run(deps: DataMoveDeps): Promise<DataMoveResult> {
   }
 
   let retry = deps.retryUnreadable === true;
+  const rechecked = new Set<string>();
   for (;;) {
     const before = await movingStatus(api);
     if (!before) return { result: 'open' };
-    const pass = createPass(deps, before);
+    const pass = createPass(deps, before, rechecked);
     // The unreadable ones only once per run, or a file that never opens would be read
     // for as long as the app is.
     if (retry) await copyAll(pass, true);
@@ -136,8 +137,7 @@ async function run(deps: DataMoveDeps): Promise<DataMoveResult> {
     if (answer.result === 'open') return { result: 'open' };
     if (answer.result === 'unreadable') return { result: 'unreadable', count: answer.count };
     if (answer.result === 'wait') {
-      signal?.throwIfAborted();
-      await sleep(answer.retryAfterSeconds * 1000);
+      await sleepUnlessAborted(sleep(answer.retryAfterSeconds * 1000), signal);
       continue;
     }
     // `unfinished`. Go round again while going round helps: what failed gets fresh URLs.
@@ -145,6 +145,20 @@ async function run(deps: DataMoveDeps): Promise<DataMoveResult> {
     // the caller's timer, or a person, starts the next.
     if (pass.settled === 0) throw pass.lastError ?? new SyncIncompleteError(before.left);
   }
+}
+
+// The wait can be minutes, and the caller holds this device's move lock until the run ends.
+async function sleepUnlessAborted(slept: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return slept;
+  signal.throwIfAborted();
+  let stop = () => undefined as void;
+  const aborted = new Promise<void>((resolve) => {
+    stop = resolve;
+    signal.addEventListener('abort', stop, { once: true });
+  });
+  await Promise.race([slept, aborted]);
+  signal.removeEventListener('abort', stop);
+  signal.throwIfAborted();
 }
 
 async function movingStatus(api: ApiClient): Promise<DataMoveMoving | null> {
@@ -158,11 +172,17 @@ interface Pass {
   done: number;
   settled: number;
   failures: number;
+  /** Files the server has looked at and left `todo`, over the whole run. */
+  rechecked: Set<string>;
   lastError?: unknown;
 }
 
-function createPass(deps: DataMoveDeps, { total, left }: DataMoveMoving): Pass {
-  const pass = { deps, total, done: total - left, settled: 0, failures: 0 };
+function createPass(
+  deps: DataMoveDeps,
+  { total, left }: DataMoveMoving,
+  rechecked: Set<string>,
+): Pass {
+  const pass = { deps, total, done: total - left, settled: 0, failures: 0, rechecked };
   deps.onProgress?.({ done: pass.done, total, phase: 'copying' });
   return pass;
 }
@@ -254,8 +274,14 @@ async function copyBatch(pass: Pass, paths: string[], retry: boolean): Promise<v
   if (settle.length > 0) {
     const { states } = await api.call(dataMoveSettleEndpoint, { files: settle });
     const over = states.filter(({ state }) => state !== 'todo').length;
-    // `todo` is a size the server has now corrected, and that is a step forward too.
-    pass.settled += retry ? 0 : states.length;
+    // `todo` is a size the server has now corrected, and that is a step forward too, but
+    // only once per file. One that keeps coming back would otherwise be downloaded in pass
+    // after pass, with nothing to end the run.
+    const corrected = states.filter(
+      ({ path, state }) => state === 'todo' && !pass.rechecked.has(path),
+    );
+    for (const { path } of corrected) pass.rechecked.add(path);
+    pass.settled += retry ? 0 : over + corrected.length;
     if (!retry) pass.done = Math.min(pass.total, pass.done + over);
   }
   pass.deps.onProgress?.({ done: pass.done, total: pass.total, phase: 'copying' });
