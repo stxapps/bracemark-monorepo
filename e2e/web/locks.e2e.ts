@@ -4,8 +4,10 @@ import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
 import { openSearchBox } from './fixtures/layout';
 import {
+  addLink,
   addLinkButton,
   chooseRowMenuItem,
+  createTagInPicker,
   displayUrl,
   linkRow,
   openSidebarItem,
@@ -225,6 +227,7 @@ test.describe('locks', () => {
       const list = unique('E2e autorelock');
       const url = unresolvableUrl(unique('autorelock'));
       const draft = unique('half a thought');
+      const tag = unique('e2e-relock');
       const appPassword = unique('app-password');
       const listPassword = unique('list-password');
       await createInSettings(page, 'list', list);
@@ -255,11 +258,17 @@ test.describe('locks', () => {
       const picked = editor.locator('img');
       const painted = () => picked.evaluate((img: HTMLImageElement) => img.naturalWidth);
       await expect.poll(painted).toBeGreaterThan(0);
+      // Left open over the relock: given back as it was, it would sit under the dialog's own
+      // layer, on screen and dead to the pointer (web-ui use-close-on-hide.ts).
+      const tags = editor.getByRole('combobox', { name: 'Tags' });
+      const tagSearch = editor.getByPlaceholder('Search or create tags…');
 
       // --- a short absence changes nothing --------------------------------------
       await page.clock.fastForward('14:00');
       await expect(note).toBeVisible();
       await note.press('End');
+      await tags.click();
+      await expect(tagSearch).toBeVisible();
 
       // --- a long one closes both locks -----------------------------------------
       await page.clock.fastForward('16:00');
@@ -280,10 +289,86 @@ test.describe('locks', () => {
       await unlockPane(page, listPassword);
       await expect(note).toHaveValue(draft);
       await expect.poll(painted).toBeGreaterThan(0);
+      await expect(tagSearch).toHaveCount(0);
+      await createTagInPicker(editor, page, tag);
       await editor.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(editor).toHaveCount(0);
       await chooseRowMenuItem(page, url, 'Edit');
       await expect(note).toHaveValue(draft);
+
+      // --- the first key after a sleep locks, and is not typed into the lock ----
+      // Only the clock moves: `setSystemTime` fires no timer, so the key is what finds the
+      // time up, as it is when it beats the interval on a laptop that has just woken.
+      await note.focus();
+      await page.clock.setSystemTime(await page.evaluate((ms) => Date.now() + ms, 60 * 60_000));
+      await page.keyboard.press('q');
+      await expect(page.getByRole('heading', { name: 'Bracemark is locked' })).toBeVisible();
+      const lockField = page.getByLabel('Password', { exact: true }).filter({ visible: true });
+      await expect(lockField).toBeFocused();
+      await expect(lockField).toHaveValue('');
+    },
+  );
+
+  // The editor a relock hides is still in the page, so leaving the page takes it along with
+  // nobody asked. Both ways out in one journey, since the draft has to outlast each.
+  test(
+    'a draft hidden by a relock survives another edit and a trip to Settings',
+    { tag: ['@LINK-DRAFT-WEB-001', '@full', '@online', '@destructive'] },
+    async ({ isolatedApp: app }) => {
+      const { page, credentials } = app;
+      await grantPlusAndLoad(page, credentials.username);
+      const list = unique('E2e draft');
+      const url = unresolvableUrl(unique('draft'));
+      const other = unresolvableUrl(unique('other'));
+      const draft = unique('half a thought');
+      const password = unique('list-password');
+      await createInSettings(page, 'list', list);
+      await lockListInSettings(page, list, password);
+
+      await page.clock.install();
+      await page.goto('/links');
+      await addLink(page, other);
+      await openSidebarItem(page, `${list} Locked`);
+      await unlockPane(page, password);
+      await addLink(page, url);
+      await chooseRowMenuItem(page, url, 'Edit');
+      const editor = page.getByRole('dialog', { name: 'Edit link' });
+      const note = editor.getByRole('textbox', { name: 'Note' });
+      const restored = editor.getByText('These are your unsaved changes from before.');
+      const painted = () =>
+        editor.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth);
+      await note.fill(draft);
+      await editor
+        .locator('input[type="file"]')
+        .setInputFiles({ name: 'pick.png', mimeType: 'image/png', buffer: PNG });
+      await expect.poll(painted).toBeGreaterThan(0);
+      await page.clock.fastForward('16:00');
+      await expect(page.getByRole('heading', { name: 'This list is locked' })).toBeVisible();
+
+      // --- another link's editor takes the place of the hidden one ---------------
+      await openSidebarItem(page, 'My List');
+      await chooseRowMenuItem(page, other, 'Edit');
+      await expect(note).toHaveValue('');
+      await expect(restored).toHaveCount(0);
+      await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+      // --- and Settings unmounts the page ---------------------------------------
+      await page.getByRole('button', { name: /^More options/ }).click();
+      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+      await page.getByRole('link', { name: 'Close settings' }).click();
+      await openSidebarItem(page, `${list} Locked`);
+      await unlockPane(page, password);
+      await chooseRowMenuItem(page, url, 'Edit');
+      await expect(note).toHaveValue(draft);
+      await expect(restored).toBeVisible();
+      await expect.poll(painted).toBeGreaterThan(0);
+
+      // --- saved, it is the link's and no longer a draft --------------------------
+      await editor.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(editor).toHaveCount(0);
+      await chooseRowMenuItem(page, url, 'Edit');
+      await expect(note).toHaveValue(draft);
+      await expect(restored).toHaveCount(0);
     },
   );
 

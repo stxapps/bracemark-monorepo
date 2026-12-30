@@ -112,15 +112,18 @@ export const SCROLL_TOP_THRESHOLD = 8;
 // an unlock after a relock shows the SAME scroller again, still where it was left
 // (docs/locks.md, _a relock hides, and gives back_). Reset to false there, a sync would
 // repaint the rows under someone halfway down the list.
-export function useScrolledFlag(getScrollElement: () => HTMLElement | null): void {
+//
+// ⚠ Takes the ELEMENT, from state, and not a getter like the hooks around it. Hiding
+// detaches refs too, so a layout that holds its scroller in state (the cards) is given back
+// with `null` in it for one commit. Read once in that commit, the flag was false for good;
+// as a dep, it is read again when the element is back.
+export function useScrolledFlag(scrollElement: HTMLElement | null): void {
   const { setScrolled } = useLinksViewState();
-  const getScrollElementRef = useRef(getScrollElement);
-  getScrollElementRef.current = getScrollElement;
 
   useEffect(() => {
-    setScrolled((getScrollElementRef.current()?.scrollTop ?? 0) > SCROLL_TOP_THRESHOLD);
+    setScrolled((scrollElement?.scrollTop ?? 0) > SCROLL_TOP_THRESHOLD);
     return () => setScrolled(false);
-  }, [setScrolled]);
+  }, [scrollElement, setScrolled]);
 }
 
 // The most rows a restore will page in looking for its link. The row can be gone

@@ -1,9 +1,11 @@
+import { Activity } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { buildTree, LIST_NO_CHILDREN_IDS, type ListItem } from '@stxapps/shared';
 import { useListMutations, useLists } from '@stxapps/web-react';
 
 import { installJsdomStubs } from '../../testing/jsdom-stubs';
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { ListSelect } from './list-select';
 
 // The list picker in the three link editors (web quick-add, the extension's save
@@ -182,4 +184,33 @@ describe('ListSelect — the inline create', () => {
     expect(onValueChange).not.toHaveBeenCalled();
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
   });
+});
+
+// A relock hides the editor and gives it back (web-ui use-close-on-hide.ts). A picker given
+// back open lands under its dialog's layer: on screen, dead to the pointer, deaf to Escape.
+it('is closed, and opens and closes again, after a relock gives its dialog back', async () => {
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <Dialog open>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Edit link</DialogTitle>
+          <ListSelect id="list" value="work" onValueChange={jest.fn()} />
+        </DialogContent>
+      </Dialog>
+    </Activity>
+  );
+  const row = () => screen.queryByRole('option', { name: /Personal/ });
+  const view = render(tree('visible'));
+  await act(async () => void fireEvent.click(trigger()));
+  expect(row()).not.toBeNull();
+
+  await act(async () => view.rerender(tree('hidden')));
+  await act(async () => view.rerender(tree('visible')));
+  expect(row()).toBeNull();
+
+  await act(async () => void fireEvent.click(trigger()));
+  const popup = row()?.closest<HTMLElement>('[data-slot="popover-content"]');
+  expect(popup?.style.pointerEvents).toBe('auto');
+  await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+  expect(row()).toBeNull();
 });

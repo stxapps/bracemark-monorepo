@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { installJsdomStubs } from '../../testing/jsdom-stubs';
@@ -324,4 +325,37 @@ describe('NewPasswordField — Copy beside Regenerate', () => {
     await screen.findByRole('button', { name: 'Copied' });
     expect(writeText).toHaveBeenCalledWith('x7Kq2mVn9Rt4Lw8Zp3Hy6Bf1');
   });
+});
+
+// An app relock hides the form and gives it back, running its effects again (docs/locks.md,
+// _a relock hides, and gives back_). A password swapped there is swapped behind a mask, and
+// change password's done screen would then show one the account does not have.
+describe('useNewPassword — over a relock', () => {
+  it.each([
+    ['the generated words', undefined],
+    ['a password typed over them', 'a long password of my own'],
+  ])(
+    'keeps %s',
+    async (_name, typed) => {
+      function Form() {
+        return <NewPasswordField control={useNewPassword({})} id="new-password" label={LABEL} />;
+      }
+      const tree = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <Form />
+        </Activity>
+      );
+      const view = render(tree('visible'));
+      if (typed) type(typed);
+      const before = field().value;
+      expect(before).not.toBe('');
+
+      await act(async () => view.rerender(tree('hidden')));
+      await act(async () => view.rerender(tree('visible')));
+      expect(field().value).toBe(before);
+
+      await estimatorLanded();
+    },
+    30_000,
+  );
 });

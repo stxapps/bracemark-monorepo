@@ -315,6 +315,9 @@ use doesn't keep an idle one open. The rules below are each silent when broken, 
 - ⚠ **Ask whether the time is up before input resets the clock.** On a laptop that has
   just woken, the first key can arrive ahead of the interval. Reset first, and an
   hours-old unlock stays open.
+- ⚠ **That key does nothing else.** The pane takes focus inside the same handler, so the
+  browser would type the key into its masked field and the right password would be refused.
+  It is cancelled, which is why `keydown` is the one listener here that isn't `passive`.
 - ⚠ **Coming back to the tab is not input.** The sync poll listens to the same events
   and counts a return as one of them, so that it asks at once
   ([local-first-sync.md](./local-first-sync.md), _retrying a failure_). The two share
@@ -384,7 +387,8 @@ password asked. So each platform's `view-state-provider` watches `lockedListIds`
   quote for the note. It used to close, and the note was lost. The rest of the app stays
   in use meanwhile: a hidden editor doesn't hold `engaged` on web, and on expo its sheet
   stops covering the screen (`ui/sheet.tsx`, `hidden`). Opening another link's editor
-  replaces it. It goes by the list the link was in when the editor opened, not the one
+  replaces it, and on web leaving for Settings unmounts it; the draft is then kept for the
+  next time that link is edited ([editors.md](./editors.md), invariant 3). It goes by the list the link was in when the editor opened, not the one
   picked in the draft: filing a link INTO a locked list is allowed (below).
 
 ⚠ **Close on what is held, never on the set changing.** Coverage is recomputed whenever
@@ -708,7 +712,7 @@ the gate mounts nothing until the first unlock.
 
 ⚠ **What that asks of a component under the gate:** a relock runs its effects' cleanups
 with the component still alive, and an unlock runs the effects again. Nothing reports
-getting it wrong. Two shapes break:
+getting it wrong. Four shapes break:
 
 - **A cleanup read as "the user left".** An import's receipt, the checkout's wait for its
   payment and the reload pill's "is a draft open?" each did this. They are
@@ -716,9 +720,21 @@ getting it wrong. Two shapes break:
 - **State that a cleanup empties and the setup doesn't refill.** An object URL kept in
   state came back revoked (keep the bytes, and mint with `useObjectUrl`). The open-menu
   count came back one short, and the list's "scrolled" flag came back false halfway down.
+- **"On mount" work that must happen once.** It happens again on every unlock. The new-password
+  field generated its words in a mount effect, so an unlock swapped the words someone had
+  saved, or the password they had typed, behind a mask; on change password's done screen,
+  "Show" then gave a password the account does not have. The search box copied the committed
+  text over a half-typed search the same way. Guard with a ref, or compare in render.
+- **A popup open inside another Radix layer.** Radix ranks layers by the order their effects
+  ran, and a give-back runs a child before its parent, so a tag or list picker left open came
+  back under its own dialog: on screen, dead to the pointer, and Escape went to the dialog.
+  The two pickers close on the hide (web-ui `use-close-on-hide.ts`).
 
-StrictMode's double mount catches the second shape on a fresh mount only, with the state
-still empty.
+⚠ **Refs are detached by a hide as well.** An element held in state (`ref={setScrollEl}`) is
+`null` for the first commit after an unlock, so an effect that reads it needs it as a
+dependency (`useScrolledFlag`).
+
+StrictMode's double mount catches these on a fresh mount only, with the state still empty.
 
 `app-lock-gate.spec.tsx` pins the gate with a real dialog open, and
 `LOCK-AUTORELOCK-WEB-001` drives it in a browser: both locks at once, over an edit with a

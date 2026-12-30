@@ -207,6 +207,7 @@ export function useSheetOpen(): boolean {
 export function Sheet({
   title,
   description,
+  notice,
   closeLabel,
   closeTestID,
   onClose,
@@ -221,6 +222,8 @@ export function Sheet({
   title: string;
   /** One muted line under the title — the link editor's URL. */
   description?: string;
+  /** A line about this opening, under the description and pinned with it. */
+  notice?: string;
   closeLabel: string;
   closeTestID?: string;
   /** The ✕ — a deliberate close, never guarded. */
@@ -573,6 +576,15 @@ export function Sheet({
                   {description !== undefined && (
                     <Text numberOfLines={1} className="text-xs text-muted-foreground">
                       {description}
+                    </Text>
+                  )}
+                  {notice !== undefined && (
+                    <Text
+                      role="status"
+                      testID="sheet-notice"
+                      className="pt-1 text-xs text-muted-foreground"
+                    >
+                      {notice}
                     </Text>
                   )}
                   {/* web-ui `sheet.tsx`'s SheetCloseButton, one touch step taller

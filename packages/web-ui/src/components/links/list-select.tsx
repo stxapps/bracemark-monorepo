@@ -41,6 +41,7 @@ import { ChevronsUpDownIcon } from 'lucide-react';
 import { useListMutations } from '@stxapps/web-react';
 import { Button } from '@stxapps/web-ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@stxapps/web-ui/components/ui/popover';
+import { useCloseOnHide } from '@stxapps/web-ui/hooks/use-close-on-hide';
 
 import { ListCommand, ListPathLabel, useListRows } from './list-command';
 
@@ -66,6 +67,7 @@ export function ListSelect({
   allowCreate?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  useCloseOnHide(setOpen);
   const { createTopLevel } = useListMutations();
   const selected = useListRows(excludeIds).find((row) => row.item.id === value);
 

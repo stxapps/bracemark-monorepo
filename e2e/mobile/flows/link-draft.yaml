@@ -1,0 +1,11 @@
+# The way in is LOCK-DRAFT-001's, whole: half a note in an open editor, and the app left
+# past the relock window. THIS FILE IS THE FIRST STEP OF A RUNNER-DRIVEN CASE, as that one
+# is; `parts/link-draft-resume.yaml` is the last, and what differs is all there.
+#
+#   maestro test mobile/flows/link-draft.yaml -e USERNAME=… -e PASSWORD=… \
+#     -e LIST_NAME=… -e LINK_URL=… -e DRAFT=… -e LOCK_PASSWORD=…
+appId: com.bracemark.app
+tags: [LINK-DRAFT-001, full, online, destructive, ios, android]
+---
+- runFlow:
+    file: lock-draft.yaml

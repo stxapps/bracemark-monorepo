@@ -11,11 +11,18 @@ const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 // Captured, so a handler that stops the event doesn't hide the person. Every click, key
 // and wheel tick lands on `listener`, so it should do no more than read a clock.
-const OPTIONS = { capture: true, passive: true };
+//
+// `passive` for all but a key: the auto-relock cancels the key that finds the time up
+// (lock-provider.tsx), and a passive listener can't. A key never holds up scrolling the way
+// a wheel listener does.
+const optionsFor = (type: (typeof INPUT_EVENTS)[number]) => ({
+  capture: true,
+  passive: type !== 'keydown',
+});
 
-export function onTabInput(listener: () => void): () => void {
-  for (const type of INPUT_EVENTS) window.addEventListener(type, listener, OPTIONS);
+export function onTabInput(listener: (event: Event) => void): () => void {
+  for (const type of INPUT_EVENTS) window.addEventListener(type, listener, optionsFor(type));
   return () => {
-    for (const type of INPUT_EVENTS) window.removeEventListener(type, listener, OPTIONS);
+    for (const type of INPUT_EVENTS) window.removeEventListener(type, listener, optionsFor(type));
   };
 }

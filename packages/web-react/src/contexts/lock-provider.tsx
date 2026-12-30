@@ -173,8 +173,18 @@ export function LockProvider({ children }: { children: ReactNode }) {
       flushSync(() => setUnlockedIds((prev) => (prev.size === 0 ? prev : new Set())));
       return true;
     };
-    const offTabInput = onTabInput(() => {
-      if (!relockIfIdle()) lastInputAt = Date.now();
+    const offTabInput = onTabInput((event) => {
+      if (!relockIfIdle()) {
+        lastInputAt = Date.now();
+        return;
+      }
+      // The key that locks does nothing else. The pane has focus by now, so the browser
+      // would type it into the masked password field, and the right password after it is
+      // refused. Stopped as well, so it can't act on the app that has just been hidden.
+      if (event.type === 'keydown') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     });
     const timer = setInterval(relockIfIdle, AUTO_RELOCK_CHECK_MS);
     document.addEventListener('visibilitychange', relockIfIdle);

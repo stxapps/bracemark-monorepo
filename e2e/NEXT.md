@@ -351,6 +351,11 @@ below E2E.
 - [x] `LOCK-AUTORELOCK-WEB-001` Web: with an edit half written, leave the tab
       untouched past the limit, prove the app and the list both relock, then
       unlock each and find the edit as it was; a shorter absence does not relock.
+- [x] `LINK-DRAFT-WEB-001` Web: with an edit hidden by its list's relock, edit another
+      link and go to Settings and back, then unlock, reopen the editor and find the
+      note and the picked image, under the line that says so; saved, the line is gone.
+- [x] `LINK-DRAFT-001` Native: the same journey on a phone, after a minute in the
+      background instead of a wait.
 - [ ] `LOCK-BIOMETRIC-RELEASE-001` On a real iPhone with enrolled biometry, verify
       opt-in, success, cancel-to-password fallback, disable, and re-enrollment or
       unavailable behavior.

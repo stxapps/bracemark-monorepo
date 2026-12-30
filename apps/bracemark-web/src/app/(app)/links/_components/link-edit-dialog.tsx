@@ -22,7 +22,7 @@
 // field so the display falls back to `extraction.title ?? host(url)` — revert
 // is trivial because the discovered value was never destroyed.
 
-import { Activity, useRef, useState } from 'react';
+import { Activity, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ImageOff, ImagePlus } from 'lucide-react';
 
@@ -61,6 +61,8 @@ import { Textarea } from '@stxapps/web-ui/components/ui/textarea';
 
 import { useLinksViewState } from '../_contexts/view-state-provider';
 
+import { type ImageDraft, useLinkEditDrafts } from '@/contexts/link-edit-drafts-provider';
+
 export function LinkEditDialog() {
   const { editing, editorHidden, closeEditor } = useLinksViewState();
   // Closed = fully unmounted (no exit animation — deliberate), so the form below
@@ -82,10 +84,6 @@ export function LinkEditDialog() {
     </Activity>
   );
 }
-
-// What the user has decided about the custom image this session: leave it alone,
-// replace it with picked bytes, or clear the override back to the extracted one.
-type ImageDraft = { kind: 'keep' } | { kind: 'pick'; bytes: Uint8Array } | { kind: 'clear' };
 
 // Order-sensitive equality is fine here: the draft starts FROM link.tagIds, so
 // any reordering means the user removed and re-added — a real edit either way.
@@ -113,12 +111,15 @@ function LinkEditForm({
 
   // Draft state, snapshotted from the row at open (this component mounts per
   // open — see LinkEditDialog). Title/note hold the OVERRIDE/typed value, not
-  // the resolved display value: blank title = "no override".
-  const [title, setTitle] = useState(link.customTitle ?? '');
-  const [listId, setListId] = useState(link.listId);
-  const [tagIds, setTagIds] = useState<string[]>(link.tagIds);
-  const [note, setNote] = useState(link.note ?? '');
-  const [image, setImage] = useState<ImageDraft>({ kind: 'keep' });
+  // the resolved display value: blank title = "no override". A field the user left unsaved
+  // last time, in an editor that went away under them, starts from what they had.
+  const drafts = useLinkEditDrafts();
+  const [left] = useState(() => drafts.get(link.path));
+  const [title, setTitle] = useState(left?.title ?? link.customTitle ?? '');
+  const [listId, setListId] = useState(left?.listId ?? link.listId);
+  const [tagIds, setTagIds] = useState<string[]>(left?.tagIds ?? link.tagIds);
+  const [note, setNote] = useState(left?.note ?? link.note ?? '');
+  const [image, setImage] = useState<ImageDraft>(left?.image ?? { kind: 'keep' });
   const [saving, setSaving] = useState(false);
   // Set when the last Save threw. Cleared by the next press, so a retry that
   // lands closes the dialog with nothing left over.
@@ -173,15 +174,48 @@ function LinkEditForm({
   // counts, but clearing when there was no override is a no-op, not a change.
   const imageDirty =
     image.kind === 'pick' || (image.kind === 'clear' && Boolean(link.customImageId));
-  const isDirty =
-    title.trim() !== (link.customTitle ?? '') ||
-    listId !== link.listId ||
-    !sameIds(tagIds, link.tagIds) ||
-    note.trim() !== (link.note ?? '') ||
-    imageDirty;
+  const titleDirty = title.trim() !== (link.customTitle ?? '');
+  const listDirty = listId !== link.listId;
+  const tagsDirty = !sameIds(tagIds, link.tagIds);
+  const noteDirty = note.trim() !== (link.note ?? '');
+  const isDirty = titleDirty || listDirty || tagsDirty || noteDirty || imageDirty;
   // Also reported page-wide, so the "updated, reload" pill asks before a reload
   // would discard it (docs/offline-mode.md, _update policy_).
   useUnsavedDraft(isDirty);
+
+  // Kept as it is typed, not on the way out: an unmount can't tell being left from being
+  // finished. Save and the deliberate closes are what finish it (`finish`).
+  useEffect(() => {
+    if (!isDirty) {
+      drafts.delete(link.path);
+      return;
+    }
+    drafts.set(link.path, {
+      ...(titleDirty && { title }),
+      ...(listDirty && { listId }),
+      ...(tagsDirty && { tagIds }),
+      ...(noteDirty && { note }),
+      ...(imageDirty && { image }),
+    });
+  }, [
+    drafts,
+    link.path,
+    isDirty,
+    titleDirty,
+    title,
+    listDirty,
+    listId,
+    tagsDirty,
+    tagIds,
+    noteDirty,
+    note,
+    imageDirty,
+    image,
+  ]);
+  const finish = () => {
+    drafts.delete(link.path);
+    onClose();
+  };
 
   const onSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
@@ -216,7 +250,7 @@ function LinkEditForm({
       }
 
       if (Object.keys(patch).length > 0) await update(link, patch);
-      onClose();
+      finish();
     } catch {
       // A write that threw — the local database closed under a newer build
       // (docs/offline-mode.md, _version skew_, where the banner says why), or
@@ -234,7 +268,7 @@ function LinkEditForm({
     // Guard only the ACCIDENTAL close vectors — a backdrop click and Escape are
     // the strays. When there are unsaved changes, swallow those so a misplaced
     // click can't drop a typed note or picked image; the user must then reach for
-    // Save or one of the two deliberate doors, which call onClose directly and
+    // Save or one of the two deliberate doors, which call `finish` directly and
     // bypass this — the Cancel button below, and the corner X via DialogContent's
     // `onClose`. A deliberate discard stays one click, from either.
     <Dialog open onOpenChange={(open) => !open && !isDirty && onClose()}>
@@ -249,7 +283,7 @@ function LinkEditForm({
           base `grid` purely so the region below can be a `min-h-0 flex-1` row. */}
       <DialogContent
         className="flex flex-col"
-        onClose={onClose}
+        onClose={finish}
         // Radix's default open-autofocus grabs the first focusable — the title
         // input — so "Edit note"/"Edit tags" would still land on title. Take
         // over: focus the field the opener asked for. The tags trigger rings
@@ -265,6 +299,14 @@ function LinkEditForm({
         <DialogHeader>
           <DialogTitle>Edit link</DialogTitle>
           <DialogDescription className="truncate">{link.url}</DialogDescription>
+          {/* Said, because Save writes the whole draft: someone back to add a tag would
+              otherwise save an old note with it. In the pinned header, so opening on the
+              tags or the note doesn't scroll it away. */}
+          {left && isDirty && (
+            <p role="status" className="text-xs text-pretty text-muted-foreground">
+              These are your unsaved changes from before. Cancel discards them.
+            </p>
+          )}
         </DialogHeader>
 
         {/* `gap-6`, the step between the dialog's three REGIONS — header, body,
@@ -480,7 +522,7 @@ function LinkEditForm({
                 Could not save your changes. Please try again.
               </p>
             )}
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" onClick={finish}>
               Cancel
             </Button>
             <Button type="submit" variant="default" size="sm" disabled={saving}>

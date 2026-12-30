@@ -234,7 +234,7 @@ export function CardLayout({
   );
   const rowCount = Math.ceil(links.length / columns);
 
-  useScrolledFlag(() => scrollEl);
+  useScrolledFlag(scrollEl);
 
   // ...and back to the top whenever the VIEW changes — this component stays
   // mounted across a sidebar pick, a committed search or a sort change, so

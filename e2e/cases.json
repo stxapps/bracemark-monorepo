@@ -533,6 +533,16 @@
     "browsers": ["chrome", "firefox"]
   },
   {
+    "id": "LINK-DRAFT-WEB-001",
+    "title": "A link edit hidden by its list's relock survives another link's edit and a trip to Settings",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive"],
+    "fixture": "small",
+    "path": "web/locks.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "LOCK-FOCUS-WEB-001",
     "title": "Locked-list navigation resets entry state and manual relock preserves drawer focus",
     "surface": "web",
@@ -1462,6 +1472,16 @@
     "traits": ["online", "destructive", "ios", "android"],
     "fixture": "small",
     "path": "mobile/flows/lock-draft.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
+    "id": "LINK-DRAFT-001",
+    "title": "A link edit hidden by its list's relock survives another link's edit and a trip to Settings",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "destructive", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/flows/link-draft.yaml",
     "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
   },
   {

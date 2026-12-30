@@ -19,6 +19,7 @@ import { useStableId } from '@stxapps/react';
 import { treeNameMap } from '@stxapps/shared';
 import { useTagMutations, useTags } from '@stxapps/web-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@stxapps/web-ui/components/ui/popover';
+import { useCloseOnHide } from '@stxapps/web-ui/hooks/use-close-on-hide';
 import { cn } from '@stxapps/web-ui/lib/utils';
 
 import { TagsCommand } from './tags-command';
@@ -51,6 +52,7 @@ export function TagsField({
   const tags = useTags();
   const { findOrCreate } = useTagMutations();
   const [open, setOpen] = useState(false);
+  useCloseOnHide(setOpen);
   // The focus ring is state-driven, not `:focus-visible`: a programmatic
   // `.focus()` (the edit dialog landing on tags) doesn't reliably match
   // `:focus-visible` (the browser gates it on the last input modality), and

@@ -45,7 +45,7 @@
 //     link through the whole library, jumping the pane after the user has taken
 //     the scroll, or restoring in a view the link was never opened from.
 
-import { Activity } from 'react';
+import { Activity, useState } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { act, render } from '@testing-library/react';
 
@@ -189,12 +189,15 @@ describe('useEngagedOpen', () => {
 
 describe('useScrolledFlag', () => {
   // The scroller a relock gives back is where the person left it. Reported as "at the
-  // top", a sync would repaint the rows under them.
-  it('reads the scroller it is given back, rather than assuming the top', () => {
-    const scroller = { scrollTop: 0 } as HTMLElement;
+  // top", a sync would repaint the rows under them. Held in state off a real ref, as the
+  // layouts hold it: hiding detaches the ref, so the element comes back a commit late, and
+  // a scroller handed in from outside the tree passes without ever meeting that.
+  it('reads the scroller it is given back, rather than assuming the top', async () => {
+    jest.useRealTimers();
     function Probe() {
-      useScrolledFlag(() => scroller);
-      return null;
+      const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
+      useScrolledFlag(scrollEl);
+      return <div ref={setScrollEl} data-testid="scroller" />;
     }
     const tree = (mode: 'visible' | 'hidden') => (
       <Activity mode={mode}>
@@ -204,10 +207,11 @@ describe('useScrolledFlag', () => {
     const view = render(tree('visible'));
     expect(setScrolled).toHaveBeenLastCalledWith(false);
 
-    scroller.scrollTop = 1500;
-    view.rerender(tree('hidden'));
+    view.getByTestId('scroller').scrollTop = 1500;
+    // Async, so the hidden tree has rendered with its ref gone, as it has by any unlock.
+    await act(async () => view.rerender(tree('hidden')));
     expect(setScrolled).toHaveBeenLastCalledWith(false);
-    view.rerender(tree('visible'));
+    await act(async () => view.rerender(tree('visible')));
     expect(setScrolled).toHaveBeenLastCalledWith(true);
   });
 });

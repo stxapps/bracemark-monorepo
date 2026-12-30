@@ -196,7 +196,7 @@ export function ListLayout({
         (showDateColumn ? DATE_CHROME : 0)
       : 0;
 
-  useScrolledFlag(() => scrollRef.current);
+  useScrolledFlag(scrollEl);
 
   // ...and put it back at the top whenever the VIEW changes — this component
   // stays mounted across a sidebar pick, a committed search or a sort change, so

@@ -1,0 +1,94 @@
+# Part of LINK-DRAFT-001 (mobile/flows/link-draft.yaml carries the case). Runs after the
+# relock has hidden the open editor. Another link's editor takes its place and Settings
+# covers the screen, and the draft still comes back with its link (docs/editors.md,
+# invariant 3). `stopApp: false`, because the draft lives in memory only.
+appId: com.bracemark.app
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: 'list-lock-pane'
+    timeout: 20000
+
+# --- another link's editor takes the hidden one's place -------------------------------------
+- runFlow:
+    file: ../subflows/open-links-navigation.yaml
+- tapOn:
+    id: 'links-nav-list-my-list'
+- runFlow:
+    file: ../subflows/add-link.yaml
+    env:
+      URL: ${OTHER_URL}
+- tapOn:
+    id: 'link-options'
+- tapOn:
+    id: 'link-menu-edit'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+    timeout: 10000
+- assertNotVisible:
+    id: 'edit-link-note'
+    text: ${DRAFT}
+- assertNotVisible:
+    id: 'sheet-notice'
+- tapOn:
+    id: 'edit-link-cancel'
+- extendedWaitUntil:
+    notVisible:
+      id: 'edit-link-note'
+    timeout: 10000
+
+# --- and Settings covers the screen ---------------------------------------------------------
+- runFlow:
+    file: ../subflows/open-settings.yaml
+    env:
+      SECTION: lists
+- tapOn:
+    id: 'settings-close'
+
+# --- the draft is its own link's, and says what it is ---------------------------------------
+- runFlow:
+    file: ../subflows/open-links-navigation.yaml
+- tapOn:
+    id: 'links-nav-list-.*'
+    text: '${LIST_NAME}, Locked'
+- runFlow:
+    file: ../subflows/unlock-pane.yaml
+    env:
+      PASSWORD: ${LOCK_PASSWORD}
+- extendedWaitUntil:
+    visible: ".*${LINK_URL.replace('https://', '')}.*"
+    timeout: 20000
+- tapOn:
+    id: 'link-options'
+- tapOn:
+    id: 'link-menu-edit'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+      text: ${DRAFT}
+    timeout: 10000
+- assertVisible:
+    id: 'sheet-notice'
+- takeScreenshot: draft-back-with-its-notice
+
+# --- saved, it is the link's and no longer a draft ------------------------------------------
+- tapOn:
+    id: 'edit-link-save'
+- extendedWaitUntil:
+    notVisible:
+      id: 'edit-link-note'
+    timeout: 10000
+- tapOn:
+    id: 'link-options'
+- tapOn:
+    id: 'link-menu-edit'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+      text: ${DRAFT}
+    timeout: 10000
+- assertNotVisible:
+    id: 'sheet-notice'

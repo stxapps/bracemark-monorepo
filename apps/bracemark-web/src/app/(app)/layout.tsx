@@ -13,6 +13,7 @@ import { CloseGuard } from '@/components/close-guard';
 import { InitialSyncGate } from '@/components/initial-sync-gate';
 import { SyncProviderWithSweep } from '@/components/sync-provider-with-sweep';
 import { WelcomeGate } from '@/components/welcome-gate';
+import { LinkEditDraftsProvider } from '@/contexts/link-edit-drafts-provider';
 import { PaywallProvider } from '@/contexts/paywall-provider';
 
 // Guard for the signed-in app (/links, /settings, …). The stack below, in
@@ -81,6 +82,9 @@ import { PaywallProvider } from '@/contexts/paywall-provider';
 //                     never a redirect. Below InitialSyncGate, whose new-account
 //                     path renders at once, so the welcome is the first thing seen.
 //   PaywallProvider — the hoisted upgrade dialog behind the entitlement gates.
+//   LinkEditDraftsProvider — unsaved link edits whose editor went away without Save
+//                     or Cancel. Above the pages, since leaving /links is what drops
+//                     them, and below AuthGuard, so a sign-out takes them too.
 // This layout stays a server component and just composes the client wrappers.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -97,7 +101,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                       <InitialSyncGate>
                         <WelcomeGate>
                           <PaywallProvider>
-                            {/* NO WRAPPER ELEMENT HERE, on purpose. Every screen under
+                            <LinkEditDraftsProvider>
+                              {/* NO WRAPPER ELEMENT HERE, on purpose. Every screen under
                             this layout is already its own `h-dvh` frame carrying
                             its own `safe-area` (links/page.tsx,
                             settings/layout.tsx), so a box here is either dead
@@ -108,7 +113,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             fold. That is the blanket bug from inner-layout.tsx one
                             level lower. A bare `min-h-dvh` div used to sit here; it
                             constrained nothing. docs/safe-area.md. */}
-                            {children}
+                              {children}
+                            </LinkEditDraftsProvider>
                           </PaywallProvider>
                         </WelcomeGate>
                       </InitialSyncGate>

@@ -640,6 +640,30 @@ describe('the auto-relock', () => {
     expect(appText()).toBe('true/false');
   });
 
+  // The pane takes focus in the same handler, so an uncancelled key is typed into its masked
+  // field and the right password is refused. A key in good time is the app's as ever.
+  it('swallows the key that locks, and no other', async () => {
+    await openEverything();
+    const reached = jest.fn();
+    document.body.addEventListener('keydown', reached);
+    const press = () => {
+      const key = new KeyboardEvent('keydown', { key: 'q', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+
+    expect(press()).toBe(false);
+    expect(reached).toHaveBeenCalledTimes(1);
+
+    sleep(AUTO_RELOCK_AFTER_MS);
+    expect(press()).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(1);
+    expect(appText()).toBe('true/false');
+
+    expect(press()).toBe(false);
+    document.body.removeEventListener('keydown', reached);
+  });
+
   // Coming back is not input. The sync poll counts it as such; sharing its clock would
   // reset the wait at the very moment it has to be read.
   it('does not start the wait again when the tab is only shown', async () => {

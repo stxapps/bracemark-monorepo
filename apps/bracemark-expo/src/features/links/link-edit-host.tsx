@@ -5,10 +5,22 @@
 // virtualized and can repaint or recycle under it, which must not take the
 // draft with it. The editor is a ui/sheet.tsx sheet, drawn here as a sibling
 // AFTER the covered Drawer.
+//
+// It also keeps the edits an editor left unsaved (`unsaved`). Here and not above the screens,
+// where web has to put them: Settings and the reader are pushed over this section, which
+// stays mounted. A sign-out unmounts it, and they go with it.
 
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import { LinkEditPanel, type LinkEditTarget } from './link-edit-panel';
+import { LinkEditPanel, type LinkEditTarget, type UnsavedLinkEdits } from './link-edit-panel';
 
 type LinkEdit = { openEdit: (target: LinkEditTarget) => void };
 
@@ -16,12 +28,14 @@ const LinkEditContext = createContext<LinkEdit | null>(null);
 
 export function LinkEditHost({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<LinkEditTarget | null>(null);
+  const unsaved = useRef<UnsavedLinkEdits>(null);
+  unsaved.current ??= new Map();
   const closeEdit = useCallback(() => setTarget(null), []);
   const value = useMemo(() => ({ openEdit: setTarget }), []);
   return (
     <LinkEditContext.Provider value={value}>
       {children}
-      <LinkEditPanel target={target} onClose={closeEdit} />
+      <LinkEditPanel target={target} unsaved={unsaved.current} onClose={closeEdit} />
     </LinkEditContext.Provider>
   );
 }

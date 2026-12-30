@@ -20,7 +20,7 @@
 // contrast, edits the FULL current query in place (WYSIWYG on the URL) — it snapshots
 // the committed query on open, so it can refine what's already active.
 
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Lock, Search, SlidersHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
 
@@ -607,7 +607,14 @@ export function SearchBar({ autoFocus = false }: { autoFocus?: boolean }) {
   // box empties; a basic/advanced search sets it → the box shows it.
   const committedText = useMemo(() => query.text.all.join(' '), [query.text.all]);
   const [text, setText] = useState(committedText);
-  useEffect(() => setText(committedText), [committedText]);
+  // Compared in render, not set from an effect: a relock runs effects again on unlock with
+  // nothing committed since, and the effect wiped a half-typed search (docs/locks.md, _a
+  // relock hides, and gives back_).
+  const [syncedText, setSyncedText] = useState(committedText);
+  if (syncedText !== committedText) {
+    setSyncedText(committedText);
+    setText(committedText);
+  }
 
   const submitBasic = () => {
     const w = words(text);

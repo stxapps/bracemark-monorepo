@@ -80,7 +80,17 @@ export function useNewPassword({
     setPassword(next);
   }, []);
 
-  React.useEffect(regenerate, [regenerate]);
+  // ⚠ ONCE, by the ref and not by the empty-looking deps. An app relock hides this form and
+  // gives it back (<Activity>, docs/locks.md, _a relock hides, and gives back_), which runs
+  // every effect again: the words someone had saved, or the password they had typed, were
+  // swapped for new ones behind a masked field. On change password's done screen, whose
+  // "show" reads this same state, that handed over a password the account does not have.
+  const minted = React.useRef(false);
+  React.useEffect(() => {
+    if (minted.current) return;
+    minted.current = true;
+    regenerate();
+  }, [regenerate]);
 
   const generated = password !== '' && password === words;
 

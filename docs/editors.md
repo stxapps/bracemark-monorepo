@@ -1091,7 +1091,7 @@ the form, and a stray click can drop the form.
 **1. On open, copy values into draft state — don't bind to the store.** The edit
 dialog snapshots `link.customTitle`/`listId`/`tagIds`/`note` into `useState` at
 mount, and is `key`-remounted per open (and per retarget) so the draft always
-starts fresh from the link. Web quick-add resets its fields on
+starts fresh from the link, but for the unsaved fields invariant 3 puts back. Web quick-add resets its fields on
 `onOpenChange(next=true)`. The reason is the writer-split + LWW: a background
 extraction or another device can write the link mid-edit; a draft snapshot means
 Save computes a **minimal patch** against the freshest blob
@@ -1165,6 +1165,16 @@ being a primitive `Close` and calls it directly, while Escape and the backdrop
 keep routing through `onOpenChange` where the guard still wants them.
 `showCloseButton={false}` still drops the button entirely. A guarded editor that
 renders a corner X **must** pass `onClose`, or it ships the dead button again.
+
+**An editor can also go without closing**, and no guard is asked. While a list's relock has it
+hidden ([locks.md](./locks.md), _what a lock takes with it_), another link's editor takes its
+place; and on web, Back or Settings unmounts the page under it. So on both platforms a dirty
+draft is kept in memory as it is typed and is put back the next time that link's editor
+opens, under a line saying so. Save, Cancel and the corner X end it; so does a sign-out. Web
+holds it above the pages (`contexts/link-edit-drafts-provider.tsx`), expo in `LinkEditHost`,
+since its links section stays mounted under Settings. ⚠ It holds **only the fields the user
+changed**: restored whole, it would undo what another device wrote meanwhile to the ones they
+never touched (invariant 1).
 
 **4. Hoist the editor above the rows, and hold `engaged` while it is open.** Rows
 are **virtualized and repaint under sync** — a touched link floats to the top of

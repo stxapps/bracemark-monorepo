@@ -1,9 +1,11 @@
+import { Activity } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { buildTree, type TagItem } from '@stxapps/shared';
 import { useTagMutations, useTags } from '@stxapps/web-react';
 
 import { installJsdomStubs } from '../../testing/jsdom-stubs';
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { TagsField } from './tags-field';
 
@@ -237,4 +239,33 @@ describe('TagsField — minting', () => {
     expect(onChange).toHaveBeenCalledWith(['recipes']);
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
   });
+});
+
+// A relock hides the editor and gives it back (web-ui use-close-on-hide.ts). A picker given
+// back open lands under its dialog's layer: on screen, dead to the pointer, deaf to Escape.
+it('is closed, and opens and closes again, after a relock gives its dialog back', async () => {
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <Dialog open>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Edit link</DialogTitle>
+          <TagsField value={[]} onChange={jest.fn()} />
+        </DialogContent>
+      </Dialog>
+    </Activity>
+  );
+  const row = () => screen.queryByPlaceholderText('Search or create tags…');
+  const view = render(tree('visible'));
+  await act(async () => void fireEvent.click(trigger()));
+  expect(row()).not.toBeNull();
+
+  await act(async () => view.rerender(tree('hidden')));
+  await act(async () => view.rerender(tree('visible')));
+  expect(row()).toBeNull();
+
+  await act(async () => void fireEvent.click(trigger()));
+  const popup = row()?.closest<HTMLElement>('[data-slot="popover-content"]');
+  expect(popup?.style.pointerEvents).toBe('auto');
+  await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+  expect(row()).toBeNull();
 });

@@ -90,9 +90,26 @@ function sameIds(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
+// What an editor held when it went away with neither Save nor Cancel: another link's editor
+// took its place while a relock had it hidden. Web's LinkEditDraft, and ⚠ like it ONLY the
+// fields the user changed: the link can be written meanwhile, and a draft holding every field
+// would undo that at the next Save, in fields nobody touched (docs/editors.md, invariant 3).
+// A picked image's file is safe to point at for as long: the cache keeps it until sign-out
+// (expo-react data/cache-files.ts).
+type UnsavedLinkEdit = {
+  title?: string;
+  listId?: string;
+  tagIds?: string[];
+  note?: string;
+  image?: ImageDraft;
+};
+// By link path. Held by LinkEditHost, which outlives every editor.
+export type UnsavedLinkEdits = Map<string, UnsavedLinkEdit>;
+
 // The editor's draft and its one Save. Mounted per open, so the draft is a
-// snapshot of `link`. `onDone` is how the editor closes once a Save lands.
-function useLinkEditDraft(link: LinkItem, onDone: () => void) {
+// snapshot of `link`, over whatever `unsaved` holds for it. `onDone` is how the editor
+// closes; `finish` is that for a Save or a deliberate close, which ends the draft too.
+function useLinkEditDraft(link: LinkItem, unsaved: UnsavedLinkEdits, onDone: () => void) {
   const { update, saveCustomImage } = useLinkMutations();
 
   // The extraction supplies the fallbacks the overrides sit above: the
@@ -105,11 +122,12 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
   // Draft state, snapshotted from the link at mount (this component mounts per
   // open — see LinkEditPanel's key). Title/note hold the OVERRIDE/typed
   // value, not the resolved display value: blank title = "no override".
-  const [title, setTitle] = useState(link.customTitle ?? '');
-  const [listId, setListId] = useState(link.listId);
-  const [tagIds, setTagIds] = useState<string[]>(link.tagIds);
-  const [note, setNote] = useState(link.note ?? '');
-  const [image, setImage] = useState<ImageDraft>({ kind: 'keep' });
+  const [left] = useState(() => unsaved.get(link.path));
+  const [title, setTitle] = useState(left?.title ?? link.customTitle ?? '');
+  const [listId, setListId] = useState(left?.listId ?? link.listId);
+  const [tagIds, setTagIds] = useState<string[]>(left?.tagIds ?? link.tagIds);
+  const [note, setNote] = useState(left?.note ?? link.note ?? '');
+  const [image, setImage] = useState<ImageDraft>(left?.image ?? { kind: 'keep' });
   const [saving, setSaving] = useState(false);
   // Set when the last Save threw; cleared by the next press.
   const [saveFailed, setSaveFailed] = useState(false);
@@ -147,12 +165,45 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
   // counts, but clearing when there was no override is a no-op, not a change.
   const imageDirty =
     image.kind === 'pick' || (image.kind === 'clear' && Boolean(link.customImageId));
-  const isDirty =
-    title.trim() !== (link.customTitle ?? '') ||
-    listId !== link.listId ||
-    !sameIds(tagIds, link.tagIds) ||
-    note.trim() !== (link.note ?? '') ||
-    imageDirty;
+  const titleDirty = title.trim() !== (link.customTitle ?? '');
+  const listDirty = listId !== link.listId;
+  const tagsDirty = !sameIds(tagIds, link.tagIds);
+  const noteDirty = note.trim() !== (link.note ?? '');
+  const isDirty = titleDirty || listDirty || tagsDirty || noteDirty || imageDirty;
+
+  // Kept as it is typed, not on the way out: an unmount can't tell being left from being
+  // finished.
+  useEffect(() => {
+    if (!isDirty) {
+      unsaved.delete(link.path);
+      return;
+    }
+    unsaved.set(link.path, {
+      ...(titleDirty && { title }),
+      ...(listDirty && { listId }),
+      ...(tagsDirty && { tagIds }),
+      ...(noteDirty && { note }),
+      ...(imageDirty && { image }),
+    });
+  }, [
+    unsaved,
+    link.path,
+    isDirty,
+    titleDirty,
+    title,
+    listDirty,
+    listId,
+    tagsDirty,
+    tagIds,
+    noteDirty,
+    note,
+    imageDirty,
+    image,
+  ]);
+  const finish = () => {
+    unsaved.delete(link.path);
+    onDone();
+  };
 
   const onSubmit = async () => {
     if (saving) return;
@@ -186,7 +237,7 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
       }
 
       if (Object.keys(patch).length > 0) await update(link, patch);
-      onDone();
+      finish();
     } catch {
       // A write that threw: the sheet stays open with the draft intact, and
       // says so, rather than the rejection escaping and Save simply coming back.
@@ -212,6 +263,8 @@ function useLinkEditDraft(link: LinkItem, onDone: () => void) {
     previewUri,
     onPickImage,
     isDirty,
+    restored: left !== undefined && isDirty,
+    finish,
     saving,
     saveFailed,
     onSubmit,
@@ -418,9 +471,11 @@ export type LinkEditTarget = { linkId: string; focus?: EditFocus };
 // (docs/editors.md, invariant 3).
 export function LinkEditPanel({
   target,
+  unsaved,
   onClose,
 }: {
   target: LinkEditTarget | null;
+  unsaved: UnsavedLinkEdits;
   onClose: () => void;
 }) {
   // One-shot load per target: undefined = loading, null = missing (a link
@@ -455,6 +510,7 @@ export function LinkEditPanel({
       key={link.path}
       link={link}
       focus={target.focus}
+      unsaved={unsaved}
       hidden={isListLocked(link.listId)}
       onClose={onClose}
     />
@@ -464,15 +520,17 @@ export function LinkEditPanel({
 function LinkEditSheet({
   link,
   focus,
+  unsaved,
   hidden,
   onClose,
 }: {
   link: LinkItem;
   focus?: EditFocus;
+  unsaved: UnsavedLinkEdits;
   hidden: boolean;
   onClose: () => void;
 }) {
-  const draft = useLinkEditDraft(link, onClose);
+  const draft = useLinkEditDraft(link, unsaved, onClose);
   const reveal = useFocusedFieldReveal();
   // `focus` SCROLLS its field into view once, off that field's first layout —
   // no programmatic focus (the header). The fields sit in the reveal's content
@@ -490,13 +548,20 @@ function LinkEditSheet({
       hidden={hidden}
       title="Edit link"
       description={link.url}
+      // Said, because Save writes the whole draft: someone back to add a tag would otherwise
+      // save an old note with it. Web's line, verbatim.
+      notice={
+        draft.restored
+          ? 'These are your unsaved changes from before. Cancel discards them.'
+          : undefined
+      }
       closeLabel="Close edit link"
-      onClose={onClose}
+      onClose={draft.finish}
       onDismiss={() => {
         if (!draft.isDirty) onClose();
       }}
       reveal={reveal}
-      footer={<LinkEditActions draft={draft} onCancel={onClose} />}
+      footer={<LinkEditActions draft={draft} onCancel={draft.finish} />}
     >
       <LinkEditFields
         link={link}

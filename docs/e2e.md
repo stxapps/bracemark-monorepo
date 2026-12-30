@@ -1233,7 +1233,8 @@ checked by the host step that read them, since a flow can only say "visible".
   reorder is a vertical drag onto the target row's centre; a reparent is a purely
   horizontal drag two grips wide, which keeps the slot and projects the row one
   level under the row above.
-- **Real time as the stimulus** (`LOCK-AUTORELOCK-001`, `LOCK-DRAFT-001`). expo's lock provider
+- **Real time as the stimulus** (`LOCK-AUTORELOCK-001`, `LOCK-DRAFT-001`,
+  `LINK-DRAFT-001`). expo's lock provider
   relocks after 60s in the background, and there is no settled state to poll while
   the app is away and no simulator clock to advance. The runner waits 75s between
   the flow that backgrounds the app and the part that foregrounds it — rather than

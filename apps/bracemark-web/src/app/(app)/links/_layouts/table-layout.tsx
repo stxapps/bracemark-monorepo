@@ -179,7 +179,7 @@ export function TableLayout({
       : Infinity;
   const { shown, hidden } = fitTableColumns(columns, available);
 
-  useScrolledFlag(() => scrollRef.current);
+  useScrolledFlag(scrollEl);
 
   useScrollTopOnQuery(() => scrollRef.current);
 
