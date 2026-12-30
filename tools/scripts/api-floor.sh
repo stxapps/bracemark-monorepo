@@ -18,9 +18,12 @@
 # Expects from the caller: REPO_ROOT, and the `die` and `warn` helpers.
 
 # <commit> <what an api from before it does>
+#
+# Key rotation came in with 915570c9, but its floor is the commit that made it safe to ship:
+# nothing in between was ever on production, or should be.
 readonly API_FLOORS=(
   "99f81b12 it answers 400 to every sign-in, new account, password change and account deletion from an app that signs v2 proofs"
-  "915570c9 it shows an account that changed its encryption key an EMPTY library, and that account's devices then erase their own copies"
+  "542dd213 it shows an account that changed its encryption key an EMPTY library, and that account's devices then erase their own copies"
 )
 
 # Die if DEPLOY_COMMIT ($1) lacks a floor that production has already had. A floor commit this

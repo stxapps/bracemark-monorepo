@@ -1450,7 +1450,7 @@ move it is a rebuild that matches the served bytes:
   out, **never roll the api back past the commit that first accepts them**
   (`99f81b12`): an older api answers 400 to every one, which is every sign-in, new
   account, password change and account deletion from an updated app.
-  ⚠ **And never past the commit that ships key rotation (`915570c9`) once it is out**: an
+  ⚠ **And never past the commit that made key rotation ready to ship (`542dd213`) once it is out**: an
   older api doesn't know that an account's library moves when its key changes
   ([cryptography.md](./cryptography.md), _rotating the DEK_). It looks in the old place,
   finds nothing, and answers an empty library, and every device of that account **erases its
