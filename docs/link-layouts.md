@@ -219,8 +219,16 @@ path and one registry entry.
   cards to four. From 648 up, medium is as it always was. A classic 15px scrollbar
   counts against the pane, so there a 768 window beside the default 240 rail (513)
   stays at one column. Web's skeleton spells the same rule in CSS
-  (`skeletonColumns`, `shared/layout-chrome.tsx`), so a change to the table is a
-  change there too.
+  (`skeletonColumns`, `shared/layout-chrome.tsx`), from the same table: a changed
+  number reaches it, a changed RULE has to be written there too. `LAYOUT-CARD-001`
+  holds the two together, at 527 and 528.
+- **On web those widths are at a 16px root**, and the grid counts at the root font
+  size in force (`useRootScale`, as the table does): with a 24px default font,
+  medium's second column comes at 792. In plain px that font kept three columns on a
+  1200 pane, each with the text room of a 245 card, and the skeleton, which is rem,
+  drew a different count. Zoom needs none of this: it narrows the pane itself.
+  **Expo does not scale them.** Its text growth stops at 1.3, and scaled by that,
+  small would be one column on most phones, where two is the size's whole point.
 - **The card image is one choice**, stored as the `image` field plus
   `imageHeight` so turning the image back on brings back the last height. The
   card keeps its width; only the banner, and so the card, gets shorter. Each

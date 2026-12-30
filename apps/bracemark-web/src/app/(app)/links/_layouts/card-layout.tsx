@@ -112,6 +112,7 @@ import {
   useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
+  useRootScale,
   useScrolledFlag,
   useScrollTopOnQuery,
   useTagMap,
@@ -122,7 +123,10 @@ import {
 // fixed 3, so cards keep a comfortable width from the extension popup up to a
 // wide monitor. The fit itself is `cardColumns` (@stxapps/shared), the one
 // bracemark-expo's grid counts with too, from the card SIZE option's minimums and
-// `CARD_GRID_GAP`, which the grid below spells as `gap-4`.
+// `CARD_GRID_GAP`, which the grid below spells as `gap-4`. Those are widths at a 16px
+// root, and the text, the gap and the cap are all rem, so the pane is measured in the
+// same units first (`useRootScale`, as the table does): in plain px a 24px default font
+// kept three columns whose text had the room of a 245px card.
 const DEFAULT_COLUMNS = 3;
 
 // The other end of that range, and the reason each card is `mx-auto` inside its
@@ -130,10 +134,9 @@ const DEFAULT_COLUMNS = 3;
 // ~495px wide at one medium column (a pane just under 528) and ~457px at two (just
 // under 964). A card that wide is mostly banner, over a title stranded on one long
 // line; the size's `max` keeps a card a card, and the cell's leftover width
-// becomes margin either side of it. Rendered by the class below (the class is the
-// one that renders, the number only feeds the estimates, so under a raised root
-// font size the estimate errs small, which is what an estimate should do). FIXED
-// maps, because Tailwind can't see a class name built at runtime.
+// becomes margin either side of it. Rendered by the class below; the number only
+// feeds the estimates. FIXED maps, because Tailwind can't see a class name built at
+// runtime.
 const CARD_MAX_W: Record<CardSize, string> = {
   small: 'max-w-60', // 15rem = 240
   medium: 'max-w-105', // 26.25rem = 420
@@ -222,11 +225,15 @@ export function CardLayout({
   // `DEFAULT_COLUMNS` until the first measurement lands so there's no 1-column flash
   // on the initial paint (matches the prior fixed layout).
   const contentWidth = useElementWidth(scrollEl);
-  const columns = contentWidth > 0 ? cardColumns(contentWidth, options.size) : DEFAULT_COLUMNS;
-  // The width one card actually renders at — the cell, capped by `max-w-105` —
-  // which is what turns the banner's ASPECT into a number for the estimate below.
+  // The box at a 16px root, the units every width and height in this file is written in.
+  const rootScale = useRootScale();
+  const gridWidth = contentWidth / rootScale;
+  const columns = gridWidth > 0 ? cardColumns(gridWidth, options.size) : DEFAULT_COLUMNS;
+  // The width one card actually renders at, in those units — the cell, capped by
+  // `max-w-105` — which is what turns the banner's ASPECT into a number for the
+  // estimate below.
   const cardWidth = Math.min(
-    contentWidth > 0 ? (contentWidth - CARD_GRID_GAP * (columns - 1)) / columns : MIN_CARD_WIDTH,
+    gridWidth > 0 ? (gridWidth - CARD_GRID_GAP * (columns - 1)) / columns : MIN_CARD_WIDTH,
     MAX_CARD_WIDTH,
   );
   const rowCount = Math.ceil(links.length / columns);
@@ -259,7 +266,7 @@ export function CardLayout({
     // taller estimate here either.
     estimateSize: (index) => {
       const rowLinks = links.slice(index * columns, index * columns + columns);
-      return Math.max(
+      const height = Math.max(
         0,
         ...rowLinks.map((link) =>
           estimateCard(
@@ -271,6 +278,8 @@ export function CardLayout({
           ),
         ),
       );
+      // Back to real px, which is what the virtualizer places rows in.
+      return height * rootScale;
     },
     overscan: 4,
     measureElement: measureRowHeight,
@@ -289,7 +298,7 @@ export function CardLayout({
   const releaseHold = useRemeasureHoldingAnchor({
     virtualizer,
     getScrollElement: () => scrollEl,
-    resetKey: JSON.stringify([columns, cardWidth, options, scrollEl !== null]),
+    resetKey: JSON.stringify([columns, cardWidth, rootScale, options, scrollEl !== null]),
     links,
     firstLinkOfRow: (row) => row * columns,
     rowOfLink: (link) => Math.floor(link / columns),

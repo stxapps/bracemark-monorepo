@@ -10,6 +10,7 @@ import { writePagedLibrary } from './fixtures/library';
 import { addLink, chooseRowMenuItem, displayUrl, linkRow } from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
 import { scrollerOf, scrollTop, scrollToTop } from './fixtures/scroll';
+import { holdItemsStore } from './fixtures/store-hold';
 
 // The table layout end to end (docs/link-layouts.md, _the table_): the Plus gate in
 // Settings → Appearance, choosing the table, changing its columns, and the header
@@ -49,6 +50,23 @@ async function arrow(page: Page, key: 'ArrowLeft' | 'ArrowRight'): Promise<void>
 
 function rowAnchor(page: Page, url: string): Locator {
   return linkRow(page, url).locator(`a[href="${url}"]`).first();
+}
+
+// The columns a grid element was actually laid out in: the used value, one length per
+// track, whatever the stylesheet asked for.
+function gridColumns(grid: Locator): Promise<number> {
+  return grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+}
+
+// Size the window so the links pane is `width` wide inside its scrollbar gutter, which
+// is what both the grid and its skeleton lay out in. Below `md` there is no rail, so a
+// classic scrollbar is all that stands between the two.
+async function setPaneWidth(page: Page, scroller: Locator, width: number): Promise<void> {
+  const inner = () => scroller.evaluate((el) => el.clientWidth);
+  await page.setViewportSize({ width, height: 900 });
+  const gutter = width - (await inner());
+  if (gutter > 0) await page.setViewportSize({ width: width + gutter, height: 900 });
+  await expect.poll(inner).toBe(width);
 }
 
 test.describe('link layouts', () => {
@@ -348,6 +366,76 @@ test.describe('link layouts', () => {
       await page.setViewportSize({ width: 500, height: 900 });
       await expect(pinned.getByLabel('Pinned')).toBeVisible();
       await expect(pinned.getByText('·', { exact: true })).toBeHidden();
+    },
+  );
+
+  // The second column of medium cards comes at a 528 pane, and later under a raised
+  // default font size, which the cards' text grows with (docs/link-layouts.md, _the
+  // options_). The arithmetic has unit specs; what only a browser shows is the pane
+  // handing it the right width, and the skeleton's CSS spelling of the same rule
+  // agreeing. A disagreement is a grid that re-composes as the first read lands.
+  test(
+    'medium cards take their second column at a 528 pane, later at a larger font size, and the skeleton before them agrees',
+    { tag: ['@LAYOUT-CARD-001', '@full', '@online', '@destructive', '@visual'] },
+    async ({ isolatedApp: app }) => {
+      const { page, context } = app;
+      const url = unresolvableUrl(unique('card'));
+      await addLink(page, url);
+
+      // The DEVICE layout, which lives outside the held store: the synced choice would
+      // read as the list until the hold lets go (SKELETON-WEB-001).
+      await page.goto('/settings/appearance');
+      const section = page
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Link layout' }) });
+      await section.getByRole('tab', { name: 'Device' }).click();
+      const card = section.getByRole('radio', { name: 'Card' });
+      await card.click();
+      await expect(card).toHaveAttribute('data-state', 'checked');
+
+      const cdp = await context.newCDPSession(page);
+      const skeleton = page.getByRole('status').filter({ hasText: 'Loading links…' });
+      const bones = skeleton.locator('> [aria-hidden="true"]');
+      // The virtualizer's row is the grid element; above it, its sizer, then the
+      // scroller. Not `scrollerOf`: one link overflows nothing.
+      const row = linkRow(page, url);
+      const scroller = row.locator('xpath=../..');
+
+      for (const { fontSize, second } of [
+        { fontSize: 16, second: 528 },
+        { fontSize: 24, second: 792 },
+      ]) {
+        await test.step(`at a ${fontSize}px default font`, async () => {
+          // The browser's own preference, not a style on the page: it is what moves rem
+          // for the people who set it. Chrome only, as this case is.
+          await cdp.send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
+
+          // --- the skeleton, held on screen --------------------------------------
+          const hold = await holdItemsStore(context);
+          try {
+            await page.goto('/links');
+            await expect(skeleton).toBeVisible();
+            expect(
+              await page.evaluate(() => getComputedStyle(document.documentElement).fontSize),
+            ).toBe(`${fontSize}px`);
+            await setPaneWidth(page, skeleton, second);
+            await expect.poll(() => gridColumns(bones)).toBe(2);
+            await setPaneWidth(page, skeleton, second - 1);
+            await expect.poll(() => gridColumns(bones)).toBe(1);
+          } finally {
+            await hold.release();
+          }
+
+          // --- the grid that replaces it, at the same two widths -------------------
+          await expect(row).toBeVisible();
+          await expect(skeleton).toHaveCount(0);
+          await expect.poll(() => gridColumns(row)).toBe(1);
+          await setPaneWidth(page, scroller, second);
+          await expect.poll(() => gridColumns(row)).toBe(2);
+          await setPaneWidth(page, scroller, second - 1);
+          await expect.poll(() => gridColumns(row)).toBe(1);
+        });
+      }
     },
   );
 });

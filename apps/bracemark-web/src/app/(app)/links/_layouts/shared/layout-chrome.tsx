@@ -7,6 +7,7 @@ import { Archive, Folder, Hash, Inbox, Layers, RefreshCw, SearchX, Trash2 } from
 
 import {
   ARCHIVE_ID,
+  CARD_SIZE_WIDTHS,
   type CardImageHeight,
   type CardSize,
   DEFAULT_LIST_ID,
@@ -149,21 +150,21 @@ function Bone({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded bg-muted', className)} />;
 }
 
-// The card size as the grid's minimum column (rem, so it follows the root font size
-// like the real grid's px nearly does) and the card's cap — CARD_SIZE_WIDTHS
-// (@stxapps/shared) and card-layout.tsx's CARD_MAX_W, the cap spelled as a class
-// Tailwind can see.
-const SKELETON_CARD: Record<CardSize, { pairMin: string; min: string; maxW: string }> = {
-  small: { pairMin: '9rem', min: '10rem', maxW: 'max-w-60' },
-  medium: { pairMin: '15rem', min: '18.75rem', maxW: 'max-w-105' },
-  large: { pairMin: '25rem', min: '25rem', maxW: 'max-w-150' },
+// The card's cap, card-layout.tsx's CARD_MAX_W, spelled as classes Tailwind can see.
+const SKELETON_CARD_MAX_W: Record<CardSize, string> = {
+  small: 'max-w-60',
+  medium: 'max-w-105',
+  large: 'max-w-150',
 };
 // `cardColumns` in CSS, since `auto-fill` takes one minimum and the rule has two. The
 // middle term is half the row: between the two minimums it is the column, so exactly two
-// fit; below `pairMin` two don't, and above `min` this is the plain `min` fit.
+// fit; below `pairMin` two don't, and above `min` this is the plain `min` fit. The
+// minimums are the shared table's own, in rem because the real grid counts at the root
+// font size too (`useRootScale`). LAYOUT-CARD-001 (e2e) holds this to the real grid either side of the switch:
+// jsdom lays nothing out, so no unit spec can.
 const skeletonColumns = (size: CardSize): string => {
-  const { pairMin, min } = SKELETON_CARD[size];
-  return `repeat(auto-fill, minmax(clamp(${pairMin}, (100% - 1rem) / 2, ${min}), 1fr))`;
+  const { pairMin, min } = CARD_SIZE_WIDTHS[size];
+  return `repeat(auto-fill, minmax(clamp(${pairMin / 16}rem, (100% - 1rem) / 2, ${min / 16}rem), 1fr))`;
 };
 const SKELETON_ASPECT: Record<CardImageHeight, string> = {
   short: 'aspect-3/1',
@@ -224,7 +225,7 @@ function LinksSkeleton({ variant }: { variant: 'list' | 'card' }) {
               key={i}
               className={cn(
                 'mx-auto w-full overflow-hidden rounded-lg border border-border',
-                SKELETON_CARD[card.size].maxW,
+                SKELETON_CARD_MAX_W[card.size],
               )}
             >
               {card.fields.image && (

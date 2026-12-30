@@ -63,8 +63,8 @@ import { useLinksViewActions } from './view-state-provider';
 export const CARD_H_CHROME = 16;
 // The other end of the range, and the same cap web sets (the card size's `max`,
 // CARD_SIZE_WIDTHS in @stxapps/shared — 420 for medium): a cell keeps growing until
-// one more column fits, so it runs up to ~495 wide at one medium column and ~457 at
-// two. That card is mostly banner, over a title stranded on one long
+// one more column fits, so uncapped its card would run up to ~495 wide at one medium
+// column and ~457 at two. That card is mostly banner, over a title stranded on one long
 // line; the cap keeps a card a card, and the cell's leftover width becomes
 // margin either side of it (`self-center`). No phone reaches it — a 430pt device
 // gives a 398 card — it's for the widths a tablet or a foldable opens up.

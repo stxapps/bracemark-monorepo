@@ -490,6 +490,16 @@
     "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
   },
   {
+    "id": "LAYOUT-CARD-001",
+    "title": "Medium cards take their second column at a 528 pane and not at 527 (792 and 791 at a 24px default font), in the grid and in the first-read skeleton before it",
+    "surface": "web",
+    "tier": "full",
+    "traits": ["online", "destructive", "visual"],
+    "fixture": "small",
+    "path": "web/link-layouts.e2e.ts",
+    "artifacts": ["trace-on-failure", "screenshot-on-failure", "html-report"]
+  },
+  {
     "id": "LAYOUT-VIEW-OPTIONS-001",
     "title": "View options opens from the ⋯ menu (no button of its own, beside Settings), keeps the list scrollable behind it, closes on a click outside without opening the link under it (as the modal Add and Advanced search popovers do), switches the layout by its segmented control and the ⋯ icon follows, offers the upgrade for Table, and dots the address line only on a wide pane",
     "surface": "web",
