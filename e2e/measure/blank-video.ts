@@ -56,7 +56,7 @@ export interface Recording {
 // 2007x2853` (the inner one). `enumerate` reports both powered whichever way the
 // device is folded, so the lit screen is found by looking: the one that is off
 // is flat black. Upright only — a sideways inner screen can't be driven anyway
-// (docs/dependency-upgrades.md, _driving the Duo_).
+// (docs/app-drivers.md, _the iPhone Duo simulator_).
 export async function simulatorDisplay(deviceId: string): Promise<string | undefined> {
   const dir = await mkdtemp(join(tmpdir(), 'measure-display-'));
   try {

@@ -127,6 +127,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       'Cards and lists now have options, and the web app adds a table. We explain why a card size isn’t a column count, how the choices sync, and what isn’t done.',
     publishedAt: '2026-12-10T00:00:00Z',
+    updatedAt: '2026-12-30T00:00:00Z',
   },
   {
     slug: 'source-security-review-2026-12',

@@ -313,55 +313,8 @@ xcodebuild -downloadPlatform iOS     # the simulator runtime
   Installed on 2026-12-17 with one simulator, **iPhone Duo**. Keep it through
   Xcode 27.x: it is the only Duo we have to test on. A new Xcode point release
   replaces both 27.2 runtimes.
-- **Driving the Duo (2026-12-17).**
-  - Fold and unfold with the posture buttons at the foot of DeviceHub's
-    window: closed, half open, open. `simctl` has no hinge control.
-  - ⚠ Don't use `simctl io … screenConfig --display=<id> power off|on`. It
-    doesn't fold the Duo, and it wedged SpringBoard on a spinner until the
-    simulator was shut down and booted again.
-  - Each screen has its own capture: `simctl io <udid> screenshot
---display=1` for the outer screen (`LCD`, 1398 × 2034 px) and
-    `--display=3` for the inner one (`LCD-1`, 2007 × 2853 px).
-  - Open, the inner screen starts sideways. Rotate it with DeviceHub's
-    _Controls → Rotate Left/Right_.
-  - ⚠ **Maestro can drive the outer screen only.** Half open or open, the lit
-    screen is the inner one, and Maestro reports it through a frame offset
-    from the outer screen's, `[-203,-273][466,678]`, whichever way up it is
-    held. A `tapOn` there reports COMPLETED and lands nowhere. Checked in all
-    three postures, upright and sideways (Maestro 2.8.0, 2026-12-18), and
-    half open again on 2.14.0. The fix is upstream and unmerged: Maestro PR
-    #3670 drives the screen the app is on; #3621 adds fold postures to flows. It still
-    reads the hierarchy and types (`inputText`). Tap in DeviceHub's window with
-    the pointer instead, which needs Accessibility and Screen Recording for the
-    terminal's app; by hand, half open works where open drops the top-left
-    corner (below). So the measure runners take the Duo folded, on the outer
-    screen, and refuse the other two postures up front (`windowWidth`,
-    `e2e/measure/native.ts`), rather than waiting out a leg's budget.
-  - **The posture and rotate buttons can be scripted** once the terminal has
-    Accessibility: `osascript -e 'tell application "System Events" to tell
-process "DeviceHub" to click at {x, y}'`, at the button's screen point. The
-    bar at the foot of the window reads home, screenshot, record, Rotate, then
-    closed, half open, open. A posture keeps the rotation it was left in, so
-    put the outer screen back upright before comparing a run with an upright
-    one.
-  - ⚠ **On the inner screen held sideways, DeviceHub drops every tap within
-    about 60 pt of the left edge.** Seen by hand and by script. The links
-    top bar's Show sidebar button sits there, and so do Safari's tabs; both
-    stop responding. backboardd's log shows that a click there produces only
-    a pointer hit-test and never a touch contact, while a click at 100 pt
-    does (`new contact`). The touch never reaches iOS, so no app can answer
-    it. This is a simulator limit, not an app bug; don't move controls for
-    it. Turning the device upside down doesn't help. Upright on the inner
-    screen, and on the outer screen, the left edge works.
-    `rail-wide.yaml` covers the button on the iPad. A related report sits
-    on Apple's developer forums (thread 848062, FB24914903): taps lost
-    along an edge of the unfolded Duo held sideways, 20–24 px there. As of
-    2026-12-17 it had no Apple reply. Xcode 27.2's release notes don't
-    list it, and no fix has been announced.
-  - DeviceHub's _Device → Touch ID → Enrolled_ is greyed out. Enrol with
-    `simctl spawn <udid> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1`,
-    then `notifyutil -p` the same name, and relaunch the app: it probes
-    biometry once, at launch.
+- **Driving the Duo** — folding and turning it, its two screens, the taps it drops —
+  is [app-drivers.md](./app-drivers.md), _the iPhone Duo simulator_.
 - If Xcode 27 offers "Update to recommended settings" on a tracked project
   (`bracemark-macos`), decline it until 26.6 is gone.
 - Xcode 27 debugs iOS 17 and later only.

@@ -71,8 +71,10 @@ import { Folder } from 'lucide-react';
 
 import { chipStripHeight, fitChips } from '@stxapps/react';
 import {
+  CARD_GRID_GAP,
   CARD_IMAGE_ASPECTS,
   CARD_SIZE_WIDTHS,
+  cardColumns,
   type CardImageHeight,
   type CardOptions,
   type CardSize,
@@ -118,17 +120,15 @@ import {
 
 // Column count tracks the scroll container's content width (below) rather than a
 // fixed 3, so cards keep a comfortable width from the extension popup up to a
-// wide monitor. The card SIZE option's `min` (CARD_SIZE_WIDTHS, @stxapps/shared)
-// is the smallest a card may get before we drop a column; `CARD_GAP` is the grid
-// `gap-4` (16px), needed by the fit math.
-const CARD_GAP = 16;
+// wide monitor. The fit itself is `cardColumns` (@stxapps/shared), the one
+// bracemark-expo's grid counts with too, from the card SIZE option's minimums and
+// `CARD_GRID_GAP`, which the grid below spells as `gap-4`.
 const DEFAULT_COLUMNS = 3;
 
 // The other end of that range, and the reason each card is `mx-auto` inside its
-// grid cell: dropping a column can only happen once a cell has grown to twice the
-// minimum, so a cell runs up to ~615px wide at one medium column (a pane between
-// 300 and 615 — the browser extension's popup, or a narrow window with the sidebar
-// open). A 615px card is a 359px banner and a title stranded on one very long
+// grid cell: a cell keeps growing until one more column fits, so it runs up to
+// ~495px wide at one medium column (a pane just under 528) and ~457px at two (just
+// under 964). A card that wide is mostly banner, over a title stranded on one long
 // line; the size's `max` keeps a card a card, and the cell's leftover width
 // becomes margin either side of it. Rendered by the class below (the class is the
 // one that renders, the number only feeds the estimates, so under a raised root
@@ -218,18 +218,15 @@ export function CardLayout({
   const options = useSettings().layoutOptions.card;
   const { fields } = options;
   const { min: MIN_CARD_WIDTH, max: MAX_CARD_WIDTH } = CARD_SIZE_WIDTHS[options.size];
-  // Fit as many `MIN_CARD_WIDTH` cards (plus gaps) as the content box holds; fall
-  // back to `DEFAULT_COLUMNS` until the first measurement lands so there's no
-  // 1-column flash on the initial paint (matches the prior fixed layout).
+  // As many cards (plus gaps) as the content box holds, falling back to
+  // `DEFAULT_COLUMNS` until the first measurement lands so there's no 1-column flash
+  // on the initial paint (matches the prior fixed layout).
   const contentWidth = useElementWidth(scrollEl);
-  const columns =
-    contentWidth > 0
-      ? Math.max(1, Math.floor((contentWidth + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)))
-      : DEFAULT_COLUMNS;
+  const columns = contentWidth > 0 ? cardColumns(contentWidth, options.size) : DEFAULT_COLUMNS;
   // The width one card actually renders at — the cell, capped by `max-w-105` —
   // which is what turns the banner's ASPECT into a number for the estimate below.
   const cardWidth = Math.min(
-    contentWidth > 0 ? (contentWidth - CARD_GAP * (columns - 1)) / columns : MIN_CARD_WIDTH,
+    contentWidth > 0 ? (contentWidth - CARD_GRID_GAP * (columns - 1)) / columns : MIN_CARD_WIDTH,
     MAX_CARD_WIDTH,
   );
   const rowCount = Math.ceil(links.length / columns);

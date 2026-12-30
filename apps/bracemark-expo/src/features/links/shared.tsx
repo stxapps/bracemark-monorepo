@@ -412,7 +412,7 @@ function LinksSkeleton({ variant, columns }: { variant: 'list' | 'card'; columns
             {Array.from({ length: count }, (_, i) => (
               // The one measurement this file does take from the pane, because
               // guessing it is what a wrong skeleton looks like: the card grid
-              // is one column until 648pt of outer width and two past it
+              // is one column until the card size's second one fits
               // (main.tsx), so any hardcoded fraction is wrong on one side of
               // that line — `w-1/2` drew half-width cards on every phone. A
               // percentage of the padded container is exactly main.tsx's

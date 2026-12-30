@@ -556,7 +556,9 @@ about the 27.1 tier, for when it arrives:
   native is a design call; nothing is broken.
 - **What the Duo run checked (2026-12-17)**: the rail docks sideways on the
   inner screen (951 pt) and stays a drawer upright (669 pt). The card grid is
-  one column sideways (a 587 pt pane is under 648) and two upright. Folding
+  one column sideways (a 587 pt pane is under 648) and two upright; since
+  2026-12-30 medium cards take their second column at 528, so sideways is two as
+  well, seen there beside a 240 and a 280 rail ([link-layouts.md](./link-layouts.md), _the options_). Folding
   with the add panel open keeps the half-typed URL and switches from the
   centred card to the bottom sheet. Menus, dialogs, the app lock screen and the
   add sheet stay clear of the strip. The app lock offers "Unlock with Touch

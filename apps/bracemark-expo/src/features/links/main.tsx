@@ -46,7 +46,7 @@ import {
   useSync,
 } from '@stxapps/expo-react';
 import { LOCK_COPY } from '@stxapps/react';
-import { CARD_SIZE_WIDTHS, type LayoutOptions, type LinkSortOn } from '@stxapps/shared';
+import { cardColumns, type LayoutOptions, type LinkSortOn } from '@stxapps/shared';
 
 import { LockPane } from '../../components/lock-pane';
 import { useScrollsToTop } from '../../lib/status-bar-scroll';
@@ -82,22 +82,18 @@ const MAINTAIN_VISIBLE_CONTENT_POSITION = {
 // simply stops being picked.
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0, minimumViewTime: 250 };
 
-// The smallest a CARD may get before the card grid drops a column — web's
-// MIN_CARD_WIDTH (card-layout.tsx), the same 300 rather than a mobile-scaled
-// number. The card's meta line is a favicon, the host, the badges and the ⋯
-// menu on one text-base line, and the host is the line that says where the link
-// goes: at two columns on a 390pt phone the card is 187 wide and the host gets
-// ~103 of it, about 13 characters, so `www.nytimes.com` truncates. One column
-// there gives it ~274. So the grid is one column on every phone held upright
-// (two needs 648pt of outer width), two on most phones on their side, and up to
-// four on a tablet — one fewer, often, while the rail is docked beside it,
-// which takes 240–400 of the width (sidebar-rail-width.ts, the user's step). That is where web lands
-// at those same widths, a 390px browser window included.
-//
-// That 300 is now the MEDIUM card size; the card size option picks the minimum
-// (CARD_SIZE_WIDTHS in @stxapps/shared — small is 160, so a phone gets two
-// columns, the size's whole point there; large is 400). The same table web's
-// card layout reads, so a size gives the same columns at the same width on both.
+// How many columns the card grid takes is `cardColumns` in @stxapps/shared, the one
+// web's card layout counts with too (card-layout.tsx), so a card size gives the same
+// columns at the same width on both. Its minimums are web's numbers rather than
+// mobile-scaled ones because of the card's meta line: a favicon, the host, the badges
+// and the ⋯ menu on one text-base line, where the host says where the link goes. At two
+// columns on a 390pt phone the host gets ~103, about 13 characters, so
+// `www.nytimes.com` truncates; one column there gives it ~274. So at the medium size the
+// grid is one column on every phone held upright, two from a 528pt pane (a foldable's
+// inner screen, an upright tablet beside its rail) and up to four on a tablet — one
+// fewer, often, while the rail is docked beside it, which takes 240–400 of the width
+// (sidebar-rail-width.ts, the user's step). Small gives a phone two columns, the size's
+// whole point there.
 // The pane's content padding in card layout: pairs with each card's own p-2
 // (link-card.tsx) so edges and inter-card gaps both come to 16 — web's p-4
 // container + gap-4 grid.
@@ -147,14 +143,11 @@ const CARD_LAYOUT: LayoutConfig = {
   Item: LinkCard,
   itemType: (link, tagsById, options) =>
     options.card.fields.tags && hasKnownTags(link, tagsById) ? 'tagged' : 'bare',
-  // Web's fit math, in this platform's cell model. Web adds its 16pt gutter
-  // BETWEEN cells (`gap-4`, hence its `+ CARD_GAP` term); here the gutter rides
-  // inside every cell as the card's own p-2 (CARD_H_CHROME), so it belongs in
-  // the divisor instead. Both spellings reduce to n cards of 300 with 16 between
-  // and 16 outside, so the two platforms drop to one column at the same outer
-  // width — 648 — rather than merely near each other.
-  columns: (paneWidth, options) =>
-    Math.max(1, Math.floor(paneWidth / (CARD_SIZE_WIDTHS[options.card.size].min + CARD_H_CHROME))),
+  // `cardColumns` measures from the first card's edge to the last one's. Here the
+  // gutter rides inside every cell as the card's own p-2 (CARD_H_CHROME), where web's
+  // `gap-4` sits between cells, so the pane still holds the outer two halves: take them
+  // off, or this grid gains a column 16pt before web's.
+  columns: (paneWidth, options) => cardColumns(paneWidth - CARD_H_CHROME, options.card.size),
   // All of it: the banner's height is the card's width times its aspect.
   itemWidth: (cellWidth) => cellWidth,
   contentPadding: CARD_GRID_PADDING,

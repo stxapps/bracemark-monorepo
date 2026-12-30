@@ -33,24 +33,47 @@ export const CARD_SIZES = ['small', 'medium', 'large'] as const;
 export type CardSize = (typeof CARD_SIZES)[number];
 
 // What each card size MEANS, in px/pt: the narrowest a card may get before the
-// grid drops a column (`min`), and the widest a card is drawn even when its cell is
-// wider (`max` — the cell's leftover becomes margin either side, so a lone card
-// never stretches into a banner with a title stranded on one long line). Both apps'
-// column counts come from these, so a size gives the same columns at the same
-// width on web and on a phone.
+// grid drops a column (`pairMin` at two columns, `min` at three and more), and the
+// widest a card is drawn even when its cell is wider (`max` — the cell's leftover
+// becomes margin either side, so a lone card never stretches into a banner with a
+// title stranded on one long line). Both apps' column counts come from these
+// (`cardColumns`), so a size gives the same columns at the same width on web and on a
+// phone.
 //
-//   - small — two columns on a phone held upright (a 390pt phone fits two of 160 +
-//     16), the size's whole point on a narrow screen. The host truncates sooner in
-//     a card that narrow; the user who picks small has chosen more cards over a
-//     longer host.
-//   - medium — the 300 / 420 every card had before the option existed: one column
-//     on every upright phone, three or four on a desktop.
-//   - large — one column on a phone, big cards on a desktop.
-export const CARD_SIZE_WIDTHS: Record<CardSize, { min: number; max: number }> = {
-  small: { min: 160, max: 240 },
-  medium: { min: 300, max: 420 },
-  large: { min: 400, max: 600 },
+// The second column has its own, lower minimum because one column to two is the only
+// step that halves a card, so it is the one where holding out for the full `min`
+// wastes the most: medium's 300 alone kept a 640 window, a 768 one beside its rail and
+// an iPhone Duo on its side at one 420 card between two empty margins. Lowering `min`
+// itself would instead re-compose every wide window (a 1440 laptop from three medium
+// cards to four). From `2 × min + 16` up, `pairMin` changes nothing.
+//
+//   - small — two columns on a phone held upright, the size's whole point on a narrow
+//     screen, and 144 is what makes that true of a 360 one (two of 156; 160 needs
+//     368). The host truncates sooner in a card that narrow; the user who picks small
+//     has chosen more cards over a longer host.
+//   - medium — one column on every upright phone, two from a 528 pane, three or four on
+//     a desktop. 240 is small's `max`, so a medium card is never narrower than the
+//     widest small one. 300 / 420 is what every card had before the option existed.
+//   - large — one column on a phone, big cards on a desktop. No lower pair: two cards
+//     under 400 are medium's.
+export const CARD_SIZE_WIDTHS: Record<CardSize, { pairMin: number; min: number; max: number }> = {
+  small: { pairMin: 144, min: 160, max: 240 },
+  medium: { pairMin: 240, min: 300, max: 420 },
+  large: { pairMin: 400, min: 400, max: 600 },
 };
+
+// The space between two cards, and between the outer cards and the pane's edge.
+export const CARD_GRID_GAP = 16;
+
+// How many columns of `size` cards fit. `width` runs from the first card's left edge to
+// the last one's right: the pane less its outer gaps. Never 0, so a card on a pane
+// narrower than any minimum still draws.
+export function cardColumns(width: number, size: CardSize): number {
+  const { pairMin, min } = CARD_SIZE_WIDTHS[size];
+  const columns = Math.floor((width + CARD_GRID_GAP) / (min + CARD_GRID_GAP));
+  if (columns >= 2) return columns;
+  return width >= 2 * pairMin + CARD_GRID_GAP ? 2 : 1;
+}
 
 // How tall the card's banner is, as a fraction of the card's width. The card keeps
 // its width; only the banner (and so the card) gets shorter. `CARD_IMAGE_ASPECTS`

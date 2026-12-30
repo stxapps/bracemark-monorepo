@@ -7,6 +7,10 @@
 
 import { layoutOptionsSchema, settingsLayoutSchema } from './entities';
 import {
+  CARD_GRID_GAP,
+  CARD_SIZE_WIDTHS,
+  CARD_SIZES,
+  cardColumns,
   coerceLayoutOptions,
   coerceTableOptions,
   DEFAULT_CARD_OPTIONS,
@@ -189,6 +193,50 @@ describe('localLayoutPack', () => {
 
   it('a corrupt device value falls back to the synced options', () => {
     expect(localLayoutPack({ layoutOptions: 'garbage' }, sync).options.card.titleLines).toBe(3);
+  });
+});
+
+describe('cardColumns', () => {
+  // By the pane, the number a reader can check against a window: the outer gaps are
+  // the grid's own.
+  const columnsAt = (pane: number) =>
+    CARD_SIZES.map((size) => cardColumns(pane - 2 * CARD_GRID_GAP, size));
+
+  it.each([
+    // [pane, small, medium, large]
+    ['a 360 phone', 360, [2, 1, 1]],
+    ['a 440 phone', 440, [2, 1, 1]],
+    ['a 768 window beside a 240 rail', 528, [2, 2, 1]],
+    ['a 768 window beside a 192 rail', 576, [3, 2, 1]],
+    ['an iPhone Duo on its side beside a 280 rail', 587, [3, 2, 1]],
+    ['an iPhone Duo on its side beside a 240 rail', 627, [3, 2, 1]],
+    ['a 640 window', 640, [3, 2, 1]],
+    ['a 1024 window beside a 240 rail', 784, [4, 2, 1]],
+    ['a 1440 window beside a 240 rail', 1200, [6, 3, 2]],
+  ])('%s', (_, pane, expected) => {
+    expect(columnsAt(pane)).toEqual(expected);
+  });
+
+  it('takes the second column at its own minimum, and not a pixel sooner', () => {
+    for (const size of CARD_SIZES) {
+      const pair = 2 * CARD_SIZE_WIDTHS[size].pairMin + CARD_GRID_GAP;
+      expect(cardColumns(pair, size)).toBe(2);
+      expect(cardColumns(pair - 1, size)).toBe(1);
+    }
+  });
+
+  // What a uniformly lower minimum would have broken: every wide window's grid.
+  it('leaves the third column at the full minimum', () => {
+    for (const size of CARD_SIZES) {
+      const three = 3 * CARD_SIZE_WIDTHS[size].min + 2 * CARD_GRID_GAP;
+      expect(cardColumns(three, size)).toBe(3);
+      expect(cardColumns(three - 1, size)).toBe(2);
+    }
+  });
+
+  it('never returns 0', () => {
+    expect(cardColumns(0, 'large')).toBe(1);
+    expect(cardColumns(-32, 'small')).toBe(1);
   });
 });
 

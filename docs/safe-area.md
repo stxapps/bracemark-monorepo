@@ -624,7 +624,7 @@ Eight things nothing would flag:
   — the rail's `SafeAreaView` paid it out of the rail's own width.
   `useSafeAreaInsets()` is the window's and would still report 59 on a notched
   iPhone on its side. Forget the rail and the grid lays out columns for a pane
-  240–400 wider than it has, every card under `MIN_CARD_WIDTH`; subtract the
+  240–400 wider than it has, every card under its size's minimum; subtract the
   window's left inset as well and a column drops up to 59 early, with the tag
   strip's budget short by the same. And subtract `useSidebarRail().width` — the
   step this window resolved, or the one a drag is over — never a constant: a
@@ -701,8 +701,8 @@ Eight things nothing would flag:
   iPad or the Duo. The switch reads the inset live, because a fold or a
   rotation moves the Duo's status bar.
   The upright side can't be checked on the Duo simulator: DeviceHub drops
-  taps along that edge ([dependency-upgrades.md](./dependency-upgrades.md),
-  _Xcode 27 and macOS 27_).
+  taps along that edge ([app-drivers.md](./app-drivers.md),
+  _the iPhone Duo simulator_).
 - **Insets are per edge, and a side inset is not always a landscape notch.**
   The iPhone Duo's outer display reserves a strip down its trailing edge for
   the status bar and camera, at PHONE width, upright

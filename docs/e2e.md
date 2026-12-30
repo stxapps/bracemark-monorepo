@@ -4492,7 +4492,7 @@ Alloc`) with the swapped share alongside. On iOS it is the host's
 - **⚠ The iPhone Duo is measured folded.** Maestro drives only its outer
   screen: half open or open, its taps land nowhere, so both runners refuse those
   postures up front (`windowWidth`, `measure/native.ts`;
-  [dependency-upgrades.md](./dependency-upgrades.md), _driving the Duo_). Folded
+  [app-drivers.md](./app-drivers.md), _the iPhone Duo simulator_). Folded
   is a phone window (466 pt). The inner screen's wide layout is the iPad's
   reading, and the Duo's own inner screen is checked by hand.
 - **⚠ Right after a cold boot, Files may not list the staged file yet.** On the

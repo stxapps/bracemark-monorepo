@@ -29,7 +29,7 @@ import {
 // - 400 is web's ceiling, for its reason — past it a wider rail stops buying
 //   label and starts costing the list — and here a concrete one: the 13" iPad
 //   on its side (1366) keeps three card columns only while the rail is at most
-//   402 (main.tsx's MIN_CARD_WIDTH + CARD_H_CHROME, ×3, plus the grid's 16). A
+//   402 (the medium card's `min` + CARD_H_CHROME, ×3, plus the grid's 16). A
 //   name longer than ~40 characters is what holding the row is for
 //   (components/ui/peek.tsx), not a wider rail.
 // - Per window SHAPE, not device orientation: iPad Split View, Stage Manager and

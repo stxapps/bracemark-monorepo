@@ -510,6 +510,19 @@ maestro hierarchy | grep -i '<testID>'       # the a11y tree, no session — gre
                                              # the whole tree is a screenful of JSON
 ```
 
+**The iPhone Duo folds and turns by script, but Maestro can't tap its open screen**, so
+get the app into the state first (folded, where Maestro works, or synced from web),
+then unfold and screenshot. The two helpers are built from source per session, and auto
+mode may stop you running them: ask the user. Where they come from, the build command
+and the traps: `docs/app-drivers.md`, _the iPhone Duo simulator_.
+
+```sh
+xcrun simctl spawn <udid> "$PWD/hinge_helper" 180            # open; 0 closes
+xcrun simctl spawn <udid> "$PWD/orient_helper" portrait      # open: SIDEWAYS; landscape-left = upright
+xcrun devicectl device info displays --device <udid>         # which screen is active
+xcrun simctl io <udid> screenshot --display=3 shot.png       # 3 = inner, 1 = outer
+```
+
 ### Gotchas
 
 - **`uiautomator dump` is reliable for bounds, NOT for state.** With the

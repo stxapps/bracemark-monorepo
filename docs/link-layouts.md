@@ -194,12 +194,33 @@ path and one registry entry.
   or two short tags, look the same at every value; spacing, font size and weight
   never change with them. Tags past the cap go behind "+N" on the last line.
 - **Card size is a size, not a column count.** Each device turns it into its own
-  column count from its own width, through one table both apps read
-  (`CARD_SIZE_WIDTHS`): the narrowest a card may get before the grid drops a
-  column, and the widest it is drawn. small 160 / 240 — two columns on a phone
-  held upright, the size's point there, at the cost of a host that truncates
-  sooner; medium 300 / 420, every card before the option; large 400 / 600 — one
-  column on a phone, big cards on a desktop.
+  column count from its own width, through one function and one table both apps
+  read (`cardColumns`, `CARD_SIZE_WIDTHS`): the narrowest a card may get before
+  the grid drops a column, and the widest it is drawn.
+
+  | size   | narrowest, at two columns | narrowest, at three and more | widest | two columns from a pane of |
+  | ------ | ------------------------- | ---------------------------- | ------ | -------------------------- |
+  | small  | 144                       | 160                          | 240    | 336                        |
+  | medium | 240                       | 300                          | 420    | 528                        |
+  | large  | 400                       | 400                          | 600    | 848                        |
+
+  Small is two columns on a phone held upright, the size's point there, at the
+  cost of a host that truncates sooner. Medium is one column on every upright
+  phone. Large is one column on a phone, big cards on a desktop.
+
+- **The second column comes sooner than the rest.** One column to two is the only
+  step that halves a card, so it is where holding out for the full minimum wastes
+  the most. With 300 alone, medium was one 420 card between two empty margins on a
+  640 window, on a 768 one beside its rail (528–576), and on an iPhone Duo on its
+  side (587–627); small, with 160 alone, needed 368 and so gave a 360 phone one
+  240 card, narrower than medium's. The three sizes now read 3 / 2 / 1 on a pane of
+  544–719. Lowering the minimum for every column was the alternative, and would have
+  re-composed wide windows nobody complained about: a 1440 laptop from three medium
+  cards to four. From 648 up, medium is as it always was. A classic 15px scrollbar
+  counts against the pane, so there a 768 window beside the default 240 rail (513)
+  stays at one column. Web's skeleton spells the same rule in CSS
+  (`skeletonColumns`, `shared/layout-chrome.tsx`), so a change to the table is a
+  change there too.
 - **The card image is one choice**, stored as the `image` field plus
   `imageHeight` so turning the image back on brings back the last height. The
   card keeps its width; only the banner, and so the card, gets shorter. Each
@@ -210,7 +231,9 @@ path and one registry entry.
 
 **The defaults reproduce the look from before the options existed, exactly** —
 `DEFAULT_LAYOUT_OPTIONS`. A user who never opens them sees no change, and an
-absent file renders as the app always did.
+absent file renders as the app always did. One exception, later and on purpose: on
+a pane of 528–647 the default medium card is two columns where it used to be one
+(_the second column comes sooner_, above).
 
 **Rejected knobs**, so they aren't re-proposed without the reason:
 

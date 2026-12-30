@@ -150,12 +150,20 @@ function Bone({ className }: { className?: string }) {
 }
 
 // The card size as the grid's minimum column (rem, so it follows the root font size
-// like the real grid's px nearly does) and the card's cap — card-layout.tsx's
-// CARD_SIZE_WIDTHS / CARD_MAX_W, spelled as classes Tailwind can see.
-const SKELETON_CARD: Record<CardSize, { min: string; maxW: string }> = {
-  small: { min: '10rem', maxW: 'max-w-60' },
-  medium: { min: '18.75rem', maxW: 'max-w-105' },
-  large: { min: '25rem', maxW: 'max-w-150' },
+// like the real grid's px nearly does) and the card's cap — CARD_SIZE_WIDTHS
+// (@stxapps/shared) and card-layout.tsx's CARD_MAX_W, the cap spelled as a class
+// Tailwind can see.
+const SKELETON_CARD: Record<CardSize, { pairMin: string; min: string; maxW: string }> = {
+  small: { pairMin: '9rem', min: '10rem', maxW: 'max-w-60' },
+  medium: { pairMin: '15rem', min: '18.75rem', maxW: 'max-w-105' },
+  large: { pairMin: '25rem', min: '25rem', maxW: 'max-w-150' },
+};
+// `cardColumns` in CSS, since `auto-fill` takes one minimum and the rule has two. The
+// middle term is half the row: between the two minimums it is the column, so exactly two
+// fit; below `pairMin` two don't, and above `min` this is the plain `min` fit.
+const skeletonColumns = (size: CardSize): string => {
+  const { pairMin, min } = SKELETON_CARD[size];
+  return `repeat(auto-fill, minmax(clamp(${pairMin}, (100% - 1rem) / 2, ${min}), 1fr))`;
 };
 const SKELETON_ASPECT: Record<CardImageHeight, string> = {
   short: 'aspect-3/1',
@@ -208,7 +216,7 @@ function LinksSkeleton({ variant }: { variant: 'list' | 'card' }) {
           aria-hidden
           className="grid gap-4 p-4"
           style={{
-            gridTemplateColumns: `repeat(auto-fill, minmax(${SKELETON_CARD[card.size].min}, 1fr))`,
+            gridTemplateColumns: skeletonColumns(card.size),
           }}
         >
           {Array.from({ length: count }, (_, i) => (

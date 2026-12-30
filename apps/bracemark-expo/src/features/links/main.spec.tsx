@@ -367,4 +367,20 @@ describe('a rail toggle on a wide window', () => {
     expect(wide.itemWidth).toBe(402);
     expect(narrow.itemWidth).toBe(462);
   });
+
+  // The second column's own minimum, at the pane web takes it at: 528 (cardColumns).
+  // Here the gutters sit inside the cells, so forgetting the outer one moves the switch
+  // 16pt earlier, on this app only. A cell is its card and 16.
+  test('takes a second column of medium cards at a 528 pane, as web does', async () => {
+    mockLayout = 'card';
+    mockLinks = [link];
+    mockSelection = { kind: 'none' };
+    mockDocked = true;
+    mockRailWidth = tablet.width - 528;
+    const view = await render(<Main />);
+    expect(mockExtraData.at(-1)).toMatchObject({ itemWidth: 240 + 16 });
+    mockRailWidth += 1;
+    await view.rerender(<Main />);
+    expect(mockExtraData.at(-1)).toMatchObject({ itemWidth: 527 - 16 });
+  });
 });
