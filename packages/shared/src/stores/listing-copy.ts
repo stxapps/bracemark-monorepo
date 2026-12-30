@@ -119,30 +119,31 @@ export const STORE_LIMITS = {
 // `name` in apps/bracemark-expo/app.config.ts, which is the home-screen label and
 // should stay the bare word "Bracemark" — a home screen has no room for a
 // descriptor and no search to be found by. Wiring the two together looks like
-// tidying and would put "Bracemark: Private Bookmarks" under the icon on every
+// tidying and would put "Bracemark: Bookmark Manager" under the icon on every
 // device. Same trap on the Play side with `android.package`'s app label.
 //
 // Shipping the bare word "Bracemark" as the listing name instead would be the
 // bigger mistake: it spends 21 of 30 indexed characters on a brand nobody is
 // searching for yet.
 export const APP_STORE = {
-  name: 'Bracemark: Private Bookmarks',
+  name: 'Bracemark: Bookmark Manager',
 
   /**
-   * Not BRAND.subtitle, on purpose. Apple indexes this field, so it carries the
-   * category phrase whole, "bookmark manager", which the name only half says.
-   * Where the encryption happens is said by the first screenshot's caption
-   * (SCREENSHOT_CAPTIONS.onlyYou), which still reads BRAND.subtitle. The macOS
-   * listing shows this line too: the two platforms share one record.
+   * The name carries the category phrase whole, "bookmark manager", so this field
+   * doesn't repeat it: it says the mechanism, which is what tells this listing
+   * apart from every other one named for the category. It is the brand line, and
+   * the first screenshot's caption (SCREENSHOT_CAPTIONS.onlyYou) is the same
+   * string. If the name ever drops the category phrase, this field has to carry it.
+   * The macOS listing shows both: the two platforms share one record.
    */
-  subtitle: 'Encrypted bookmark manager',
+  subtitle: BRAND.subtitle,
 
   /**
    * Apple's keyword field — invisible to users, pure search index. Comma-separated
    * with NO spaces (a space is an indexed character), singular forms only, and
    * never a word already in `name` or `subtitle`: Apple indexes those separately,
-   * so "private", "bookmarks", "encrypted" and "manager" here would be wasted
-   * budget. "read" and "link" each returned when they left the subtitle. "saver"
+   * so "bookmark", "manager", "link", "encrypted" and "device" here would be
+   * wasted budget. "private" is here because the name no longer says it. "saver"
    * sits beside "save" because Apple doesn't match one to the other, and "link
    * saver" is a search of its own.
    *
@@ -150,15 +151,15 @@ export const APP_STORE = {
    * someone coming from browser bookmarks types for a list. It is barred as a
    * synonym in prose (docs/brand-assets.md, _terminology_), but this field is not
    * prose, for the reason that page gives for keeping `zero,knowledge` here: a
-   * search term matches a query and makes no claim. 96 of 100 bytes; adding a
-   * term longer than three letters means dropping one.
+   * search term matches a query and makes no claim. 99 of 100 bytes; adding a
+   * term now means dropping one.
    *
    * No competitor names. "pocket", "raindrop" and "pinboard" are the obvious
    * additions and all three are trademarks — Apple rejects the build for it
    * (guideline 2.3.7) rather than just dropping the term.
    */
   keywords:
-    'zero,knowledge,e2ee,secure,vault,later,save,saver,url,tab,offline,sync,link,read,tag,list,folder',
+    'private,zero,knowledge,e2ee,secure,vault,later,save,saver,url,tab,offline,sync,read,tag,list,folder',
 
   /**
    * The one field Apple lets us change without a review, which makes it the only
@@ -225,7 +226,12 @@ export const PLAY_SUBSCRIPTION = {
 
 // --- Google Play -------------------------------------------------------------
 export const PLAY = {
-  title: APP_STORE.name,
+  /**
+   * Its own string, not APP_STORE.name. Google indexes both descriptions and they
+   * already say "bookmark manager", so the title is free to say something else.
+   * Apple indexes neither, which is why the phrase has to be in the name there.
+   */
+  title: 'Bracemark: Private Bookmarks',
 
   /** Indexed, and the only copy most visitors read. */
   shortDescription: 'A bookmark manager that encrypts links on your device before they ever sync.',
@@ -323,8 +329,12 @@ Privacy Policy: https://bracemark.com/privacy`;
 // bracemark-extension — and it is the single easiest claim we make to falsify,
 // since the reader disproves it on their own toolbar the minute after installing.
 // Two is still a good number to be sold on. Walk the popup before changing it back.
+//
+// The name is its own string, not APP_STORE.name: each store's search is its own,
+// and a name tuned for Apple's would otherwise ship to three browser stores in the
+// next build's manifest without anyone choosing it.
 export const BROWSER_EXTENSION_LISTING = {
-  name: APP_STORE.name,
+  name: 'Bracemark: Private Bookmarks',
   description:
     'Save the tab you’re reading in two clicks. Bracemark encrypts every link in your browser before it syncs.',
 } as const;
@@ -402,7 +412,7 @@ export const MAC_APP_STORE = {
    * "later" is not here because "read" isn't: it is only half of a search.
    */
   keywords:
-    'safari,extension,toolbar,zero,knowledge,e2ee,secure,vault,save,saver,url,tab,sync,link,tag,list',
+    'safari,extension,toolbar,private,zero,knowledge,e2ee,secure,vault,save,saver,url,tab,sync,tag,list',
 
   promotionalText:
     'Click the Bracemark button in Safari to save the tab you’re reading. It is encrypted on your Mac before it syncs, with a key your password unlocks.',

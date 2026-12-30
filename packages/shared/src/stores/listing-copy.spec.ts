@@ -138,10 +138,11 @@ describe('store listing copy — character budgets', () => {
     expect(BRAND.tagline.length).toBeGreaterThan(STORE_LIMITS.appStore.subtitle);
   });
 
-  it('carries the category phrase whole in the App Store subtitle', () => {
-    // Pointing the field back at BRAND.subtitle looks like tidying, fits the
-    // budget, and drops the phrase from everything Apple indexes.
-    expect(APP_STORE.subtitle.toLowerCase()).toContain('bookmark manager');
+  it('carries the category phrase whole in the App Store name', () => {
+    // Apple doesn't index the description, so a name without the phrase drops it
+    // from everything Apple reads. The other stores' names are separate strings,
+    // and pointing this one at them looks like tidying.
+    expect(APP_STORE.name.toLowerCase()).toContain('bookmark manager');
   });
 });
 
