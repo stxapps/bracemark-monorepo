@@ -14,6 +14,7 @@ import {
   RotationBlockedError,
   RotationUnconfirmedError,
 } from '@stxapps/react';
+import { loadPasswordScorer } from '@stxapps/web-ui/components/auth/password-strength';
 
 import { ChangeKeyView } from './change-key-view';
 
@@ -81,10 +82,14 @@ it('says what it costs before anything is typed, and needs the proof', async () 
   expect(mockPrepare).not.toHaveBeenCalled();
 });
 
-it('can’t be started over one that isn’t finished', () => {
+it('can’t be started over one that isn’t finished', async () => {
   mockMoving = true;
   mount();
   expect((button(KEY_CHANGE_COPY.prepare) as HTMLButtonElement).disabled).toBe(true);
+  // The new-password field loads its estimator on mount, and nothing above waits for it.
+  // Left pending, it lands after the test and outside act() (docs/testing.md, _an update
+  // that lands after `act()` returns_). The other tests' `press` already outlasts it.
+  await act(async () => void (await loadPasswordScorer()));
 });
 
 it('says why it can’t go on, and stays on the first screen', async () => {

@@ -172,7 +172,7 @@ actually localizes it.
 
 _"An update to X inside a test was not wrapped in act(...)"_ is a `console.error`,
 not a failure. The spec stays green, and because it is often a race, a rerun can
-come out clean. Five shapes have produced it here:
+come out clean. Six shapes have produced it here:
 
 - **A synchronous `act()` around an event that starts async work.** Web's
   `contexts/auth-provider.spec.tsx`, _asks again on return to the foreground_,
@@ -212,7 +212,15 @@ come out clean. Five shapes have produced it here:
   twelve concurrent runs, most tests warned. An `afterEach` can't help, because
   the gap comes before it. End such a test with an `await act(…)` that outlasts the load. There,
   a second `loadPasswordScorer()` call does it (`estimatorLanded`), and the
-  assertions stay where they are.
+  assertions stay where they are. Web's `change-key-view.spec.tsx` mounts the same
+  field, and its one synchronous test needed the same ending.
+- **A dispatch left outside `act()` on purpose.** The provider's auto-relock commits
+  with `flushSync`, so that a tab coming back never paints an unlocked frame. Web's
+  `contexts/lock-provider.spec.tsx` proves it by reading the DOM straight after a bare
+  `dispatchEvent`, which warned on every run. Don't wrap that dispatch in `act()`: `act`
+  commits the update itself, so the test would pass with the `flushSync` gone. Set
+  `IS_REACT_ACT_ENVIRONMENT` to `false` for that one dispatch and restore it after
+  (`dispatchWithoutAct`).
 - **A React Native `FlatList` in the tree** (_"An update to VirtualizedList…"_).
   `VirtualizedList` answers every mount and update by arming a cell-window tick
   on a real `setTimeout(…, updateCellsBatchingPeriod ?? 50)`. Under jest no

@@ -580,6 +580,20 @@ describe('the auto-relock', () => {
   };
   const appText = () => screen.getByTestId('app').textContent;
 
+  // Dispatched as a browser does it, with nothing to flush React afterwards. act() would
+  // commit the update itself, and these tests would pass with the provider's flushSync gone.
+  // So the act environment is off for the dispatch, or React warns that act() is missing.
+  const dispatchWithoutAct = (target: EventTarget, event: Event) => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      target.dispatchEvent(event);
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+  };
+
   async function openEverything() {
     const view = renderProvider();
     await waitFor(() => expect(statusText()).toBe('ready'));
@@ -636,7 +650,7 @@ describe('the auto-relock', () => {
   ])('locks at once when %s too late', async (_name, target, type) => {
     await openEverything();
     sleep(AUTO_RELOCK_AFTER_MS);
-    target().dispatchEvent(new Event(type, { bubbles: true }));
+    dispatchWithoutAct(target(), new Event(type, { bubbles: true }));
     expect(appText()).toBe('true/false');
   });
 
@@ -648,7 +662,7 @@ describe('the auto-relock', () => {
     document.body.addEventListener('keydown', reached);
     const press = () => {
       const key = new KeyboardEvent('keydown', { key: 'q', bubbles: true, cancelable: true });
-      document.body.dispatchEvent(key);
+      dispatchWithoutAct(document.body, key);
       return key.defaultPrevented;
     };
 
