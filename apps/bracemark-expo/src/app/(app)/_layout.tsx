@@ -14,6 +14,7 @@ import { BackgroundUploadBridge } from '../../components/background-upload-bridg
 import { DataMoveKeepAwake } from '../../components/data-move-notice';
 import { InitialSyncGate } from '../../components/initial-sync-gate';
 import { ShareBridge } from '../../components/share-bridge';
+import { SwitcherCover } from '../../components/switcher-cover';
 import { SyncProviderWithSweep } from '../../components/sync-provider-with-sweep';
 import { WelcomeGate } from '../../components/welcome-gate';
 import { PaywallProvider } from '../../contexts/paywall-provider';
@@ -79,6 +80,9 @@ import { SignOutProvider } from '../../contexts/sign-out-provider';
 //   LockProvider — the device-local app/list locks state. Needs SyncProvider
 //                  (its orphan sweep waits for a ready store) and serves both
 //                  AppLockGate here and the links/settings lock surfaces.
+//   SwitcherCover — render-null: hides the app in the app switcher and in Recents while
+//                  any lock is set (docs/locks.md, _the app switcher_). Above
+//                  AppLockGate, so it is there while the lock screen is up.
 //   AppLockGate  — the device-local app lock (Settings → Misc). A content
 //                  swap, never a redirect; sync keeps running behind the lock
 //                  screen since the sync providers sit above it. Sits ABOVE
@@ -120,6 +124,7 @@ export default function AppLayout() {
                 <LinkPreviewsProvider>
                   <ShareBridge />
                   <LockProvider>
+                    <SwitcherCover />
                     <AppLockGate>
                       <InitialSyncGate>
                         <WelcomeGate>

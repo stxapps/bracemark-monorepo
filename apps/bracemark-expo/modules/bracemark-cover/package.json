@@ -1,0 +1,6 @@
+{
+  "name": "bracemark-cover",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Hides the app in the iOS app switcher and in Android's Recents while a lock is set (docs/locks.md, the app switcher). iOS: puts the launch screen over every window as the app leaves the screen. Android: turns off the Recents screenshot and gives the blank card the app's background colour. Kept out of the share extension, which has no scene of its own to cover. Local Expo module, autolinked from apps/bracemark-expo/modules."
+}

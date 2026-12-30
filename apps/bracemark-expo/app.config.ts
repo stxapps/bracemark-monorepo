@@ -254,6 +254,8 @@ const config: ExpoConfig = {
           // The app's half of a push that outlives the screen; the share extension
           // has its own (modules/bracemark-share, ShareUploadHold).
           'bracemark-background-time',
+          // The app switcher's cover: it needs the app's own scene, and covers the app.
+          'bracemark-cover',
         ],
         // Linked into the share extension and never called from it. Only a
         // library that registers NO Fabric component can go here: codegen's

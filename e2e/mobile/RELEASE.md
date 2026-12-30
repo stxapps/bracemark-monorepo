@@ -143,6 +143,27 @@ On a real Android device with a fingerprint or face unlock enrolled, repeat step
 system BiometricPrompt sheet and that dismissing it with the back gesture behaves
 as a cancel (step 4), not as a navigation out of the gate.
 
+## The app switcher
+
+`LOCK-SWITCHER-RELEASE-001` `release` `online` `ios` `android`
+
+The card the OS keeps for the app switcher is drawn by the system, outside the app and
+outside Maestro's tree (docs/locks.md, _the app switcher_). On a real iPhone, a real
+iPad and a real Android phone, with a lock set and a list of links open:
+
+1. **Go home**, then open the switcher. The card shows no links: the launch screen on
+   iOS, a plain colour on Android.
+2. **iOS: swipe up and hold** from inside the app. The live card is covered as well. On
+   Android it shows the links until you leave Recents, which is the known limit.
+3. **Lock the device** with the links open, unlock it, and swipe straight up to the
+   switcher. The card shows no links, not even faintly.
+4. **Dark theme**, pinned in Settings → Appearance with the device in light: the card is
+   dark.
+5. **Face ID** on a locked list, and the purchase sheet on iOS: the cover behind each
+   goes when it closes, and the app answers.
+6. **Android:** a screenshot taken inside the app still works.
+7. **Remove every lock.** The card shows the app again.
+
 ## Native export share surfaces
 
 `DATA-EXPORT-NATIVE-RELEASE-001` `release` `online` `ios` `android`

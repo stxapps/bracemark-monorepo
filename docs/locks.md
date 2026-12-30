@@ -335,6 +335,48 @@ use doesn't keep an idle one open. The rules below are each silent when broken, 
   one. It stays up over the lock screen, and the section behind it goes on waiting for
   the payment (next section).
 
+On iOS 27 opening Notification Center counts as `background` too (iOS 26.5 only made
+the app `inactive`), so a minute spent in it relocks. That is the system's change, and
+it errs the safe way.
+
+#### the app switcher (expo-only)
+
+The relock runs when someone comes back. Until then the OS shows a picture of the app's
+last frame, in the iOS app switcher and in Android's Recents, and an open list could be
+read in it by anyone who swipes up. So while a lock is set the app hides itself there:
+`modules/bracemark-cover`, told by `SwitcherCover` (`components/switcher-cover.tsx`).
+
+- ⚠ **While any lock is SET, not while one is open.** Open is the narrower rule, and it
+  loses a race: it changes in JS, so someone who unlocks a list and goes straight home
+  can be photographed before the native side hears of it. Set changes only in Settings.
+  The price is a blank card for someone whose locks are all closed.
+- **iOS puts the launch screen over every window**, on the scene's `willDeactivate` and
+  again on `didEnterBackground`. Only the first is early enough for the live card, while
+  the person is still swiping. With the second alone the links were readable there, on
+  iOS 26.5 and 27.2. A visible iPad window that loses focus to another app isn't
+  deactivated, so nobody's open window goes blank.
+- ⚠ **No fade, in either direction.** Locking the phone sends a false `didActivate`
+  a moment before the last `willDeactivate`. With a 0.2 s fade-out, the stored
+  picture was taken through a half-gone cover, and the titles could be read in it.
+- **Opaque, not a blur.** A blur leaves large type and the colours of preview images.
+- **Android turns off the Recents screenshot** (`setRecentsScreenshotEnabled`), never
+  `FLAG_SECURE`: that one also refuses the person's own screenshots, and blacks out the
+  ones the e2e runs and the store pictures are made from. The card is a plain colour,
+  which JS sends, because `MainActivity` handles a theme change without being recreated
+  and Android would keep the old one.
+- ⚠ **Never on the Android share activity.** It opens in the task of the app that
+  shared, so the flag would blank that app's card.
+- **The limit on Android:** Recents opened straight from the app shows the live screen,
+  not a picture, until the person leaves Recents. The one callback that fires there also
+  fires behind the share chooser, and in split screen when the other app is touched,
+  where a cover would blank a window in plain view. So it's left alone.
+- **Face ID, Control Center and Notification Center bring the cover up too**, on iOS. It
+  is behind them, and goes when they do. The share sheet, an in-app Safari page and the
+  review prompt don't.
+
+Web has no equivalent: a phone browser's tab overview shows the page as it was last
+seen, and a page can't change that. The marketing site's help page says so.
+
 ### the two enforcement edges
 
 Coverage feeds exactly two places. Everything else about locks is chrome.
@@ -810,6 +852,7 @@ them honest. The divergences are all platform-shaped:
 | Locked-list pane      | `ListLockPane` component                | inlined in `main.tsx`                     |
 | "Lock now" affordance | hover-revealed                          | always shown                              |
 | Auto-relock           | 15 min with no input in the tab         | 60 s in the background (`AppState`)       |
+| The app switcher      | a page can't hide itself there          | covered while any lock is set             |
 | A relock by hand      | pane takes no focus under an open modal | `handLockedIds` → a pane that doesn't ask |
 | Biometric unlock      | —                                       | `expo-local-authentication`               |
 
@@ -828,6 +871,8 @@ would wrongly drop every list lock).
   the `LockRecord`/`locks` table in `data/db.ts` — in both `web-react` and
   `expo-react`.
 - **Read-edge fold:** each app's `use-links` (`lockedListIds` → `excludeLists`).
+- **The app switcher (expo-only):** `modules/bracemark-cover` and bracemark-expo's
+  `components/switcher-cover.tsx`.
 - **Input in a tab (web):** `web-react` `lib/tab-input.ts`, shared with the sync poll.
 - **UI:** the settings Misc/Lists sections, the links sidebar + overflow menu,
   `app-lock-gate.tsx`, `lock-password-dialog.tsx`, `lock-pane.tsx`, and (web)

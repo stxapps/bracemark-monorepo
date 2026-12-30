@@ -1,0 +1,20 @@
+// The SDK 58 module template (`expo-module-gradle-plugin`), as in
+// modules/bracemark-share/android/build.gradle — see the warning there.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.bracemark.cover'
+version = '0.0.1'
+
+android {
+  namespace "com.bracemark.cover"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.1"
+  }
+  lint {
+    abortOnError false
+  }
+}
