@@ -11,10 +11,10 @@ export function rotationDaysRepo(db: D1Database) {
       await db
         .prepare(
           `INSERT OR REPLACE INTO rotation_days
-             (day, started, opened, busiest, stuck, uncleaned, unreadable)
+             (day, started, opened, at_limit, stuck, uncleaned, unreadable)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(day, t.started, t.opened, t.busiest, t.stuck, t.uncleaned, t.unreadable)
+        .bind(day, t.started, t.opened, t.atLimit, t.stuck, t.uncleaned, t.unreadable)
         .run();
     },
 

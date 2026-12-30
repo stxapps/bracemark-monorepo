@@ -10,10 +10,12 @@
 // on it at once without knowing of each other.
 //
 // `done` IS FINAL. A device that finds a path gone or unreadable after another one
-// copied it changes nothing; a copy that lands for a path marked gone or unreadable
-// does make it done, because a good copy wins.
+// copied it changes nothing; a copy that lands for a path in any other state does make
+// it done, because a good copy wins.
 
-export type MovePathState = 'todo' | 'done' | 'gone' | 'unreadable';
+// `newer` is a file in a format the device that tried it doesn't know. Like `unreadable`, a
+// person can finish without it; unlike it, a later version of the app may well open it.
+export type MovePathState = 'todo' | 'done' | 'gone' | 'unreadable' | 'newer';
 
 export type ManifestEntry = { path: string; size: number };
 
@@ -25,6 +27,7 @@ export type MoveTotals = {
   done: number;
   gone: number;
   unreadable: number;
+  newer: number;
 };
 
 export type MoveDevice = {
@@ -96,11 +99,12 @@ export function moveManifestRepo(sql: SqlStorage) {
       return [...page, ...wrapped];
     },
 
+    // The files nobody could copy, `newer` ones included.
     unreadableAfter(after: string, limit: number): ManifestEntry[] {
       return sql
         .exec<ManifestEntry>(
           `SELECT path, size FROM move_manifest
-            WHERE state = 'unreadable' AND path > ? ORDER BY path LIMIT ?`,
+            WHERE state IN ('unreadable', 'newer') AND path > ? ORDER BY path LIMIT ?`,
           after,
           limit,
         )
@@ -132,10 +136,22 @@ export function moveManifestRepo(sql: SqlStorage) {
                   COALESCE(SUM(CASE WHEN state = 'todo' THEN size END), 0) AS todoBytes,
                   COALESCE(SUM(state = 'done'), 0) AS done,
                   COALESCE(SUM(state = 'gone'), 0) AS gone,
-                  COALESCE(SUM(state = 'unreadable'), 0) AS unreadable
+                  COALESCE(SUM(state = 'unreadable'), 0) AS unreadable,
+                  COALESCE(SUM(state = 'newer'), 0) AS newer
              FROM move_manifest`,
         )
         .one();
+    },
+
+    // One file that was copied, the smallest: what the opened epoch's log starts with
+    // (../user-data.ts moveOpen).
+    smallestDone(): string | null {
+      const row = sql
+        .exec<{ path: string }>(
+          `SELECT path FROM move_manifest WHERE state = 'done' ORDER BY size, path LIMIT 1`,
+        )
+        .toArray()[0];
+      return row?.path ?? null;
     },
 
     signedBy(sessionId: string, now: number): void {

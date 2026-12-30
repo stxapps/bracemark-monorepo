@@ -169,16 +169,24 @@ export async function prepareRotation<Key>(
  * ⚠ Every failure of the request is settled by reading the password door back, not only a
  * lost answer: once the change has landed this session is over, so a retry inside the
  * call reports `session_expired`, or a conflict, for a change that worked.
+ *
+ * ⚠ AND ONE UNANSWERED REQUEST OUTLASTS THE NEXT ONE'S REFUSAL. A person presses again while
+ * the first is still running, and the second is turned away for its own reasons. That says
+ * nothing about the first, so "nothing changed" waits until it can't land any more.
  */
 export async function commitRotation<Key>(
   api: ApiClient,
-  { username, keys, fields }: PreparedRotation<Key>,
+  rotation: PreparedRotation<Key>,
 ): Promise<{ token: string }> {
+  const { username, keys, fields } = rotation;
   try {
     await callRotateKeys(api, keys.current, keys.next, fields);
   } catch (err) {
+    if (mayStillLand(err)) unansweredAt.set(rotation, Date.now());
     const landed = await isOurDoor(api, username, fields.passwordDoor);
-    if (landed === null || (!landed && mayStillLand(err))) {
+    const since = unansweredAt.get(rotation);
+    const running = since !== undefined && Date.now() - since < UNANSWERED_MS;
+    if (landed === null || (!landed && running)) {
       throw new RotationUnconfirmedError({ cause: err });
     }
     if (!landed) throw refusalOf(err);
@@ -209,6 +217,12 @@ async function isOurDoor(
     return null;
   }
 }
+
+// When a rotation's request last went without an answer, and how long that counts. The api
+// refuses a proof signed more than five minutes ago (its lib/auth-proof.ts), and a request it
+// has begun is over in much less than the other five.
+const unansweredAt = new WeakMap<object, number>();
+const UNANSWERED_MS = 10 * 60_000;
 
 // No answer, or a server's failure: the request may still be running, and the door read
 // just now says only that it hadn't finished. "Nothing changed" could be false a second

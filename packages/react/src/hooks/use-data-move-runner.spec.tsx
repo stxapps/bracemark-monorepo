@@ -8,7 +8,6 @@ import { act, renderHook } from '@testing-library/react';
 import {
   type ApiClient,
   ApiError,
-  BlobVersionError,
   type DataMoveMoving,
   type DataMoveResult,
 } from '@stxapps/shared';
@@ -24,6 +23,7 @@ const MOVING: DataMoveMoving = {
   left: 4,
   leftBytes: 100,
   unreadable: 0,
+  newer: 0,
   progress: null,
   previousDataKey: { wrappedKey: 'aa', iv: 'bb' },
 };
@@ -193,25 +193,22 @@ describe('when a run fails', () => {
     expect(device.run).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ['this version is too old for a file', new BlobVersionError(9), 'update'],
-    ['a retry can’t help', new Error('bug'), 'failed'],
-  ])('waits for a person when %s', async (_, error, run) => {
+  it('waits for a person when a retry can’t help', async () => {
     const { now, lastRun } = setUp({ started: true });
     await flush();
-    await act(async () => lastRun().reject(error));
-    expect(now().run).toBe(run);
+    await act(async () => lastRun().reject(new Error('bug')));
+    expect(now().run).toBe('failed');
 
     await act(async () => void (await jest.advanceTimersByTimeAsync(DATA_MOVE_POLL_MS)));
-    expect(now().run).toBe(run);
+    expect(now().run).toBe('failed');
   });
 
   // `started` would otherwise start it again at every poll, over the question on screen.
   it('doesn’t start again while a person is deciding about unreadable files', async () => {
     const { device, now, lastRun } = setUp({ started: true });
     await flush();
-    await act(async () => lastRun().resolve({ result: 'unreadable', count: 2 }));
-    expect(now()).toMatchObject({ run: 'unreadable', unreadable: 2 });
+    await act(async () => lastRun().resolve({ result: 'unreadable', count: 2, newer: 1 }));
+    expect(now()).toMatchObject({ run: 'unreadable', unreadable: 2, newer: 1 });
 
     await act(async () => void (await jest.advanceTimersByTimeAsync(DATA_MOVE_POLL_MS)));
     expect(now().run).toBe('unreadable');

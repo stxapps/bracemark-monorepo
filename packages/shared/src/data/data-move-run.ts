@@ -61,8 +61,9 @@ export interface DataMoveProgress {
 
 export type DataMoveResult =
   | { result: 'open' }
-  // Everything else is copied. These wait for a person (`acceptUnreadable`).
-  | { result: 'unreadable'; count: number };
+  // Everything else is copied. These wait for a person (`acceptUnreadable`). `newer` of them
+  // are in a format this version doesn't know, so an update may open those.
+  | { result: 'unreadable'; count: number; newer: number };
 
 export interface DataMoveDeps {
   /** Bound to one session, as a sync cycle's is: the new keys' session. */
@@ -70,13 +71,14 @@ export interface DataMoveDeps {
   /**
    * One file: read `get`, open it with the old key, seal it with the new one, open THAT to
    * check it, write it to `put`. Resolves with the write's receipt. Transient failures are
-   * retried inside. Throws BlobUnreadableError only for the file as the old copy has it.
+   * retried inside. Throws BlobUnreadableError, or BlobVersionError, only for the file as the
+   * old copy has it.
    */
   copy: (file: DataMoveFile) => Promise<string | undefined>;
   onProgress?: (progress: DataMoveProgress) => void;
   /** Stops between files. What is under way finishes and is committed. */
   signal?: AbortSignal;
-  /** The number of unreadable files a person has agreed to lose. */
+  /** The number of files that can't be copied, `newer` included, a person agreed to lose. */
   acceptUnreadable?: number;
   /** "Try again": the unreadable files get another chance first. */
   retryUnreadable?: boolean;
@@ -118,12 +120,16 @@ async function run(deps: DataMoveDeps): Promise<DataMoveResult> {
     if ((await api.call(dataMovePrepareEndpoint, {})).complete) break;
   }
 
-  let retry = deps.retryUnreadable === true;
+  let retry: boolean | undefined;
   const rechecked = new Set<string>();
   for (;;) {
     const before = await movingStatus(api);
     if (!before) return { result: 'open' };
     const pass = createPass(deps, before, rechecked);
+    // Nobody has to ask when some are `newer`: this may be the version that knows them. Not
+    // when a person has just agreed to lose them.
+    retry ??=
+      deps.retryUnreadable === true || (before.newer > 0 && deps.acceptUnreadable === undefined);
     // The unreadable ones only once per run, or a file that never opens would be read
     // for as long as the app is.
     if (retry) await copyAll(pass, true);
@@ -135,7 +141,7 @@ async function run(deps: DataMoveDeps): Promise<DataMoveResult> {
       acceptUnreadable: deps.acceptUnreadable ?? 0,
     });
     if (answer.result === 'open') return { result: 'open' };
-    if (answer.result === 'unreadable') return { result: 'unreadable', count: answer.count };
+    if (answer.result === 'unreadable') return answer;
     if (answer.result === 'wait') {
       await sleepUnlessAborted(sleep(answer.retryAfterSeconds * 1000), signal);
       continue;
@@ -300,6 +306,10 @@ async function copyOne({ copy }: DataMoveDeps, file: DataMoveFile): Promise<Copy
         if (attempt === 0) continue;
         return { settle: 'unreadable' };
       }
+      // ⚠ NOT A REASON TO STOP. One such file would otherwise keep the whole library from ever
+      // moving, with syncing off on every device, and anybody who can write to the account can
+      // make one. So the rest is copied, and a person decides about these.
+      if (err instanceof BlobVersionError) return { settle: 'newer' };
       // Deleted or replaced around the time the keys changed. The server looks for itself.
       const gone = err instanceof BlobRequestError && err.method === 'GET' && err.status === 404;
       const resized = err instanceof BlobRequestError && err.method === 'PUT' && err.status === 400;
@@ -335,9 +345,4 @@ export async function resealBlob(
   }
   if (resealed.byteLength !== size) throw new DataMoveSizeError(path);
   return resealed;
-}
-
-/** Whether a move stopped because this version of the app is too old to finish it. */
-export function needsUpdateToMove(err: unknown): boolean {
-  return err instanceof BlobVersionError;
 }

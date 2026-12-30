@@ -155,7 +155,13 @@ describe('commitRotation', () => {
       previousDataKey: { wrappedKey: '05', iv: '06' },
     },
   } as PreparedRotation<string>;
-  const commit = (rotate: Answer, door: Answer, signIn: Answer = { token: 'tok-new' }) =>
+  const commit = (
+    rotate: Answer,
+    door: Answer,
+    signIn: Answer = { token: 'tok-new' },
+    // A rotation of its own unless given: what went unanswered is remembered by the object.
+    rotation: PreparedRotation<string> = { ...prepared },
+  ) =>
     settle(
       commitRotation(
         apiThat(
@@ -165,7 +171,7 @@ describe('commitRotation', () => {
             [signInEndpoint, signIn],
           ]),
         ).api,
-        prepared,
+        rotation,
       ),
     );
 
@@ -203,6 +209,24 @@ describe('commitRotation', () => {
     const { until } = err as RotationBlockedError;
     if (retryAfter === undefined) expect(until).toBeUndefined();
     else expect(until).toBeGreaterThanOrEqual(1_000_000 + retryAfter * 1000);
+  });
+
+  // "Nothing was changed. Delete the new ones if you saved them", and then the first request
+  // lands: those were the only way in.
+  it('does not take a second press’s refusal for the first one’s answer', async () => {
+    const rotation = { ...prepared };
+    const press = (failure: Answer, door: Answer) => commit(failure, door, undefined, rotation);
+    const refused = refusal(429, 'rate_limited');
+
+    await expect(press(new ApiTimeoutError(1), OLD_DOOR)).resolves.toBeInstanceOf(
+      RotationUnconfirmedError,
+    );
+    await expect(press(refused, OLD_DOOR)).resolves.toBeInstanceOf(RotationUnconfirmedError);
+
+    // Landed after all, or past the time it could.
+    await expect(press(refused, OUR_DOOR)).resolves.toEqual({ token: 'tok-new' });
+    jest.setSystemTime(Date.now() + 11 * 60_000);
+    await expect(press(refused, OLD_DOOR)).resolves.toBe(refused);
   });
 
   it('never calls a failed sign-in a failed change', async () => {

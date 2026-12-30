@@ -306,7 +306,7 @@ describe('the blob route', () => {
       const auth = await authFor(userId);
       const [signed] = await sign(auth, 'put', ['links/a.enc']);
       const receipt = await upload(signed);
-      await deleteAllUserData(env, at(userId));
+      await deleteAllUserData(env, { dataId: at(userId), accountDbId: '1' });
 
       const committed = await commit(auth, [{ op: 'put', path: 'links/a.enc', receipt }]);
 

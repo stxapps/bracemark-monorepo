@@ -27,14 +27,14 @@ export async function reportRotations(
   const query = {
     from: (today - 1) * DAY_MS,
     to: today * DAY_MS,
-    limitSince: now - ROTATION_LIMIT.days * DAY_MS,
+    limit: { count: ROTATION_LIMIT.count, since: now - ROTATION_LIMIT.days * DAY_MS },
     stuckBefore: now - STUCK_AFTER_DAYS * DAY_MS,
     uncleanedBefore: now - UNCLEANED_AFTER_DAYS * DAY_MS,
   };
   const sum: RotationTotals = {
     started: 0,
     opened: 0,
-    busiest: 0,
+    atLimit: 0,
     stuck: 0,
     uncleaned: 0,
     unreadable: 0,
@@ -43,7 +43,7 @@ export async function reportRotations(
     const t = await dataMovesRepo(shard).totals(query);
     sum.started += t.started;
     sum.opened += t.opened;
-    sum.busiest = Math.max(sum.busiest, t.busiest);
+    sum.atLimit += t.atLimit;
     sum.stuck += t.stuck;
     sum.uncleaned += t.uncleaned;
     sum.unreadable += t.unreadable;

@@ -1,5 +1,5 @@
 // The data id: which storage holds an account's data. An account has a DATA
-// EPOCH, 0 until its first key rotation and one more after each, and one epoch
+// EPOCH, 0 until its first key rotation and a later one after each, and one epoch
 // only ever holds blobs under one key (docs/cryptography.md, _rotating the DEK_).
 // The epoch picks the R2 prefix and the Durable Object:
 //

@@ -10,10 +10,12 @@ import type {
 } from '@stxapps/shared';
 import { SYNC_ERROR } from '@stxapps/shared';
 
+import { accountsDb } from '../db/db-routes';
+import { dataMovesRepo } from '../db/repositories/data-moves';
 import type { CommitEntry, OpLogFence } from '../do/user-data';
 import { callUserData, PUT_GRANT_MS } from '../do/user-data';
 import { type DataId, dataIdOf } from '../lib/data-id';
-import type { Bindings } from '../lib/env';
+import type { Bindings, SessionContext } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { checkPutQuota } from '../lib/quota';
 import { type Timer, untimed } from '../lib/server-timing';
@@ -365,11 +367,11 @@ function resolveOps(
 // For one epoch, and refused while the account's files are being copied into it: the wipe
 // would race the copy. ⚠ With 409, where every other route answers 503 `data_moving`. A
 // client reads a 5xx here as "it may have run" and drops the edits it hasn't pushed, in
-// every released app too, and nothing ran. Once the copy is open the epoch before it
+// every released app too, and nothing ran. Once the copy is open the epoch it left
 // may still be there, waiting for the cron, and "delete all my data" means that one too.
 export async function deleteAllUserData(
   env: Bindings,
-  dataId: DataId,
+  { dataId, accountDbId }: Pick<SessionContext, 'dataId' | 'accountDbId'>,
 ): Promise<{ deletedCount: number }> {
   await callUserData(env, dataId, (stub) => stub.wipeAll()).catch((err: unknown) => {
     if (err instanceof HttpError && err.code === SYNC_ERROR.dataMoving) {
@@ -378,13 +380,23 @@ export async function deleteAllUserData(
     throw err;
   });
   const deletedCount = await userFilesRepo(env).deleteAllForEpoch(dataId);
-  if (dataId.epoch > 0) await clearEpoch(env, dataIdOf(dataId.userId, dataId.epoch - 1));
+  if (dataId.epoch > 0) {
+    const move = await dataMovesRepo(accountsDb(env, accountDbId)).findUnfinished(dataId.userId);
+    if (move?.toEpoch === dataId.epoch) {
+      await clearEpochs(env, dataIdOf(dataId.userId, move.fromEpoch), dataId);
+    }
+  }
   return { deletedCount };
 }
 
-// Empty one epoch for good: its DO, which stays sealed, then its files. Used for the old
-// epoch after a rotation, by the cron and by delete-all-data.
-export async function clearEpoch(env: Bindings, dataId: DataId): Promise<number> {
-  await callUserData(env, dataId, (stub) => stub.retire());
-  return userFilesRepo(env).deleteAllForEpoch(dataId);
+// Empty every epoch from `from` up to and NOT including `to`, for good: its DO, which stays
+// sealed, then its files. The old epoch after a rotation, by the cron and by
+// delete-all-data, and with it any the rotation passed over (services/data-move.ts
+// stageNextEpoch). ⚠ The caller answers for the account having left them all.
+export async function clearEpochs(env: Bindings, from: DataId, to: DataId): Promise<void> {
+  for (let epoch = from.epoch; epoch < to.epoch; epoch++) {
+    const dataId = dataIdOf(to.userId, epoch);
+    await callUserData(env, dataId, (stub) => stub.retire());
+    await userFilesRepo(env).deleteAllForEpoch(dataId);
+  }
 }

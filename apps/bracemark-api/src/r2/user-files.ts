@@ -298,6 +298,15 @@ export function userFilesRepo(env: Bindings) {
       return { files, after: files.at(-1)?.path ?? null, complete: !page.truncated };
     },
 
+    // Whether an epoch's prefix holds nothing at all. A key rotation asks before it takes
+    // the epoch (services/data-move.ts stageNextEpoch).
+    async isEpochEmpty(dataId: DataId): Promise<boolean> {
+      const page = await onceMoreOnInternalError(() =>
+        bucket.list({ prefix: userPrefix(dataId), limit: 1 }),
+      );
+      return page.objects.length === 0;
+    },
+
     // HEAD a user's object: R2's LastModified (as `updatedAt`) + `size`, or null if
     // absent. One path's answer to the question statMany answers for a batch.
     head,

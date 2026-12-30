@@ -2,7 +2,7 @@
 // same per-epoch DO SQLite as the op log (../user-data.ts). One row, or none.
 //
 //   staging  the account's keys were switched to this epoch and its files are still
-//            being copied in from the one before
+//            being copied in from the one it left
 //   open     the ordinary state: the epoch is the account's library
 //   sealed   the account moved on to the next epoch, or was deleted
 //

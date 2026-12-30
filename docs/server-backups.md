@@ -130,11 +130,13 @@ statement or one batch is read in one statement.
 
 - **`DIRECTORY_DB` is written one statement at a time**, so a row is the unit
   and a page of rows is exact.
-- **A shard's `users` row and its `account_keys` doors are written in one batch**
-  (create-account, delete-account), so they are read in one statement: each page
-  is users, with each user's doors joined in. The doors are never paged on
-  their own. Otherwise a door re-wrapped between two pages, or an account
-  created between them, would restore as an account that can't sign in.
+- **A shard's `users` row, its `account_keys` doors and its `data_moves` rows are written
+  in one batch** (create-account, delete-account, a key rotation), so they are read in one
+  statement: each page is users, with each user's doors and rotations joined in. Neither is
+  ever paged on its own. Otherwise a door re-wrapped between two pages, or an account
+  created between them, would restore as an account that can't sign in, and a rotation
+  between them as one whose copy nobody can finish, or whose library the daily cron takes
+  for the old copy.
 - **Across databases there was never one instant.** Create-account and
   delete-account write the directory **first**, then the shard, so the backup
   reads the shards **first**, then the directory. Whatever lands between the two
@@ -209,7 +211,13 @@ matters. A real restore adds a third step:
      objects they open may already be deleted: the old copy goes about a day after a
      change finishes ([cryptography.md](./cryptography.md), _rotating the DEK_). Copy
      that epoch's objects back from the mirror's history **before** anyone signs in, and
-     set its DO's state back to `open`, because it is sealed. ⚠ It also brings back the
+     set its DO's state back to `open`, because it is sealed. End the account's sessions
+     too: the ones made since the change belong to the epoch it no longer has, and a device
+     still signed in to it may be in the middle of copying into it. Leave that
+     epoch where it is. The next rotation passes over it and deletes it with the old one. If
+     the shard still has a `data_moves` row into it, delete the row: the cron won't act on
+     it (`cleanMoves` says so in the log), and until it is gone the owner can't change the
+     key. ⚠ It also brings back the
      keys the owner replaced, perhaps because someone else had them. Restore the shard to
      after the change whenever there is a choice.
 

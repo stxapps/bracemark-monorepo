@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at INTEGER NOT NULL,
   mldsa_registered_at INTEGER,           -- when mldsa_public_key was stored (0002)
   mldsa_public_key    BLOB,              -- ML-DSA-87, 2592 bytes; NULL until registered (0002)
-  data_epoch INTEGER NOT NULL DEFAULT 0  -- DEK rotations so far; names where the data lives (0003, lib/data-id.ts)
+  data_epoch INTEGER NOT NULL DEFAULT 0  -- which DEK; one or more higher after each rotation; names where the data lives (0003, lib/data-id.ts)
 );
 
 -- The "doors": one wrapped-DEK blob per access method. Each door derives a KEK
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS data_moves (
   move_id              TEXT PRIMARY KEY, -- minted by the client
   user_id              TEXT NOT NULL REFERENCES users(id),
   from_epoch           INTEGER NOT NULL, -- the guard of the switching batch: NULL fails it
-  to_epoch             INTEGER NOT NULL,
+  to_epoch             INTEGER NOT NULL, -- the next one never used: from_epoch + 1, but after a restore
   previous_data_key    BLOB,             -- the old data key, sealed under the new DEK; NULL once cleaned
   previous_data_key_iv BLOB,
   paths                INTEGER,          -- files moved, known at open

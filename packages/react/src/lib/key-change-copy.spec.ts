@@ -31,6 +31,7 @@ const status = (patch: Partial<DataMoveMoving> = {}): DataMoveMoving => ({
   left: 40,
   leftBytes: 3 * 1024 * 1024,
   unreadable: 0,
+  newer: 0,
   progress: null,
   ...patch,
 });
@@ -41,6 +42,7 @@ const view = (patch: Partial<Shown> = {}) => {
     progress: null,
     run: 'off',
     unreadable: 0,
+    newer: 0,
     needsPassword: false,
     ...patch,
   };
@@ -101,7 +103,7 @@ describe('a device that is copying', () => {
     expect(shown.lines.join(' ')).toContain('Keep this tab open');
   });
 
-  it.each(['waiting', 'failed', 'update'] as const)('can be told to try now when %s', (run) => {
+  it.each(['waiting', 'failed'] as const)('can be told to try now when %s', (run) => {
     expect(view({ run }).action).toBe('try-now');
   });
 
@@ -109,6 +111,20 @@ describe('a device that is copying', () => {
     const shown = view({ run: 'unreadable', unreadable: 2 });
     expect(shown.action).toBe('unreadable');
     expect(shown.lines.join(' ')).toMatch(/2 files .*removed from all your devices/);
+    expect(shown.lines.join(' ')).not.toContain('Update');
+  });
+
+  // An update may be all it takes, so it comes before the offer to lose the files. It may
+  // also not be: the way out is there whatever the app's version.
+  it.each([
+    [1, 1, /1 file .* It may be from a newer version\. Update this app/],
+    [3, 3, /3 files .* They may be from a newer version\. Update this app/],
+    [3, 1, /3 files .*old key.* 1 of them may be from a newer version\. Update this app/],
+  ])('says to update first when, of %s files, %s look newer', (unreadable, newer, words) => {
+    const shown = view({ run: 'unreadable', unreadable, newer });
+    expect(shown.lines.join(' ')).toMatch(words);
+    expect(shown.lines.at(-1)).toMatch(/removed from all your devices/);
+    expect(shown.action).toBe('unreadable');
   });
 });
 

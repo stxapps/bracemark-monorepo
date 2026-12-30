@@ -32,7 +32,7 @@ export const dataRoutes = new Hono<AppEnv>()
       // other devices converge via the fallback) is documented on the service.
       // The session, account rows, and subscription are untouched: this deletes
       // the bytes, not the identity (account deletion is /v1/auth/delete-account).
-      const body: DataDeleteAllResponse = await deleteAllUserData(c.env, session.dataId);
+      const body: DataDeleteAllResponse = await deleteAllUserData(c.env, session);
       return c.json(body);
     },
   );

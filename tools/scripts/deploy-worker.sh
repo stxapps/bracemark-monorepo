@@ -42,6 +42,9 @@
 #      work to production
 #      (tools/scripts/deploy-commit.sh; docs/hosting.md, _which commit is live_).
 #
+# And it refuses to put production's api back past a commit it can't go back past
+# (tools/scripts/api-floor.sh).
+#
 # Requires: macOS (`security`, for the keychain) or a pre-exported
 # CLOUDFLARE_API_TOKEN, git, and this repo's own wrangler — never a global one.
 
@@ -170,6 +173,12 @@ step "Deploying $PROJECT → $WORKER ($HOST)"
 # deploy acceptable, and the keychain prompt should not be spent finding that out.
 . "$REPO_ROOT/tools/scripts/deploy-commit.sh"
 resolve_deploy_commit
+
+# Production only: staging has no tags to read, and nobody's library.
+if [ "$APP" = "api" ] && [ "$TIER" = "production" ]; then
+  . "$REPO_ROOT/tools/scripts/api-floor.sh"
+  check_api_floors "$DEPLOY_COMMIT"
+fi
 
 # --- the credential --------------------------------------------------------
 #

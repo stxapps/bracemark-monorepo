@@ -11,7 +11,13 @@
 // already in flight.
 import { randomBytes } from 'node:crypto';
 
-import { AES_GCM_IV_BYTES, BLOB_FORMAT_V1, blobAad, utf8 } from '@stxapps/shared';
+import {
+  AES_GCM_IV_BYTES,
+  BLOB_FORMAT_V1,
+  blobAad,
+  BlobUnreadableError,
+  utf8,
+} from '@stxapps/shared';
 
 import { decrypt, encrypt } from './aes';
 import { decryptEntity, encryptEntity, packBlob, unpackBlob } from './blob';
@@ -125,6 +131,13 @@ describe('encryptEntity / decryptEntity', () => {
 
     expect(packed).toHaveLength(HEADER_BYTES + TAG_BYTES);
     await expect(decryptEntity(key, packed, PATH)).resolves.toEqual(new Uint8Array(0));
+  });
+
+  // No version of the app writes one, so "update this app" would be the wrong thing to say.
+  it('calls a blob of no bytes at all unreadable, not a newer version’s', async () => {
+    await expect(decryptEntity(randomKey(), new Uint8Array(0), PATH)).rejects.toBeInstanceOf(
+      BlobUnreadableError,
+    );
   });
 
   it('copies the caller’s data, so a VIEW into a larger buffer encrypts correctly', async () => {

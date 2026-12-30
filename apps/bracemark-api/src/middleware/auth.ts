@@ -7,6 +7,7 @@ import { sessionsRepo } from '../db/repositories/sessions';
 import { dataIdOf } from '../lib/data-id';
 import type { AppEnv } from '../lib/env';
 import { HttpError } from '../lib/errors';
+import { executionOf } from '../lib/execution';
 import { hashToken } from '../lib/ids';
 import { timerFor } from '../lib/server-timing';
 import { renewSession, SESSION_IDLE_MS, SESSION_SLIDE_MS } from '../services/session';
@@ -100,16 +101,10 @@ async function renewOrReport(
 }
 
 // Hand the renewal to the runtime so the response doesn't wait on a primary
-// write. `app.request()` in tests (and any caller without a Workers execution
-// context) has no waitUntil — Hono's getter throws — so there it is awaited
-// inline instead, which also makes the specs deterministic.
+// write. Without a Workers execution context (tests) it is awaited inline instead,
+// which also makes the specs deterministic.
 async function offCriticalPath(c: Context<AppEnv>, work: Promise<void>): Promise<void> {
-  let ctx: { waitUntil(promise: Promise<unknown>): void } | undefined;
-  try {
-    ctx = c.executionCtx;
-  } catch {
-    ctx = undefined;
-  }
+  const ctx = executionOf(c);
   if (ctx) ctx.waitUntil(work);
   else await work;
 }

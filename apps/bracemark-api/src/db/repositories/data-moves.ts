@@ -51,7 +51,7 @@ function toEntity(r: DataMoveRow): DataMoveEntity {
 export type RotationTotals = {
   started: number;
   opened: number;
-  busiest: number;
+  atLimit: number;
   stuck: number;
   uncleaned: number;
   unreadable: number;
@@ -70,6 +70,7 @@ export function dataMovesRepo(db: D1Database) {
       moveId: string;
       userId: string;
       fromEpoch: number;
+      toEpoch: number;
       ed25519PublicKey: string;
       previousDataKey: { wrappedKey: Uint8Array; iv: Uint8Array };
       limit: { count: number; since: number };
@@ -83,7 +84,7 @@ export function dataMovesRepo(db: D1Database) {
              (SELECT data_epoch FROM users
                WHERE id = ?2 AND data_epoch = ?3 AND public_key = ?4
                  AND (SELECT COUNT(*) FROM data_moves WHERE user_id = ?2 AND created_at > ?5) < ?6),
-             ?3 + 1, ?7, ?8, ?9)`,
+             ?10, ?7, ?8, ?9)`,
         )
         .bind(
           m.moveId,
@@ -95,6 +96,7 @@ export function dataMovesRepo(db: D1Database) {
           m.previousDataKey.wrappedKey,
           m.previousDataKey.iv,
           m.now,
+          m.toEpoch,
         );
     },
 
@@ -182,7 +184,7 @@ export function dataMovesRepo(db: D1Database) {
     async totals(q: {
       from: number;
       to: number;
-      limitSince: number;
+      limit: { count: number; since: number };
       stuckBefore: number;
       uncleanedBefore: number;
     }): Promise<RotationTotals> {
@@ -191,8 +193,8 @@ export function dataMovesRepo(db: D1Database) {
           `SELECT
              (SELECT COUNT(*) FROM data_moves WHERE created_at >= ?1 AND created_at < ?2) AS started,
              (SELECT COUNT(*) FROM data_moves WHERE opened_at >= ?1 AND opened_at < ?2) AS opened,
-             (SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(*) AS n FROM data_moves
-                WHERE created_at > ?3 GROUP BY user_id)) AS busiest,
+             (SELECT COUNT(*) FROM (SELECT user_id FROM data_moves
+                WHERE created_at > ?3 GROUP BY user_id HAVING COUNT(*) >= ?6)) AS atLimit,
              (SELECT COUNT(*) FROM data_moves
                WHERE opened_at IS NULL AND created_at < ?4) AS stuck,
              (SELECT COUNT(*) FROM data_moves
@@ -200,7 +202,7 @@ export function dataMovesRepo(db: D1Database) {
              (SELECT COALESCE(SUM(unreadable), 0) FROM data_moves
                WHERE opened_at >= ?1 AND opened_at < ?2) AS unreadable`,
         )
-        .bind(q.from, q.to, q.limitSince, q.stuckBefore, q.uncleanedBefore)
+        .bind(q.from, q.to, q.limit.since, q.stuckBefore, q.uncleanedBefore, q.limit.count)
         .first<RotationTotals>();
       return r as RotationTotals;
     },

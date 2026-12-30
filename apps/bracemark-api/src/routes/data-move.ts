@@ -35,7 +35,7 @@ import {
 // is for, @stxapps/shared data/data-move.ts). The rotation itself is an auth route,
 // because it changes the account's keys; these only move files, so the session is guard
 // enough, as it is for a sync. The session names the epoch being copied INTO, and the
-// source is always the one before it, so no request can name either.
+// rotation's own row the one it is copied from, so no request can name either.
 //
 // The two that write or hand out grants carry the `tight` tier, as files/sign and
 // ops/commit do.

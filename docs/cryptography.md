@@ -309,7 +309,11 @@ a new password, a new recovery code and new sign-in keys, and its devices encryp
 whole library again under the new data key.
 
 **Each DEK has its own place, a _data epoch_.** An account starts at epoch 0 and each
-rotation adds one (`users.data_epoch`). The epoch is part of the **data id**, which
+rotation takes the next one never used (`users.data_epoch`). That is one more, except
+after the accounts database was restored to before a rotation: the epoch that rotation
+filled is still there, under keys the account no longer has, and is passed over
+(`stageNextEpoch`, which asks the epoch, the bucket and the sessions). So the old epoch is read from the rotation's own row, and never worked
+out from the number. The epoch is part of the **data id**, which
 names the R2 prefix and the Durable Object: `{uid}` at epoch 0, `{uid}~{n}` after
 (`bracemark-api` `lib/data-id.ts`). So one epoch only ever holds blobs under one key,
 no reader has to guess between two, and the server can tell when the work is finished.
@@ -327,8 +331,11 @@ no reader has to guess between two, and the server can tell when the work is fin
 5. **Delete the old epoch**: the daily cron, an hour or more after opening.
 
 **⚠ The keys are switched before the copy, never after.** Whoever holds the old DEK can
-delete the account, and that ends at step 2 however long the copy takes. The source also
-can't change under the copy, so there is no catching up and no freeze.
+delete the account, and that ends at step 2 however long the copy takes. Nothing new is
+committed to the source after that either, so there is no catching up and no freeze. One
+thing can still touch it: an upload link handed out before the switch works for its five
+minutes and can overwrite a file of the old epoch. Whoever holds one could have done the
+same a moment earlier, and the copy settles such a file like any other.
 
 **⚠ A new epoch must never look empty.** A device that met one as an open library with
 nothing in it would erase its own copy of everything. So the DO is `staging` before D1
@@ -366,8 +373,13 @@ says so.
 
 **A file that won't open** under the old key, twice, is `unreadable`. The move stops there
 with everything else done, and a person chooses between trying again and finishing without
-it. Finishing removes it from every device, so a run never decides that alone. A file from
-a newer version of the app is not unreadable: that device asks for an update.
+it. Finishing removes it from every device, so a run never decides that alone.
+
+⚠ **No file may stop the rest.** One in a format this version doesn't know is `newer`: the
+move goes on without it, and the same choice comes at the end, with "update this app and try
+again" before it. A later version picks it up by itself. It used to end the run, and one bad
+first byte then kept syncing off on every device for good. Anyone who can write to an account
+can make such a file, with no key at all.
 
 **The limit** is `ROTATION_LIMIT` (three in 30 days), checked before the keys change and
 never after. A move already started can always finish, over quota included: the manifest
@@ -388,6 +400,9 @@ step 2.
 - an account whose ML-DSA key was registered by someone else can't rotate, because the
   owner's proof fails against it. Ignoring the stored keys would let anyone take over any
   account. The way out is an export into a new account.
+
+⚠ **No api from before rotation may serve production again** once an account has rotated:
+its devices would erase their copies ([hosting.md](./hosting.md), _rolling back_).
 
 **What watches it.** `rotation_days` keeps one row of totals per cron run, for 40 days,
 with no account in it ([server-storage.md](./server-storage.md)). A missing row means the

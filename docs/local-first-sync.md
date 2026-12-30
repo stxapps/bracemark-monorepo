@@ -414,8 +414,11 @@ download-authoritative (_fallback full sync_), so **a device that was told "noth
 here" would erase its own copy of everything.** Released clients included, since the
 rule is theirs already.
 
-So each epoch has a state, in its own DO (`do/repositories/epoch-state.ts`), and every
-sync route asks for it before it answers:
+So each epoch has a state, in its own DO (`do/repositories/epoch-state.ts`), and `ops/list`,
+which every cycle asks first, checks it before it answers. So does every other sync route,
+except that at epoch 0 `files/list`, a signed read and the bucket half of a delete don't:
+that is every account that never rotated, and the check would cost each of them a call to
+guard sessions that the rotation has already ended.
 
 | state     | means                                     | a sync route answers |
 | --------- | ----------------------------------------- | -------------------- |
@@ -427,11 +430,17 @@ sync route asks for it before it answers:
 - **The state is written before anything points at the epoch**, never after.
 - **503 and not 409**, because released clients treat it as an outage: they keep their
   library and their queue, and try again later. A current one reads the code
-  (`isDataMoving`), stops its retry timer, and shows the move instead.
-- **An old epoch's grants end with it.** Upload receipts and blob tokens name the data
-  id they were made for, so one from before a rotation is refused after it.
-- **A cleaned epoch still refuses.** Its state row outlives its files, so nothing can
-  find it empty and open.
+  (`isDataMoving`) and shows the move instead of an error. Its timer keeps asking, so a
+  device that only waits starts by itself.
+- **An old epoch's grants never reach the new one.** Upload receipts and blob tokens name the
+  data id they were made for. A receipt is refused after a rotation. A token goes on working
+  on the old epoch until it runs out: five minutes for a write, an hour for a read.
+- **A cleaned epoch still refuses `ops/list`.** Its state row outlives its files, so no cycle
+  can find it empty and open.
+- **An opened epoch's log starts with one op**, newer than any cursor of the old one. That
+  sends each device to one full listing. An empty log would send it there on every cycle.
+- **An epoch is never used twice**, even after a restore ([cryptography.md](./cryptography.md),
+  _rotating the DEK_).
 - **A cycle pins its session once**: token and data key together. An old key can
   therefore never write into the new epoch.
 

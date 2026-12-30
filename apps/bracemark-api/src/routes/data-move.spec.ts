@@ -115,6 +115,8 @@ async function call(
   endpoint: { method: string; path: string },
   body?: unknown,
   token?: string,
+  bindings: Partial<typeof env> = {},
+  ctx?: ExecutionContext,
 ): Promise<Response> {
   calls += 1;
   return app.request(
@@ -129,8 +131,44 @@ async function call(
       ...(endpoint.method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
     },
     // The per-user limits would meet a fast spec. They are pinned in rate-limit.spec.ts.
-    { ...env, API_RATE_LIMIT_TIGHT: undefined, API_RATE_LIMIT_ACCOUNT: undefined },
+    { ...env, API_RATE_LIMIT_TIGHT: undefined, API_RATE_LIMIT_ACCOUNT: undefined, ...bindings },
+    ctx,
   );
+}
+
+// A database that runs `hook` once, just before the first statement matching `sql` is made:
+// how a second request is put in the gap between two steps of the first.
+function interrupted(db: D1Database, sql: RegExp, hook: () => Promise<unknown>): D1Database {
+  let fired = false;
+  const hooked = (stmt: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(stmt, {
+      get(target, key) {
+        if (key === 'bind') return (...args: unknown[]) => hooked(target.bind(...args));
+        const value = Reflect.get(target, key) as unknown;
+        if (typeof value !== 'function') return value;
+        return async (...args: unknown[]) => {
+          if (!fired) {
+            fired = true;
+            await hook();
+          }
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === 'prepare') {
+        return (text: string) => {
+          const stmt = target.prepare(text);
+          return sql.test(text) ? hooked(stmt) : stmt;
+        };
+      }
+      const value = Reflect.get(target, key) as unknown;
+      return typeof value === 'function'
+        ? (value as (...a: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
 }
 
 async function ok<T>(res: Response): Promise<T> {
@@ -334,13 +372,15 @@ describe('rotating the keys', () => {
 
     expect(await listed(account.token)).toEqual([...PATHS].sort());
     expect(await ok(await call(filesUsageEndpoint, undefined, account.token))).toEqual(usage);
-    // An empty log is what sends every device to a full listing.
-    expect(await ok(await call(opsListEndpoint, undefined, account.token))).toEqual({
-      ops: [],
-      oldestUpdatedAt: null,
-      newestUpdatedAt: null,
-      hasMore: false,
-    });
+    // One op, newer than any cursor of the old epoch, which is what sends every device to a
+    // full listing. An empty log would too, and again on every cycle after it, since a
+    // listing over one has no stamp to claim.
+    const log = await ok<{ ops: { op: string; path: string }[]; oldestUpdatedAt: number }>(
+      await call(opsListEndpoint, undefined, account.token),
+    );
+    expect(log.ops).toMatchObject([{ op: 'put', path: 'tags/t.enc' }]);
+    const { openedAt } = (await userDataStub(env, at(account.userId, 1)).epochState()) ?? {};
+    expect(log.oldestUpdatedAt).toBe(openedAt);
     const { urls } = await ok<{ urls: SignedUrl[] }>(
       await call(
         filesSignEndpoint,
@@ -472,6 +512,152 @@ describe('rotating the keys', () => {
     expect(late.meta.changes).toBe(0);
     const door = await keys.findByUserIdAndDoorType(account.userId, 'password');
     expect(bytesToHex(door?.wrappedDek ?? new Uint8Array())).toBe(NEW_DOOR.wrappedDek);
+  });
+
+  // The person would keep a password that opens nothing.
+  it('says no to a password change that a rotation overtook', async () => {
+    const before = await newAccount('rotate-door-late');
+    const next = await newKeys();
+    const rotation = await rotateRequest(before, next);
+    const late = { wrappedDek: 'ea'.repeat(48), iv: 'eb'.repeat(12) };
+    const payload = payloadOf('change-password', before.username, { passwordDoor: late });
+    const body = { payload, signatures: await signaturesOf(before.keys, payload) };
+    const db = interrupted(env.ACCOUNTS_DB_1, /INSERT INTO account_keys/, async () =>
+      ok(await call(rotateKeysEndpoint, rotation, before.token)),
+    );
+
+    const res = await call(changePasswordEndpoint, body, before.token, { ACCOUNTS_DB_1: db });
+
+    expect(await errorOf(res)).toEqual({ status: 401, code: 'invalid_credentials' });
+    expect(await ok(await call(readPasswordDoorEndpoint, { username: before.username }))).toEqual(
+      NEW_DOOR,
+    );
+  });
+
+  // The rotation ends the sessions it finds, and this one is written a moment later.
+  it('gives no session to a sign-in that a rotation overtook', async () => {
+    const before = await newAccount('rotate-sign-in-late');
+    const rotation = await rotateRequest(before, await newKeys());
+    const payload = payloadOf('sign-in', before.username);
+    const body = { payload, signatures: await signaturesOf(before.keys, payload) };
+    const db = interrupted(env.SESSIONS_DB, /INSERT INTO sessions/, async () =>
+      ok(await call(rotateKeysEndpoint, rotation, before.token)),
+    );
+
+    const res = await call(signInEndpoint, body, undefined, { SESSIONS_DB: db });
+
+    expect(await errorOf(res)).toEqual({ status: 401, code: 'invalid_credentials' });
+    const live = await env.SESSIONS_DB.prepare(
+      'SELECT id FROM sessions WHERE user_id = ? AND data_epoch = 0 AND expires_at > ?',
+    )
+      .bind(before.userId, Date.now())
+      .all();
+    expect(live.results).toEqual([]);
+  });
+
+  // Either half unproved would tie the account to a key nobody may hold.
+  it.each(['ed25519', 'mlDsa87'] as const)('needs the new %s key to sign too', async (half) => {
+    const account = await newAccount(`rotate-half-${half.toLowerCase()}`);
+    const request = await rotateRequest(account, await newKeys());
+    const forged = await signaturesOf(await newKeys(), request.payload);
+    const newSignatures = { ...request.newSignatures, [half]: forged[half] };
+
+    const res = await call(rotateKeysEndpoint, { ...request, newSignatures }, account.token);
+
+    expect(await errorOf(res)).toEqual({ status: 401, code: 'invalid_signature' });
+    expect(await rowsOf(account.userId)).toEqual([]);
+  });
+
+  // The read is only for a line in the log.
+  it('ends the old sessions even when the database fails right after the switch', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const before = await newAccount('rotate-read-fails');
+    const request = await rotateRequest(before, await newKeys());
+    let switched = false;
+    const db = new Proxy(env.ACCOUNTS_DB_1, {
+      get(target, key) {
+        if (key === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            const done = await target.batch(statements);
+            switched = true;
+            return done;
+          };
+        }
+        return (text: string) => {
+          if (switched) throw new Error('D1_ERROR: Network connection lost');
+          return target.prepare(text);
+        };
+      },
+    });
+
+    await ok(await call(rotateKeysEndpoint, request, before.token, { ACCOUNTS_DB_1: db }));
+
+    expect(await errorOf(await call(opsListEndpoint, undefined, before.token))).toEqual({
+      status: 401,
+      code: SESSION_ERROR.expired,
+    });
+    const old = await userDataStub(env, at(before.userId)).epochState();
+    expect(old).toMatchObject({ state: 'sealed' });
+    error.mockRestore();
+  });
+
+  // A client that times out hangs up, and that cancels the request. Between switching the
+  // keys and ending the old sessions it must not be.
+  it('is not cut off by a client that goes away', async () => {
+    const account = await newAccount('rotate-hang-up');
+    const held: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (work: Promise<unknown>) => void held.push(work),
+      passThroughOnException: () => undefined,
+      props: {},
+    } as unknown as ExecutionContext;
+    const request = await rotateRequest(account, await newKeys());
+
+    const answer = call(rotateKeysEndpoint, request, account.token, {}, ctx);
+    await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
+    await Promise.all(held);
+
+    expect(await userDataStub(env, at(account.userId)).epochState()).toMatchObject({
+      state: 'sealed',
+    });
+    await ok(await answer);
+  });
+
+  it('ends the old sessions even when the old epoch can’t be sealed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const before = await newAccount('rotate-seal-fails');
+    const request = await rotateRequest(before, await newKeys());
+    const old = env.USER_DATA.idFromName(before.userId).toString();
+    const USER_DATA = new Proxy(env.USER_DATA, {
+      get(target, key) {
+        if (key !== 'get') {
+          const value = Reflect.get(target, key) as unknown;
+          return typeof value === 'function'
+            ? (value as (...a: unknown[]) => unknown).bind(target)
+            : value;
+        }
+        return (id: DurableObjectId) => {
+          const stub = target.get(id);
+          if (id.toString() !== old) return stub;
+          return new Proxy(stub, {
+            get(real, method) {
+              if (method === 'seal') return () => Promise.reject(new Error('the object was reset'));
+              // Called ON the stub: an RPC method is a stub too, and has no `apply` of its own.
+              const calls = real as unknown as Record<
+                string | symbol,
+                (...a: unknown[]) => unknown
+              >;
+              return (...args: unknown[]) => calls[method](...args);
+            },
+          });
+        };
+      },
+    });
+
+    await ok(await call(rotateKeysEndpoint, request, before.token, { USER_DATA }));
+
+    expect((await call(opsListEndpoint, undefined, before.token)).status).toBe(401);
+    error.mockRestore();
   });
 
   it('allows a password change while the files are moving', async () => {
@@ -643,6 +829,20 @@ describe('an epoch that is still being copied', () => {
 
     const counts = await userDataStub(env, at(account.userId, 1)).transferCounts();
     expect(counts).toMatchObject({ commits: 2, moves: 2 });
+  });
+
+  it('carries them over a staged epoch a failed rotation left behind', async () => {
+    const before = await newAccount('staging-counts-late');
+    await userDataStub(env, at(before.userId, 1)).beginStaging(
+      await userDataStub(env, at(before.userId)).transferCounts(),
+    );
+    await seed(before, ['links/a.enc', 'links/b.enc']);
+
+    const account = await rotate(before);
+
+    expect(account.epoch).toBe(1);
+    const counts = await userDataStub(env, at(account.userId, 1)).transferCounts();
+    expect(counts).toMatchObject({ commits: 2 });
   });
 });
 
@@ -839,8 +1039,9 @@ describe('copying', () => {
     await ok(await unreadable(['links/c.enc']));
 
     expect(await status(account.token)).toMatchObject({ left: 0, unreadable: 2 });
-    expect(await open(account.token)).toEqual({ result: 'unreadable', count: 2 });
-    expect(await open(account.token, 1)).toEqual({ result: 'unreadable', count: 2 });
+    const asks = { result: 'unreadable', count: 2, newer: 0 };
+    expect(await open(account.token)).toEqual(asks);
+    expect(await open(account.token, 1)).toEqual(asks);
 
     // Without `retry` an unreadable file is settled; with it, it is handed out again.
     expect((await signMove(account.token, ['links/a.enc'])).files).toEqual([]);
@@ -859,6 +1060,33 @@ describe('copying', () => {
     expect(await open(account.token, 1)).toEqual({ result: 'open' });
     expect(await listed(account.token)).toEqual(['links/a.enc', 'links/c.enc']);
     expect(await rowsOf(account.userId)).toMatchObject([{ paths: 2, unreadable: 1 }]);
+  });
+
+  // An old app marks a file it doesn't know. The rest must still move, and the file must
+  // still be there for an app that does.
+  it('tells a file from a newer app apart, and takes a copy of it later', async () => {
+    const account = await moving('copy-newer', ['links/a.enc', 'links/b.enc', 'links/c.enc']);
+    const settle = (path: string, outcome: string) =>
+      call(dataMoveSettleEndpoint, { files: [{ path, outcome }] }, account.token);
+    await ok(await settle('links/a.enc', 'newer'));
+    await ok(await settle('links/b.enc', 'unreadable'));
+    expect(await move(account.token)).toBe(1);
+
+    expect(await status(account.token)).toMatchObject({ left: 0, unreadable: 1, newer: 1 });
+    expect(await open(account.token)).toEqual({ result: 'unreadable', count: 2, newer: 1 });
+    // The number a person agreed to covers both.
+    expect(await open(account.token, 1)).toMatchObject({ result: 'unreadable' });
+
+    const { files } = await ok<DataMoveNextResponse>(
+      await call(dataMoveNextEndpoint, { unreadable: true }, account.token),
+    );
+    expect(files.map((f) => f.path)).toEqual(['links/a.enc', 'links/b.enc']);
+    const again = await signMove(account.token, ['links/a.enc'], true);
+    const landed = await copy(again.files[0]);
+    await ok(await call(dataMoveCommitEndpoint, { files: [landed] }, account.token));
+
+    expect(await open(account.token, 1)).toEqual({ result: 'open' });
+    expect(await listed(account.token)).toEqual(['links/a.enc', 'links/c.enc']);
   });
 
   // The count on one device's screen can be out of date by the time its button is pressed:
@@ -944,6 +1172,56 @@ describe('leaving in the middle', () => {
     }
   });
 
+  // From another of the owner's devices, after the deletion has cleared the epochs it knew.
+  // Nothing comes back for a DO, so what this left would be kept for good.
+  it('leaves nothing of a rotation that landed during the deletion', async () => {
+    const account = await newAccount('leave-overtaken');
+    await seed(account, PATHS);
+    const next = await newKeys();
+    const rotation = await rotateRequest(account, next);
+    const payload = payloadOf('delete-account', account.username);
+    const signatures = await signaturesOf(account.keys, payload);
+    const db = interrupted(env.DIRECTORY_DB, /UPDATE usernames/, async () => {
+      await ok(await call(rotateKeysEndpoint, rotation, account.token));
+      const { token } = await ok<{ token: string }>(await signIn(account.username, next));
+      await prepare(token);
+    });
+
+    const res = await call(deleteAccountEndpoint, { payload, signatures }, account.token, {
+      DIRECTORY_DB: db,
+    });
+
+    await ok(res);
+    const left = await runInDurableObject(
+      userDataStub(env, at(account.userId, 1)),
+      (_i, state) => ({
+        state: state.storage.sql.exec('SELECT state FROM epoch_state').toArray(),
+        manifest: state.storage.sql.exec('SELECT path FROM move_manifest').toArray(),
+      }),
+    );
+    expect(left).toEqual({ state: [{ state: 'sealed' }], manifest: [] });
+  });
+
+  // A rotation whose batch failed leaves the next epoch staged, with the month's counts.
+  it('leaves nothing of an epoch a failed rotation had prepared', async () => {
+    const account = await newAccount('leave-half');
+    await seed(account, ['links/a.enc']);
+    const counts = await userDataStub(env, at(account.userId)).transferCounts();
+    for (const epoch of [1, 2]) {
+      await userDataStub(env, at(account.userId, epoch)).beginStaging(counts);
+    }
+
+    const payload = payloadOf('delete-account', account.username);
+    const signatures = await signaturesOf(account.keys, payload);
+    await ok(await call(deleteAccountEndpoint, { payload, signatures }, account.token));
+
+    for (const epoch of [1, 2]) {
+      const stub = userDataStub(env, at(account.userId, epoch));
+      expect(await stub.transferCounts()).toBeNull();
+      expect(await stub.epochState()).toMatchObject({ state: 'sealed' });
+    }
+  });
+
   // The upload asks nobody whether the account is still there, so the cron clears up after it.
   it('clears a file uploaded after the deletion, in every epoch, and nobody else’s', async () => {
     const other = await newAccount('leave-sweep-other');
@@ -996,6 +1274,153 @@ describe('leaving in the middle', () => {
   });
 });
 
+// The accounts database back at a moment before a rotation, with the buckets and the DOs as
+// they were (docs/server-backups.md, _restore drill_). Nothing tells the api it happened. What
+// it must not do is take the forgotten rotation's files for the new one's: they are sealed
+// under a key the account no longer has, and the good copy is deleted a day later.
+describe('after the accounts database was restored to before a rotation', () => {
+  async function restore(before: Account, { keepMove = false } = {}): Promise<Account> {
+    const db = env.ACCOUNTS_DB_1;
+    if (!keepMove) {
+      await db.prepare('DELETE FROM data_moves WHERE user_id = ?').bind(before.userId).run();
+    }
+    await db
+      .prepare('UPDATE users SET data_epoch = 0, public_key = ?, mldsa_public_key = ? WHERE id = ?')
+      .bind(before.keys.edHex, ml_dsa87.getPublicKey(before.keys.pqSecret), before.userId)
+      .run();
+    // The drill's own step: the old epoch is the library again.
+    await runInDurableObject(userDataStub(env, at(before.userId)), (_i, state) => {
+      state.storage.sql.exec("UPDATE epoch_state SET state = 'open'");
+    });
+    const { token } = await ok<{ token: string }>(await signIn(before.username, before.keys));
+    return { ...before, token };
+  }
+
+  async function rotateAgain(account: Account): Promise<Account> {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const keys = await newKeys();
+    const { dataEpoch } = await ok<{ dataEpoch: number }>(
+      await call(rotateKeysEndpoint, await rotateRequest(account, keys), account.token),
+    );
+    const { token } = await ok<{ token: string }>(await signIn(account.username, keys));
+    warn.mockRestore();
+    return { ...account, keys, token, epoch: dataEpoch };
+  }
+
+  it.each([
+    ['its copy was under way', false],
+    ['its copy was open', true],
+  ])('a new rotation copies every file again when %s', async (_, opened) => {
+    const paths = ['links/a.enc', 'links/b.enc', 'links/c.enc'];
+    const before = await newAccount(`restore-${opened ? 'open' : 'half'}`);
+    await seed(before, paths);
+    const first = await rotate(before);
+    await prepare(first.token);
+    await move(first.token, opened ? Infinity : 2);
+    if (opened) await open(first.token);
+    // Whose copy a file is has to show, so this one is marked.
+    const forgotten = userFileKey(at(before.userId, 1), 'links/a.enc');
+    await env.USER_FILES.put(forgotten, 'BAD:links/a.enc');
+
+    const second = await rotateAgain(await restore(before));
+    expect(second.epoch).toBe(2);
+    await prepare(second.token);
+    expect(await status(second.token)).toMatchObject({ total: 3, left: 3 });
+    expect(await move(second.token)).toBe(3);
+    expect(await open(second.token)).toEqual({ result: 'open' });
+    await cleanLater();
+
+    // The forgotten epoch goes with the old one.
+    expect(await objectsOf(before.userId)).toEqual(
+      paths.map((p) => `users/${before.userId}~2/${p}`),
+    );
+    const kept = await env.USER_FILES.get(userFileKey(at(before.userId, 2), 'links/a.enc'));
+    expect(await kept?.text()).toBe('new:links/a.enc');
+    // A device left in the forgotten epoch is signed out with the rest.
+    expect((await call(opsListEndpoint, undefined, first.token)).status).toBe(401);
+  });
+
+  // More files than one call lists: the listing was cut off half way.
+  it('a new rotation passes over an epoch whose listing had only begun', async () => {
+    const account = await newAccount('restore-listing');
+    const stub = userDataStub(env, at(account.userId, 1));
+    await stub.beginStaging(null);
+    await stub.recordListing([{ path: 'links/a.enc', size: 1 }], 'links/a.enc', false);
+
+    expect((await rotateAgain(account)).epoch).toBe(2);
+  });
+
+  // Nothing was listed or copied, so only its session tells. Left signed in, that device
+  // would fill the new rotation's epoch with files sealed under its own key.
+  it('a new rotation passes over an epoch a device was only let into', async () => {
+    const before = await newAccount('restore-session');
+    await seed(before, ['links/a.enc']);
+    const first = await rotate(before);
+
+    const second = await rotateAgain(await restore(before));
+
+    expect(second.epoch).toBe(2);
+    expect((await call(dataMovePrepareEndpoint, {}, first.token)).status).toBe(401);
+  });
+
+  it('a new rotation passes over an epoch only the bucket remembers', async () => {
+    const account = await newAccount('restore-bucket');
+    await env.USER_FILES.put(userFileKey(at(account.userId, 1), 'links/a.enc'), 'BAD');
+
+    expect((await rotateAgain(account)).epoch).toBe(2);
+  });
+
+  // Listed and nothing copied yet: the bucket has nothing to show for it, but the listing is
+  // of the library as it was then.
+  it('a new rotation passes over an epoch that was only listed', async () => {
+    const before = await newAccount('restore-listed');
+    await seed(before, ['links/a.enc']);
+    const first = await rotate(before);
+    await prepare(first.token);
+    const back = await restore(before);
+    await seed(back, ['links/b.enc']);
+
+    const second = await rotateAgain(back);
+    expect(second.epoch).toBe(2);
+    await prepare(second.token);
+    expect(await status(second.token)).toMatchObject({ total: 2, left: 2 });
+  });
+
+  it('takes the forgotten epoch along when all data is deleted', async () => {
+    const before = await newAccount('restore-wipe');
+    await seed(before, ['links/a.enc']);
+    const first = await rotate(before);
+    await prepare(first.token);
+    await move(first.token);
+    const second = await rotateAgain(await restore(before));
+    await prepare(second.token);
+    await move(second.token);
+    await open(second.token);
+
+    await ok(await call(dataDeleteAllEndpoint, { username: before.username }, second.token));
+
+    expect(await objectsOf(before.userId)).toEqual([]);
+  });
+
+  // A dump that read the two tables a moment apart.
+  it('the cron never empties the epoch the account is in', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const before = await newAccount('restore-torn');
+    await seed(before, ['links/a.enc']);
+    const first = await rotate(before);
+    await prepare(first.token);
+    await move(first.token);
+    await open(first.token);
+    const { token } = await restore(before, { keepMove: true });
+
+    await cleanLater();
+
+    expect(await listed(token)).toEqual(['links/a.enc']);
+    expect(error.mock.calls.flat().join('\n')).toContain(before.userId);
+    error.mockRestore();
+  });
+});
+
 describe('the daily cron', () => {
   it('finishes what a lock cut off half way left: the seal and the sessions', async () => {
     const before = await newAccount('cron-lock');
@@ -1014,6 +1439,23 @@ describe('the daily cron', () => {
       state: 'sealed',
     });
     expect((await call(dataMoveStatusEndpoint, undefined, account.token)).status).toBe(200);
+  });
+
+  // A person who carries on at once shouldn't wait a day for it.
+  it('is not needed for that when a device goes on with the copy', async () => {
+    const before = await newAccount('cron-prepare');
+    const account = await rotate(before);
+    await runInDurableObject(userDataStub(env, at(account.userId)), (_i, state) => {
+      state.storage.sql.exec('DELETE FROM epoch_state');
+    });
+    const late = await issueSession(env, { id: account.userId, accountDbId: '1', dataEpoch: 0 });
+
+    await prepare(account.token);
+
+    expect((await call(opsListEndpoint, undefined, late.token)).status).toBe(401);
+    expect(await userDataStub(env, at(account.userId)).epochState()).toMatchObject({
+      state: 'sealed',
+    });
   });
 
   it('cleans a move whose opening was never noted', async () => {
@@ -1094,15 +1536,20 @@ describe('the daily cron', () => {
     await insert('report-a', { created: noon, opened: noon, unreadable: 3 }, 1);
     const baseline = await reportRotations(env, (day + 200) * DAY_MS);
     await insert('report-b', { created: noon - 10 * DAY_MS });
+    for (let n = 0; n < ROTATION_LIMIT.count; n++) {
+      const past = noon - (n + 2) * DAY_MS;
+      await insert('report-c', { created: past, opened: past, cleaned: past }, n);
+    }
 
     const totals = await reportRotations(env, (day + 1) * DAY_MS + HOUR_MS);
 
-    expect(totals).toMatchObject({ started: 1, opened: 2, busiest: 2, unreadable: 3 });
+    expect(totals).toMatchObject({ started: 1, opened: 2, atLimit: 1, unreadable: 3 });
     expect(totals.stuck).toBeGreaterThanOrEqual(1);
-    expect(baseline).toMatchObject({ started: 0, opened: 0, busiest: 0 });
+    expect(baseline).toMatchObject({ started: 0, opened: 0, atLimit: 0 });
     const row = await env.SESSIONS_DB.prepare('SELECT * FROM rotation_days WHERE day = ?')
       .bind(day)
       .first();
-    expect(row).toEqual({ day, ...totals });
+    const { atLimit, ...rest } = totals;
+    expect(row).toEqual({ day, at_limit: atLimit, ...rest });
   });
 });

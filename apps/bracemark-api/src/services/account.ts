@@ -366,7 +366,8 @@ export async function signIn(
 //   gate → erase every epoch's data (DO + R2) → tombstone the username →
 //   delete doors + rotations + user
 //   (one atomic shard batch — the credential and its keys leave together, the
-//   same pairing create-account writes them with) → revoke every session.
+//   same pairing create-account writes them with) → erase once more → revoke every
+//   session.
 // "Revoke", not delete: every session row KEEPS a revocation marker, so each
 // device that comes back is told `session_revoked` and erases the account's copy
 // — and so /delete-account and /privacy say the rows are kept (for
@@ -461,6 +462,10 @@ export async function deleteAccount(
     dataMovesRepo(shard).deleteAllByUserIdStmt(session.userId),
     usersRepo(shard).deleteStmt(session.userId),
   ]);
+  // ⚠ Once more, now that no key rotation can begin. One from another device can land after
+  // the first pass and list the library into an epoch that pass didn't know, and nothing
+  // comes back for a DO later: it would hold the file paths of a deleted account for good.
+  await eraseAllEpochs(env, session);
   await revokeAllSessions(env, session.userId);
 }
 
@@ -468,16 +473,22 @@ export async function deleteAccount(
 // at any point of a key rotation, unlike delete-all-data.
 //
 // The DOs first, for deleteAllUserData's reason, and one by one because they can't be
-// listed by user: from 0 to one PAST the session's epoch, since a rotation that failed
-// half way leaves the next one `staging` with the month's counts in it. The session's
-// epoch and not the `users` row's, which a resumed teardown may no longer have. Each is
+// listed by user: from 0 to the session's epoch, and on PAST it for as long as there is
+// one, since a rotation that failed half way leaves the next `staging` with the month's
+// counts in it (services/data-move.ts stageNextEpoch, which never leaves a gap). The
+// session's epoch and not the `users` row's, which a resumed teardown may no longer have. Each is
 // left empty and SEALED, transfer counts included (do/user-data.ts retire); wipeAll keeps
 // those counts and refuses during a copy. The R2 prefixes can be listed.
 //
 // Every part is idempotent, so a resumed teardown clears nothing twice.
 async function eraseAllEpochs(env: Bindings, { userId, dataId }: SessionContext): Promise<void> {
-  for (let epoch = 0; epoch <= dataId.epoch + 1; epoch++) {
-    await callUserData(env, dataIdOf(userId, epoch), (stub) => stub.retire());
+  for (let epoch = 0; ; epoch++) {
+    const target = dataIdOf(userId, epoch);
+    if (epoch > dataId.epoch) {
+      const state = await callUserData(env, target, (stub) => stub.epochState());
+      if (!state) break;
+    }
+    await callUserData(env, target, (stub) => stub.retire());
   }
   await userFilesRepo(env).deleteAllForUser(userId);
 }

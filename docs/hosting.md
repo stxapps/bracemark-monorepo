@@ -1449,8 +1449,15 @@ move it is a rebuild that matches the served bytes:
   ones can't be rolled back with it. ⚠ So once any client that signs v2 proofs is
   out, **never roll the api back past the commit that first accepts them**
   (`99f81b12`): an older api answers 400 to every one, which is every sign-in, new
-  account, password change and account deletion from an updated app. Fix forward
-  instead. The same rule sets the order of that release: the api first, then the web
+  account, password change and account deletion from an updated app.
+  ⚠ **And never past the commit that ships key rotation (`915570c9`) once it is out**: an
+  older api doesn't know that an account's library moves when its key changes
+  ([cryptography.md](./cryptography.md), _rotating the DEK_). It looks in the old place,
+  finds nothing, and answers an empty library, and every device of that account **erases its
+  own copy**. An edit made meanwhile goes to the old place and is gone again after rolling
+  forward. Fix forward instead, for both. `deploy-worker.sh` refuses either one on
+  production (`tools/scripts/api-floor.sh`, where the next such commit is added), but
+  **`wrangler rollback` asks nobody**. The first rule also sets the order of that release: the api first, then the web
   app, the browser extension and the mobile builds. A rollback done this way creates no tag: tag the commit by
   hand if the history should show it.
 

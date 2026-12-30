@@ -40,6 +40,7 @@ import {
 
 import { readAuthProof, readCreateAccountProof, readRotateKeysProof } from '../lib/auth-proof';
 import type { AppEnv } from '../lib/env';
+import { keepRunning } from '../lib/execution';
 import { callerNetworkKey } from '../lib/network';
 import { requireAuth } from '../middleware/auth';
 import { rateLimit } from '../middleware/rate-limit';
@@ -344,7 +345,9 @@ export const authRoutes = new Hono<AppEnv>()
         iv: hexToBytes(iv),
       });
 
-      const body: RotateKeysResponse = await rotateKeys(c.env, c.get('session'), {
+      // Seen to its end whatever the client does: cut off between switching the keys and
+      // ending the old sessions, it would leave those working.
+      const rotation = rotateKeys(c.env, c.get('session'), {
         username: proof.username,
         credential,
         moveId: proof.moveId,
@@ -357,6 +360,7 @@ export const authRoutes = new Hono<AppEnv>()
           iv: hexToBytes(proof.previousDataKey.iv),
         },
       });
+      const body: RotateKeysResponse = await keepRunning(c, rotation);
       return c.json(body);
     },
   );

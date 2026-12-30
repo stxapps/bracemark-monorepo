@@ -4,8 +4,8 @@
 -- db/migrations/sessions/ — keep this snapshot and the migration set in lockstep
 -- (0001_init.sql + 0002_revoked_at.sql + 0003_signup_counts.sql +
 -- 0004_purge_index.sql + 0005_signup_counts_cap.sql + 0006_signup_days.sql +
--- 0007_transfer_days.sql + 0008_data_epoch.sql + 0009_rotation_days.sql together
--- produce this file). See db/migrations/README.md.
+-- 0007_transfer_days.sql + 0008_data_epoch.sql + 0009_rotation_days.sql +
+-- 0010_rotation_days_at_limit.sql together produce this file). See db/migrations/README.md.
 --
 -- Sessions live in their OWN database, separate from the directory + account
 -- shards (DIRECTORY_DB, ACCOUNTS_DB_N), for two reasons: (1) they are high-churn
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS rotation_days (
   day        INTEGER PRIMARY KEY,        -- days since the epoch, UTC: the finished day it reports
   started    INTEGER NOT NULL,           -- rotations started that day
   opened     INTEGER NOT NULL,           -- rotations finished that day
-  busiest    INTEGER NOT NULL,           -- the most rotations any one account made in the limit's window
+  at_limit   INTEGER NOT NULL,           -- accounts that have used up the rotation limit
   stuck      INTEGER NOT NULL,           -- started long ago and still not open
   uncleaned  INTEGER NOT NULL,           -- open, and the old copy is still there days later
   unreadable INTEGER NOT NULL            -- files given up on, in rotations finished that day

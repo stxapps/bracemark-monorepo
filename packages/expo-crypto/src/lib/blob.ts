@@ -69,13 +69,16 @@ export async function encryptEntity(
 // A packed R2 blob fetched from `path` → decrypted entity bytes. Throws
 // BlobUnreadableError if the GCM tag fails — tamper, wrong key, a blob written to
 // another path, or one written before the path binding — which a sync pull skips
-// rather than failing the cycle on (docs/local-first-sync.md). An unknown version
-// throws unpackBlob's own error, which the pull does not skip.
+// rather than failing the cycle on (docs/local-first-sync.md). So does an EMPTY blob:
+// no version of the app writes one, so an update wouldn't open it, and the native
+// file framers call it unreadable too. An unknown version throws unpackBlob's own
+// error, which the pull does not skip.
 export async function decryptEntity(
   key: Uint8Array,
   blob: Uint8Array,
   path: string,
 ): Promise<Uint8Array> {
+  if (blob.length === 0) throw new BlobUnreadableError(path);
   const sealed = unpackBlob(blob);
   try {
     return await decrypt(key, sealed, blobAad(path));

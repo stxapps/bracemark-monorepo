@@ -32,8 +32,8 @@ import { hmacSecret } from '../r2/hmac-key';
 import { readUploadReceipt } from '../r2/upload-receipt';
 import { userFilesRepo } from '../r2/user-files';
 import { authorizeDoorRotation } from './credential';
-import { expireOlderEpochs } from './session';
-import { clearEpoch } from './sync';
+import { expireOlderEpochs, highestSessionEpoch } from './session';
+import { clearEpochs } from './sync';
 import { noteTransfer } from './transfer-budget';
 
 // Key rotation: an account gets a new DEK, and its library is copied from under the old
@@ -47,8 +47,11 @@ import { noteTransfer } from './transfer-budget';
 //   5. delete the old epoch                            cleanMoves, the daily cron
 //
 // ⚠ THE KEYS ARE SWITCHED BEFORE THE COPY, not after. Whoever holds the old DEK can delete
-// the account, and that ends at step 2 however long the copy takes. It also means the
-// source can't change under the copy: the old epoch is sealed, so there is no catching up.
+// the account, and that ends at step 2 however long the copy takes. It also means nothing
+// new is committed to the source under the copy: the old epoch is sealed, so there is no
+// catching up. A write URL handed out just before still works for its five minutes
+// (do/user-data.ts PUT_GRANT_MS), and can change a file that was already listed. The copy
+// then finds another size, or a file it can't open, and settles that file like any other.
 //
 // ⚠ AND THE NEW EPOCH IS `staging` BEFORE D1 POINTS AT IT, never after. A device that met
 // a new epoch as an empty, open library would erase its own copy of everything
@@ -78,6 +81,10 @@ const PREPARE_PAGES = 5;
 // (data-moves.ts listUncleaned). Past it the rest wait a day, which the daily totals
 // would show.
 const CLEAN_BATCH = 500;
+
+// How many epochs past the account's own a rotation looks at for an unused one. Every one
+// it passes over is what a restored database forgot, so more than one or two is a fault.
+const EPOCHS_TRIED = 10;
 
 // Step 1 and 2 (POST /v1/auth/rotate-keys). The route has read the proof and checked that
 // the NEW keys signed it; this checks the current ones, as every door change does.
@@ -115,9 +122,7 @@ export async function rotateKeys(
   }
 
   const from = dataIdOf(userId, input.fromEpoch);
-  const to = dataIdOf(userId, input.fromEpoch + 1);
-  const counts = await callUserData(env, from, (stub) => stub.transferCounts());
-  if (!(await callUserData(env, to, (stub) => stub.beginStaging(counts)))) throw stale();
+  const to = await stageNextEpoch(env, from);
 
   const keys = accountKeysRepo(shard);
   try {
@@ -126,6 +131,7 @@ export async function rotateKeys(
         moveId: input.moveId,
         userId,
         fromEpoch: input.fromEpoch,
+        toEpoch: to.epoch,
         ed25519PublicKey: user.ed25519PublicKey,
         previousDataKey: input.previousDataKey,
         limit: { count: ROTATION_LIMIT.count, since: now - ROTATION_WINDOW_MS },
@@ -147,19 +153,54 @@ export async function rotateKeys(
     // The guard, or D1 itself. Which one is only worth telling apart for the answer: a
     // failed batch changed nothing.
     const current = await usersRepo(shard).findById(userId);
-    if (current && current.dataEpoch === input.fromEpoch) throw err;
+    if (current?.dataEpoch === input.fromEpoch) throw err;
+    // Deleted meanwhile. The deletion may have looked for epochs before this one was staged.
+    if (!current) await callUserData(env, to, (stub) => stub.retire());
     throw stale();
   }
   // The keys are switched, so from here a failure must not fail the request: `prepare`
   // and the cron both do this again.
+  //
+  // ⚠ FIRST, and in a `try` of its own: until it has run, the old sessions still work.
   try {
-    if ((await moves.createdSince(userId, now - ROTATION_WINDOW_MS)).length >= ROTATION_LIMIT.count)
-      console.warn(`rotateKeys: ${userId} reached the rotation limit`);
-    await leaveEpoch(env, to);
+    await leaveEpoch(env, from, to);
   } catch (err) {
     console.error('rotateKeys: could not finish leaving the old epoch', err);
   }
+  try {
+    if ((await moves.createdSince(userId, now - ROTATION_WINDOW_MS)).length >= ROTATION_LIMIT.count)
+      console.warn(`rotateKeys: ${userId} reached the rotation limit`);
+  } catch (err) {
+    console.error('rotateKeys: could not count the rotations', err);
+  }
   return { dataEpoch: to.epoch };
+}
+
+// Step 1: the first epoch after `from` that nothing was ever copied into, now `staging`.
+//
+// ⚠ NEVER ONE THAT WAS USED, WHICH IS WHY A NUMBER CAN BE SKIPPED. `from + 1` is always free
+// in ordinary use. It isn't after the accounts database was restored to before a rotation:
+// that rotation's files are still there, sealed under keys the account no longer has
+// (docs/server-backups.md, _restore drill_). Three stores are asked, since each is restored, or
+// not, by itself: the epoch's own DO, the bucket, and the sessions. The last is the only one
+// that knows a rotation whose device had copied nothing yet. That device is still signed in,
+// and would go on copying into this epoch under its own key. Whatever is passed over goes with the old epoch
+// (services/sync.ts clearEpochs).
+//
+// A rotation that lost a race passes here too, and its batch then fails on the guard.
+async function stageNextEpoch(env: Bindings, from: DataId): Promise<DataId> {
+  const [counts, entered] = await Promise.all([
+    callUserData(env, from, (stub) => stub.transferCounts()),
+    highestSessionEpoch(env, from.userId),
+  ]);
+  const last = Math.max(from.epoch, entered ?? 0);
+  for (let epoch = last + 1; epoch <= last + EPOCHS_TRIED; epoch++) {
+    const to = dataIdOf(from.userId, epoch);
+    const staged = await callUserData(env, to, (stub) => stub.beginStaging(counts));
+    if (staged === 'ready' && (await userFilesRepo(env).isEpochEmpty(to))) return to;
+    console.warn(`rotateKeys: passed over a used epoch of ${from.userId}`);
+  }
+  throw new Error(`rotateKeys: no unused epoch for ${from.userId}`);
 }
 
 // Why this account can't rotate now, or undefined. `until` only for the limit: the last
@@ -182,18 +223,25 @@ async function rotationBlock(
   return unfinished ? { reason: 'unfinished' } : undefined;
 }
 
-// Seal the epoch before `to`, and end every session that still points at it. EXPIRED, not
-// revoked: a revoked device erases edits it hasn't synced. Safe to repeat.
-async function leaveEpoch(env: Bindings, to: DataId): Promise<void> {
-  await callUserData(env, dataIdOf(to.userId, to.epoch - 1), async (stub) => stub.seal());
-  await expireOlderEpochs(env, to);
+// Seal the epoch the account left, and end every session made before `to`. EXPIRED, not
+// revoked: a revoked device erases edits it hasn't synced. Safe to repeat. Neither half
+// waits for the other, so one that fails doesn't leave both undone.
+async function leaveEpoch(env: Bindings, from: DataId, to: DataId): Promise<void> {
+  const halves = await Promise.allSettled([
+    callUserData(env, from, async (stub) => stub.seal()),
+    expireOlderEpochs(env, to),
+  ]);
+  for (const half of halves) if (half.status === 'rejected') throw half.reason;
 }
 
-// The old epoch of a session's move. A session at epoch 0 has never rotated, so it has
-// nothing to copy.
-function sourceOf({ dataId }: SessionContext): DataId {
+// The epoch a session's move copies from: what the rotation wrote down, never a sum on the
+// session's own number (stageNextEpoch). No unfinished rotation into this epoch means there
+// is nothing to copy.
+async function sourceOf(env: Bindings, { dataId, accountDbId }: SessionContext): Promise<DataId> {
   if (dataId.epoch === 0) throw over();
-  return dataIdOf(dataId.userId, dataId.epoch - 1);
+  const move = await dataMovesRepo(accountsDb(env, accountDbId)).findUnfinished(dataId.userId);
+  if (move?.toEpoch !== dataId.epoch) throw over();
+  return dataIdOf(dataId.userId, move.fromEpoch);
 }
 
 function over(): HttpError {
@@ -213,8 +261,8 @@ export async function prepareMove(
   session: SessionContext,
 ): Promise<DataMovePrepareResponse> {
   const { dataId } = session;
-  const from = sourceOf(session);
-  await leaveEpoch(env, dataId);
+  const from = await sourceOf(env, session);
+  await leaveEpoch(env, from, dataId);
 
   for (let page = 0; page < PREPARE_PAGES; page++) {
     const state = await callUserData(env, dataId, (stub) => stub.epochState());
@@ -260,6 +308,7 @@ export async function moveStatus(env: Bindings, session: SessionContext): Promis
     left: totals.todo,
     leftBytes: totals.todoBytes,
     unreadable: totals.unreadable,
+    newer: totals.newer,
     progress,
     previousDataKey: await previousDataKeyOf(env, session),
   };
@@ -304,7 +353,7 @@ export async function signMove(
   requestUrl: string,
 ): Promise<DataMoveSignResponse> {
   const { id, userId, dataId } = session;
-  const from = sourceOf(session);
+  const from = await sourceOf(env, session);
   const { sign, settled, moves } = moving(
     await callUserData(env, dataId, (stub) => stub.signMove(id, paths, retry === true)),
   );
@@ -328,17 +377,17 @@ export async function signMove(
   };
 }
 
-// POST /v1/data-move/settle. A client's word is enough for `unreadable`, which only a key
-// can judge and a person confirms. It isn't for `gone` or a new size: those come from R2.
+// POST /v1/data-move/settle. A client's word is enough for `unreadable` and `newer`, which
+// only a key can judge and a person confirms. It isn't for `gone` or a new size: those come from R2.
 export async function settleMove(
   env: Bindings,
   session: SessionContext,
   files: DataMoveSettleFile[],
 ): Promise<DataMoveSettleResponse> {
   const recheck = files.filter((f) => f.outcome === 'recheck').map((f) => f.path);
-  const objects = await userFilesRepo(env).statMany(sourceOf(session), recheck);
+  const objects = await userFilesRepo(env).statMany(await sourceOf(env, session), recheck);
   const entries = files.map(({ path, outcome }) => {
-    if (outcome === 'unreadable') return { path, state: 'unreadable' as const };
+    if (outcome !== 'recheck') return { path, state: outcome };
     const object = objects.get(path);
     return object
       ? { path, state: 'todo' as const, size: object.size }
@@ -388,7 +437,7 @@ export async function openMove(
     case 'unfinished':
       return { result: 'unfinished' };
     case 'unreadable':
-      return { result: 'unreadable', count: answer.count };
+      return { result: 'unreadable', count: answer.count, newer: answer.newer };
     case 'wait':
       return { result: 'wait', retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
     case 'open':
@@ -433,6 +482,18 @@ async function cleanMove(
   move: DataMoveEntity,
   now: number,
 ): Promise<boolean> {
+  // ⚠ ONLY IF THE ACCOUNT REALLY IS IN THE NEW EPOCH. Both rows are written in one batch, so
+  // they disagree only in a database that was restored from a dump that tore them apart. The
+  // epoch this would seal and empty is then the account's library. A person has to look
+  // (docs/server-backups.md, _restore drill_). No `users` row is an account deleted meanwhile.
+  const current = await usersRepo(shard).dataEpochOf(move.userId);
+  if (current === null || current < move.toEpoch) {
+    if (current !== null)
+      console.error(`cleanMoves: ${move.userId} is not in the epoch its rotation names`);
+    return false;
+  }
+
+  const from = dataIdOf(move.userId, move.fromEpoch);
   const to = dataIdOf(move.userId, move.toEpoch);
   let openedAt = move.openedAt;
   if (openedAt === null) {
@@ -450,11 +511,11 @@ async function cleanMove(
     }
   }
   if (openedAt === null) {
-    await leaveEpoch(env, to);
+    await leaveEpoch(env, from, to);
     return false;
   }
   if (now - openedAt < CLEAN_AFTER_MS) return false;
-  await clearEpoch(env, dataIdOf(move.userId, move.fromEpoch));
+  await clearEpochs(env, from, to);
   await dataMovesRepo(shard).markCleaned(move.moveId, now);
   return true;
 }

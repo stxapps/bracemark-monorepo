@@ -180,6 +180,16 @@ export function sessionsRepo(db: D1Database) {
         .run();
     },
 
+    // The highest epoch any session of this account was made for, ended ones included, or
+    // null when it has none.
+    async highestEpochOf(userId: string): Promise<number | null> {
+      const row = await db
+        .prepare(`SELECT MAX(data_epoch) AS epoch FROM sessions WHERE user_id = ?`)
+        .bind(userId)
+        .first<{ epoch: number | null }>();
+      return row?.epoch ?? null;
+    },
+
     // Expire ONE session: a sign-in that lost a race with a rotation
     // (services/account.ts signIn), whose token is never handed out.
     async expireById(id: string, now: number): Promise<void> {

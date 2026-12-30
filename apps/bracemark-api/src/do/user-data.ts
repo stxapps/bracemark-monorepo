@@ -92,7 +92,7 @@ export type MoveOpenResult =
   // Not everything is listed, or files are left to copy.
   | { result: 'unfinished' }
   // Files could not be read, and the count accepted isn't this one.
-  | { result: 'unreadable'; count: number }
+  | { result: 'unreadable'; count: number; newer: number }
   // Another device's upload may still land.
   | { result: 'wait'; retryAfterMs: number };
 
@@ -492,28 +492,34 @@ export class UserDataDO extends DurableObject<Bindings> {
 
   // --- key rotation -----------------------------------------------------------
   //
-  // The account's keys were switched, and its files are copied from the last epoch
+  // The account's keys were switched, and its files are copied from the epoch it left
   // into this one by the account's own devices (docs/cryptography.md, _rotating the
   // DEK_; services/data-move.ts has the order the calls are made in).
 
-  // RPC: make this the epoch being copied into, BEFORE anything points at it. False
-  // when it can't be: it is already open or sealed, so the rotation asking for it is
-  // out of date. Repeating it changes nothing, and must not: the request may be a late
-  // twin of the one whose move is under way.
+  // RPC: make this the epoch being copied into, BEFORE anything points at it. `used` when
+  // it can't be, and the rotation then takes a later one (services/data-move.ts,
+  // stageNextEpoch).
+  //
+  // ⚠ USED MEANS ANYTHING A COPY LEAVES, not only `open` or `sealed`. A `staging` epoch
+  // whose listing has begun is another rotation's: one whose copy is under way, or one that
+  // a restored database has forgotten. Taken again, it would count files sealed under THAT
+  // rotation's key as copied, and the only good copy of them would then be deleted. It is
+  // never emptied for the same reason: from here the two cases look alike.
+  //
+  // One that was staged and never listed is what a failed request leaves, and is as good
+  // as new. Repeating the call changes nothing.
   //
   // `counts` is the old epoch's transfer row, so a rotation doesn't reset the month.
-  async beginStaging(counts: BudgetRow | null): Promise<boolean> {
-    const state = this.state();
-    if (state !== null && state !== 'staging') return false;
-    if (state === null) {
-      epochStateRepo(this.sql).set('staging');
-      const budget = transferBudgetRepo(this.sql);
-      if (counts && !budget.read()) {
-        budget.write(counts);
-        await this.scheduleBudgetDrop(Number(counts.period));
-      }
+  async beginStaging(counts: BudgetRow | null): Promise<'ready' | 'used'> {
+    const row = epochStateRepo(this.sql).read();
+    if (row && (row.state !== 'staging' || row.listAfter !== null || row.listed)) return 'used';
+    epochStateRepo(this.sql).set('staging');
+    // Over what a failed request left too: nothing has been counted here since.
+    if (counts) {
+      transferBudgetRepo(this.sql).write(counts);
+      await this.scheduleBudgetDrop(Number(counts.period));
     }
-    return true;
+    return 'ready';
   }
 
   // RPC: the month's transfer counts, for beginStaging on the next epoch.
@@ -612,8 +618,8 @@ export class UserDataDO extends DurableObject<Bindings> {
   }
 
   // RPC: which of `paths` may be copied, with the exact size each has to have. A path
-  // already settled comes back as that instead; `retry` asks for the unreadable ones
-  // again. A path that isn't in the manifest is in neither list: only what the old
+  // already settled comes back as that instead; `retry` asks for the unreadable and newer
+  // ones again. A path that isn't in the manifest is in neither list: only what the old
   // epoch held can be written here, which is what bounds a move with no quota check.
   //
   // COUNTED toward the month's `moves`, like putGate's `puts`.
@@ -637,7 +643,8 @@ export class UserDataDO extends DurableObject<Bindings> {
     const sign: ManifestEntry[] = [];
     const settled: { path: string; state: MovePathState }[] = [];
     for (const [path, { size, state }] of manifest.statesOf(paths)) {
-      if (state === 'todo' || (retry && state === 'unreadable')) sign.push({ path, size });
+      const again = retry && (state === 'unreadable' || state === 'newer');
+      if (state === 'todo' || again) sign.push({ path, size });
       else settled.push({ path, state });
     }
     if (sign.length === 0) return { sign, settled };
@@ -660,7 +667,7 @@ export class UserDataDO extends DurableObject<Bindings> {
 
   // RPC: files that have landed. The path is done and its size is charged in one
   // transaction. NOTHING is appended to the op log: it stays empty until the epoch
-  // opens, which is what sends every device to a full listing (moveOpen).
+  // opens (moveOpen).
   commitMove(
     sessionId: string,
     entries: ManifestEntry[],
@@ -684,13 +691,18 @@ export class UserDataDO extends DurableObject<Bindings> {
 
   // RPC: make the epoch the account's library, only if nothing is left to copy.
   //
-  // The op log is EMPTY when it opens, on purpose. That is the state delete-all-data
-  // leaves, and every client answers it with a full listing: it downloads the index
-  // again under the new key and pushes its own queued edits over it.
+  // The op log starts with ONE op, a put of a file that was copied, stamped now. Every
+  // cursor a device holds is older than that, so the log has nothing to tell it and it
+  // takes a full listing: it downloads the index again under the new key and pushes its own
+  // queued edits over it. ⚠ Left empty, the log would send every device to that listing on
+  // EVERY cycle until somebody edited something, since a listing over an empty log has no
+  // stamp to claim. A library with no file left has no op, and an empty listing is cheap.
   //
   // `wait` is for another device's uploads: one signed a moment ago could land after
-  // the epoch opened and bring back a file deleted since. The asking device has waited
-  // for its own. Nothing is signed once no file is left, so the wait can't grow.
+  // the epoch opened and bring back a file deleted since. The asking session's own are not
+  // waited for: its run has seen each of them end. After a restart in the middle that isn't
+  // quite so, and a file deleted in those minutes could come back. Nothing is signed once
+  // no file is left, so the wait can't grow.
   moveOpen(
     sessionId: string,
     acceptUnreadable: number,
@@ -710,12 +722,13 @@ export class UserDataDO extends DurableObject<Bindings> {
     if (state !== 'staging') return MOVING;
 
     const manifest = moveManifestRepo(this.sql);
-    const { todo, done, unreadable } = manifest.totals();
+    const { todo, done, newer, ...totals } = manifest.totals();
+    const unreadable = totals.unreadable + newer;
     if (!epoch.read()?.listed || todo > 0) return { result: 'unfinished' };
     // None left is never a question, whatever was accepted: another device may have copied
     // them since the person pressed the button.
     if (unreadable > 0 && unreadable !== acceptUnreadable) {
-      return { result: 'unreadable', count: unreadable };
+      return { result: 'unreadable', count: unreadable, newer };
     }
     const lastSigned = Math.max(
       0,
@@ -727,6 +740,8 @@ export class UserDataDO extends DurableObject<Bindings> {
     const retryAfterMs = lastSigned + PUT_GRANT_MS - now;
     if (retryAfterMs > 0) return { result: 'wait', retryAfterMs };
 
+    const first = manifest.smallestDone();
+    if (first !== null) opLogsRepo(this.sql).append('put', first, now);
     epoch.open(now, done, unreadable);
     manifest.clear();
     return { result: 'open', openedAt: now, moved: done, unreadable };

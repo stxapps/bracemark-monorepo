@@ -30,6 +30,7 @@
     "test:check-service-worker": "node --test tools/scripts/check-service-worker.test.mjs",
     "test:check-release-notes": "node --test tools/scripts/check-release-notes.test.mjs",
     "test:store-release": "node --test tools/scripts/store-release.test.mjs",
+    "test:api-floor": "node --test tools/scripts/api-floor.test.mjs",
     "test:clean-local": "node --disable-warning=ExperimentalWarning --test tools/scripts/clean-local.test.mjs",
     "test:verify-build": "node --test tools/scripts/verify-build.test.mjs",
     "dev": "nx run-many -t dev -p @stxapps/bracemark-api @stxapps/bracemark-web @stxapps/bracemark-extractor --output-style=stream",

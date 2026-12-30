@@ -20,7 +20,6 @@ import {
   batches,
   DataMoveSealError,
   DataMoveSizeError,
-  needsUpdateToMove,
   resealBlob,
   runDataMove,
 } from './data-move-run';
@@ -65,14 +64,16 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
         left: count('todo'),
         leftBytes: 0,
         unreadable: count('unreadable'),
+        newer: count('newer'),
         progress: null,
       };
     }
     if (path === dataMoveOpenEndpoint.path) {
       if (server.open) return { result: 'open' };
       if (count('todo') > 0) return { result: 'unfinished' };
-      if (count('unreadable') !== body['acceptUnreadable'])
-        return { result: 'unreadable', count: count('unreadable') };
+      const lost = count('unreadable') + count('newer');
+      if (lost !== body['acceptUnreadable'])
+        return { result: 'unreadable', count: lost, newer: count('newer') };
       const retryAfterSeconds = server.waits.shift();
       if (retryAfterSeconds) return { result: 'wait', retryAfterSeconds };
       server.open = true;
@@ -81,7 +82,9 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
     if (server.open) throw new ApiError(409, JSON.stringify({ error: DATA_MOVE_ERROR.over }));
     if (path === dataMovePrepareEndpoint.path) return { complete: --pages <= 0 };
     if (path === dataMoveNextEndpoint.path) {
-      const all = inState(body['unreadable'] ? 'unreadable' : 'todo');
+      const all = body['unreadable']
+        ? [...inState('unreadable'), ...inState('newer')]
+        : inState('todo');
       const after = (body['after'] as string | undefined) ?? '';
       const rest = all.filter((f) => f.path > after);
       const page = body['unreadable'] ? rest : [...rest, ...all.filter((f) => f.path <= after)];
@@ -90,7 +93,7 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
     if (path === dataMoveSignEndpoint.path) {
       const asked = (body['paths'] as string[]).map((p) => ({ path: p, ...fileAt(p) }));
       const wanted = (s: DataMovePathState) =>
-        s === 'todo' || (s === 'unreadable' && body['retry'] === true);
+        s === 'todo' || ((s === 'unreadable' || s === 'newer') && body['retry'] === true);
       return {
         files: asked
           .filter((f) => wanted(f.state))
@@ -108,7 +111,7 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
     if (path === dataMoveSettleEndpoint.path) {
       const states = (body['files'] as { path: string; outcome: string }[]).map((f) => {
         const file = fileAt(f.path);
-        if (f.outcome === 'unreadable') file.state = 'unreadable';
+        if (f.outcome === 'unreadable' || f.outcome === 'newer') file.state = f.outcome;
         else if (file.size === 0) file.state = 'gone';
         return { path: f.path, state: file.state };
       });
@@ -248,7 +251,7 @@ describe('runDataMove', () => {
 
       const result = await runDataMove({ api, copy, sleep });
 
-      expect(result).toEqual({ result: 'unreadable', count: 1 });
+      expect(result).toEqual({ result: 'unreadable', count: 1, newer: 0 });
       expect(copy).toHaveBeenCalledTimes(4);
       expect(count('done')).toBe(2);
       await expect(
@@ -273,11 +276,64 @@ describe('runDataMove', () => {
       await expect(runDataMove({ ...again, copy: never })).resolves.toEqual({
         result: 'unreadable',
         count: 1,
+        newer: 0,
       });
       expect(never.mock.calls.filter(([f]) => f.path === paths[1])).toHaveLength(2);
 
       await expect(runDataMove({ ...again, copy: copyOk() })).resolves.toEqual({ result: 'open' });
       expect(count('done')).toBe(3);
+    });
+
+    // One file in a format this version doesn't know used to end every run, on every device,
+    // with syncing off for good.
+    describe('because a newer version wrote it', () => {
+      const newer = () => failing((path) => new BlobVersionError(path.length));
+
+      it('is left for a person, with everything else copied', async () => {
+        const { api, count } = fakeServer(library(3));
+
+        await expect(runDataMove({ api, copy: newer(), sleep })).resolves.toEqual({
+          result: 'unreadable',
+          count: 1,
+          newer: 1,
+        });
+        expect(count('done')).toBe(2);
+        await expect(
+          runDataMove({ api, copy: newer(), sleep, acceptUnreadable: 1 }),
+        ).resolves.toEqual({ result: 'open' });
+      });
+
+      it('is copied by the next run of a version that knows it, without being asked', async () => {
+        const { api, count } = fakeServer(library(3));
+        await runDataMove({ api, copy: newer(), sleep });
+
+        await expect(runDataMove({ api, copy: copyOk(), sleep })).resolves.toEqual({
+          result: 'open',
+        });
+        expect(count('done')).toBe(3);
+      });
+
+      it('is not read again once a person has agreed to lose it', async () => {
+        const { api } = fakeServer(library(3));
+        await runDataMove({ api, copy: newer(), sleep });
+        const copy = copyOk();
+
+        await runDataMove({ api, copy, sleep, acceptUnreadable: 1 });
+        expect(copy).not.toHaveBeenCalled();
+      });
+
+      // Beside a file that fails for now, it must not pass for progress in pass after pass.
+      it('does not keep a run going that is getting nowhere', async () => {
+        const { api } = fakeServer(library(3));
+        const copy = jest.fn(async ({ path }: DataMoveFile) => {
+          if (path === paths[0]) throw new BlobVersionError(9);
+          if (path === paths[1]) throw new BlobRequestError('PUT', 503);
+          return 'receipt';
+        });
+
+        await expect(runDataMove({ api, copy, sleep })).rejects.toThrow('R2 PUT failed (503)');
+        expect(copy.mock.calls.filter(([f]) => f.path === paths[0])).toHaveLength(1);
+      });
     });
 
     it.each([
@@ -324,11 +380,9 @@ describe('runDataMove', () => {
     });
   });
 
-  // Neither is the library's fault, so neither may be written down as "unreadable".
-  it.each([
-    ['a version it does not know', new BlobVersionError(2)],
-    ['a seal that does not open', new DataMoveSealError('x')],
-  ])('stops at %s, and keeps what had landed', async (_name, error) => {
+  // Not the library's fault, so it may not be written down as "unreadable".
+  it('stops at a seal that does not open, and keeps what had landed', async () => {
+    const error = new DataMoveSealError('x');
     const { api, count } = fakeServer(library(60));
     let calls = 0;
     const copy = jest.fn(async () => {
@@ -341,7 +395,6 @@ describe('runDataMove', () => {
 
     expect(count('unreadable')).toBe(0);
     expect(count('done')).toBeGreaterThan(40);
-    expect(needsUpdateToMove(error)).toBe(error instanceof BlobVersionError);
   });
 
   it('stops feeding an outage', async () => {

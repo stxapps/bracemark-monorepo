@@ -149,7 +149,7 @@ export interface DataMoveView {
  * button is there every time: a wrong guess costs some data, never the library.
  */
 export function dataMoveView(
-  move: Pick<DataMove, 'status' | 'progress' | 'run' | 'unreadable' | 'needsPassword'>,
+  move: Pick<DataMove, 'status' | 'progress' | 'run' | 'unreadable' | 'newer' | 'needsPassword'>,
   { keepOpen, now = Date.now() }: { keepOpen: 'tab' | 'app'; now?: number },
 ): DataMoveView {
   const { status, progress, run } = move;
@@ -184,21 +184,22 @@ export function dataMoveView(
       action: 'try-now',
     };
   }
-  if (run === 'update') {
-    return {
-      meter,
-      lines: [
-        'Your library has a file from a newer version of Bracemark. Update this app to finish, or finish on a device that has the latest one.',
-      ],
-      action: 'try-now',
-    };
-  }
   if (run === 'unreadable') {
     const n = move.unreadable;
+    const { newer } = move;
     return {
       meter,
       lines: [
-        `${files(n)} couldn’t be opened with your old key, so ${n === 1 ? 'it' : 'they'} can’t move to the new one. Everything else is done.`,
+        newer === n
+          ? `${files(n)} couldn’t be opened by this version of Bracemark. Everything else is done.`
+          : `${files(n)} couldn’t be opened with your old key, so ${n === 1 ? 'it' : 'they'} can’t move to the new one. Everything else is done.`,
+        // Said first, and as a maybe: a damaged file can look like a newer one, and then no
+        // update helps.
+        ...(newer > 0
+          ? [
+              `${newer === n ? (n === 1 ? 'It' : 'They') : `${count(newer)} of them`} may be from a newer version. Update this app and try again, or finish on a device that has the latest one.`,
+            ]
+          : []),
         `If you finish without ${n === 1 ? 'it' : 'them'}, ${n === 1 ? 'it’s' : 'they’re'} removed from all your devices.`,
       ],
       action: 'unreadable',

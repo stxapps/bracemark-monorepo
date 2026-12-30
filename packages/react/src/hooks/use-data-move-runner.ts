@@ -26,7 +26,6 @@ import {
   type DataMoveResult,
   dataMoveStatusEndpoint,
   isTransientSyncFailure,
-  needsUpdateToMove,
 } from '@stxapps/shared';
 
 // How often a device on screen asks how far the copy is. It is what a device that only
@@ -66,8 +65,6 @@ export type DataMoveRun =
   // It failed in a way that may clear by itself, and is waiting to go on.
   | 'waiting'
   | 'failed'
-  // The library holds a file this version of the app can't read. An update fixes that.
-  | 'update'
   // Everything else is copied, and these files can't be opened. A person decides.
   | 'unreadable';
 
@@ -81,6 +78,8 @@ export interface DataMove {
   run: DataMoveRun;
   /** How many files couldn't be opened, when `run` is `unreadable`. */
   unreadable: number;
+  /** How many of those a later version of the app wrote, so an update may open them. */
+  newer: number;
   /** The old key isn't on this device, so Continue has to ask for the password. */
   needsPassword: boolean;
   continueHere: () => void;
@@ -104,7 +103,7 @@ export function useDataMoveRunner(device: DataMoveDevice): DataMove {
   const [status, setStatus] = useState<DataMoveMoving | null>(null);
   const [progress, setProgress] = useState<DataMoveProgress | null>(null);
   const [run, setRun] = useState<DataMoveRun>('off');
-  const [unreadable, setUnreadable] = useState(0);
+  const [{ count: unreadable, newer }, setUnreadable] = useState({ count: 0, newer: 0 });
   // Over, but sync hasn't come back yet: nothing is left to show.
   const [over, setOver] = useState(false);
   // The session record isn't React state, so a change this hook makes to it says so.
@@ -167,7 +166,7 @@ export function useDataMoveRunner(device: DataMoveDevice): DataMove {
             }
             stopRun();
             parkedRef.current = true;
-            setUnreadable(result.count);
+            setUnreadable(result);
             setRun('unreadable');
           },
           (err: unknown) => {
@@ -179,7 +178,7 @@ export function useDataMoveRunner(device: DataMoveDevice): DataMove {
             }
             stopRun();
             parkedRef.current = true;
-            setRun(needsUpdateToMove(err) ? 'update' : 'failed');
+            setRun('failed');
           },
         );
       };
@@ -281,6 +280,7 @@ export function useDataMoveRunner(device: DataMoveDevice): DataMove {
     progress,
     run,
     unreadable,
+    newer,
     needsPassword: !holdsKey,
     continueHere,
     unlock,

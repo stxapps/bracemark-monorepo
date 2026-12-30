@@ -74,7 +74,7 @@ CREATE TABLE users (
   updated_at INTEGER NOT NULL,
   mldsa_registered_at INTEGER,           -- when the key below was stored
   mldsa_public_key    BLOB,              -- ML-DSA-87, 2592 bytes; NULL until registered
-  data_epoch INTEGER NOT NULL DEFAULT 0  -- DEK rotations so far; names the R2 prefix and DO
+  data_epoch INTEGER NOT NULL DEFAULT 0  -- which DEK, higher after each rotation; names the R2 prefix and DO
 );
 
 -- one row per door; the wrapped DEK lives inline. Stays in the SAME shard as

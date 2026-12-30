@@ -131,6 +131,12 @@ export async function expireOlderEpochs(env: Bindings, { userId, epoch }: DataId
   await sessionsRepo(env.SESSIONS_DB).expireOlderEpochs(userId, epoch, Date.now());
 }
 
+// The highest epoch a device of this account was ever let into, or null. A rotation asks
+// before it takes an epoch (services/data-move.ts stageNextEpoch).
+export function highestSessionEpoch(env: Bindings, userId: string): Promise<number | null> {
+  return sessionsRepo(env.SESSIONS_DB).highestEpochOf(userId);
+}
+
 // Cleanup (the daily cron, worker.ts): drop rows past SESSION_PURGE_MS on their
 // own clock. A token whose row is gone gets `session_unknown`, which keeps data.
 export function purgeSessions(env: Bindings, now: number = Date.now()): Promise<number> {
