@@ -34,8 +34,14 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
       { size, state: 'todo' as DataMovePathState },
     ]),
   );
+  const fileAt = (path: string) => {
+    const file = files.get(path);
+    if (!file) throw new Error(`the fake server has no ${path}`);
+    return file;
+  };
   const server = {
     files,
+    fileAt,
     open: false,
     waits: [] as number[],
     calls: [] as { path: string; body: Record<string, unknown> }[],
@@ -82,7 +88,7 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
       return { files: page.slice(0, DATA_MOVE_PAGE) };
     }
     if (path === dataMoveSignEndpoint.path) {
-      const asked = (body['paths'] as string[]).map((p) => ({ path: p, ...files.get(p)! }));
+      const asked = (body['paths'] as string[]).map((p) => ({ path: p, ...fileAt(p) }));
       const wanted = (s: DataMovePathState) =>
         s === 'todo' || (s === 'unreadable' && body['retry'] === true);
       return {
@@ -96,12 +102,12 @@ function fakeServer(sizes: Record<string, number>, { pages = 1 } = {}) {
     }
     if (path === dataMoveCommitEndpoint.path) {
       const done = (body['files'] as { path: string }[]).map((f) => f.path);
-      for (const p of done) files.get(p)!.state = 'done';
+      for (const p of done) fileAt(p).state = 'done';
       return { done, failed: [] };
     }
     if (path === dataMoveSettleEndpoint.path) {
       const states = (body['files'] as { path: string; outcome: string }[]).map((f) => {
-        const file = files.get(f.path)!;
+        const file = fileAt(f.path);
         if (f.outcome === 'unreadable') file.state = 'unreadable';
         else if (file.size === 0) file.state = 'gone';
         return { path: f.path, state: file.state };
@@ -158,7 +164,7 @@ describe('runDataMove', () => {
 
   it('goes on from what the server says is left', async () => {
     const { api, server } = fakeServer(library(5));
-    for (const path of [...server.files.keys()].slice(0, 3)) server.files.get(path)!.state = 'done';
+    for (const path of [...server.files.keys()].slice(0, 3)) server.fileAt(path).state = 'done';
     const copy = copyOk();
 
     await runDataMove({ api, copy, sleep });
@@ -260,7 +266,7 @@ describe('runDataMove', () => {
 
     it('can be tried again, and is tried once per run', async () => {
       const { api, server, count } = fakeServer(library(3));
-      server.files.get(paths[1])!.state = 'unreadable';
+      server.fileAt(paths[1]).state = 'unreadable';
       const never = failing((path) => new BlobUnreadableError(path));
 
       const again = { api, sleep, retryUnreadable: true };
@@ -284,7 +290,7 @@ describe('runDataMove', () => {
       await expect(runDataMove({ api, copy: failing(error), sleep })).resolves.toEqual({
         result: 'open',
       });
-      expect(server.files.get(paths[1])!.state).toBe('gone');
+      expect(server.fileAt(paths[1]).state).toBe('gone');
     });
 
     // The server looked, and the file is as it was listed. Once can be a file caught as it
