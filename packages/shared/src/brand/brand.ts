@@ -29,7 +29,7 @@ export const BRAND = {
   /**
    * The hook. Names the category and the mechanism in one clause, and states it
    * as an inability rather than an intention — which is the whole positioning.
-   * Too long (51) for any store's name or subtitle field; those get `SUBTITLE`.
+   * Too long (51) for any store's name or subtitle field.
    */
   tagline: 'The bookmark manager that can’t read your bookmarks',
 
@@ -37,9 +37,11 @@ export const BRAND = {
   slogan: 'We don’t promise not to look. We built it so we can’t.',
 
   /**
-   * The store-length mechanism. The listing name already supplies the bookmark
-   * category; this uses the product's object noun and says where encryption
-   * happens, without the tagline's momentary "…is it broken?" reading.
+   * The short mechanism, set as a store screenshot's caption. The listing around
+   * it already supplies the bookmark category; this uses the product's object noun
+   * and says where encryption happens, without the tagline's momentary "…is it
+   * broken?" reading. NOT the App Store's subtitle field, whatever the key
+   * suggests: that is a search field with its own line (stores/listing-copy.ts).
    */
   subtitle: 'Links encrypted on your device',
 } as const;

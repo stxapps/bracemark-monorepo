@@ -133,10 +133,15 @@ describe('store listing copy — character budgets', () => {
   });
 
   it('leaves the tagline out of the ~30-character fields (it does not fit)', () => {
-    // The guard behind BRAND.subtitle existing at all: someone tidying "duplicate"
-    // copy would reach for the tagline here, and it is 51 characters.
+    // Someone tidying "duplicate" copy would reach for the tagline here, and it is
+    // 51 characters.
     expect(BRAND.tagline.length).toBeGreaterThan(STORE_LIMITS.appStore.subtitle);
-    expect(APP_STORE.subtitle).toBe(BRAND.subtitle);
+  });
+
+  it('carries the category phrase whole in the App Store subtitle', () => {
+    // Pointing the field back at BRAND.subtitle looks like tidying, fits the
+    // budget, and drops the phrase from everything Apple indexes.
+    expect(APP_STORE.subtitle.toLowerCase()).toContain('bookmark manager');
   });
 });
 

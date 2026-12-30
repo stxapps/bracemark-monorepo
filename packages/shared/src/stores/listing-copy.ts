@@ -127,30 +127,38 @@ export const STORE_LIMITS = {
 // searching for yet.
 export const APP_STORE = {
   name: 'Bracemark: Private Bookmarks',
-  subtitle: BRAND.subtitle,
+
+  /**
+   * Not BRAND.subtitle, on purpose. Apple indexes this field, so it carries the
+   * category phrase whole, "bookmark manager", which the name only half says.
+   * Where the encryption happens is said by the first screenshot's caption
+   * (SCREENSHOT_CAPTIONS.onlyYou), which still reads BRAND.subtitle. The macOS
+   * listing shows this line too: the two platforms share one record.
+   */
+  subtitle: 'Encrypted bookmark manager',
 
   /**
    * Apple's keyword field — invisible to users, pure search index. Comma-separated
    * with NO spaces (a space is an indexed character), singular forms only, and
    * never a word already in `name` or `subtitle`: Apple indexes those separately,
-   * so "private", "bookmarks", "link", "encrypted" and "device" here would be
-   * wasted budget. "read" returned when it left the subtitle. "saver" sits beside
-   * "save" because Apple doesn't match one to the other, and "link saver" is a
-   * search of its own.
+   * so "private", "bookmarks", "encrypted" and "manager" here would be wasted
+   * budget. "read" and "link" each returned when they left the subtitle. "saver"
+   * sits beside "save" because Apple doesn't match one to the other, and "link
+   * saver" is a search of its own.
    *
    * "tag" and "list" name what ships, in the app's own words. "folder" is the word
    * someone coming from browser bookmarks types for a list. It is barred as a
    * synonym in prose (docs/brand-assets.md, _terminology_), but this field is not
    * prose, for the reason that page gives for keeping `zero,knowledge` here: a
-   * search term matches a query and makes no claim. 99 of 100 bytes; adding a
-   * term now means dropping one.
+   * search term matches a query and makes no claim. 96 of 100 bytes; adding a
+   * term longer than three letters means dropping one.
    *
    * No competitor names. "pocket", "raindrop" and "pinboard" are the obvious
    * additions and all three are trademarks — Apple rejects the build for it
    * (guideline 2.3.7) rather than just dropping the term.
    */
   keywords:
-    'zero,knowledge,e2ee,secure,vault,later,save,saver,url,tab,offline,sync,manager,read,tag,list,folder',
+    'zero,knowledge,e2ee,secure,vault,later,save,saver,url,tab,offline,sync,link,read,tag,list,folder',
 
   /**
    * The one field Apple lets us change without a review, which makes it the only
@@ -391,9 +399,10 @@ export const MAC_APP_STORE = {
    * and the rest is APP_STORE.keywords' list less what no longer fits. Same rules —
    * no spaces, no word from the shared name or subtitle, no competitor. "extension"
    * is a search term here, not prose, which is why the bare-word rule lets it pass.
+   * "later" is not here because "read" isn't: it is only half of a search.
    */
   keywords:
-    'safari,extension,toolbar,zero,knowledge,e2ee,secure,vault,later,save,saver,url,tab,sync,tag,list',
+    'safari,extension,toolbar,zero,knowledge,e2ee,secure,vault,save,saver,url,tab,sync,link,tag,list',
 
   promotionalText:
     'Click the Bracemark button in Safari to save the tab you’re reading. It is encrypted on your Mac before it syncs, with a key your password unlocks.',
