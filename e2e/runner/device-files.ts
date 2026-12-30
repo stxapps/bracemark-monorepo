@@ -1,11 +1,12 @@
 import { execFile, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 import { type NativePlatform } from './cli';
+import { decodePng, type Raster } from './pixels';
 import { capture } from './process';
 
 const execFileAsync = promisify(execFile);
@@ -320,4 +321,38 @@ export async function countAppRows(options: {
   const count = Number(result.stdout.trim());
   if (!Number.isInteger(count)) throw new Error(`sqlite3 answered "${result.stdout.trim()}"`);
   return count;
+}
+
+// The pictures iOS keeps of the app for its app switcher, one per appearance it took them
+// in. They are written a moment after the app leaves the screen, so this waits for a set
+// written after `since` to stop changing. `sips` reads their format.
+export async function iosSwitcherPictures(
+  deviceId: string,
+  out: string,
+  since: number,
+): Promise<Raster[]> {
+  const dir = join(
+    await iosDataContainer(deviceId),
+    `Library/SplashBoard/Snapshots/sceneID:${APP_ID}-default`,
+  );
+  let last = '';
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.ktx'));
+    const files = await Promise.all(
+      names.map(async (name) => ({ name, at: (await stat(join(dir, name))).mtimeMs })),
+    );
+    const seen = JSON.stringify(files);
+    if (files.length > 0 && files.every(({ at }) => at > since) && seen === last) {
+      return await Promise.all(
+        files.map(async ({ name }, i) => {
+          const png = `${out}-${i}.png`;
+          await capture('sips', ['-s', 'format', 'png', join(dir, name), '--out', png]);
+          return decodePng(await readFile(png));
+        }),
+      );
+    }
+    last = seen;
+  }
+  throw new Error(`iOS wrote no new app switcher picture under ${dir}`);
 }

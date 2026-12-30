@@ -35,6 +35,7 @@ import { type ApiControl, controlApi } from './api-pause';
 import { type NativePlatform, parseNativeCli, SHARE_SHEETS_DEFAULT } from './cli';
 import {
   countAppRows,
+  iosSwitcherPictures,
   readExportFile,
   scanAppSandbox,
   stageDocumentPickerFile,
@@ -62,7 +63,7 @@ import {
 import { keyboardFrame } from './keyboard';
 import { maestro, maestroHierarchy, provisionAccount, writeJson } from './lib';
 import { type CaseStep, type CaseStepContext, prepareNativeRun } from './native-run';
-import { inkShare, screenshot } from './pixels';
+import { inkShare, type Raster, screenshot } from './pixels';
 import { adbShell, capture } from './process';
 import { selectCasesForPlatform, validateCaseRegistry } from './registry';
 import {
@@ -85,6 +86,7 @@ const PLUS_CASES = new Set([
   'LOCK-LIST-001',
   'LOCK-AUTORELOCK-001',
   'LOCK-DRAFT-001',
+  'LOCK-SWITCHER-001',
   'LINK-DRAFT-001',
   // Kept copies are `keptCopies`'; on free the capture screen's keep is the upgrade.
   'CAPTURE-NATIVE-001',
@@ -403,6 +405,49 @@ async function paintedRows(context: CaseStepContext, urls: string[], label: stri
   mounted.sort((a, b) => a.box.top - b.box.top);
   return { list, anchor: mounted[0] };
 }
+
+// The least share of the band below that an open links screen paints with its one row.
+const SWITCHER_ROW_INK = 0.005;
+
+// What the app switcher keeps of the app the flow has just left, read as paint: the
+// picture is the OS's, and in no tree. `showsLinks` is the case's control. `since` keeps
+// the second read off the pictures of the first.
+//
+// iOS: the stored pictures themselves. Android: Recents, whose key Maestro has no name for,
+// and then home again. Both keep the row in the upper part and the launch screen's mark out
+// of it.
+const switcherCard =
+  (showsLinks: boolean, since: { ms: number }) => async (context: CaseStepContext) => {
+    const { platform, deviceId, caseDir, index } = context;
+    const shots: Raster[] = [];
+    if (platform === 'ios') {
+      const out = join(caseDir, `${index}-switcher`);
+      shots.push(...(await iosSwitcherPictures(deviceId, out, since.ms)));
+      since.ms = Date.now();
+    } else {
+      await adbShell(deviceId, ['input', 'keyevent', 'KEYCODE_APP_SWITCH']);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      shots.push(await screenshot(platform, deviceId, join(caseDir, `${index}-switcher.png`)));
+      await adbShell(deviceId, ['input', 'keyevent', 'KEYCODE_HOME']);
+    }
+    for (const raster of shots) {
+      const { width, height } = raster;
+      const band =
+        platform === 'ios'
+          ? { left: 0, right: width, top: height * 0.1, bottom: height * 0.4 }
+          : { left: width * 0.3, right: width * 0.7, top: height * 0.2, bottom: height * 0.4 };
+      const ink = inkShare(raster, band, width);
+      if (showsLinks ? ink < SWITCHER_ROW_INK : ink > 0) {
+        throw new Error(
+          `the switcher’s card is ${(ink * 100).toFixed(2)}% ink where the row was: ` +
+            (showsLinks
+              ? 'nothing to hide, so the case proves nothing'
+              : 'it shows through the lock'),
+        );
+      }
+    }
+    return null;
+  };
 
 // The tree and the keyboard's frame once the keyboard is in the state the step
 // expects, read up to four times a second apart. One read is not enough: with
@@ -1042,7 +1087,7 @@ async function main(): Promise<void> {
         env.MIDDLE_URL = unresolvableUrl(`${run.runId}-copy-middle`);
         env.NEWEST_URL = unresolvableUrl(`${run.runId}-copy-newest`);
       }
-      if (['LOCK-APP-002', 'LOCK-AUTORELOCK-001'].includes(testCase.id)) {
+      if (['LOCK-APP-002', 'LOCK-AUTORELOCK-001', 'LOCK-SWITCHER-001'].includes(testCase.id)) {
         env.ANCHOR_URL = unresolvableUrl(`${run.runId}-lock-anchor`);
         env.LOCK_PASSWORD = unique('lock-password');
       }
@@ -1061,6 +1106,16 @@ async function main(): Promise<void> {
           'mobile/flows/parts/lock-app-unlock-and-relock.yaml',
           assertKeyboard(false),
           'mobile/flows/parts/lock-app-reopen.yaml',
+        ];
+      }
+      if (testCase.id === 'LOCK-SWITCHER-001') {
+        const since = { ms: Date.now() };
+        steps = [
+          testCase.path,
+          switcherCard(true, since),
+          'mobile/flows/parts/lock-switcher-lock.yaml',
+          switcherCard(false, since),
+          'mobile/flows/parts/lock-switcher-return.yaml',
         ];
       }
       if (['LOCK-DRAFT-001', 'LINK-DRAFT-001'].includes(testCase.id)) {

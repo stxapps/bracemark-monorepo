@@ -29,7 +29,8 @@ export function SwitcherCover() {
     cover?.setCover(enabled, background);
   }, [status, enabled, background]);
 
-  // Signing out unmounts this with the locks gone.
+  // Signing out unmounts this, and every screen with it, before the wipe takes the locks
+  // (AuthGuard, 'ending'). So there is nothing left to cover.
   useEffect(() => () => cover?.setCover(false, null), []);
 
   return null;

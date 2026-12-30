@@ -1,0 +1,23 @@
+# One link on screen and no lock set, then home — THIS FILE IS THE FIRST STEP OF A
+# RUNNER-DRIVEN CASE. runner/mobile.ts opens the app switcher and reads the card off a
+# screenshot, which shows the link: the control, without which a blank card would prove
+# nothing. `parts/lock-switcher-lock.yaml` then sets the app lock and goes home again, the
+# runner finds the same card empty, and `parts/lock-switcher-return.yaml` comes back to an
+# app with no cover left on it.
+#
+# What only a device shows: the picture is the OS's, drawn outside the app and in no
+# flow's tree, and the native module that covers it is optional in JS, so a build where
+# the two don't meet runs without a word (docs/locks.md, _the app switcher_). Locking the
+# device, the live card under a held swipe and the iPad stay in mobile/RELEASE.md.
+#
+# The account is on Plus: setting a lock is the `locks` lever.
+appId: com.bracemark.app
+tags: [LOCK-SWITCHER-001, full, online, destructive, ios, android]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- runFlow:
+    file: subflows/add-link.yaml
+    env:
+      URL: ${ANCHOR_URL}
+- pressKey: Home

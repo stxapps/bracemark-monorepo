@@ -374,6 +374,11 @@ read in it by anyone who swipes up. So while a lock is set the app hides itself 
   is behind them, and goes when they do. The share sheet, an in-app Safari page and the
   review prompt don't.
 
+JS asks for the module as optional, so a build where the names don't match runs with no
+cover and no error. `switcher-cover.spec` pins the names, and `LOCK-SWITCHER-001` reads
+the OS's own picture on both platforms, with and without a lock. Locking the device, the
+live card under a held swipe and the iPad are `LOCK-SWITCHER-RELEASE-001`'s, by hand.
+
 Web has no equivalent: a phone browser's tab overview shows the page as it was last
 seen, and a page can't change that. The marketing site's help page says so.
 

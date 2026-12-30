@@ -1,0 +1,45 @@
+# Part of LOCK-SWITCHER-001 (mobile/flows/lock-switcher.yaml carries the case). Back into
+# the app, set the app lock, and home from the links screen. Setting it leaves the app
+# open, so the link is on screen when the picture is taken.
+appId: com.bracemark.app
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: ".*${ANCHOR_URL.replace('https://', '')}.*"
+    timeout: 20000
+- runFlow:
+    file: ../subflows/open-settings.yaml
+    env:
+      SECTION: misc
+# Not `centerElement`: the button ends the page, which cannot scroll it to the
+# middle, and nothing is pinned over the bottom of Settings.
+- scrollUntilVisible:
+    element:
+      id: 'app-lock-set'
+    direction: DOWN
+- tapOn:
+    id: 'app-lock-set'
+- runFlow:
+    file: ../subflows/lock-dialog.yaml
+    env:
+      PASSWORD: ${LOCK_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: 'app-lock-remove'
+    timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: 'Not Now'
+          optional: true
+- tapOn:
+    id: 'settings-close'
+- extendedWaitUntil:
+    visible: ".*${ANCHOR_URL.replace('https://', '')}.*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- pressKey: Home

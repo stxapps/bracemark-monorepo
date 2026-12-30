@@ -1505,6 +1505,16 @@
     "artifacts": ["manual-checklist"]
   },
   {
+    "id": "LOCK-SWITCHER-001",
+    "title": "The app switcher's card shows an open link with no lock set, and none once a lock is",
+    "surface": "native",
+    "tier": "full",
+    "traits": ["online", "destructive", "ios", "android"],
+    "fixture": "small",
+    "path": "mobile/flows/lock-switcher.yaml",
+    "artifacts": ["junit", "maestro-output", "checkpoint", "hierarchy-on-failure"]
+  },
+  {
     "id": "LOCK-SWITCHER-RELEASE-001",
     "title": "With a lock set, a real device's app switcher shows no links, after going home and after locking the device",
     "surface": "native",

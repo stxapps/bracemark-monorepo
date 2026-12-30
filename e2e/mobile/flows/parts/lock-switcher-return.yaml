@@ -1,0 +1,19 @@
+# Part of LOCK-SWITCHER-001 (mobile/flows/lock-switcher.yaml carries the case). Back
+# inside the grace window, so nothing relocks: the app answers a tap, which it could not
+# under a cover left up.
+appId: com.bracemark.app
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: ".*${ANCHOR_URL.replace('https://', '')}.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: back-without-the-cover
+- tapOn:
+    id: 'links-more-options'
+- extendedWaitUntil:
+    visible:
+      id: 'links-open-settings'
+    timeout: 10000

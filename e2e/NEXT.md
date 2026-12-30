@@ -348,6 +348,9 @@ below E2E.
 - [x] `LOCK-AUTORELOCK-001` Native: unlock, background beyond the grace period,
       foreground, and prove the lock re-engages; separately prove a brief
       background does not relock.
+- [x] `LOCK-SWITCHER-001` Native: go home with a link open and find it in the app
+      switcher's card; set the app lock, go home again and find the card empty; come
+      back to an app that answers.
 - [x] `LOCK-AUTORELOCK-WEB-001` Web: with an edit half written, leave the tab
       untouched past the limit, prove the app and the list both relock, then
       unlock each and find the edit as it was; a shorter absence does not relock.

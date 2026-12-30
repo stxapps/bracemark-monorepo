@@ -1272,6 +1272,12 @@ checked by the host step that read them, since a flow can only say "visible".
   `seed/png.ts` — and requires ink (luma off the box's dominant colour) inside
   each row's box. Painted rows measured ~0.08–0.15 on both devices; a blank cell
   is ~0; the floor is 0.02.
+- **The app switcher's card** (`LOCK-SWITCHER-001`). The picture is the OS's, so it is
+  read as ink too. On iOS from the files iOS keeps it in (`Library/SplashBoard/Snapshots`
+  in the app's container, which `sips` converts), because Maestro's swipe up from the home
+  screen doesn't open the switcher. On Android from a screenshot of Recents, opened by
+  `KEYCODE_APP_SWITCH`. The same card is read first with no lock set and must show the
+  link, or an empty one would prove nothing ([locks.md](./locks.md), _the app switcher_).
 - **The keyboard's frame** (`VIEWPORT-KEYBOARD-001`). `runner/keyboard.ts`: on
   iOS the keyboard is in Maestro's tree as its `inputView` host, whose frame
   includes the suggestion strip; on Android the IME is its own window and not in
