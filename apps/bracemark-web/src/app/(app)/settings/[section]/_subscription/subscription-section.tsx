@@ -17,7 +17,7 @@
 //  - store-bought subscriptions (future bracemark-expo) are managed in the store,
 //    so they get a note instead of the portal button.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useInsertionEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 
 import { useApiClient, useStorageReadout } from '@stxapps/react';
@@ -142,8 +142,13 @@ export function SubscriptionSection() {
   // cleanup-only ref reads "unmounted" for the component's whole live life — and
   // pollStatus would bail after its first refetch with `busy` stuck on
   // 'activating', disabling every control on the page.
+  //
+  // An insertion effect for the same failure by another road: a relock HIDES this section
+  // (docs/locks.md, _a relock hides, and gives back_), which runs a plain effect's cleanup
+  // while the section is still live. Paying takes place in Paddle's iframe, where no press
+  // reaches this window, so the auto-relock can land in the middle of a checkout.
   const unmounted = useRef(false);
-  useEffect(() => {
+  useInsertionEffect(() => {
     unmounted.current = false;
     return () => {
       unmounted.current = true;

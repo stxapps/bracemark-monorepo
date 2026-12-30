@@ -438,29 +438,38 @@ export function LinkEditPanel({
       alive = false;
     };
   }, [linkId]);
-  // The link's list locked under the open editor — the auto-relock, usually: this
-  // shows the title and note the lock is there to cover, so it closes, as web's
-  // does. ⚠ An unsaved draft goes with it (docs/locks.md, _what a lock takes with
-  // it_). By the list the link was in when the editor opened, not the one picked in
-  // the draft: filing a link INTO a locked list is allowed. Not drawn in the commit
-  // that locks; the effect then drops the target, so an unlock doesn't reopen it.
-  const { isListLocked } = useLocks();
-  const locked = link != null && isListLocked(link.listId);
   useEffect(() => {
-    if (link === null || locked) onClose();
-  }, [link, locked, onClose]);
+    if (link === null) onClose();
+  }, [link, onClose]);
+  // The link's list locked under the open editor — the auto-relock, usually, on
+  // someone who left to copy a quote. This shows the title and note the lock is there to
+  // cover, so it is hidden, and it comes back with its draft on unlock, as web's does
+  // (docs/locks.md, _what a lock takes with it_). By the list the link was in when the
+  // editor opened, not the one picked in the draft: filing a link INTO a locked list is
+  // allowed.
+  const { isListLocked } = useLocks();
 
-  if (!target || !link || locked) return null;
-  return <LinkEditSheet key={link.path} link={link} focus={target.focus} onClose={onClose} />;
+  if (!target || !link) return null;
+  return (
+    <LinkEditSheet
+      key={link.path}
+      link={link}
+      focus={target.focus}
+      hidden={isListLocked(link.listId)}
+      onClose={onClose}
+    />
+  );
 }
 
 function LinkEditSheet({
   link,
   focus,
+  hidden,
   onClose,
 }: {
   link: LinkItem;
   focus?: EditFocus;
+  hidden: boolean;
   onClose: () => void;
 }) {
   const draft = useLinkEditDraft(link, onClose);
@@ -478,6 +487,7 @@ function LinkEditSheet({
 
   return (
     <Sheet
+      hidden={hidden}
       title="Edit link"
       description={link.url}
       closeLabel="Close edit link"

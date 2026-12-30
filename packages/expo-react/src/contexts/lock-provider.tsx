@@ -35,11 +35,10 @@ import { useSync } from './sync-provider';
 // listener) instead of Dexie's liveQuery, and the PBKDF2 verifier pair comes
 // from expo-crypto (react-native-quick-crypto) instead of web-crypto.
 //
-// One expo-ONLY behavior with no web counterpart: AUTO-RELOCK on return from a
-// prolonged background (see the effect below). Web relies on tab-close to
-// re-engage locks; a mobile process keeps `unlockedIds` in memory across
-// backgrounding, so an unlocked, backgrounded phone handed to someone would stay
-// open. This is a deliberate, justified divergence — see docs/locks.md.
+// AUTO-RELOCK reads a different signal here: time in the BACKGROUND (see the effect
+// below), where web reads time with no input in the tab. A mobile process keeps
+// `unlockedIds` in memory across backgrounding, so an unlocked, backgrounded phone
+// handed to someone would stay open. docs/locks.md, _auto-relock_, has both rules.
 //
 // And one expo-only FACT the provider keeps for the panes: which engaged locks
 // the user re-engaged BY HAND (`handLockedIds` below). Web has no use for it —
@@ -226,8 +225,8 @@ export function LockProvider({ children }: { children: ReactNode }) {
   // biometric/permission sheet, a call, or a 2-second app-switch never re-prompt;
   // a genuinely-away device relocks. Clearing to an empty set re-engages the app
   // lock and every unlocked list at once — if the device left the user's hands,
-  // trust nothing still open. See the header (and docs/locks.md) for why this is
-  // expo-only.
+  // trust nothing still open. Web's twin waits on input instead (docs/locks.md,
+  // _auto-relock_).
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') {

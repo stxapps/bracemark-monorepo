@@ -6,11 +6,13 @@
 export { addressText, listNameFor, rowDate, TITLE_CLAMP } from './fields';
 export {
   measureRowHeight,
+  SCROLL_TOP_THRESHOLD,
   useListNameMap,
   useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useRootScale,
+  useScrolledFlag,
   useScrollTopOnQuery,
   useTagMap,
 } from './hooks';

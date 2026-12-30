@@ -52,20 +52,25 @@ export function Main() {
   const { selection } = useLinksPage();
   const { isListLocked } = useLocks();
 
-  if (selection.kind === 'list' && isListLocked(selection.id)) {
-    return (
-      <main className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1">
-          {/* Keyed by the list: one locked list straight to another is a
-              different lock, and the one instance used to serve both — the
-              second pane opened holding the password typed for the first. */}
-          <ListLockPane key={selection.id} listId={selection.id} />
-        </div>
-      </main>
-    );
-  }
-
-  return <UnlockedMain />;
+  return (
+    <>
+      {selection.kind === 'list' && isListLocked(selection.id) ? (
+        <main className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1">
+            {/* Keyed by the list: one locked list straight to another is a
+                different lock, and the one instance used to serve both — the
+                second pane opened holding the password typed for the first. */}
+            <ListLockPane key={selection.id} listId={selection.id} />
+          </div>
+        </main>
+      ) : (
+        <UnlockedMain />
+      )}
+      {/* Out here, not with the other dialogs in UnlockedMain: a relock swaps that
+          pane out, and the editor must outlive it with its draft (link-edit-dialog). */}
+      <LinkEditDialog />
+    </>
+  );
 }
 
 function UnlockedMain() {
@@ -114,7 +119,6 @@ function UnlockedMain() {
           applyPending={applyPending}
         />
       </div>
-      <LinkEditDialog />
       <BulkTagsDialog />
       <LinkMoveSurface />
       <LinkDestroyConfirm />

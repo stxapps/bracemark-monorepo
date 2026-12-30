@@ -281,21 +281,56 @@ currently open._ The provider holds `unlockedIds` as plain in-memory React state
   one password opens whichever it belongs to (settings' per-row "Unlock…" matches
   the row it names; the main pane's prompt opens the outer door).
 
-**bracemark-expo strengthens this with auto-relock (expo-only).** Web relies on
-tab-close to re-engage locks — a naturally short session. A mobile process keeps
-`unlockedIds` in memory across backgrounding, so an unlocked, backgrounded phone
-handed to someone would stay open. So the expo `lock-provider` runs the
-**"time-based + app-state" rule as one mechanism**: it stamps the time on the
-`AppState` `background` transition, and on the next `active` transition drops
-**every** session unlock if the app was away longer than a grace window
-(`AUTO_RELOCK_AFTER_MS`, 60 s). It's keyed off the `background` transition (not
-the transient iOS `inactive`) and gated on elapsed time on purpose — so Control
-Center, the biometric/permission sheet, a call, or a 2-second app-switch never
-force a re-unlock, while a genuinely-away device relocks. This is a **justified
-platform divergence** (web has no auto-relock), and it _strengthens_ the
-in-memory-unlock invariant rather than contradicting it. Natural companion, not
-yet built: **biometric unlock** — aggressive auto-relock is only pleasant when
-re-entry is a glance, not a password.
+#### auto-relock
+
+An unlock that lives as long as the process is too long on its own: a phone keeps
+it across backgrounding, and a browser tab stays open for days. So both providers
+drop **every** session unlock once nobody has been there for a while, app lock and
+lists at once. If the device left the user's hands, trust nothing still open. There
+is no setting for either number.
+
+|                | expo                                | web                                                         |
+| -------------- | ----------------------------------- | ----------------------------------------------------------- |
+| what counts    | time in the background (`AppState`) | time with no input in this tab                              |
+| how long       | 60 s                                | 15 min                                                      |
+| when it's read | on the next `active`                | every 30 s, and on `visibilitychange`, `pageshow` and input |
+
+Both constants are `AUTO_RELOCK_AFTER_MS`, each in its own `lock-provider.tsx`.
+
+**Expo** stamps the time on the `background` transition and reads it on the next
+`active`. It's keyed off `background` (not the transient iOS `inactive`) and gated on
+elapsed time on purpose — so Control Center, the biometric/permission sheet, a call,
+or a 2-second app-switch never force a re-unlock.
+
+**Web** can't use the same rule. Leaving an app on a phone means putting it down,
+while people switch tabs all day, and web has no biometric to make coming back
+quick. A short wait there teaches people to remove their locks. Fifteen minutes also
+has to cover someone reading one long page without touching it. Input is
+`pointerdown`, `keydown` and `wheel` (`web-react` `lib/tab-input.ts`), which a hidden
+tab never gets, so the one rule covers a hidden tab, a window behind another one and
+a laptop left open. Each tab has its own clock, as each has its own unlocks: a tab in
+use doesn't keep an idle one open. The rules below are each silent when broken, and
+`lock-provider.spec` pins them:
+
+- ⚠ **Ask whether the time is up before input resets the clock.** On a laptop that has
+  just woken, the first key can arrive ahead of the interval. Reset first, and an
+  hours-old unlock stays open.
+- ⚠ **Coming back to the tab is not input.** The sync poll listens to the same events
+  and counts a return as one of them, so that it asks at once
+  ([local-first-sync.md](./local-first-sync.md), _retrying a failure_). The two share
+  the listener and not the clock: a relock on that clock would start its wait again at
+  the moment it has to be read.
+- **The interval runs in a hidden tab too.** A browser puts a tab's last frame back on
+  screen before any code in it runs, and a page can't repaint while it is hidden, so
+  the most a page can do is be locked already. Browsers throttle a hidden tab's timers
+  to about one a minute, which is often enough. A tab the browser froze outright
+  is locked by the two events instead, and may show its last frame for an instant. That
+  instant has not been measured.
+- **The lock is committed inside the handler** (`flushSync`), so a tab coming back
+  doesn't paint one more frame of the links first.
+- **A press inside a cross-origin iframe isn't seen.** Paddle's checkout is the only
+  one. It stays up over the lock screen, and the section behind it goes on waiting for
+  the payment (next section).
 
 ### the two enforcement edges
 
@@ -313,7 +348,7 @@ aren't in its `any`; Show All and tag/search views pay a `lists.none` clause.
 **The read edge has a render half.** The links hooks render a held snapshot
 (`displayed`, [client-queries.md](./client-queries.md), _the staged snapshot
 rule_) and replace it only when a read for the current query lands. A list that
-locks while its rows are on screen — by hand, or expo's auto-relock on return —
+locks while its rows are on screen — by hand, or by the auto-relock —
 used to stay drawn, and tappable, until that read finished: a moment in a browse
 view, seconds in a search of a large library on expo, whose walk yields between
 chunks. On a phone handed over after a minute away, that is the case auto-relock
@@ -341,12 +376,16 @@ password asked. So each platform's `view-state-provider` watches `lockedListIds`
 - **A dialog holding a locked link closes whole.** It never just drops that link, since
   a confirmation must not change what it confirms while it is being read. The bars' own
   dialogs close when nothing is left for them to act on.
-- ⚠ **The link editor closes too, and an unsaved draft is lost.** It shows the title and
-  the note, which is what the lock covers. The app lock is gentler on expo (it hides the
-  sheet and gives it back, _overlays over a relock_) because it hides the whole app; here
-  the rest of the app stays in use behind it. It goes by the list the link was in when the
-  editor opened, not the one picked in the draft: filing a link INTO a locked list is
-  allowed (below).
+- ⚠ **The link editor is hidden, not closed, and comes back with its draft on unlock.**
+  It shows the title and the note, which is what the lock covers, so it can't stay up;
+  and it is the one dialog here that holds typing, so it can't be thrown away. The
+  auto-relock is what reaches it — on web the editor is modal, so nobody can press "Lock
+  now" behind it — and on expo that takes one minute in another app, which is copying a
+  quote for the note. It used to close, and the note was lost. The rest of the app stays
+  in use meanwhile: a hidden editor doesn't hold `engaged` on web, and on expo its sheet
+  stops covering the screen (`ui/sheet.tsx`, `hidden`). Opening another link's editor
+  replaces it. It goes by the list the link was in when the editor opened, not the one
+  picked in the draft: filing a link INTO a locked list is allowed (below).
 
 ⚠ **Close on what is held, never on the set changing.** Coverage is recomputed whenever
 the list tree changes, so `lockedListIds` is a new set after a sync that locked nothing,
@@ -648,8 +687,42 @@ the pane is up. That is not painted and is dropped from the accessibility tree o
 both platforms, which is the absence the swap gave; the links stay in memory,
 which the threat model above already concedes. A cold start is unchanged — the
 app is not mounted before the first unlock — and `app-lock-gate.spec.tsx` pins
-both halves. Web keeps the plain swap, and its menu relock followed by an unlock
-lands back on the page it left (`LOCK-APP-001`).
+both halves.
+
+#### a relock hides, and gives back
+
+**Web does the same, with React's `<Activity>`.** Its gate used to unmount the app. That
+was bearable while the only relock was a press in the links page's menu. The auto-relock
+lands on any screen, with nobody there: on a half-written note, on a recovery code that
+is shown once, on the new password in the middle of a key change. `<Activity
+mode="hidden">` keeps the state and the DOM, puts `display: none` on it, and does two
+things a hand-made wrapper can't. It hides what the app **portaled** as well, so web needs
+no counterpart of expo's `useAppCovered()`. And it runs every effect's cleanup, so an open
+Radix dialog lets go of its focus trap, its scroll lock and the `aria-hidden` it put on
+the page, and the lock pane can be used. The list lock's editor is hidden the same way
+(`link-edit-dialog.tsx`), and is mounted beside the main pane rather than in it so the
+swap to `ListLockPane` can't take it.
+
+A cold start is the same as before: ⚠ a hidden `<Activity>` still renders its children, so
+the gate mounts nothing until the first unlock.
+
+⚠ **What that asks of a component under the gate:** a relock runs its effects' cleanups
+with the component still alive, and an unlock runs the effects again. Nothing reports
+getting it wrong. Two shapes break:
+
+- **A cleanup read as "the user left".** An import's receipt, the checkout's wait for its
+  payment and the reload pill's "is a draft open?" each did this. They are
+  `useInsertionEffect` now, the one kind a hide leaves alone and only an unmount cleans up.
+- **State that a cleanup empties and the setup doesn't refill.** An object URL kept in
+  state came back revoked (keep the bytes, and mint with `useObjectUrl`). The open-menu
+  count came back one short, and the list's "scrolled" flag came back false halfway down.
+
+StrictMode's double mount catches the second shape on a fresh mount only, with the state
+still empty.
+
+`app-lock-gate.spec.tsx` pins the gate with a real dialog open, and
+`LOCK-AUTORELOCK-WEB-001` drives it in a browser: both locks at once, over an edit with a
+note and a picked image.
 
 #### overlays over a relock
 
@@ -703,11 +776,10 @@ holds `covered` until keyboard-controller reports the keyboard hidden; a
 biometric unlock, with no keyboard, releases at once. `app-lock-gate.spec.tsx`
 pins the hold.
 
-The router modal needs nothing, but iOS **dismisses** it rather than hiding it:
-an unsaved edit in the link editor is lost to an auto-relock there, while Android
-brings the editor back as it was. The navigator is consistent afterwards — the
-editor reopens and closes normally. Web has none of this: its swap unmounts the
-app, and a portaled Radix dialog with it.
+The router modal needed nothing, but iOS **dismissed** it rather than hiding it, and an
+unsaved edit in the link editor went with it. The in-app sheet that replaced it comes
+back on both platforms. Web has none of this: `<Activity>` hides a portaled Radix dialog
+with the app (above).
 
 ### web / expo parity
 
@@ -721,7 +793,7 @@ them honest. The divergences are all platform-shaped:
 | Verifier crypto       | Web Crypto `subtle`                     | `react-native-quick-crypto`               |
 | Locked-list pane      | `ListLockPane` component                | inlined in `main.tsx`                     |
 | "Lock now" affordance | hover-revealed                          | always shown                              |
-| Auto-relock           | — (tab-close relocks)                   | background-elapsed (`AppState`)           |
+| Auto-relock           | 15 min with no input in the tab         | 60 s in the background (`AppState`)       |
 | A relock by hand      | pane takes no focus under an open modal | `handLockedIds` → a pane that doesn't ask |
 | Biometric unlock      | —                                       | `expo-local-authentication`               |
 
@@ -740,6 +812,7 @@ would wrongly drop every list lock).
   the `LockRecord`/`locks` table in `data/db.ts` — in both `web-react` and
   `expo-react`.
 - **Read-edge fold:** each app's `use-links` (`lockedListIds` → `excludeLists`).
+- **Input in a tab (web):** `web-react` `lib/tab-input.ts`, shared with the sync poll.
 - **UI:** the settings Misc/Lists sections, the links sidebar + overflow menu,
   `app-lock-gate.tsx`, `lock-password-dialog.tsx`, `lock-pane.tsx`, and (web)
   `list-lock-pane.tsx`.

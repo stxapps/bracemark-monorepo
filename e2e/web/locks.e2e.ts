@@ -3,7 +3,13 @@ import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures/app';
 import { unique, unresolvableUrl } from './fixtures/data';
 import { openSearchBox } from './fixtures/layout';
-import { addLinkButton, displayUrl, linkRow, openSidebarItem } from './fixtures/links';
+import {
+  addLinkButton,
+  chooseRowMenuItem,
+  displayUrl,
+  linkRow,
+  openSidebarItem,
+} from './fixtures/links';
 import { grantPlusAndLoad } from './fixtures/plan';
 import { createInSettings, lockListInSettings, moveListUnder } from './fixtures/taxonomy';
 
@@ -37,10 +43,18 @@ async function readTrace(page: Page): Promise<string[]> {
   return await page.evaluate(() => (window as unknown as { __lockTrace: string[] }).__lockTrace);
 }
 
+// The pane on screen: an app lock hides the app rather than unmounting it, and a locked
+// list's own pane can be in what it hides.
 async function unlockPane(page: Page, password: string) {
-  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Password', { exact: true }).filter({ visible: true }).fill(password);
   await page.getByRole('button', { name: 'Unlock', exact: true }).click();
 }
+
+// A 2×2 png, for the one draft field that is not text.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNocFAAIgYIBQAaDgOBnA45xwAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 test.describe('locks', () => {
   test(
@@ -93,7 +107,9 @@ test.describe('locks', () => {
       await page.getByRole('button', { name: /^More options/ }).click();
       await page.getByRole('menuitem', { name: 'Lock app' }).click();
       await expect(page.getByRole('heading', { name: 'Bracemark is locked' })).toBeVisible();
-      await expect(linkRow(page, anchor)).toHaveCount(0);
+      // Hidden, not unmounted, once it has been shown: the unlock gives the page back as it
+      // was (docs/locks.md, _a relock hides, and gives back_).
+      await expect(linkRow(page, anchor)).toBeHidden();
       await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
       await unlockPane(page, password);
       await expect(linkRow(page, anchor)).toHaveCount(1);
@@ -194,6 +210,80 @@ test.describe('locks', () => {
       await expect(linkRow(page, covered)).toHaveCount(1);
       await openSidebarItem(page, 'Show All');
       await expect(linkRow(page, covered)).toHaveCount(1);
+    },
+  );
+
+  // The clock is Playwright's: `fastForward` fires what is due once, which is a computer
+  // waking up. What only a browser shows is the hide reaching a real modal dialog — off
+  // screen, its focus trap and scroll lock let go — and all of it coming back.
+  test(
+    'a tab nobody touches relocks, and the unlock gives back a half-written edit',
+    { tag: ['@LOCK-AUTORELOCK-WEB-001', '@full', '@online', '@destructive'] },
+    async ({ isolatedApp: app }) => {
+      const { page, credentials } = app;
+      await grantPlusAndLoad(page, credentials.username);
+      const list = unique('E2e autorelock');
+      const url = unresolvableUrl(unique('autorelock'));
+      const draft = unique('half a thought');
+      const appPassword = unique('app-password');
+      const listPassword = unique('list-password');
+      await createInSettings(page, 'list', list);
+      await lockListInSettings(page, list, listPassword);
+      await page.goto('/settings/misc');
+      await page.getByRole('button', { name: 'Set app lock…' }).click();
+      const setLock = page.getByRole('dialog', { name: 'Set app lock' });
+      await setLock.getByLabel('Password', { exact: true }).fill(appPassword);
+      await setLock.getByRole('button', { name: 'Set lock', exact: true }).click();
+      await expect(setLock).toHaveCount(0);
+
+      // Before the load, so every timer the app sets is on it.
+      await page.clock.install();
+      await page.goto('/links');
+      await unlockPane(page, appPassword);
+      await openSidebarItem(page, `${list} Locked`);
+      await unlockPane(page, listPassword);
+      await addLinkButton(page).first().click();
+      await page.locator('#link-url').fill(url);
+      await page.getByRole('button', { name: /^(Save|Confirm)$/ }).click();
+      await chooseRowMenuItem(page, url, 'Edit');
+      const editor = page.getByRole('dialog', { name: 'Edit link' });
+      const note = editor.getByRole('textbox', { name: 'Note' });
+      await note.fill(draft);
+      await editor
+        .locator('input[type="file"]')
+        .setInputFiles({ name: 'pick.png', mimeType: 'image/png', buffer: PNG });
+      const picked = editor.locator('img');
+      const painted = () => picked.evaluate((img: HTMLImageElement) => img.naturalWidth);
+      await expect.poll(painted).toBeGreaterThan(0);
+
+      // --- a short absence changes nothing --------------------------------------
+      await page.clock.fastForward('14:00');
+      await expect(note).toBeVisible();
+      await note.press('End');
+
+      // --- a long one closes both locks -----------------------------------------
+      await page.clock.fastForward('16:00');
+      await expect(page.getByRole('heading', { name: 'Bracemark is locked' })).toBeVisible();
+      await expect(editor).toBeHidden();
+      await expect(linkRow(page, url)).toBeHidden();
+      await expect(
+        page.getByLabel('Password', { exact: true }).filter({ visible: true }),
+      ).toBeFocused();
+
+      // --- the app's password opens the app, and not the list -------------------
+      await unlockPane(page, appPassword);
+      await expect(page.getByRole('heading', { name: 'This list is locked' })).toBeVisible();
+      await expect(editor).toBeHidden();
+      await expect(linkRow(page, url)).toHaveCount(0);
+
+      // --- the list's gives the edit back, whole --------------------------------
+      await unlockPane(page, listPassword);
+      await expect(note).toHaveValue(draft);
+      await expect.poll(painted).toBeGreaterThan(0);
+      await editor.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(editor).toHaveCount(0);
+      await chooseRowMenuItem(page, url, 'Edit');
+      await expect(note).toHaveValue(draft);
     },
   );
 

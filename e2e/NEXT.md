@@ -348,6 +348,9 @@ below E2E.
 - [x] `LOCK-AUTORELOCK-001` Native: unlock, background beyond the grace period,
       foreground, and prove the lock re-engages; separately prove a brief
       background does not relock.
+- [x] `LOCK-AUTORELOCK-WEB-001` Web: with an edit half written, leave the tab
+      untouched past the limit, prove the app and the list both relock, then
+      unlock each and find the edit as it was; a shorter absence does not relock.
 - [ ] `LOCK-BIOMETRIC-RELEASE-001` On a real iPhone with enrolled biometry, verify
       opt-in, success, cancel-to-password fallback, disable, and re-enrollment or
       unavailable behavior.

@@ -1368,8 +1368,8 @@ part of that change.) In the mode, items grow a `LinkRowSelect` checkbox
   permanently mean different things per view, so a selection made in one view can
   never be acted on from another.
 - **A list that locks takes its links out of the selection**, and closes a dialog
-  holding one, the editor and its unsaved draft included ([locks.md](./locks.md),
-  _what a lock takes with it_).
+  holding one. The link editor is hidden instead, and comes back with its draft on
+  unlock ([locks.md](./locks.md), _what a lock takes with it_).
 - **Select all** (checkbox left of the count) selects every loaded row — the
   toolbar takes `links`, the same useLinks page Main hands the layout. Bulk-edit
   mode holds `engaged`, so sync can't grow or reorder that page underneath;

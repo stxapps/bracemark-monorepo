@@ -1,0 +1,95 @@
+# Write half a note on a link in an unlocked list, then leave the app past the relock
+# grace window — THIS FILE IS THE FIRST STEP OF A RUNNER-DRIVEN CASE, like
+# lock-autorelock.yaml, whose header has why the wait is on the host. It ends with the app
+# backgrounded, the editor open and its keyboard up; the runner then runs
+# `parts/lock-draft-resume.yaml`.
+#
+# What only a device shows: the editor's sheet really off screen over the lock pane, out
+# of the accessibility tree and off the keyboard, and the same sheet back with the typing
+# in it (docs/locks.md, _what a lock takes with it_).
+#
+#   maestro test mobile/flows/lock-draft.yaml -e USERNAME=… -e PASSWORD=… \
+#     -e LIST_NAME=… -e LINK_URL=… -e DRAFT=… -e LOCK_PASSWORD=…
+#
+# The account is on Plus: setting a lock is the `locks` lever.
+appId: com.bracemark.app
+tags: [LOCK-DRAFT-001, full, online, destructive, ios, android]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+- runFlow:
+    file: subflows/open-settings.yaml
+    env:
+      SECTION: lists
+- runFlow:
+    file: subflows/settings-create.yaml
+    env:
+      NOUN: list
+      NAME: ${LIST_NAME}
+- tapOn:
+    id: 'settings-close'
+- runFlow:
+    file: subflows/add-link-filed.yaml
+    env:
+      URL: ${LINK_URL}
+      LIST: ${LIST_NAME}
+      TAGS: ''
+- runFlow:
+    file: subflows/open-settings.yaml
+    env:
+      SECTION: lists
+- tapOn:
+    text: 'List actions'
+    rightOf: ${LIST_NAME}
+- tapOn:
+    id: 'list-menu-lock'
+- runFlow:
+    file: subflows/lock-dialog.yaml
+    env:
+      PASSWORD: ${LOCK_PASSWORD}
+- extendedWaitUntil:
+    visible: 'Locked'
+    timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: 'Not Now'
+          optional: true
+- tapOn:
+    id: 'settings-close'
+
+# --- open the list, and the editor on its link ----------------------------------------------
+- runFlow:
+    file: subflows/open-links-navigation.yaml
+# A locked row's name carries its badge.
+- tapOn:
+    id: 'links-nav-list-.*'
+    text: '${LIST_NAME}, Locked'
+- runFlow:
+    file: subflows/unlock-pane.yaml
+    env:
+      PASSWORD: ${LOCK_PASSWORD}
+- extendedWaitUntil:
+    visible: ".*${LINK_URL.replace('https://', '')}.*"
+    timeout: 20000
+- tapOn:
+    id: 'link-options'
+- tapOn:
+    id: 'link-menu-edit'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+    timeout: 10000
+- tapOn:
+    id: 'edit-link-note'
+- inputText: ${DRAFT}
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+      text: ${DRAFT}
+    timeout: 10000
+
+# --- and away: the runner waits out the window ----------------------------------------------
+- pressKey: Home

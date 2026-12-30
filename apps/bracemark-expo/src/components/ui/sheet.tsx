@@ -103,7 +103,7 @@ import { useIsFocused } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { withUniwind } from 'uniwind';
 
-import { useAppCovered } from '../../contexts/app-cover';
+import { AppCover, useAppCovered } from '../../contexts/app-cover';
 import type { FocusedFieldReveal } from '../../lib/use-focused-field-reveal';
 import { cn } from '../../lib/utils';
 import { useWideWindow } from '../../lib/window-class';
@@ -214,6 +214,7 @@ export function Sheet({
   reveal,
   footer,
   takesFocus = false,
+  hidden = false,
   widePlacement = 'center',
   children,
 }: {
@@ -233,6 +234,12 @@ export function Sheet({
   /** The body autofocuses a field of its own (the add panel's URL). */
   takesFocus?: boolean;
   /**
+   * Keep the sheet mounted, its draft with it, but not on screen: the link editor while
+   * its link's list is locked (docs/locks.md, _what a lock takes with it_). The content
+   * under it is live again meanwhile.
+   */
+  hidden?: boolean;
+  /**
    * Where the WIDE shape sits; the narrow one is a bottom sheet either way.
    * `center` is the form card. `trailing` is web's popover: a narrower card
    * under the links topbar's trailing edge — below the ⋯ — over an undimmed
@@ -248,7 +255,13 @@ export function Sheet({
   const host = useContext(SheetHostContext);
   if (!host) throw new Error('Sheet must be rendered inside a SheetHost');
   const { register } = host;
-  useEffect(register, [register]);
+  useEffect(() => (hidden ? undefined : register()), [register, hidden]);
+
+  // A field left focused in a hidden sheet would go on taking keys unseen. A layout
+  // effect, so the field dropped is this sheet's and not one the lock pane then focuses.
+  useLayoutEffect(() => {
+    if (hidden) Keyboard.dismiss();
+  }, [hidden]);
 
   // Drop the keyboard on the way in — ui/dialog.tsx's reason: the field that
   // had focus before the press that opened this (the links search box, under
@@ -295,7 +308,7 @@ export function Sheet({
   // covered content's handlers stand down while a sheet is open
   // (`useSheetOpen`) rather than racing it.
   const focused = useIsFocused();
-  const covered = useAppCovered();
+  const covered = useAppCovered() || hidden;
   const backRef = useRef({ onDismiss, live: focused && !covered });
   useLayoutEffect(() => {
     backRef.current = { onDismiss, live: focused && !covered };
@@ -423,7 +436,11 @@ export function Sheet({
       {/* `accessibilityViewIsModal`: VoiceOver ignores the sibling subtrees
           while this is up, so a swipe can't walk out of the form into the list
           behind it. SheetHost hides the covered subtree for Android. */}
-      <View accessibilityViewIsModal className="absolute inset-0">
+      <View
+        accessibilityViewIsModal
+        className="absolute inset-0"
+        style={hidden ? { display: 'none' } : undefined}
+      >
         {/* The backdrop — web's outside-click, and guarded like it: the caller's
             `onDismiss` decides. `bg-black/50` is web's SheetOverlay, not the
             dialogs' `/80` (docs/theme.md, _the two kits_), and the card keeps
@@ -610,7 +627,9 @@ export function Sheet({
                   onLayout={reveal.onContentLayout}
                   className="gap-4"
                 >
-                  {children}
+                  {/* A picker opened from the body portals out of this subtree, so it is
+                      told, as the gate tells the whole app. */}
+                  <AppCover covered={covered}>{children}</AppCover>
                 </ScrollClaim>
               </StyledAnimatedScrollView>
               {/* PINNED below the scroller rather than its last child, so the

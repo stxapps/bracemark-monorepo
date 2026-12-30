@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
-import { act, renderHook } from '@testing-library/react';
+import { Activity } from 'react';
+import { act, render, renderHook } from '@testing-library/react';
 
 import type { ImportQuotaAnswer, ImportQuotaResolver } from '@stxapps/shared';
 
@@ -85,6 +86,33 @@ it('still resumes an accepted import and requests its sync', async () => {
   expect(answer).toBe('import-what-fits');
   expect(result.current.state.phase).toBe('done');
   expect(mockRequestSync).toHaveBeenCalledTimes(1);
+});
+
+// A relock hides the view without the user leaving it (docs/locks.md, _a relock hides, and
+// gives back_), and a long import is when someone walks away.
+it('keeps a question waiting while a relock hides its view', async () => {
+  let api!: ReturnType<typeof useImportAllData>;
+  function View() {
+    api = useImportAllData();
+    return null;
+  }
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <View />
+    </Activity>
+  );
+  const view = render(tree('visible'));
+  await act(async () => api.run(file));
+  expect(api.state.phase).toBe('quota');
+
+  await act(async () => view.rerender(tree('hidden')));
+  expect(answer).toBeUndefined();
+  await act(async () => view.rerender(tree('visible')));
+  expect(api.state.phase).toBe('quota');
+
+  view.unmount();
+  await act(async () => undefined);
+  expect(answer).toBe('cancel');
 });
 
 // The run is the app's, not the view's: leaving Settings → Data doesn't stop the

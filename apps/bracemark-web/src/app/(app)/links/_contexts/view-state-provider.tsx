@@ -74,7 +74,7 @@
 // link holds a copy the read edge can no longer take back: when a list locks, its
 // rows leave the page (useLinks, `withoutLockedRows`), so its links must leave the
 // selection and the dialogs in the same commit (docs/locks.md, _what a lock takes
-// with it_).
+// with it_). The editor is hidden rather than closed, and comes back on unlock.
 
 import {
   createContext,
@@ -157,6 +157,9 @@ interface LinksViewStateValue {
   restorePreSearch: () => void;
   // The link edit dialog: the open request (null = closed) and its controls.
   editing: LinkEditRequest | null;
+  // The open editor's link is in a list that is locked now: the dialog stays mounted, its
+  // draft with it, and is not shown until the list is unlocked.
+  editorHidden: boolean;
   openEditor: (link: LinkView, focus?: 'tags' | 'note') => void;
   closeEditor: () => void;
   // The permanent-delete confirmation: the links awaiting it (null = none; an
@@ -304,7 +307,8 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
   // to beside it that would take them out of the locked list. Dropped for good,
   // not filtered: unlocking must not bring back a selection nobody can remember
   // making. A dialog closes whole rather than losing some of its links, because a
-  // confirmation must not change what it confirms while it is being read.
+  // confirmation must not change what it confirms while it is being read. The editor is
+  // the one that stays, hidden: it alone holds typing (`editorHidden`).
   const { lockedListIds } = useLocks();
   const [prunedFor, setPrunedFor] = useState(lockedListIds);
   if (prunedFor !== lockedListIds) {
@@ -312,11 +316,12 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
     const locked = (link: LinkView) => lockedListIds.has(link.listId);
     const kept = [...selectedLinks].filter(([, link]) => !locked(link));
     if (kept.length < selectedLinks.size) setSelectedLinks(new Map(kept));
-    if (editing && locked(editing.link)) setEditing(null);
     if (destroying?.some(locked)) setDestroying(null);
     if (retagging?.some(locked)) setRetagging(null);
     if (moving?.some(locked)) setMoving(null);
   }
+
+  const editorHidden = editing !== null && lockedListIds.has(editing.link.listId);
 
   // Navigating to another view (sidebar click, back button, deep link) exits
   // bulk-edit mode — see the header comment. Keyed on the query's identity, the
@@ -350,7 +355,7 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
       engaged:
         scrolled ||
         openMenus > 0 ||
-        editing !== null ||
+        (editing !== null && !editorHidden) ||
         destroying !== null ||
         retagging !== null ||
         moving !== null ||
@@ -363,6 +368,7 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
       preSearch,
       restorePreSearch,
       editing,
+      editorHidden,
       openEditor,
       closeEditor,
       destroying,
@@ -395,6 +401,7 @@ export function LinksViewStateProvider({ children }: { children: React.ReactNode
       preSearch,
       restorePreSearch,
       editing,
+      editorHidden,
       openEditor,
       closeEditor,
       destroying,

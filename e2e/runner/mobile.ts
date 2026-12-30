@@ -84,6 +84,7 @@ const PLUS_CASES = new Set([
   'LOCK-APP-002',
   'LOCK-LIST-001',
   'LOCK-AUTORELOCK-001',
+  'LOCK-DRAFT-001',
   // Kept copies are `keptCopies`'; on free the capture screen's keep is the upgrade.
   'CAPTURE-NATIVE-001',
   // Server previews are Plus, and the web writer is what extracts.
@@ -1061,14 +1062,25 @@ async function main(): Promise<void> {
           'mobile/flows/parts/lock-app-reopen.yaml',
         ];
       }
-      if (testCase.id === 'LOCK-AUTORELOCK-001') {
+      if (testCase.id === 'LOCK-DRAFT-001') {
+        env.LIST_NAME = unique('E2E lock draft');
+        env.LINK_URL = unresolvableUrl(`${run.runId}-lock-draft`);
+        env.DRAFT = unique('half a thought');
+        env.LOCK_PASSWORD = unique('lock-password');
+      }
+      const resumesAfterRelock: Partial<Record<string, string>> = {
+        'LOCK-AUTORELOCK-001': 'mobile/flows/parts/lock-autorelock-resume.yaml',
+        'LOCK-DRAFT-001': 'mobile/flows/parts/lock-draft-resume.yaml',
+      };
+      const resume = resumesAfterRelock[testCase.id];
+      if (resume) {
         steps = [
           testCase.path,
           async () => {
             await new Promise((resolve) => setTimeout(resolve, AUTO_RELOCK_WAIT_MS));
             return null;
           },
-          'mobile/flows/parts/lock-autorelock-resume.yaml',
+          resume,
         ];
       }
       if (testCase.id === 'IAP-ENTITLEMENT-001') {

@@ -1,0 +1,42 @@
+# Part of LOCK-DRAFT-001 (mobile/flows/lock-draft.yaml carries the case). Runs after the
+# runner has left the app in the background past the relock window. `stopApp: false`: a
+# bare `launchApp` stops the app first, and the draft lives in memory only.
+appId: com.bracemark.app
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: 'list-lock-pane'
+    timeout: 20000
+- assertNotVisible:
+    id: 'edit-link-note'
+- assertNotVisible: ".*${LINK_URL.replace('https://', '')}.*"
+- takeScreenshot: editor-hidden-behind-list-lock
+- runFlow:
+    file: ../subflows/unlock-pane.yaml
+    env:
+      PASSWORD: ${LOCK_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+      text: ${DRAFT}
+    timeout: 20000
+- takeScreenshot: editor-back-with-its-draft
+
+# The sheet is live again, not only drawn: its Save lands and closes it.
+- tapOn:
+    id: 'edit-link-save'
+- extendedWaitUntil:
+    notVisible:
+      id: 'edit-link-note'
+    timeout: 10000
+- tapOn:
+    id: 'link-options'
+- tapOn:
+    id: 'link-menu-edit'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-link-note'
+      text: ${DRAFT}
+    timeout: 10000

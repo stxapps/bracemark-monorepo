@@ -101,6 +101,28 @@ export function useScrollTopOnQuery(getScrollElement: () => HTMLElement | null):
   }, [query, setScrolled]);
 }
 
+// How far down still counts as "at the top" — a rubber-band or a sub-pixel offset is not
+// someone reading further down.
+export const SCROLL_TOP_THRESHOLD = 8;
+
+// This layout owns the scroll position, so it owns the shared flag for as long as it is
+// on screen, and clears it on the way out, so a layout switch doesn't leave it stuck true.
+//
+// READ off the scroller, not assumed false. A fresh mount is at the top either way, but
+// an unlock after a relock shows the SAME scroller again, still where it was left
+// (docs/locks.md, _a relock hides, and gives back_). Reset to false there, a sync would
+// repaint the rows under someone halfway down the list.
+export function useScrolledFlag(getScrollElement: () => HTMLElement | null): void {
+  const { setScrolled } = useLinksViewState();
+  const getScrollElementRef = useRef(getScrollElement);
+  getScrollElementRef.current = getScrollElement;
+
+  useEffect(() => {
+    setScrolled((getScrollElementRef.current()?.scrollTop ?? 0) > SCROLL_TOP_THRESHOLD);
+    return () => setScrolled(false);
+  }, [setScrolled]);
+}
+
 // The most rows a restore will page in looking for its link. The row can be gone
 // from the view it was opened from — trashed, moved to another list, deleted by a
 // sync while the reader was open — and the only way to learn that is to run out of
@@ -238,16 +260,20 @@ export function useListNameMap(): Map<string, string> {
 // releases the count instead of leaking it and pinning `engaged` true forever.
 // Idempotent on repeated same-state calls — the count is shared, so a stray
 // close must not decrement another overlay's increment.
+//
+// The setup takes the count back, because a relock runs the cleanup without an unmount:
+// the overlay is hidden and comes back open (docs/locks.md, _a relock hides, and gives
+// back_).
 export function useEngagedOpen(): [boolean, (open: boolean) => void] {
   const { setMenuOpen } = useLinksViewState();
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (openRef.current) setMenuOpen(true);
+    return () => {
       if (openRef.current) setMenuOpen(false);
-    },
-    [setMenuOpen],
-  );
+    };
+  }, [setMenuOpen]);
   const handleOpenChange = (nextOpen: boolean) => {
     if (openRef.current === nextOpen) return;
     openRef.current = nextOpen;

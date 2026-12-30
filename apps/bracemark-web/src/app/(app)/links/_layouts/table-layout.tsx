@@ -73,11 +73,13 @@ import {
   NoteBadge,
   PinnedBadge,
   RefreshPill,
+  SCROLL_TOP_THRESHOLD,
   ShowMore,
   useListNameMap,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
   useRootScale,
+  useScrolledFlag,
   useScrollTopOnQuery,
   useTagMap,
 } from './shared';
@@ -85,7 +87,6 @@ import {
 import { TableColumnsChooser } from '@/components/table-columns-chooser';
 
 const ROW_REM = 2.75;
-const SCROLL_TOP_THRESHOLD = 8;
 // The bulk-edit checkbox cell: w-8 and the gap-3 after it. The row's other chrome
 // and the column gaps are the shared fit's (TABLE_ROW_CHROME, TABLE_COLUMN_GAP).
 const SELECT_CHROME = 32 + 12;
@@ -178,10 +179,7 @@ export function TableLayout({
       : Infinity;
   const { shown, hidden } = fitTableColumns(columns, available);
 
-  useEffect(() => {
-    setScrolled(false);
-    return () => setScrolled(false);
-  }, [setScrolled]);
+  useScrolledFlag(() => scrollRef.current);
 
   useScrollTopOnQuery(() => scrollRef.current);
 

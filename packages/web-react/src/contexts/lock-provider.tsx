@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 
 import { computeCoverage, flattenTree, LISTS_PREFIX, pathFromId } from '@stxapps/shared';
@@ -18,13 +19,15 @@ import type { LockRecord } from '../data/db';
 import { APP_LOCK_ID, deleteLock, putLock, readLocks } from '../data/lock-store';
 import { deviceUnreadablePathSet } from '../data/sync-store';
 import { useLists } from '../hooks/use-lists';
+import { onTabInput } from '../lib/tab-input';
 import { useSync } from './sync-provider';
 
 // Device-local app/list locks — the UI gates over already-decrypted local data
 // (see LockRecord in db.ts for the threat model and the sign-out recovery path).
 // This provider owns the one piece of lock state Dexie can't: whether each lock
 // is currently UNLOCKED — plain in-memory React state, never persisted, so every
-// lock re-engages on reload/tab close by construction.
+// lock re-engages on reload/tab close by construction. A tab left open re-engages
+// them too, once nobody has touched it for a while (the auto-relock effect below).
 //
 // Locks nest with the list tree: a lock on a list COVERS its whole subtree
 // (otherwise Show All / tag views / search would leak the children's links and
@@ -90,6 +93,13 @@ export interface LockMutations {
   removeListLock: (listId: string, password: string) => Promise<boolean>;
 }
 
+// How long a tab may go with no input before every lock re-engages. Far longer than
+// expo's 60 s: there, leaving the app means putting the phone down, while here people
+// read a long page without touching it and have no biometric to make coming back quick.
+// docs/locks.md, _auto-relock_.
+export const AUTO_RELOCK_AFTER_MS = 15 * 60_000;
+const AUTO_RELOCK_CHECK_MS = 30_000;
+
 const LockContext = createContext<(Locks & LockMutations) | null>(null);
 
 export function LockProvider({ children }: { children: ReactNode }) {
@@ -138,6 +148,44 @@ export function LockProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [storeStatus, locks, lists]);
+
+  // Auto-relock: with no input in this tab for AUTO_RELOCK_AFTER_MS, drop EVERY session
+  // unlock, as expo does on return from the background. Each tab has its own clock, as it
+  // has its own unlocks. Listening only while something is open, so the clock starts at
+  // the unlock and a tab with no lock pays nothing.
+  //
+  // A timestamp, never one long timer: a hidden tab's timers are throttled and a sleeping
+  // computer's don't run. The interval still runs in a HIDDEN tab, on purpose — it is
+  // what locks the tab before the person is back, since a browser shows the last painted
+  // frame before any code here runs. The two events are for a tab the browser froze.
+  //
+  // ⚠ Input asks whether the time is up BEFORE it resets the clock. The first key after
+  // a laptop wakes can come ahead of the interval, and resetting first would keep an
+  // hours-old unlock open.
+  const anyUnlocked = unlockedIds.size > 0;
+  useEffect(() => {
+    if (!anyUnlocked) return;
+    let lastInputAt = Date.now();
+    const relockIfIdle = (): boolean => {
+      if (Date.now() - lastInputAt < AUTO_RELOCK_AFTER_MS) return false;
+      // Committed before this handler returns, so a tab coming back paints the lock
+      // rather than one more frame of the links.
+      flushSync(() => setUnlockedIds((prev) => (prev.size === 0 ? prev : new Set())));
+      return true;
+    };
+    const offTabInput = onTabInput(() => {
+      if (!relockIfIdle()) lastInputAt = Date.now();
+    });
+    const timer = setInterval(relockIfIdle, AUTO_RELOCK_CHECK_MS);
+    document.addEventListener('visibilitychange', relockIfIdle);
+    window.addEventListener('pageshow', relockIfIdle);
+    return () => {
+      offTabInput();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', relockIfIdle);
+      window.removeEventListener('pageshow', relockIfIdle);
+    };
+  }, [anyUnlocked]);
 
   const coverage = useMemo(
     () => computeCoverage(lists, listLockRows, unlockedIds),

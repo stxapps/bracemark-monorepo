@@ -27,7 +27,7 @@ import * as React from 'react';
 import { BackHandler, Text, View } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { AppCover } from '../../contexts/app-cover';
+import { AppCover, useAppCovered } from '../../contexts/app-cover';
 import type { FocusedFieldReveal } from '../../lib/use-focused-field-reveal';
 import { touchClaim } from '../../testing/scroll-claim';
 import { Sheet, SheetCovered, SheetHost, useSheetOpen } from './sheet';
@@ -178,6 +178,52 @@ it('lets back fall through while another route covers it or a relock hides it', 
   expect(onDismiss).toHaveBeenCalledTimes(1);
   // One registration throughout — the gates never re-order it.
   expect(BackHandler.addEventListener).toHaveBeenCalledTimes(1);
+});
+
+// The link editor while its link's list is locked (docs/locks.md, _what a lock takes with
+// it_): kept for its draft, and otherwise as good as closed. Nothing reports a miss — the
+// list under it would sit there dead to a screen reader and to the back key.
+it('a hidden sheet stays mounted, and gives the content under it back', async () => {
+  function Under() {
+    return <Text testID="under">{useSheetOpen() ? 'covered' : 'live'}</Text>;
+  }
+  function Body() {
+    return <Text>{useAppCovered() ? 'pickers down' : 'pickers up'}</Text>;
+  }
+  const onDismiss = jest.fn();
+  const tree = (hidden: boolean) => (
+    <SheetHost>
+      <SheetCovered>
+        <Under />
+      </SheetCovered>
+      <Sheet
+        title="Edit link"
+        closeLabel="Close edit link"
+        onClose={jest.fn()}
+        onDismiss={onDismiss}
+        reveal={reveal}
+        hidden={hidden}
+      >
+        <Body />
+      </Sheet>
+    </SheetHost>
+  );
+  const under = () => screen.getByTestId('under', { includeHiddenElements: true });
+  const { rerender } = await render(tree(false));
+  expect(under().props.children).toBe('covered');
+  expect(screen.getByText('pickers up')).toBeTruthy();
+
+  await rerender(tree(true));
+  expect(screen.queryByText('Edit link')).toBeNull();
+  expect(screen.getByText('pickers down', { includeHiddenElements: true })).toBeTruthy();
+  expect(under().props.children).toBe('live');
+  expect(backListeners[0](BACK_PRESS)).toBe(false);
+
+  await rerender(tree(false));
+  expect(screen.getByText('Edit link')).toBeTruthy();
+  expect(under().props.children).toBe('covered');
+  expect(backListeners[0](BACK_PRESS)).toBe(true);
+  expect(onDismiss).toHaveBeenCalledTimes(1);
 });
 
 // The other half of the ordering: the topbar's search handler re-registers on

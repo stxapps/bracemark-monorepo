@@ -31,13 +31,10 @@ import {
 import { getSession } from '../data/session-store';
 import { claimIfStillSignedIn, isFirstSyncDone } from '../data/sync-store';
 import { useUpdateRequired } from '../hooks/use-update-required';
+import { onTabInput } from '../lib/tab-input';
 import { runIncrementalSync, runInitialSync, type SyncDeps } from '../sync/engine';
 import { installSyncTraceFromFlag } from '../sync/trace';
 import { useAuth } from './auth-provider';
-
-// What says a person is at the tab. `wheel`, not `scroll`: the page scrolls itself too.
-// A finger's scroll starts with a pointerdown.
-const TOUCH_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 // The timing spans `measure:sync` reads, when this browser's flag asks for them
 // (sync/trace.ts). At module scope so the recorder is in place before any cycle.
@@ -349,9 +346,7 @@ export function SyncProvider({
       if (untouched()) wakeIfVisible();
       else lastTouchedAt = Date.now();
     };
-    // Captured, so a handler that stops the event doesn't hide the person.
-    const touchOptions = { capture: true, passive: true };
-    for (const type of TOUCH_EVENTS) window.addEventListener(type, touched, touchOptions);
+    const offTabInput = onTabInput(touched);
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wakeIfVisible);
     window.addEventListener('focus', wakeIfVisible);
@@ -502,7 +497,7 @@ export function SyncProvider({
       window.removeEventListener('online', wake);
       document.removeEventListener('visibilitychange', wakeIfVisible);
       window.removeEventListener('focus', wakeIfVisible);
-      for (const type of TOUCH_EVENTS) window.removeEventListener(type, touched, touchOptions);
+      offTabInput();
       clearInterval(poll);
       if (retryWait) {
         clearTimeout(retryWait.timer);

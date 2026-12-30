@@ -37,7 +37,7 @@ import { db } from '../data/db';
 import { APP_LOCK_ID, readLocks } from '../data/lock-store';
 import type { ListItem } from '../data/queries';
 import { recordUnreadablePaths, seedNewAccount } from '../data/sync-store';
-import { LockProvider, useLockMutations, useLocks } from './lock-provider';
+import { AUTO_RELOCK_AFTER_MS, LockProvider, useLockMutations, useLocks } from './lock-provider';
 
 // fake-indexeddb needs a structuredClone, which jsdom doesn't provide (see the note in
 // jest.config.cts). Lock rows are plain JSON, so a JSON round trip is a faithful clone
@@ -550,5 +550,114 @@ describe('useLocks', () => {
     expect(() => render(<Probe />)).toThrow(/LockProvider/);
 
     noise.mockRestore();
+  });
+});
+
+// The auto-relock (docs/locks.md, _auto-relock_). A gate that fails to close is silent, so
+// each way back to a tab nobody was using is pinned, not only the timer.
+describe('the auto-relock', () => {
+  let now: number;
+  const MINUTE = 60_000;
+
+  // Only the interval and the clock are fake: the lock store is real Dexie, which needs
+  // the rest of the timers.
+  beforeEach(() => {
+    now = 1_000_000_000_000;
+    jest.useFakeTimers({
+      now,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'queueMicrotask', 'nextTick'],
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  // Time passes with no timer firing: a computer asleep, a tab the browser froze.
+  const sleep = (ms: number) => {
+    now = Date.now() + ms;
+    jest.setSystemTime(now);
+  };
+  const appText = () => screen.getByTestId('app').textContent;
+
+  async function openEverything() {
+    const view = renderProvider();
+    await waitFor(() => expect(statusText()).toBe('ready'));
+    await act(async () => void (await mutations.setAppLock('hunter2')));
+    await act(
+      async () => void (await mutations.addListLock('li_other', 'pw', { hideList: false })),
+    );
+    await refresh();
+    await act(async () => void (await locks.unlockList('li_other', 'pw')));
+    expect(appText()).toBe('true/true');
+    expect(lockedText()).toBe('');
+    return view;
+  }
+
+  it('drops every unlock once nobody has touched the tab for long enough', async () => {
+    await openEverything();
+
+    act(() => void jest.advanceTimersByTime(AUTO_RELOCK_AFTER_MS - MINUTE));
+    expect(appText()).toBe('true/true');
+
+    act(() => void jest.advanceTimersByTime(2 * MINUTE));
+    expect(appText()).toBe('true/false');
+    expect(lockedText()).toBe('li_other');
+  });
+
+  // Locked while still hidden, so it is locked before the person is back.
+  it('locks a hidden tab without waiting for it to be shown', async () => {
+    await openEverything();
+    jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    act(() => void jest.advanceTimersByTime(AUTO_RELOCK_AFTER_MS + MINUTE));
+    expect(appText()).toBe('true/false');
+  });
+
+  it.each(['pointerdown', 'keydown', 'wheel'])('starts the wait again on %s', async (type) => {
+    await openEverything();
+    act(() => void jest.advanceTimersByTime(AUTO_RELOCK_AFTER_MS - MINUTE));
+    act(() => void document.body.dispatchEvent(new Event(type, { bubbles: true })));
+
+    act(() => void jest.advanceTimersByTime(AUTO_RELOCK_AFTER_MS - MINUTE));
+    expect(appText()).toBe('true/true');
+    act(() => void jest.advanceTimersByTime(2 * MINUTE));
+    expect(appText()).toBe('true/false');
+  });
+
+  // Read straight after the dispatch, with no act() around it: the lock is committed before
+  // the handler returns, so the browser has no unlocked frame left to paint.
+  it.each<[string, () => EventTarget, string]>([
+    ['the tab is shown again', () => document, 'visibilitychange'],
+    ['the page comes out of the back/forward cache', () => window, 'pageshow'],
+    // The first key on a laptop that has just woken. Resetting the clock before asking
+    // whether it had run out would keep an hours-old unlock open.
+    ['the first input after a sleep', () => document.body, 'keydown'],
+  ])('locks at once when %s too late', async (_name, target, type) => {
+    await openEverything();
+    sleep(AUTO_RELOCK_AFTER_MS);
+    target().dispatchEvent(new Event(type, { bubbles: true }));
+    expect(appText()).toBe('true/false');
+  });
+
+  // Coming back is not input. The sync poll counts it as such; sharing its clock would
+  // reset the wait at the very moment it has to be read.
+  it('does not start the wait again when the tab is only shown', async () => {
+    await openEverything();
+    act(() => void jest.advanceTimersByTime(AUTO_RELOCK_AFTER_MS - MINUTE));
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    act(() => void jest.advanceTimersByTime(2 * MINUTE));
+    expect(appText()).toBe('true/false');
+  });
+
+  it('listens only while something is unlocked', async () => {
+    const add = jest.spyOn(window, 'addEventListener');
+    const listening = () => add.mock.calls.filter(([type]) => type === 'wheel').length;
+    renderProvider();
+    await waitFor(() => expect(statusText()).toBe('ready'));
+    expect(listening()).toBe(0);
+
+    await act(async () => void (await mutations.setAppLock('hunter2')));
+    expect(listening()).toBeGreaterThan(0);
   });
 });

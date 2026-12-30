@@ -15,7 +15,7 @@
 // re-renders on it, and resolving it twice is impossible because it is cleared
 // as it fires.
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useInsertionEffect, useSyncExternalStore } from 'react';
 
 import { useApiClient } from '@stxapps/react';
 import type {
@@ -124,7 +124,10 @@ export function useImportAllData(): UseImportAllDataResult {
   // A run belongs to the account that started it.
   const state = current !== null && current.username === username ? current.state : IDLE;
 
-  useEffect(() => {
+  // An insertion effect, so a relock hiding this view (<Activity>, docs/locks.md, _a
+  // relock hides, and gives back_) is not the user leaving: a long import is just when
+  // someone walks away, and its receipt or its question must be there after the unlock.
+  useInsertionEffect(() => {
     views += 1;
     return () => {
       views -= 1;

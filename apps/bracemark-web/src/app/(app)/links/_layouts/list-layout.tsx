@@ -35,12 +35,14 @@ import {
   PinnedBadge,
   RefreshPill,
   rowDate,
+  SCROLL_TOP_THRESHOLD,
   ShowMore,
   TITLE_CLAMP,
   useListNameMap,
   useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
+  useScrolledFlag,
   useScrollTopOnQuery,
   useTagMap,
   WEB_CHIP_METRICS,
@@ -156,10 +158,6 @@ function estimateRow(
   return GUTTER + Math.max(text, fields.image ? THUMBNAIL : 0);
 }
 
-// Past this many pixels we treat the pane as "scrolled away from the top", so a
-// background sync is staged behind the refresh pill (see view-state-provider).
-const SCROLL_TOP_THRESHOLD = 8;
-
 // A row is one link, so the hook's row ⇄ link mapping is the identity both ways.
 const identity = (index: number) => index;
 
@@ -198,12 +196,7 @@ export function ListLayout({
         (showDateColumn ? DATE_CHROME : 0)
       : 0;
 
-  // This layout owns the scroll position; reset the shared flag on mount (fresh
-  // at top) and unmount (so a layout switch doesn't leave it stuck true).
-  useEffect(() => {
-    setScrolled(false);
-    return () => setScrolled(false);
-  }, [setScrolled]);
+  useScrolledFlag(() => scrollRef.current);
 
   // ...and put it back at the top whenever the VIEW changes — this component
   // stays mounted across a sidebar pick, a committed search or a sort change, so

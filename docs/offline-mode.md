@@ -218,7 +218,8 @@ the user either keeps editing or explicitly chooses "Discard and reload". The
 flag is reported **only while the editor is open**: quick-add stays mounted when
 closed and keeps its last draft in state until it next opens, so an ungated flag
 asked about an editor nobody could see — a just-saved URL, or a list picked in
-the rail after load. A
+the rail after load. An editor a relock has hidden still counts, since its draft comes
+back on unlock ([locks.md](./locks.md), _a relock hides, and gives back_). A
 routine update never reloads a tab by itself. `PWA-007` deploys a new worker
 under two open tabs: both show the pill, the one left alone keeps working, and
 Reload lands the other on the new worker.

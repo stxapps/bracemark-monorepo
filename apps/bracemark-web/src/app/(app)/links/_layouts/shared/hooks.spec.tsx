@@ -45,6 +45,7 @@
 //     link through the whole library, jumping the pane after the user has taken
 //     the scroll, or restoring in a view the link was never opened from.
 
+import { Activity } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { act, render } from '@testing-library/react';
 
@@ -56,6 +57,7 @@ import {
   useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
+  useScrolledFlag,
   useScrollTopOnQuery,
 } from './hooks';
 
@@ -153,6 +155,27 @@ describe('useEngagedOpen', () => {
     expect(setMenuOpen).toHaveBeenCalledWith(false);
   });
 
+  // A relock runs the cleanup with the overlay still open (docs/locks.md, _a relock hides,
+  // and gives back_). Not taken back on unlock, the close that follows would release
+  // another overlay's count.
+  it('takes the count back when a relock gives the open overlay back', () => {
+    const tree = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Probe />
+      </Activity>
+    );
+    const view = render(tree('visible'));
+    act(() => api[1](true));
+    setMenuOpen.mockClear();
+
+    // The net, not the calls: StrictMode runs the effect twice on the way back.
+    const net = () => setMenuOpen.mock.calls.reduce((n: number, [open]) => n + (open ? 1 : -1), 0);
+    view.rerender(tree('hidden'));
+    expect(net()).toBe(-1);
+    view.rerender(tree('visible'));
+    expect(net()).toBe(0);
+  });
+
   it('releases nothing when it unmounts closed', () => {
     const view = render(<Probe />);
     act(() => api[1](true));
@@ -161,6 +184,31 @@ describe('useEngagedOpen', () => {
 
     view.unmount();
     expect(setMenuOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('useScrolledFlag', () => {
+  // The scroller a relock gives back is where the person left it. Reported as "at the
+  // top", a sync would repaint the rows under them.
+  it('reads the scroller it is given back, rather than assuming the top', () => {
+    const scroller = { scrollTop: 0 } as HTMLElement;
+    function Probe() {
+      useScrolledFlag(() => scroller);
+      return null;
+    }
+    const tree = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Probe />
+      </Activity>
+    );
+    const view = render(tree('visible'));
+    expect(setScrolled).toHaveBeenLastCalledWith(false);
+
+    scroller.scrollTop = 1500;
+    view.rerender(tree('hidden'));
+    expect(setScrolled).toHaveBeenLastCalledWith(false);
+    view.rerender(tree('visible'));
+    expect(setScrolled).toHaveBeenLastCalledWith(true);
   });
 });
 

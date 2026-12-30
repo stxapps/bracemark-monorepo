@@ -424,7 +424,6 @@ describe('LinksViewStateProvider', () => {
     });
 
     it.each<[string, () => void, () => unknown]>([
-      ['the editor', () => api.openEditor(SECRET), () => api.editing],
       ['a delete', () => api.requestDestroy([OPEN, SECRET]), () => api.destroying],
       ['the tags dialog', () => api.requestRetag([OPEN, SECRET]), () => api.retagging],
       ['the move-to picker', () => api.requestMove([OPEN, SECRET]), () => api.moving],
@@ -435,6 +434,26 @@ describe('LinksViewStateProvider', () => {
       mockLockedListIds = new Set(['private']);
       act(rerenderPage);
       expect(read()).toBeNull();
+    });
+
+    // The editor is the one that holds typing, so it is hidden with its draft rather than
+    // closed. `engaged` lets go meanwhile: nothing is over the list, and a hidden dialog
+    // pinning it would stage every sync behind the refresh pill until the unlock.
+    it('hides an editor holding one of them, and gives it back on unlock', () => {
+      const { rerenderPage } = mount();
+      act(() => api.openEditor(SECRET, 'note'));
+      const request = api.editing;
+      expect([api.editorHidden, api.engaged]).toEqual([false, true]);
+
+      mockLockedListIds = new Set(['private']);
+      act(rerenderPage);
+      expect(api.editing).toBe(request);
+      expect([api.editorHidden, api.engaged]).toEqual([true, false]);
+
+      mockLockedListIds = NONE_LOCKED;
+      act(rerenderPage);
+      expect(api.editing).toBe(request);
+      expect([api.editorHidden, api.engaged]).toEqual([false, true]);
     });
 
     // The set is rebuilt whenever the list tree changes, locks or not, so a new set

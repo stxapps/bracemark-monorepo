@@ -9,7 +9,8 @@
 // ephemeral, private draft state, which the page-provider's URL doctrine keeps
 // out of the URL (`/links/{id}` stays reserved for a future link DETAIL view).
 //
-// Rendered ONCE at the page level (Main) and driven by the hoisted `editing`
+// Rendered ONCE at the page level (Main, beside the pane rather than in it, so a locked
+// list swapping the pane out leaves it mounted) and driven by the hoisted `editing`
 // state in view-state-provider: rows are virtualized and repaint under sync, so
 // a row-owned dialog could unmount mid-edit — the row menu only *requests* the
 // edit. While open it holds `engaged`, so background sync results are staged
@@ -21,7 +22,7 @@
 // field so the display falls back to `extraction.title ?? host(url)` — revert
 // is trivial because the discovered value was never destroyed.
 
-import { useEffect, useRef, useState } from 'react';
+import { Activity, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ImageOff, ImagePlus } from 'lucide-react';
 
@@ -61,25 +62,30 @@ import { Textarea } from '@stxapps/web-ui/components/ui/textarea';
 import { useLinksViewState } from '../_contexts/view-state-provider';
 
 export function LinkEditDialog() {
-  const { editing, closeEditor } = useLinksViewState();
+  const { editing, editorHidden, closeEditor } = useLinksViewState();
   // Closed = fully unmounted (no exit animation — deliberate), so the form below
   // initializes its draft from the link at every open; the key remounts it when
   // an open dialog is retargeted at another link.
   if (!editing) return null;
+  // Hidden, not closed, while the link's list is locked: the title and note it shows are
+  // what the lock covers, and the draft must survive a relock nobody asked for. <Activity>
+  // hides the portaled dialog too, and lifts its focus trap and scroll lock with it
+  // (docs/locks.md, _a relock hides, and gives back_).
   return (
-    <LinkEditForm
-      key={editing.link.path}
-      link={editing.link}
-      focus={editing.focus}
-      onClose={closeEditor}
-    />
+    <Activity mode={editorHidden ? 'hidden' : 'visible'}>
+      <LinkEditForm
+        key={editing.link.path}
+        link={editing.link}
+        focus={editing.focus}
+        onClose={closeEditor}
+      />
+    </Activity>
   );
 }
 
 // What the user has decided about the custom image this session: leave it alone,
 // replace it with picked bytes, or clear the override back to the extracted one.
-type ImageDraft =
-  { kind: 'keep' } | { kind: 'pick'; bytes: Uint8Array; previewUrl: string } | { kind: 'clear' };
+type ImageDraft = { kind: 'keep' } | { kind: 'pick'; bytes: Uint8Array } | { kind: 'clear' };
 
 // Order-sensitive equality is fine here: the draft starts FROM link.tagIds, so
 // any reordering means the user removed and re-added — a real edit either way.
@@ -137,15 +143,10 @@ function LinkEditForm({
     [storedImageId],
   );
   const storedUrl = useObjectUrl(storedBytes);
-  // The picked file's object URL lives inside the draft; revoke it whenever the
-  // draft moves off that pick (new pick, clear, unmount).
-  useEffect(
-    () => () => {
-      if (image.kind === 'pick') URL.revokeObjectURL(image.previewUrl);
-    },
-    [image],
-  );
-  const previewUrl = image.kind === 'pick' ? image.previewUrl : storedUrl;
+  // The draft holds the picked bytes and never a URL: a relock hides this form and gives
+  // it back (below), and a URL kept in state would come back already revoked.
+  const pickedUrl = useObjectUrl(image.kind === 'pick' ? image.bytes : undefined);
+  const previewUrl = image.kind === 'pick' ? pickedUrl : storedUrl;
 
   const onPickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -162,13 +163,8 @@ function LinkEditForm({
     // backstop for any other caller.
     const bytes = await resizeImage(new Uint8Array(await file.arrayBuffer()));
     // Preview from the resized bytes, not the file, so what the user sees is what
-    // gets stored. An object URL over typeless bytes still renders (the <img>
-    // sniffs the format — same as the stored-image preview below).
-    setImage({
-      kind: 'pick',
-      bytes,
-      previewUrl: URL.createObjectURL(new Blob([bytes as BlobPart])),
-    });
+    // gets stored.
+    setImage({ kind: 'pick', bytes });
   };
 
   // Does closing now lose anything? Mirrors the field-by-field comparison

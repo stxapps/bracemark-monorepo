@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId } from 'react';
+import { useId, useInsertionEffect } from 'react';
 
 // Which editors on this page hold work Save hasn't written yet — so a reload the
 // APP starts (the "updated, reload" pill, docs/offline-mode.md, _update policy_)
@@ -15,9 +15,14 @@ export function hasUnsavedDrafts(): boolean {
 }
 
 // Report an editor's dirty flag for as long as it is mounted and dirty.
+//
+// ⚠ An insertion effect, because a lock HIDES an open editor (<Activity>, docs/locks.md,
+// _a relock hides, and gives back_) and hiding runs a plain effect's cleanup as if it had
+// closed. The draft is still there, so the pill must still ask. Insertion effects are the
+// one kind that only a real unmount cleans up.
 export function useUnsavedDraft(dirty: boolean): void {
   const id = useId();
-  useEffect(() => {
+  useInsertionEffect(() => {
     if (!dirty) return;
     dirtyEditors.add(id);
     return () => {

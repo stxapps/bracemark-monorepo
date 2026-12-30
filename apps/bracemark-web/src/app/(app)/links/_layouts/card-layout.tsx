@@ -103,12 +103,14 @@ import {
   PinnedBadge,
   RefreshPill,
   rowDate,
+  SCROLL_TOP_THRESHOLD,
   ShowMore,
   TITLE_CLAMP,
   useListNameMap,
   useRemeasureHoldingAnchor,
   useReportDisplayedLinkPaths,
   useRestoreReturnRow,
+  useScrolledFlag,
   useScrollTopOnQuery,
   useTagMap,
   WEB_CHIP_METRICS,
@@ -191,8 +193,6 @@ function estimateCard(
   return height;
 }
 
-const SCROLL_TOP_THRESHOLD = 8;
-
 export function CardLayout({
   links,
   sortOn,
@@ -234,10 +234,7 @@ export function CardLayout({
   );
   const rowCount = Math.ceil(links.length / columns);
 
-  useEffect(() => {
-    setScrolled(false);
-    return () => setScrolled(false);
-  }, [setScrolled]);
+  useScrolledFlag(() => scrollEl);
 
   // ...and back to the top whenever the VIEW changes — this component stays
   // mounted across a sidebar pick, a committed search or a sort change, so
