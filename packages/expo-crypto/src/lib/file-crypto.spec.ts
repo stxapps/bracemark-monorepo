@@ -17,6 +17,9 @@
 //     prebuilt app, so a module-scope resolution would make merely importing
 //     @stxapps/expo-crypto throw — in jest, and in any future non-prebuild
 //     context. (This spec would be the first casualty, which is the point.)
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { bytesToHex } from '@stxapps/shared';
 
 const mockNative = {
@@ -137,10 +140,9 @@ describe('decryptFile', () => {
 
   // The sync engine skips a blob that does not open under its path and fails on
   // anything else, by `instanceof BlobUnreadableError` — the contract decryptEntity
-  // keeps. Native names the two such failures only by the code expo-modules-core
-  // infers from the exception class, so a renamed class turns this case red rather
-  // than turning one corrupt file back into a failed export. (Matched by name: the
-  // fresh module registry has its own copy of the class.)
+  // keeps. Native names the two such failures only by their code (_the codes native
+  // sends_, below, has where each platform's comes from). (Matched by name: the fresh
+  // module registry has its own copy of the class.)
   it.each([
     ['a failed tag', 'ERR_DECRYPTION_FAILED'],
     ['a frame too short to hold one', 'ERR_TRUNCATED_BLOB'],
@@ -167,5 +169,31 @@ describe('decryptFile', () => {
       name: 'BlobVersionError',
       cause: native,
     });
+  });
+});
+
+// The codes are the whole of what tells a damaged file from a fault of this device, and no
+// jest run meets the native side. Android's once came from the class name, which R8 renames:
+// right in every debug build and wrong in every release (found on a phone, 2026-12-30).
+describe('the codes native sends', () => {
+  const source = (path: string) => readFileSync(join(__dirname, '../..', path), 'utf8');
+  const CODES = ['ERR_UNKNOWN_BLOB_FORMAT', 'ERR_TRUNCATED_BLOB', 'ERR_DECRYPTION_FAILED'];
+
+  it('are written out on Android, every one', () => {
+    const kotlin = source(
+      'android/src/main/java/com/bracemark/filecrypto/BracemarkFileCryptoModule.kt',
+    );
+    for (const code of CODES) expect(kotlin).toContain(`"${code}"`);
+    const made = [...kotlin.matchAll(/CodedException\(\s*([^,)]+)/g)].map((m) => m[1]);
+    expect(made.length).toBeGreaterThanOrEqual(5);
+    for (const first of made) expect(first).toMatch(/^"ERR_[A-Z_]+"$/);
+  });
+
+  // expo-modules-core on Apple: the class name less `Exception`, in upper snake case.
+  it('are the class names on iOS', () => {
+    const names = [
+      ...source('ios/BracemarkFileCryptoModule.swift').matchAll(/class (\w+)Exception: Exception/g),
+    ].map((m) => `ERR_${m[1].replace(/(.)([A-Z])/g, '$1_$2').toUpperCase()}`);
+    for (const code of CODES) expect(names).toContain(code);
   });
 });

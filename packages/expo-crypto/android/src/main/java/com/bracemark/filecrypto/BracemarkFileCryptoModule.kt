@@ -13,17 +13,29 @@ import expo.modules.kotlin.modules.ModuleDefinition
 // Written against streams, but no more constant-memory than iOS's one-shot
 // CryptoKit on a device — see BlobFrame.encryptFile.
 
+// ⚠ EVERY CODE IS WRITTEN OUT. Left out, expo-modules-core makes one from the class name, and
+// a release build's R8 renames the class: JS then got a code it doesn't know, in release
+// builds only, and a damaged file read as a failure of this device (file-crypto.ts, which
+// tells the three below apart by these strings; its spec holds the two files together).
 internal class InvalidKeyException :
-  CodedException("key must be $KEY_BYTES bytes of hex")
+  CodedException("ERR_INVALID_KEY", "key must be $KEY_BYTES bytes of hex", null)
 
 internal class UnknownBlobFormatException(version: Int) :
-  CodedException("unknown blob format version: $version (expected 0x01)")
+  CodedException(
+    "ERR_UNKNOWN_BLOB_FORMAT",
+    "unknown blob format version: $version (expected 0x01)",
+    null,
+  )
 
 internal class TruncatedBlobException :
-  CodedException("encrypted file is too short to be a blob")
+  CodedException("ERR_TRUNCATED_BLOB", "encrypted file is too short to be a blob", null)
 
 internal class DecryptionFailedException(cause: Throwable?) :
-  CodedException("decryption failed — tampered file or wrong key", cause)
+  CodedException(
+    "ERR_DECRYPTION_FAILED",
+    "decryption failed — tampered file or wrong key",
+    cause,
+  )
 
 // BlobFrame throws plain exceptions so the unit tests can run without
 // expo-modules-core (BlobFrame.kt, header). Everything JS can observe is minted
@@ -38,7 +50,8 @@ private inline fun <T> mapErrors(body: () -> T): T =
       is BlobFrameError.UnknownFormat -> UnknownBlobFormatException(err.version)
       is BlobFrameError.Truncated -> TruncatedBlobException()
       is BlobFrameError.DecryptionFailed -> DecryptionFailedException(err.cause)
-      is BlobFrameError.TempRenameFailed -> CodedException(err.message ?: "write failed")
+      is BlobFrameError.TempRenameFailed ->
+        CodedException("ERR_WRITE_FAILED", err.message ?: "write failed", null)
     }
   }
 

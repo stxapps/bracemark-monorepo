@@ -842,6 +842,14 @@ Our own native code is covered the same way: `expo-modules-core`'s consumer
 rules keep every `expo.modules.kotlin.modules.Module` subclass, which is what
 `BracemarkFileCryptoModule` (the `BracemarkCrypto` pod's Kotlin side) is.
 
+⚠ **But a `CodedException` needs its code written out.** Given none, `expo-modules-core`
+makes one from the class name, and R8 renames the class. JS then gets a code it doesn't
+know, in release builds only. `BracemarkFileCryptoModule`'s errors were like that until
+2026-12-30: a phone could not tell a damaged file from a fault of its own, so one such file
+stopped a key change for good. Every debug build, emulator run and jest spec was right. A
+Release build on a phone found it. `file-crypto.spec.ts` now reads the Kotlin and wants the
+code as the first argument of each one.
+
 **No nitro keep rule either — and specifically not
 `-keep class com.margelo.nitro.** { *; }`.** `react-native-nitro-modules` is
 the one dependency here that ships no consumer proguard file, so it looks like

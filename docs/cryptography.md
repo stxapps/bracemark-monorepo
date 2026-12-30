@@ -413,8 +413,16 @@ development builds and the local api: the frozen vectors, and a change made on e
 and finished on the phone (`CONTRACT-KEY-NATIVE-001`, `CONTRACT-KEY-WEB-001`,
 [e2e.md](./e2e.md)).
 
-**Not verified yet:** that R2 itself, and not only Miniflare, refuses the second
-create-only PUT; and the whole flow on a real phone, or in a Release build.
+**Checked on staging**, 2026-12-30, against the deployed api, with Release builds: a Galaxy S23
+and an iOS 27.2 simulator each changed the key and finished by themselves after being killed,
+and each finished a change made elsewhere, with one damaged file and one in an unknown format
+in it. Every file was then opened off the phone and was the same, byte for byte. R2 itself
+refuses the second create-only PUT. Two changes sent at once left one, whole. A request whose
+client hung up, at seven moments from 60 to 900 ms, always ran to its end. A web app from
+before rotation kept its whole library through it.
+
+**Not verified yet:** a Release build on a real iPhone, and the cron deleting an old copy from
+R2 itself.
 
 | piece                                        | where                                                                                                |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |

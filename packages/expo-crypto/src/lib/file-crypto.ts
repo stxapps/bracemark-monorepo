@@ -63,8 +63,9 @@ export async function encryptFile(
 
 // A blob that does not open under `blobPath` rejects as BlobUnreadableError, the
 // contract blob.ts's decryptEntity already keeps, so a caller handles both framers
-// with one `instanceof`. Native raises it as a coded exception whose code
-// expo-modules-core infers from the class name (BracemarkFileCryptoModule.{swift,kt}):
+// with one `instanceof`. Native raises it as a coded exception
+// (BracemarkFileCryptoModule.{swift,kt}). Android writes the code out, because R8 renames
+// the class expo-modules-core would otherwise make it from; Swift's names survive a release.
 // a failed tag and a frame too short to hold one are both "does not open". An
 // unknown version is not, and rejects as BlobVersionError, as decryptEntity's does.
 const UNREADABLE_CODES = new Set(['ERR_DECRYPTION_FAILED', 'ERR_TRUNCATED_BLOB']);
